@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FoodManager.Mobile.Views.AddEditItemPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FoodManager.Mobile.ViewModels"
+    x:DataType="vm:AddEditItemViewModel"
+    Title="{Binding IsEditMode, Converter={StaticResource BoolToStringConverter},
+                    ConverterParameter='Edit Item|Add Item'}">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+
+            <!-- Item name -->
+            <Label Text="Item Name *" FontAttributes="Bold" />
+            <Entry
+                Text="{Binding ItemName}"
+                Placeholder="e.g. Full-fat milk"
+                ReturnCommand="{Binding SuggestCategoryCommand}"
+                ReturnType="Next" />
+
+            <!-- AI suggestion badge -->
+            <Label
+                IsVisible="{Binding AiSuggestion, Converter={StaticResource NullToBoolConverter}}"
+                TextColor="{StaticResource Primary}"
+                FontSize="Small">
+                <Label.FormattedText>
+                    <FormattedString>
+                        <Span Text="Suggested: " />
+                        <Span Text="{Binding AiSuggestion}" FontAttributes="Bold" />
+                    </FormattedString>
+                </Label.FormattedText>
+            </Label>
+
+            <!-- Quantity -->
+            <Label Text="Quantity" FontAttributes="Bold" />
+            <Entry
+                Text="{Binding Quantity}"
+                Placeholder="e.g. 2"
+                Keyboard="Numeric" />
+
+            <!-- Unit -->
+            <Label Text="Unit" FontAttributes="Bold" />
+            <Entry
+                Text="{Binding Unit}"
+                Placeholder="e.g. pints, kg, pack" />
+
+            <!-- Category picker -->
+            <Label Text="Category" FontAttributes="Bold" />
+            <Picker
+                ItemsSource="{Binding Categories}"
+                SelectedItem="{Binding SelectedCategory}"
+                ItemDisplayBinding="{Binding Name}"
+                Title="Select a category" />
+
+            <Button
+                Text="Suggest Category"
+                Command="{Binding SuggestCategoryCommand}"
+                Style="{StaticResource SecondaryButton}" />
+
+            <!-- Actions -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,8,0,0">
+                <Button
+                    Grid.Column="0"
+                    Text="Cancel"
+                    Command="{Binding CancelCommand}"
+                    Style="{StaticResource SecondaryButton}" />
+                <Button
+                    Grid.Column="1"
+                    Text="Save"
+                    Command="{Binding SaveCommand}"
+                    IsEnabled="{Binding IsSaving, Converter={StaticResource InvertedBoolConverter}}" />
+            </Grid>
+
+            <!-- Delete button (edit mode only) -->
+            <Button
+                Text="Delete Item"
+                Command="{Binding DeleteCommand}"
+                IsVisible="{Binding IsEditMode}"
+                BackgroundColor="Red"
+                TextColor="White"
+                Margin="0,8,0,0" />
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>

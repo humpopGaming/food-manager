@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FoodManager.Mobile.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FoodManager.Mobile.ViewModels"
+    x:DataType="vm:SettingsViewModel"
+    Title="Settings">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="16">
+
+            <Label Text="API Base URL" FontAttributes="Bold" />
+            <Entry Text="{Binding ApiBaseUrl}" Keyboard="Url" />
+
+            <Label Text="Voice Assistants" FontAttributes="Bold" />
+            <HorizontalStackLayout Spacing="8">
+                <Label Text="Alexa" VerticalOptions="Center" />
+                <Switch IsToggled="{Binding IsAlexaLinked}" />
+            </HorizontalStackLayout>
+            <HorizontalStackLayout Spacing="8">
+                <Label Text="Google Home" VerticalOptions="Center" />
+                <Switch IsToggled="{Binding IsGoogleHomeLinked}" />
+            </HorizontalStackLayout>
+
+            <Button Text="Save" Command="{Binding SaveCommand}" />
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>

@@ -1,50 +1,44 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Food Manager Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Cross-Platform First
+All UI, logic, and data layers must be implemented in shared code targeting iOS and Android only via .NET MAUI; Platform-specific code is only permitted inside `Platforms/` folders and only when no MAUI abstraction exists; Every feature must be verified to build on both targets before merging.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. MVVM Architecture (NON-NEGOTIABLE)
+Every page must have a corresponding ViewModel; Views contain zero business logic — only data bindings and UI event forwarding; ViewModels expose `ObservableProperty` fields and `RelayCommand` methods via the CommunityToolkit.Mvvm source generators; Direct code-behind manipulation of UI controls is forbidden.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Test-First (NON-NEGOTIABLE)
+TDD mandatory: Tests written → approved → fail → implement; ViewModels and services are unit-tested with xUnit; MAUI-specific UI code that cannot be unit-tested must have explicit justification; Red-Green-Refactor cycle strictly enforced.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Shell Navigation
+All navigation is handled exclusively through .NET MAUI Shell (`AppShell.xaml`); Routes are registered at startup; Pages must not navigate to other pages directly — navigation is triggered through ViewModel commands using `Shell.Current.GoToAsync`; Query parameters are passed via `[QueryProperty]`.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Local-First Processing
+All processing that can be done on-device must be done on-device; The server handles only what the client genuinely cannot — coordination, persistence across devices, or operations requiring authoritative data; Business logic lives in shared ViewModel/service layers so it can be moved between client and server without rewriting; Server load is minimized by default, and any decision to shift work server-side requires explicit justification.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+### VI. Simplicity and YAGNI
+Start with the minimum viable implementation; No premature abstractions or over-engineering; Dependencies are added only when a concrete need arises; Complexity must be justified by a real, present requirement.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+## Technology Stack
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- **Framework**: .NET MAUI (latest LTS)
+- **Language**: C# 12+
+- **Architecture**: MVVM via CommunityToolkit.Mvvm
+- **Local Storage**: SQLite via sqlite-net-pcl
+- **Testing**: xUnit + Moq
+- **Target Platforms**: Android 10+, iOS 15+
+- **Minimum SDK**: .NET 8
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## Development Workflow
+
+- All new pages require a corresponding ViewModel and at least one unit test before implementation begins.
+- Platform-specific code must be isolated in the `Platforms/` directory with a shared interface abstraction.
+- The app must build and run without errors on both Android and iOS in CI before a feature branch is merged.
+- Breaking changes to navigation routes or shared data models require updating all affected pages and tests in the same commit.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution supersedes all other practices and decisions; Amendments require a written rationale and must be reflected in the version and amendment date below; All code reviews must verify compliance with MVVM separation, Shell navigation, and cross-platform build rules.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-05-18

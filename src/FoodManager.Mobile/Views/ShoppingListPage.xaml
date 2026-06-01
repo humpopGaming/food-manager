@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FoodManager.Mobile.Views.ShoppingListPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FoodManager.Mobile.ViewModels"
+    xmlns:models="clr-namespace:FoodManager.Shared.Models;assembly=FoodManager.Shared"
+    x:DataType="vm:ShoppingListViewModel"
+    Title="Shopping List">
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="+" Command="{Binding NavigateToAddItemCommand}" />
+        <ToolbarItem Text="Clear Done" Command="{Binding ClearPurchasedCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <Grid RowDefinitions="Auto,*">
+
+        <!-- Offline banner (T073) -->
+        <Border
+            Grid.Row="0"
+            BackgroundColor="#FFA500"
+            Padding="8,4"
+            IsVisible="{Binding IsOffline}">
+            <Label Text="Offline — list is read-only" TextColor="White"
+                   HorizontalOptions="Center" FontSize="Small" />
+        </Border>
+
+        <ActivityIndicator
+            Grid.Row="1"
+            IsRunning="{Binding IsLoading}"
+            IsVisible="{Binding IsLoading}"
+            HorizontalOptions="Center"
+            VerticalOptions="Center" />
+
+        <!-- Grouped shopping list (T051/T052) -->
+        <CollectionView
+            Grid.Row="1"
+            IsVisible="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}"
+            ItemsSource="{Binding GroupedItems}"
+            IsGrouped="True">
+
+            <CollectionView.GroupHeaderTemplate>
+                <DataTemplate x:DataType="vm:ShoppingItemGroup">
+                    <Border BackgroundColor="{StaticResource Primary}" Padding="12,6">
+                        <Label Text="{Binding CategoryName}"
+                               TextColor="White"
+                               FontAttributes="Bold"
+                               FontSize="Small" />
+                    </Border>
+                </DataTemplate>
+            </CollectionView.GroupHeaderTemplate>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="models:ShoppingItem">
+                    <SwipeView>
+                        <SwipeView.RightItems>
+                            <SwipeItems>
+                                <SwipeItem
+                                    Text="Delete"
+                                    BackgroundColor="Red"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=DeleteItemCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </SwipeItems>
+                        </SwipeView.RightItems>
+
+                        <Grid Padding="16,10" ColumnDefinitions="Auto,*,Auto"
+                              ColumnSpacing="8">
+                            <CheckBox
+                                Grid.Column="0"
+                                IsChecked="{Binding IsPurchased}"
+                                CheckedChanged="OnCheckBoxCheckedChanged" />
+                            <StackLayout Grid.Column="1" VerticalOptions="Center" Spacing="2">
+                                <Label Text="{Binding Name}"
+                                       TextDecorations="{Binding IsPurchased, Converter={StaticResource BoolToStrikethroughConverter}}"
+                                       Opacity="{Binding IsPurchased, Converter={StaticResource BoolToOpacityConverter}}"
+                                       FontSize="Medium" />
+                                <Label IsVisible="{Binding Quantity, Converter={StaticResource NullToBoolConverter}}"
+                                       FontSize="Small"
+                                       TextColor="{StaticResource Gray500}">
+                                    <Label.FormattedText>
+                                        <FormattedString>
+                                            <Span Text="{Binding Quantity}" />
+                                            <Span Text=" " />
+                                            <Span Text="{Binding Unit}" />
+                                        </FormattedString>
+                                    </Label.FormattedText>
+                                </Label>
+                            </StackLayout>
+                            <Label
+                                Grid.Column="2"
+                                Text="›"
+                                VerticalOptions="Center"
+                                TextColor="{StaticResource Gray400}" />
+                        </Grid>
+                    </SwipeView>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+
+            <CollectionView.EmptyView>
+                <Label Text="No items yet. Tap + to add your first item."
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       Margin="32" />
+            </CollectionView.EmptyView>
+        </CollectionView>
+    </Grid>
+
+</ContentPage>
+

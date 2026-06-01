@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FoodManager.Mobile.Views.CategoryManagementPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FoodManager.Mobile.ViewModels"
+    xmlns:models="clr-namespace:FoodManager.Shared.Models;assembly=FoodManager.Shared"
+    x:DataType="vm:CategoryManagementViewModel"
+    Title="Manage Categories">
+
+    <Grid RowDefinitions="Auto,*,Auto" Padding="0">
+
+        <!-- Add new category row -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Padding="16,12" ColumnSpacing="8">
+            <Entry
+                Grid.Column="0"
+                Text="{Binding NewCategoryName}"
+                Placeholder="New category name"
+                ReturnCommand="{Binding AddCategoryCommand}" />
+            <Button
+                Grid.Column="1"
+                Text="Add"
+                Command="{Binding AddCategoryCommand}" />
+        </Grid>
+
+        <ActivityIndicator
+            Grid.Row="1"
+            IsRunning="{Binding IsLoading}"
+            IsVisible="{Binding IsLoading}"
+            HorizontalOptions="Center"
+            VerticalOptions="Center" />
+
+        <CollectionView
+            Grid.Row="1"
+            IsVisible="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}"
+            ItemsSource="{Binding Categories}">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="models:Category">
+                    <SwipeView>
+                        <!-- Rename swipe (all categories) -->
+                        <SwipeView.LeftItems>
+                            <SwipeItems>
+                                <SwipeItem
+                                    Text="Rename"
+                                    BackgroundColor="{StaticResource Primary}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CategoryManagementViewModel}}, Path=RenameCategoryCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </SwipeItems>
+                        </SwipeView.LeftItems>
+
+                        <!-- Delete swipe (user-created only; system categories show nothing) -->
+                        <SwipeView.RightItems>
+                            <SwipeItems>
+                                <SwipeItem
+                                    Text="Delete"
+                                    BackgroundColor="Red"
+                                    IsVisible="{Binding IsSystemDefault, Converter={StaticResource InvertedBoolConverter}}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CategoryManagementViewModel}}, Path=DeleteCategoryCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </SwipeItems>
+                        </SwipeView.RightItems>
+
+                        <Grid Padding="16,14" ColumnDefinitions="*,Auto">
+                            <Label Grid.Column="0"
+                                   Text="{Binding Name}"
+                                   VerticalOptions="Center"
+                                   FontSize="Medium" />
+                            <Label Grid.Column="1"
+                                   Text="🔒"
+                                   IsVisible="{Binding IsSystemDefault}"
+                                   VerticalOptions="Center"
+                                   FontSize="Medium"
+                                   TextColor="{StaticResource Gray400}" />
+                        </Grid>
+                    </SwipeView>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+
+            <CollectionView.EmptyView>
+                <Label Text="No categories found." HorizontalOptions="Center" Margin="32" />
+            </CollectionView.EmptyView>
+        </CollectionView>
+
+        <!-- Footer hint -->
+        <Label Grid.Row="2"
+               Text="Swipe right to delete, left to rename. System categories cannot be deleted."
+               FontSize="Micro"
+               TextColor="{StaticResource Gray400}"
+               HorizontalOptions="Center"
+               Padding="16,8" />
+    </Grid>
+
+</ContentPage>

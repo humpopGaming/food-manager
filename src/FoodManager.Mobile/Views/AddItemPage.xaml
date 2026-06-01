@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FoodManager.Mobile.Views.AddItemPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FoodManager.Mobile.ViewModels"
+    x:DataType="vm:AddItemViewModel"
+    Title="Add Item">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="16">
+
+            <Label Text="Item Name" FontAttributes="Bold" />
+            <Entry Text="{Binding ItemName}" Placeholder="e.g. Milk" />
+
+            <Label Text="Quantity (optional)" FontAttributes="Bold" />
+            <Entry Text="{Binding Quantity}" Keyboard="Numeric" Placeholder="e.g. 2" />
+
+            <Label Text="Unit (optional)" FontAttributes="Bold" />
+            <Entry Text="{Binding Unit}" Placeholder="e.g. litres" />
+
+            <Label Text="Category" FontAttributes="Bold" />
+            <Button Text="Suggest Category" Command="{Binding SuggestCategoryCommand}" />
+            <Picker ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" ItemDisplayBinding="{Binding Name}" />
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                <Button Grid.Column="0" Text="Cancel" Command="{Binding CancelCommand}" />
+                <Button Grid.Column="1" Text="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding IsSaving, Converter={StaticResource InvertedBoolConverter}}" />
+            </Grid>
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>

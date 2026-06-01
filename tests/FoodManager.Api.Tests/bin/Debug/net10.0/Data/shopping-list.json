@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000001",
+      "name": "Milk",
+      "quantity": 2.0,
+      "unit": "litres",
+      "categoryId": "00000000-0001-0001-0001-000000000000",
+      "source": "Manual",
+      "isPurchased": false,
+      "createdAt": "2026-05-18T08:00:00Z",
+      "updatedAt": "2026-05-18T08:00:00Z"
+    },
+    {
+      "id": "a1b2c3d4-0002-0002-0002-000000000002",
+      "name": "Baked Beans",
+      "quantity": 3.0,
+      "unit": "cans",
+      "categoryId": "00000000-0004-0004-0004-000000000000",
+      "source": "Manual",
+      "isPurchased": false,
+      "createdAt": "2026-05-18T08:01:00Z",
+      "updatedAt": "2026-05-18T08:01:00Z"
+    },
+    {
+      "id": "a1b2c3d4-0003-0003-0003-000000000003",
+      "name": "Red Pepper",
+      "quantity": null,
+      "unit": null,
+      "categoryId": "00000000-0000-0000-0000-000000000000",
+      "source": "Voice",
+      "isPurchased": false,
+      "createdAt": "2026-05-18T08:02:00Z",
+      "updatedAt": "2026-05-18T08:02:00Z"
+    }
+  ]
+}
