@@ -11,11 +11,19 @@ This guide gets a developer up and running with the FoodManager solution: the .N
 
 | Tool | Version | Install |
 |------|---------|---------|
-| .NET SDK | 9.0+ | https://dotnet.microsoft.com/download |
-| .NET MAUI workload | Latest | `dotnet workload install maui` |
-| Android SDK | API 29+ (Android 10) | Via Visual Studio / Android Studio |
-| Visual Studio 2022 | 17.10+ (with MAUI workload) | https://visualstudio.microsoft.com/ |
+| .NET SDK | 10.0+ | https://dotnet.microsoft.com/download |
+| .NET MAUI Android workload | Latest | `dotnet workload install maui-android` |
+| Android SDK | API 35+ (Android 15) | Via Android Studio or `sdkmanager` |
+| JDK | 17 (Microsoft OpenJDK recommended) | https://www.microsoft.com/openjdk |
+| Visual Studio 2022 | 17.12+ (with MAUI workload) | https://visualstudio.microsoft.com/ |
 | ngrok or VS Dev Tunnels | Latest | https://ngrok.com / built into VS 2022 |
+
+**Environment variables required for CLI builds:**
+
+```powershell
+$env:ANDROID_HOME = "C:\Users\<you>\AppData\Local\Android\Sdk"
+$env:JAVA_HOME   = "C:\Program Files\Microsoft\jdk-17.x.x-hotspot"
+```
 
 ---
 
@@ -27,11 +35,19 @@ git clone <repo-url>
 cd food-manager
 
 # Restore all NuGet packages
-dotnet restore src/FoodManager.sln
+dotnet restore
 
-# Build the entire solution
-dotnet build src/FoodManager.sln
+# Build the API and tests
+dotnet build src/FoodManager.Api/FoodManager.Api.csproj
+dotnet build tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj
+
+# Build the MAUI Android app
+dotnet build src/FoodManager.Mobile/FoodManager.Mobile.csproj -f net10.0-android `
+    -p:AndroidSdkDirectory="$env:ANDROID_HOME" `
+    -p:EmbedAssembliesIntoApk=true
 ```
+
+> **Note**: `EmbedAssembliesIntoApk=true` is required when installing via `adb install` directly. Omit it if using `dotnet build -t:Run` (which handles Fast Deployment automatically).
 
 ---
 
@@ -42,9 +58,11 @@ cd src/FoodManager.Api
 dotnet run
 ```
 
-The API starts at `https://localhost:7001` (HTTPS) and `http://localhost:5001` (HTTP).
+The API starts at `http://localhost:5000` (HTTP) by default (no `launchSettings.json` — port is the .NET default).
 
-SignalR hub is available at: `https://localhost:7001/hubs/shopping`
+SignalR hub is available at: `http://localhost:5000/hubs/shopping`
+
+Swagger UI (development only): `http://localhost:5000/swagger`
 
 **Expose the API publicly for voice webhook testing** (choose one):
 
@@ -61,34 +79,53 @@ ngrok http https://localhost:7001
 
 ## 3. Run the MAUI App (Android)
 
-### Connect an Android device or emulator
+### Option A: Physical device
 
-Ensure at least one of the following is available:
-- Physical Android device (API 29+) with USB debugging enabled, connected via USB
-- Android Emulator (API 29+) started via AVD Manager
-
-### Run from Visual Studio
-
-1. Open `src/FoodManager.sln` in Visual Studio 2022
-2. Set **FoodManager.Mobile** as the startup project
-3. Select the Android device/emulator from the device dropdown
-4. Press **F5** to build and deploy
-
-### Run from CLI
+Connect an Android device (API 29+) with USB debugging enabled. Run:
 
 ```powershell
-cd src/FoodManager.Mobile
-dotnet build -f net9.0-android -c Debug
-# Deploy manually via ADB or use Visual Studio for hot reload support
+dotnet build src/FoodManager.Mobile/FoodManager.Mobile.csproj -f net10.0-android `
+    -p:AndroidSdkDirectory="$env:ANDROID_HOME" -t:Run
 ```
 
-**Update the API base URL in the MAUI app** before running:
+### Option B: Android Emulator (CLI)
 
-Edit `src/FoodManager.Mobile/Services/SignalRService.cs` and `JsonShoppingListService.cs`:
-```csharp
-// Replace with your local or ngrok URL
-private const string ApiBaseUrl = "https://localhost:7001";
+Create and start an emulator if one doesn't exist:
+
+```powershell
+# Install required SDK components
+& "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.exe" `
+    "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64" "build-tools;35.0.0"
+
+# Create AVD
+& "$env:ANDROID_HOME\cmdline-tools\latest\bin\avdmanager.exe" create avd `
+    -n FoodManager_API35 -k "system-images;android-35;google_apis;x86_64" --device "pixel_6" --force
+
+# Start emulator (in a separate terminal)
+& "$env:ANDROID_HOME\emulator\emulator.exe" -avd FoodManager_API35 -no-snapshot-save
+
+# Wait for boot
+& "$env:ANDROID_HOME\platform-tools\adb.exe" wait-for-device shell `
+    "while [ '$(getprop sys.boot_completed)' != '1' ]; do sleep 1; done"
 ```
+
+Then install:
+
+```powershell
+dotnet build src/FoodManager.Mobile/FoodManager.Mobile.csproj -f net10.0-android `
+    -p:AndroidSdkDirectory="$env:ANDROID_HOME" -p:EmbedAssembliesIntoApk=true
+
+& "$env:ANDROID_HOME\platform-tools\adb.exe" install -r `
+    "src\FoodManager.Mobile\bin\Debug\net10.0-android\com.foodmanager.mobile-Signed.apk"
+
+# Launch
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell monkey `
+    -p com.foodmanager.mobile -c android.intent.category.LAUNCHER 1
+```
+
+### Android emulator API URL
+
+The emulator reaches the host machine at `10.0.2.2` (not `localhost`). The app is pre-configured to connect SignalR at `http://10.0.2.2:5000/hubs/shopping` and the Settings page defaults the API base URL to `http://10.0.2.2:5000`.
 
 ---
 
@@ -131,12 +168,14 @@ private const string ApiBaseUrl = "https://localhost:7001";
 ## 6. Run Tests
 
 ```powershell
-# Run all unit tests
-dotnet test src/FoodManager.sln
+# Run all unit tests (49 tests, all pass)
+dotnet test tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj
 
 # Run with verbose output
-dotnet test src/FoodManager.sln --logger "console;verbosity=detailed"
+dotnet test tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj --logger "console;verbosity=detailed"
 ```
+
+> **Note**: `FoodManager.Mobile.Tests` project exists but has no tests written yet (Mobile ViewModel tests are pending — see tasks T040, T045–T048, T055, T067).
 
 ---
 
@@ -189,9 +228,11 @@ Copy-Item src/FoodManager.Api/Data/seed/categories.json   src/FoodManager.Api/Da
 
 | Resource | URL |
 |----------|-----|
-| API (HTTPS) | `https://localhost:7001` |
-| API (HTTP) | `http://localhost:5001` |
-| SignalR Hub | `https://localhost:7001/hubs/shopping` |
-| Alexa Webhook | `POST https://localhost:7001/api/alexa` |
-| Google Webhook | `POST https://localhost:7001/api/google` |
-| Shopping List REST | `GET/POST https://localhost:7001/api/shopping-list` |
+| API (HTTP) | `http://localhost:5000` |
+| Swagger UI | `http://localhost:5000/swagger` |
+| SignalR Hub | `http://localhost:5000/hubs/shopping` |
+| Alexa Webhook | `POST http://localhost:5000/api/alexa` |
+| Google Webhook | `POST http://localhost:5000/api/google` |
+| From Android emulator | Replace `localhost` with `10.0.2.2` |
+
+> **No HTTPS locally**: there is no `launchSettings.json`; the API binds to `http://localhost:5000` by default. Configure HTTPS and a proper port in `appsettings.json` for staging/production.

@@ -4,7 +4,7 @@
 
 **Prerequisites**: [plan.md](plan.md) · [spec.md](spec.md) · [research.md](research.md) · [data-model.md](data-model.md) · [contracts/](contracts/)
 
-**Stack**: .NET MAUI (Android · net9.0-android) + ASP.NET Core Web API + CommunityToolkit.Mvvm + SignalR + Alexa.NET + System.Text.Json (no database)
+**Stack**: .NET MAUI (Android · net10.0-android) + ASP.NET Core Web API + CommunityToolkit.Mvvm + SignalR + Alexa.NET + Newtonsoft.Json (via `Microsoft.AspNetCore.Mvc.NewtonsoftJson`) + System.Text.Json (no database)
 
 **Tests**: Included per Constitution III (Test-First is NON-NEGOTIABLE). Unit tests for all ViewModels and services. Tests written before implementation within each phase.
 
@@ -20,14 +20,14 @@
 
 **Purpose**: Create the solution skeleton, all project files, and install all NuGet packages. No implementation yet.
 
-- [X] T001 Create FoodManager.sln solution file at repository root and add all projects to it — `FoodManager.sln`
-- [X] T002 Create FoodManager.Shared class library (net9.0) at `src/FoodManager.Shared/FoodManager.Shared.csproj`
-- [X] T003 [P] Create FoodManager.Api ASP.NET Core Web API project (net9.0) at `src/FoodManager.Api/FoodManager.Api.csproj`
-- [X] T004 [P] Create FoodManager.Mobile .NET MAUI project with `<TargetFrameworks>net9.0-android</TargetFrameworks>` at `src/FoodManager.Mobile/FoodManager.Mobile.csproj`
-- [X] T005 [P] Create FoodManager.Mobile.Tests xUnit project (net9.0) at `tests/FoodManager.Mobile.Tests/FoodManager.Mobile.Tests.csproj`
-- [X] T006 [P] Create FoodManager.Api.Tests xUnit project (net9.0) at `tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj`
+- [X] T001 Create FoodManager.slnx solution file at repository root and add all projects to it — `FoodManager.slnx`
+- [X] T002 Create FoodManager.Shared class library (net10.0) at `src/FoodManager.Shared/FoodManager.Shared.csproj`
+- [X] T003 [P] Create FoodManager.Api ASP.NET Core Web API project (net10.0) at `src/FoodManager.Api/FoodManager.Api.csproj`
+- [X] T004 [P] Create FoodManager.Mobile .NET MAUI project with `<TargetFrameworks>net10.0-android</TargetFrameworks>` at `src/FoodManager.Mobile/FoodManager.Mobile.csproj`
+- [X] T005 [P] Create FoodManager.Mobile.Tests xUnit project (net10.0) at `tests/FoodManager.Mobile.Tests/FoodManager.Mobile.Tests.csproj`
+- [X] T006 [P] Create FoodManager.Api.Tests xUnit project (net10.0) at `tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj`
 - [X] T007 Add project references: Api → Shared, Mobile → Shared, Mobile.Tests → Mobile, Api.Tests → Api — all `.csproj` files
-- [X] T008 Add NuGet packages to FoodManager.Api: `Alexa.NET`, `Microsoft.AspNetCore.SignalR` (built-in), `Moq` (tests) — `src/FoodManager.Api/FoodManager.Api.csproj`
+- [X] T008 Add NuGet packages to FoodManager.Api: `Alexa.NET`, `Microsoft.AspNetCore.Mvc.NewtonsoftJson` (required for Alexa.NET Newtonsoft deserialization), `Microsoft.AspNetCore.SignalR` (built-in), `Moq` (tests) — `src/FoodManager.Api/FoodManager.Api.csproj`
 - [X] T009 [P] Add NuGet packages to FoodManager.Mobile: `CommunityToolkit.Mvvm`, `Microsoft.AspNetCore.SignalR.Client` — `src/FoodManager.Mobile/FoodManager.Mobile.csproj`
 - [X] T010 [P] Add NuGet packages to test projects: `xunit`, `xunit.runner.visualstudio`, `Moq`, `Microsoft.NET.Test.Sdk` — both `tests/*/**.csproj` files
 
@@ -171,7 +171,26 @@
 - [X] T074 [P] Add duplicate item detection in `JsonShoppingListService.AddAsync` — if an item with the same name (case-insensitive) already exists, return a `DuplicateItemResult` discriminated union result; `ShoppingListViewModel` surfaces a toast/alert for user resolution — `src/FoodManager.Mobile/Services/JsonShoppingListService.cs`
 - [X] T075 [P] Add global API error handling middleware to `Program.cs` — catch unhandled exceptions, return RFC 7807 problem detail JSON, log error; Alexa/Google controllers catch specific errors and return spoken error responses rather than 500s — `src/FoodManager.Api/Program.cs`
 - [X] T076 [P] Add `appsettings.json` with `GoogleWebhook:SharedSecret`, `Alexa:SkillId`, and `DataStore:BasePath` entries; read values in controllers and `JsonShoppingListRepository` via `IConfiguration` — `src/FoodManager.Api/appsettings.json`
-- [ ] T077 Run `quickstart.md` validation — `dotnet build FoodManager.sln`, `dotnet test`, deploy to Android emulator, exercise all 5 user story acceptance scenarios, verify no build warnings or test failures
+- [X] T077 Run `quickstart.md` validation — `dotnet build`, `dotnet test` (49/49 pass), deploy to Android emulator (API 35 x86_64), exercise all 5 user story acceptance scenarios, verify no build warnings or test failures
+
+---
+
+## Phase 9: Bug Fixes (Post-Implementation)
+
+**Purpose**: Defects discovered during end-to-end testing on .NET 10 / MAUI 10 and live emulator validation.
+
+- [X] T078 Fix MAUI 10 breaking change — `UseMaui()` renamed/removed; replace with `UseMauiApp<App>()` — `src/FoodManager.Mobile/MauiProgram.cs`
+- [X] T079 Fix Alexa endpoint 500 — `Alexa.NET` uses Newtonsoft.Json attributes; add `Microsoft.AspNetCore.Mvc.NewtonsoftJson` package and call `.AddNewtonsoftJson()` in `Program.cs` — `src/FoodManager.Api/FoodManager.Api.csproj` and `src/FoodManager.Api/Program.cs`
+- [X] T080 Fix Google `HandleEditItemAsync` using wrong parameter key `"quantity"` — Dialogflow sends `"number"`; update key and corresponding unit test — `src/FoodManager.Api/Controllers/GoogleController.cs` and `tests/FoodManager.Api.Tests/GoogleControllerTests.cs`
+- [X] T081 Fix `AlexaRequestValidator.IsTimestampValid` — missing `Math.Abs` allows future timestamps to always pass; wrap difference with `Math.Abs` — `src/FoodManager.Api/Controllers/AlexaRequestValidator.cs`
+- [X] T082 Fix seed data not persisted — `SeedAsync` in `JsonShoppingListService` and `JsonCategoryService` did not call `WriteAsync`; add `await WriteAsync(store)` after seeding — `src/FoodManager.Mobile/Services/JsonShoppingListService.cs` and `JsonCategoryService.cs`
+- [X] T083 Fix `JsonCategoryService.DeleteAsync` — no system-default guard and no orphan-item reassignment; add `IsSystemDefault` check throwing `InvalidOperationException` and `ReassignItemsAsync` moving orphaned items to Uncategorized — `src/FoodManager.Mobile/Services/JsonCategoryService.cs`
+- [X] T084 Fix Alexa and Google controllers setting `Id = Guid.NewGuid()` on new items — bypasses repository ID assignment; remove explicit Id — `src/FoodManager.Api/Controllers/AlexaController.cs` and `GoogleController.cs`
+- [X] T085 Fix `AddEditItemViewModel` using `Guid.Empty` as fallback CategoryId — items with no category selected become invisible in grouped list; use `UncategorizedId` (`00000000-0009-0009-0009-000000000000`) — `src/FoodManager.Mobile/ViewModels/AddEditItemViewModel.cs`
+- [X] T086 Fix `ShoppingListPage` `CheckedChanged` double-toggle — `RebuildGroups()` re-binds checkboxes and re-fires `CheckedChanged`, cancelling the toggle; add guard `e.Value != item.IsPurchased` — `src/FoodManager.Mobile/Views/ShoppingListPage.xaml.cs`
+- [X] T087 Fix shopping list item rows not navigating to edit — `EditItemCommand` exists in ViewModel but no tap handler wired in XAML; add `TapGestureRecognizer` bound to `EditItemCommand` on the item `Grid` — `src/FoodManager.Mobile/Views/ShoppingListPage.xaml`
+- [X] T088 Fix category not pre-selected in Edit Item — race condition between `LoadCategoriesAsync` (called from `OnAppearing`) clearing the collection after `LoadItemForEditAsync` sets `SelectedCategory`; store `_editingItemCategoryId` and re-apply in `LoadCategoriesAsync` after reload — `src/FoodManager.Mobile/ViewModels/AddEditItemViewModel.cs`
+- [X] T089 Add `.gitignore` — exclude `bin/`, `obj/`, `*.apk`, `*.keystore`, runtime data JSON, secrets, IDE files, `.firecrawl/` — `.gitignore`
 
 ---
 
@@ -274,7 +293,8 @@ T051 ViewModel enhance               T052 Page enhance
 | Phase 6: US4 Voice CRUD | T060–T066 | US4 |
 | Phase 7: US5 Categories | T067–T072 | US5 |
 | Phase 8: Polish | T073–T077 | — |
-| **Total** | **77 tasks** | |
+| Phase 9: Bug Fixes | T078–T089 | — |
+| **Total** | **89 tasks** | |
 
 **Parallelizable tasks**: 36 (marked [P])
 **Story-specific tasks**: 45 (T036–T072)

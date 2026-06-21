@@ -10,22 +10,24 @@ Build a voice-powered home shopping list application using .NET MAUI (Android) a
 
 ## Technical Context
 
-**Language/Version**: C# 12 / .NET 9 (latest LTS)
+**Language/Version**: C# 13 / .NET 10
 
 **Primary Dependencies**:
-- .NET MAUI (latest LTS) — cross-platform mobile UI
-- CommunityToolkit.Mvvm — MVVM source generators (ObservableProperty, RelayCommand)
+- .NET MAUI 10 (net10.0-android) — cross-platform mobile UI
+- CommunityToolkit.Mvvm 8.4.0 — MVVM source generators (ObservableProperty, RelayCommand)
 - Microsoft.AspNetCore.SignalR.Client — real-time push from API to MAUI
-- Alexa.NET — Alexa Skills Kit webhook request/response handling
-- System.Text.Json — JSON serialization (built-in, no extra NuGet)
-- ASP.NET Core Web API (minimal API style)
+- Alexa.NET 1.18.1 — Alexa Skills Kit webhook request/response handling
+- Microsoft.AspNetCore.Mvc.NewtonsoftJson 10.0.9 — required because Alexa.NET uses Newtonsoft.Json attributes; switches ASP.NET Core's JSON pipeline to Newtonsoft for the API project
+- System.Text.Json — JSON serialization in MAUI app (built-in)
+- Swashbuckle.AspNetCore 7.3.1 — Swagger UI for the API
+- ASP.NET Core Web API (controller-based)
 - xUnit + Moq — unit testing
 
 **Storage**: Embedded JSON files (no database). MAUI reads/writes `FileSystem.AppDataDirectory/shopping-list.json` and `categories.json`; initial data seeded from embedded resources on first launch. API uses its own writable JSON store for voice-triggered mutations.
 
 **Testing**: xUnit + Moq for ViewModels, services, and API controllers
 
-**Target Platform**: Android 10+ (iOS deferred per user decision; see Complexity Tracking)
+**Target Platform**: Android 10+ / API 29+ (tested on API 35 x86_64 emulator; iOS deferred per user decision; see Complexity Tracking)
 
 **Project Type**: Mobile app (.NET MAUI) + Web API (ASP.NET Core)
 
@@ -108,8 +110,9 @@ src/
 │   ├── Program.cs
 │   ├── Controllers/
 │   │   ├── AlexaController.cs
+│   │   ├── AlexaRequestValidator.cs
 │   │   ├── GoogleController.cs
-│   │   └── ShoppingListController.cs
+│   │   └── GoogleWebhookAuthFilter.cs
 │   ├── Hubs/
 │   │   └── ShoppingHub.cs
 │   ├── Models/
