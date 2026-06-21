@@ -1,6 +1,5 @@
 using FoodManager.Mobile.Services;
 using FoodManager.Mobile.ViewModels;
-using Microsoft.Extensions.Logging;
 
 namespace FoodManager.Mobile;
 
@@ -10,11 +9,7 @@ public static class MauiProgram
     {
         var builder = MauiApp.CreateBuilder();
         builder
-            .UseMaui();
-
-#if DEBUG
-        builder.Logging.AddDebug();
-#endif
+            .UseMauiApp<App>();
 
         // Services — JsonShoppingListService/JsonCategoryService use injectable file paths (T049/T050/T054)
         builder.Services.AddSingleton<IShoppingListService>(_ =>

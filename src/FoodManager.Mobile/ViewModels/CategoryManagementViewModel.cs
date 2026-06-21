@@ -73,14 +73,14 @@ public partial class CategoryManagementViewModel : ObservableObject
     {
         if (category.IsSystemDefault)
         {
-            await Shell.Current.DisplayAlert(
+            await Shell.Current.DisplayAlertAsync(
                 "Cannot Delete",
                 $"'{category.Name}' is a system category and cannot be deleted.",
                 "OK");
             return;
         }
 
-        var confirm = await Shell.Current.DisplayAlert(
+        var confirm = await Shell.Current.DisplayAlertAsync(
             "Delete Category",
             $"Delete '{category.Name}'? Items will be moved to Uncategorized.",
             "Delete",

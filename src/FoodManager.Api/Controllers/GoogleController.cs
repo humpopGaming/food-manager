@@ -65,7 +65,6 @@ public class GoogleController : ControllerBase
 
         var item = new ShoppingItem
         {
-            Id = Guid.NewGuid(),
             Name = itemName,
             Quantity = quantity,
             Unit = parameters.GetValueOrDefault("unit"),
@@ -98,7 +97,7 @@ public class GoogleController : ControllerBase
         var categoryName = await _categorizationService.SuggestCategoryAsync(newName ?? oldName);
         var category = await _categoryRepository.GetByNameAsync(categoryName);
 
-        var quantityStr = parameters.GetValueOrDefault("quantity");
+        var quantityStr = parameters.GetValueOrDefault("number");
         var unit = parameters.GetValueOrDefault("unit");
         decimal? quantity = decimal.TryParse(quantityStr, out var q) ? q : existing.Quantity;
 

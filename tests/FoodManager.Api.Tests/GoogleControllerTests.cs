@@ -161,7 +161,7 @@ public class GoogleControllerTests
                  .ReturnsAsync((ShoppingItem i) => i);
 
         var result = await _controller.Post(
-            BuildRequest("Edit Item", new() { ["item"] = "milk", ["quantity"] = "2", ["unit"] = "litres" }));
+            BuildRequest("Edit Item", new() { ["item"] = "milk", ["number"] = "2", ["unit"] = "litres" }));
 
         Assert.IsType<OkObjectResult>(result);
         _mockRepo.Verify(r => r.UpdateAsync(It.Is<ShoppingItem>(i =>

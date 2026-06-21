@@ -64,7 +64,7 @@ public partial class ShoppingListViewModel : ObservableObject
             // Connect to hub — silently ignore if API is unavailable (offline mode)
             if (!_signalRService.IsConnected)
             {
-                try { await _signalRService.ConnectAsync("http://localhost:5000/hubs/shopping"); }
+                try { await _signalRService.ConnectAsync("http://10.0.2.2:5000/hubs/shopping"); }
                 catch { IsOffline = true; }
             }
         }
