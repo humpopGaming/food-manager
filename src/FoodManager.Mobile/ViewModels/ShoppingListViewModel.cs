@@ -11,28 +11,28 @@ public partial class ShoppingListViewModel : ObservableObject
 {
     private readonly IShoppingListService _shoppingListService;
     private readonly ICategoryService _categoryService;
+    private readonly IAiCategorizationService _aiService;
     private readonly ISignalRService _signalRService;
 
-    // Flat backing list for SignalR delta updates
     private readonly List<ShoppingItem> _allItems = [];
     private List<Category> _allCategories = [];
 
-    [ObservableProperty]
-    private bool _isLoading;
+    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private bool _isOffline;
+    [ObservableProperty] private bool _isAddingItem;
+    [ObservableProperty] private string _newItemName = string.Empty;
 
-    [ObservableProperty]
-    private bool _isOffline;
-
-    /// <summary>Grouped items for the CollectionView (IsGrouped=True).</summary>
     public ObservableCollection<ShoppingItemGroup> GroupedItems { get; } = [];
 
     public ShoppingListViewModel(
         IShoppingListService shoppingListService,
         ICategoryService categoryService,
+        IAiCategorizationService aiService,
         ISignalRService signalRService)
     {
         _shoppingListService = shoppingListService;
         _categoryService = categoryService;
+        _aiService = aiService;
         _signalRService = signalRService;
 
         _signalRService.Closed += (_, _) => IsOffline = true;
@@ -51,7 +51,6 @@ public partial class ShoppingListViewModel : ObservableObject
             _allItems.AddRange(items);
             RebuildGroups();
 
-            // Subscribe to SignalR events (idempotent via -= then +=)
             _signalRService.ItemAdded -= OnItemAdded;
             _signalRService.ItemAdded += OnItemAdded;
             _signalRService.ItemUpdated -= OnItemUpdated;
@@ -61,7 +60,6 @@ public partial class ShoppingListViewModel : ObservableObject
             _signalRService.PurchasedCleared -= OnPurchasedCleared;
             _signalRService.PurchasedCleared += OnPurchasedCleared;
 
-            // Connect to hub — silently ignore if API is unavailable (offline mode)
             if (!_signalRService.IsConnected)
             {
                 try { await _signalRService.ConnectAsync("http://10.0.2.2:5000/hubs/shopping"); }
@@ -70,6 +68,55 @@ public partial class ShoppingListViewModel : ObservableObject
         }
         finally { IsLoading = false; }
     }
+
+    // ── Inline add ─────────────────────────────────────────────────────────────
+
+    [RelayCommand]
+    private void StartAddItem()
+    {
+        NewItemName = string.Empty;
+        IsAddingItem = true;
+    }
+
+    [RelayCommand]
+    private void CancelAddItem()
+    {
+        IsAddingItem = false;
+        NewItemName = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task CommitAddItemAsync()
+    {
+        var name = NewItemName.Trim();
+        IsAddingItem = false;
+        NewItemName = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        // AI category suggestion (mocked)
+        var suggestedCategoryName = await _aiService.SuggestCategoryAsync(name);
+        var category = _allCategories.FirstOrDefault(c =>
+            string.Equals(c.Name, suggestedCategoryName, StringComparison.OrdinalIgnoreCase))
+            ?? _allCategories.FirstOrDefault(c =>
+                string.Equals(c.Name, "Uncategorized", StringComparison.OrdinalIgnoreCase))
+            ?? _allCategories.FirstOrDefault();
+
+        var item = new ShoppingItem
+        {
+            Name = name,
+            CategoryId = category?.Id ?? Guid.Empty,
+            Source = ItemSource.Manual,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
+
+        var added = await _shoppingListService.AddAsync(item);
+        _allItems.Add(added);
+        RebuildGroups();
+    }
+
+    // ── Item interactions ──────────────────────────────────────────────────────
 
     [RelayCommand]
     private async Task TogglePurchasedAsync(ShoppingItem item)
@@ -98,18 +145,14 @@ public partial class ShoppingListViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task NavigateToAddItemAsync() =>
-        Shell.Current.GoToAsync("AddEditItem");
-
-    [RelayCommand]
     private Task EditItemAsync(ShoppingItem item) =>
         Shell.Current.GoToAsync($"AddEditItem?itemId={item.Id}");
 
-    // ── SignalR event handlers ─────────────────────────────────────────────────
+    // ── SignalR handlers ───────────────────────────────────────────────────────
 
     private void OnItemAdded(object? sender, ShoppingItemDto dto)
     {
-        if (_allItems.Any(i => i.Id == dto.Id)) return; // guard duplicate
+        if (_allItems.Any(i => i.Id == dto.Id)) return;
         _allItems.Add(DtoToModel(dto));
         RebuildGroups();
     }
@@ -133,7 +176,7 @@ public partial class ShoppingListViewModel : ObservableObject
         RebuildGroups();
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    // ── Helpers ────────────────────────────────────────────────────────────────
 
     private void RebuildGroups()
     {

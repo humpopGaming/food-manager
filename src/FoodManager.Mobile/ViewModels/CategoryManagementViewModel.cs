@@ -9,18 +9,20 @@ namespace FoodManager.Mobile.ViewModels;
 public partial class CategoryManagementViewModel : ObservableObject
 {
     private readonly ICategoryService _categoryService;
+    private readonly IShoppingListService _shoppingListService;
 
-    [ObservableProperty]
-    private bool _isLoading;
+    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private bool _isAddingCategory;
+    [ObservableProperty] private string _newCategoryName = string.Empty;
 
-    [ObservableProperty]
-    private string _newCategoryName = string.Empty;
+    public ObservableCollection<CategoryRowViewModel> Categories { get; } = [];
 
-    public ObservableCollection<Category> Categories { get; } = [];
-
-    public CategoryManagementViewModel(ICategoryService categoryService)
+    public CategoryManagementViewModel(
+        ICategoryService categoryService,
+        IShoppingListService shoppingListService)
     {
         _categoryService = categoryService;
+        _shoppingListService = shoppingListService;
     }
 
     [RelayCommand]
@@ -31,66 +33,84 @@ public partial class CategoryManagementViewModel : ObservableObject
         {
             var cats = await _categoryService.GetAllOrderedAsync();
             Categories.Clear();
-            foreach (var c in cats) Categories.Add(c);
+            foreach (var c in cats)
+                Categories.Add(new CategoryRowViewModel(c, CommitRenameAsync));
         }
         finally { IsLoading = false; }
     }
 
-    [RelayCommand]
-    private async Task AddCategoryAsync()
-    {
-        if (string.IsNullOrWhiteSpace(NewCategoryName)) return;
+    // ── Add category ──────────────────────────────────────────────────────────
 
-        var category = new Category
-        {
-            Name = NewCategoryName.Trim(),
-            IsSystemDefault = false,
-            CreatedAt = DateTimeOffset.UtcNow
-        };
-        var added = await _categoryService.AddAsync(category);
-        Categories.Add(added);
+    [RelayCommand]
+    private void StartAddCategory()
+    {
+        NewCategoryName = string.Empty;
+        IsAddingCategory = true;
+    }
+
+    [RelayCommand]
+    private void CancelAddCategory()
+    {
+        IsAddingCategory = false;
         NewCategoryName = string.Empty;
     }
 
     [RelayCommand]
-    private async Task RenameCategoryAsync(Category category)
+    private async Task CommitAddCategoryAsync()
     {
-        var result = await Shell.Current.DisplayPromptAsync(
-            "Rename Category",
-            "Enter a new name:",
-            initialValue: category.Name);
+        var name = NewCategoryName.Trim();
+        IsAddingCategory = false;
+        NewCategoryName = string.Empty;
 
-        if (string.IsNullOrWhiteSpace(result)) return;
+        if (string.IsNullOrWhiteSpace(name)) return;
 
-        var renamed = category with { Name = result.Trim() };
-        var updated = await _categoryService.UpdateAsync(renamed);
-        var idx = Categories.IndexOf(category);
-        if (idx >= 0) Categories[idx] = updated;
+        var category = new Category
+        {
+            Name = name,
+            IsSystemDefault = false,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        var added = await _categoryService.AddAsync(category);
+        Categories.Add(new CategoryRowViewModel(added, CommitRenameAsync));
     }
 
-    [RelayCommand]
-    private async Task DeleteCategoryAsync(Category category)
+    // ── Rename (inline) ───────────────────────────────────────────────────────
+
+    private async Task CommitRenameAsync(CategoryRowViewModel row)
     {
-        if (category.IsSystemDefault)
-        {
-            await Shell.Current.DisplayAlertAsync(
-                "Cannot Delete",
-                $"'{category.Name}' is a system category and cannot be deleted.",
-                "OK");
+        var renamed = row.Category with { Name = row.EditingName.Trim() };
+        var updated = await _categoryService.UpdateAsync(renamed);
+        row.Category = updated;
+    }
+
+    // ── Delete ────────────────────────────────────────────────────────────────
+
+    [RelayCommand]
+    private async Task DeleteCategoryAsync(CategoryRowViewModel row)
+    {
+        var category = row.Category;
+
+        if (string.Equals(category.Name, "Uncategorized", StringComparison.OrdinalIgnoreCase))
             return;
-        }
+
+        // Check if any items live under this category
+        var items = await _shoppingListService.GetAllAsync();
+        var itemsInCategory = items.Where(i => i.CategoryId == category.Id).ToList();
+
+        string message = itemsInCategory.Count > 0
+            ? $"'{category.Name}' has {itemsInCategory.Count} item(s). They will move to Uncategorized. Delete anyway?"
+            : $"Delete '{category.Name}'?";
 
         var confirm = await Shell.Current.DisplayAlertAsync(
-            "Delete Category",
-            $"Delete '{category.Name}'? Items will be moved to Uncategorized.",
-            "Delete",
-            "Cancel");
+            "Delete Category", message, "Delete", "Cancel");
 
         if (!confirm) return;
 
         await _categoryService.DeleteAsync(category.Id);
-        Categories.Remove(category);
+        Categories.Remove(row);
     }
+
+    // ── Reorder ───────────────────────────────────────────────────────────────
 
     [RelayCommand]
     private async Task ReorderAsync(IList<Guid> orderedIds)
@@ -98,6 +118,7 @@ public partial class CategoryManagementViewModel : ObservableObject
         await _categoryService.ReorderAsync(orderedIds);
         var cats = await _categoryService.GetAllOrderedAsync();
         Categories.Clear();
-        foreach (var c in cats) Categories.Add(c);
+        foreach (var c in cats)
+            Categories.Add(new CategoryRowViewModel(c, CommitRenameAsync));
     }
 }

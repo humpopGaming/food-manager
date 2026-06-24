@@ -2,6 +2,17 @@ using System.Globalization;
 
 namespace FoodManager.Mobile.Converters;
 
+/// <summary>Converts bool IsPurchased → red text color or default.</summary>
+public class BoolToTextColorConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => value is true ? Color.FromArgb("#D32F2F") : Application.Current!.RequestedTheme == AppTheme.Dark
+            ? Colors.White : Colors.Black;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
 /// <summary>Converts bool IsPurchased → TextDecorations.Strikethrough or None.</summary>
 public class BoolToStrikethroughConverter : IValueConverter
 {
