@@ -94,7 +94,9 @@ public class LocalShoppingListService : IShoppingListService
         using var stream = await FileSystem.OpenAppPackageFileAsync(FileName);
         using var reader = new StreamReader(stream);
         var json = await reader.ReadToEndAsync();
-        return JsonSerializer.Deserialize<ShoppingListStore>(json, _options) ?? new ShoppingListStore();
+        var store = JsonSerializer.Deserialize<ShoppingListStore>(json, _options) ?? new ShoppingListStore();
+        await WriteAsync(store);
+        return store;
     }
 
     private static async Task WriteAsync(ShoppingListStore store)

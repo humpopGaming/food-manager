@@ -15,6 +15,7 @@
             <converters:BoolToOpacityConverter x:Key="BoolToOpacityConverter" />
             <converters:NullToBoolConverter x:Key="NullToBoolConverter" />
             <converters:BoolToStringConverter x:Key="BoolToStringConverter" />
+            <converters:BoolToTextColorConverter x:Key="BoolToTextColorConverter" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

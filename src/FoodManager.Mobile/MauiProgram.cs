@@ -1,6 +1,5 @@
 using FoodManager.Mobile.Services;
 using FoodManager.Mobile.ViewModels;
-using Microsoft.Extensions.Logging;
 
 namespace FoodManager.Mobile;
 
@@ -10,11 +9,7 @@ public static class MauiProgram
     {
         var builder = MauiApp.CreateBuilder();
         builder
-            .UseMaui();
-
-#if DEBUG
-        builder.Logging.AddDebug();
-#endif
+            .UseMauiApp<App>();
 
         // Services — JsonShoppingListService/JsonCategoryService use injectable file paths (T049/T050/T054)
         builder.Services.AddSingleton<IShoppingListService>(_ =>
@@ -30,18 +25,29 @@ public static class MauiProgram
 
         builder.Services.AddSingleton<IAiCategorizationService, MockAiCategorizationService>();
         builder.Services.AddSingleton<ISignalRService, SignalRService>();
+        builder.Services.AddSingleton<Services.AppSettingsService>();
 
         // ViewModels
-        builder.Services.AddTransient<ShoppingListViewModel>();
+        builder.Services.AddTransient<ShoppingListViewModel>(sp =>
+            new ShoppingListViewModel(
+                sp.GetRequiredService<IShoppingListService>(),
+                sp.GetRequiredService<ICategoryService>(),
+                sp.GetRequiredService<IAiCategorizationService>(),
+                sp.GetRequiredService<ISignalRService>()));
         builder.Services.AddTransient<AddEditItemViewModel>();
-        builder.Services.AddTransient<CategoryManagementViewModel>();
+        builder.Services.AddTransient<CategoryManagementViewModel>(sp =>
+            new CategoryManagementViewModel(
+                sp.GetRequiredService<ICategoryService>(),
+                sp.GetRequiredService<IShoppingListService>()));
         builder.Services.AddTransient<SettingsViewModel>();
+        builder.Services.AddTransient<SettingDetailViewModel>();
 
         // Pages
         builder.Services.AddTransient<Views.ShoppingListPage>();
         builder.Services.AddTransient<Views.AddEditItemPage>();
         builder.Services.AddTransient<Views.CategoryManagementPage>();
         builder.Services.AddTransient<Views.SettingsPage>();
+        builder.Services.AddTransient<Views.SettingDetailPage>();
 
         return builder.Build();
     }

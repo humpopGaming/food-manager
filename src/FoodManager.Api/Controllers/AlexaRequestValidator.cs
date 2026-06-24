@@ -13,5 +13,5 @@ public static class AlexaRequestValidator
     /// Returns true if the request timestamp is within the allowed window.
     /// </summary>
     public static bool IsTimestampValid(DateTime timestamp)
-        => (DateTime.UtcNow - timestamp).TotalSeconds <= MaxAgeSeconds;
+        => Math.Abs((DateTime.UtcNow - timestamp).TotalSeconds) <= MaxAgeSeconds;
 }

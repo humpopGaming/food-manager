@@ -131,7 +131,6 @@ public class AlexaController : ControllerBase
 
         var item = new ShoppingItem
         {
-            Id = Guid.NewGuid(),
             Name = itemName,
             Quantity = quantity,
             Unit = GetSlotValue(intentRequest, "unit"),

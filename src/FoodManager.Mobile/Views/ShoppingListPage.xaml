@@ -6,16 +6,12 @@
     xmlns:vm="clr-namespace:FoodManager.Mobile.ViewModels"
     xmlns:models="clr-namespace:FoodManager.Shared.Models;assembly=FoodManager.Shared"
     x:DataType="vm:ShoppingListViewModel"
-    Title="Shopping List">
+    NavigationPage.HasNavigationBar="False"
+    Shell.NavBarIsVisible="False">
 
-    <ContentPage.ToolbarItems>
-        <ToolbarItem Text="+" Command="{Binding NavigateToAddItemCommand}" />
-        <ToolbarItem Text="Clear Done" Command="{Binding ClearPurchasedCommand}" />
-    </ContentPage.ToolbarItems>
+    <Grid RowDefinitions="Auto,*,Auto">
 
-    <Grid RowDefinitions="Auto,*">
-
-        <!-- Offline banner (T073) -->
+        <!-- Offline banner -->
         <Border
             Grid.Row="0"
             BackgroundColor="#FFA500"
@@ -32,9 +28,10 @@
             HorizontalOptions="Center"
             VerticalOptions="Center" />
 
-        <!-- Grouped shopping list (T051/T052) -->
+        <!-- Grouped shopping list -->
         <CollectionView
             Grid.Row="1"
+            x:Name="ItemsCollection"
             IsVisible="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}"
             ItemsSource="{Binding GroupedItems}"
             IsGrouped="True">
@@ -53,25 +50,40 @@
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="models:ShoppingItem">
                     <SwipeView>
+                        <!-- Swipe left → delete -->
                         <SwipeView.RightItems>
                             <SwipeItems>
                                 <SwipeItem
                                     Text="Delete"
-                                    BackgroundColor="Red"
+                                    BackgroundColor="{StaticResource DangerColor}"
                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=DeleteItemCommand}"
                                     CommandParameter="{Binding .}" />
                             </SwipeItems>
                         </SwipeView.RightItems>
 
-                        <Grid Padding="16,10" ColumnDefinitions="Auto,*,Auto"
-                              ColumnSpacing="8">
-                            <CheckBox
-                                Grid.Column="0"
-                                IsChecked="{Binding IsPurchased}"
-                                CheckedChanged="OnCheckBoxCheckedChanged" />
-                            <StackLayout Grid.Column="1" VerticalOptions="Center" Spacing="2">
+                        <!-- Swipe right → mark collected -->
+                        <SwipeView.LeftItems>
+                            <SwipeItems>
+                                <SwipeItem
+                                    Text="Collected"
+                                    BackgroundColor="#4CAF50"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=TogglePurchasedCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </SwipeItems>
+                        </SwipeView.LeftItems>
+
+                        <Grid Padding="16,12" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                              BackgroundColor="Transparent">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=TogglePurchasedCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </Grid.GestureRecognizers>
+
+                            <StackLayout Grid.Column="0" VerticalOptions="Center" Spacing="2">
                                 <Label Text="{Binding Name}"
                                        TextDecorations="{Binding IsPurchased, Converter={StaticResource BoolToStrikethroughConverter}}"
+                                       TextColor="{Binding IsPurchased, Converter={StaticResource BoolToTextColorConverter}}"
                                        Opacity="{Binding IsPurchased, Converter={StaticResource BoolToOpacityConverter}}"
                                        FontSize="Medium" />
                                 <Label IsVisible="{Binding Quantity, Converter={StaticResource NullToBoolConverter}}"
@@ -86,24 +98,76 @@
                                     </Label.FormattedText>
                                 </Label>
                             </StackLayout>
+
+                            <!-- Edit pencil icon — blocks tap from propagating to toggle -->
                             <Label
-                                Grid.Column="2"
-                                Text="›"
+                                Grid.Column="1"
+                                Text="✏"
                                 VerticalOptions="Center"
-                                TextColor="{StaticResource Gray400}" />
+                                FontSize="18"
+                                TextColor="{StaticResource Gray400}">
+                                <Label.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=EditItemCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </Label.GestureRecognizers>
+                            </Label>
                         </Grid>
                     </SwipeView>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
 
             <CollectionView.EmptyView>
-                <Label Text="No items yet. Tap + to add your first item."
+                <Label Text="No items yet. Tap Add Item below to get started."
                        HorizontalOptions="Center"
                        VerticalOptions="Center"
-                       Margin="32" />
+                       Margin="32"
+                       TextColor="{StaticResource Gray400}" />
             </CollectionView.EmptyView>
         </CollectionView>
+
+        <!-- Add Item bar at bottom -->
+        <Grid Grid.Row="2" Padding="16,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
+
+            <!-- "Add Item" button — shown when not adding -->
+            <Border
+                x:Name="AddButtonBorder"
+                IsVisible="{Binding IsAddingItem, Converter={StaticResource InvertedBoolConverter}}"
+                Stroke="{StaticResource Primary}"
+                StrokeThickness="1.5"
+                StrokeShape="RoundRectangle 8"
+                Padding="0">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding StartAddItemCommand}" />
+                </Border.GestureRecognizers>
+                <Label
+                    Text="Add Item"
+                    TextColor="{StaticResource Primary}"
+                    HorizontalOptions="Center"
+                    Padding="0,12"
+                    FontSize="Medium"
+                    FontAttributes="Bold" />
+            </Border>
+
+            <!-- Inline text entry — shown when adding -->
+            <Border
+                IsVisible="{Binding IsAddingItem}"
+                Stroke="{StaticResource Primary}"
+                StrokeThickness="1.5"
+                StrokeShape="RoundRectangle 8"
+                Padding="12,0"
+                BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
+                <Entry
+                    x:Name="AddItemEntry"
+                    Text="{Binding NewItemName}"
+                    Placeholder="Type item name and press return…"
+                    ReturnType="Done"
+                    ReturnCommand="{Binding CommitAddItemCommand}"
+                    ClearButtonVisibility="WhileEditing"
+                    FontSize="Medium" />
+            </Border>
+        </Grid>
+
     </Grid>
 
 </ContentPage>
-

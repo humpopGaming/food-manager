@@ -12,11 +12,14 @@ namespace FoodManager.Mobile.ViewModels;
 [QueryProperty(nameof(ItemId), "itemId")]
 public partial class AddEditItemViewModel : ObservableObject
 {
+    private static readonly Guid UncategorizedId = Guid.Parse("00000000-0009-0009-0009-000000000000");
+
     private readonly IShoppingListService _shoppingListService;
     private readonly ICategoryService _categoryService;
     private readonly IAiCategorizationService _aiService;
 
     private Guid? _editingId;
+    private Guid? _editingItemCategoryId;
 
     [ObservableProperty]
     private string? _itemId; // Set via Shell query parameter
@@ -66,6 +69,9 @@ public partial class AddEditItemViewModel : ObservableObject
         var cats = await _categoryService.GetAllOrderedAsync();
         Categories.Clear();
         foreach (var c in cats) Categories.Add(c);
+        // Re-apply selection after reload in case LoadItemForEditAsync ran first
+        if (_editingItemCategoryId.HasValue)
+            SelectedCategory = Categories.FirstOrDefault(c => c.Id == _editingItemCategoryId.Value);
     }
 
     [RelayCommand]
@@ -108,7 +114,7 @@ public partial class AddEditItemViewModel : ObservableObject
                     Name = ItemName.Trim(),
                     Quantity = Quantity,
                     Unit = Unit,
-                    CategoryId = SelectedCategory?.Id ?? Guid.Empty,
+                    CategoryId = SelectedCategory?.Id ?? UncategorizedId,
                     Source = ItemSource.Manual,
                     CreatedAt = DateTimeOffset.UtcNow,
                     UpdatedAt = DateTimeOffset.UtcNow
@@ -120,7 +126,7 @@ public partial class AddEditItemViewModel : ObservableObject
         }
         catch (DuplicateItemException ex)
         {
-            await Shell.Current.DisplayAlert("Duplicate Item",
+            await Shell.Current.DisplayAlertAsync("Duplicate Item",
                 $"'{ex.ItemName}' is already on your shopping list.", "OK");
         }
         finally { IsSaving = false; }
@@ -157,6 +163,8 @@ public partial class AddEditItemViewModel : ObservableObject
         ItemName = item.Name;
         Quantity = item.Quantity;
         Unit = item.Unit;
+        _editingItemCategoryId = item.CategoryId;
+        // Apply immediately if categories already loaded; LoadCategoriesAsync re-applies otherwise
         SelectedCategory = Categories.FirstOrDefault(c => c.Id == item.CategoryId);
     }
 }

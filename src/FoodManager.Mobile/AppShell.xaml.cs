@@ -8,5 +8,6 @@ public partial class AppShell : Shell
 
         Routing.RegisterRoute("AddEditItem",         typeof(Views.AddEditItemPage));
         Routing.RegisterRoute("CategoryManagement",  typeof(Views.CategoryManagementPage));
+        Routing.RegisterRoute("SettingDetail",       typeof(Views.SettingDetailPage));
     }
 }

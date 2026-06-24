@@ -1,0 +1,77 @@
+# ── Build output ──────────────────────────────────────────────────────────────
+bin/
+obj/
+out/
+publish/
+
+# ── .NET ──────────────────────────────────────────────────────────────────────
+*.user
+*.suo
+*.userosscache
+*.userprefs
+*.vs/
+.vs/
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# ── NuGet ─────────────────────────────────────────────────────────────────────
+packages/
+*.nuget.props
+*.nuget.targets
+nuget.config
+
+# ── Test results ──────────────────────────────────────────────────────────────
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+# ── MAUI / Xamarin ────────────────────────────────────────────────────────────
+*.apk
+*.aab
+*.ipa
+*.dSYM/
+*.app/
+BundleComponents/
+android/
+ios/
+maccatalyst/
+windows/
+*.keystore
+release.keystore
+
+# ── Android SDK / emulator ────────────────────────────────────────────────────
+.android/
+local.properties
+
+# ── Runtime data files (generated, not source) ────────────────────────────────
+src/FoodManager.Api/Data/shopping-list.json
+src/FoodManager.Api/Data/categories.json
+src/FoodManager.Api/Data/category-rules.json
+
+# ── Secrets / config ──────────────────────────────────────────────────────────
+appsettings.Development.json
+appsettings.Production.json
+appsettings.Local.json
+*.pfx
+*.p12
+secrets.json
+.env
+.env.*
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.idea/
+*.sln.DotSettings.user
+*.DS_Store
+Thumbs.db
+
+# ── Firecrawl / tool caches ───────────────────────────────────────────────────
+.firecrawl/
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+desktop.ini
+$RECYCLE.BIN/

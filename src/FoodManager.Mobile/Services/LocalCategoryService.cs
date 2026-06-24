@@ -51,17 +51,60 @@ public class LocalCategoryService : ICategoryService
         finally { _lock.Release(); }
     }
 
+    private static readonly Guid UncategorizedId =
+        Guid.Parse("00000000-0009-0009-0009-000000000000");
+
     public async Task DeleteAsync(Guid id)
     {
         await _lock.WaitAsync();
         try
         {
             var store = await ReadAsync();
-            if (store.Categories.RemoveAll(c => c.Id == id) == 0)
-                throw new KeyNotFoundException($"Category {id} not found.");
+            var category = store.Categories.FirstOrDefault(c => c.Id == id)
+                ?? throw new KeyNotFoundException($"Category {id} not found.");
+
+            if (category.IsSystemDefault)
+                throw new InvalidOperationException(
+                    $"Cannot delete system-default category '{category.Name}'.");
+
+            store.Categories.RemoveAll(c => c.Id == id);
             await WriteAsync(store);
         }
         finally { _lock.Release(); }
+
+        await ReassignItemsAsync(id);
+    }
+
+    private async Task ReassignItemsAsync(Guid deletedCategoryId)
+    {
+        var filePath = Path.Combine(FileSystem.AppDataDirectory, "shopping-list.json");
+        if (!File.Exists(filePath)) return;
+
+        var json = await File.ReadAllTextAsync(filePath);
+        var listStore = JsonSerializer.Deserialize<ShoppingListStore>(json, _options);
+        if (listStore is null) return;
+
+        bool changed = false;
+        for (var i = 0; i < listStore.Items.Count; i++)
+        {
+            if (listStore.Items[i].CategoryId == deletedCategoryId)
+            {
+                listStore.Items[i] = listStore.Items[i] with
+                {
+                    CategoryId = UncategorizedId,
+                    UpdatedAt = DateTimeOffset.UtcNow
+                };
+                changed = true;
+            }
+        }
+
+        if (changed)
+            await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(listStore, _options));
+    }
+
+    private sealed class ShoppingListStore
+    {
+        public List<ShoppingItem> Items { get; set; } = new();
     }
 
     public async Task ReorderAsync(IList<Guid> orderedIds)
@@ -98,7 +141,9 @@ public class LocalCategoryService : ICategoryService
         using var stream = await FileSystem.OpenAppPackageFileAsync(FileName);
         using var reader = new StreamReader(stream);
         var json = await reader.ReadToEndAsync();
-        return JsonSerializer.Deserialize<CategoryStore>(json, _options) ?? new CategoryStore();
+        var store = JsonSerializer.Deserialize<CategoryStore>(json, _options) ?? new CategoryStore();
+        await WriteAsync(store);
+        return store;
     }
 
     private static async Task WriteAsync(CategoryStore store)
