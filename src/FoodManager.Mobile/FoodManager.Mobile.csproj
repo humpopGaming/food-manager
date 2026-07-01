@@ -21,7 +21,7 @@
 
   <ItemGroup>
     <!-- App Icon -->
-    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+    <MauiIcon Include="Resources\AppIcon\appicon.png" />
 
     <!-- Splash Screen -->
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
@@ -43,10 +43,18 @@
     <MauiAsset Include="Resources\Data\category-rules.json" LogicalName="category-rules.json" />
   </ItemGroup>
 
+  <!-- On-device AI model assets -->
+  <ItemGroup>
+    <MauiAsset Include="Resources\Data\model\model.onnx" LogicalName="model/model.onnx" />
+    <MauiAsset Include="Resources\Data\model\vocab.txt" LogicalName="model/vocab.txt" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.20" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.12" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.9.172" />
   </ItemGroup>
 
   <ItemGroup>

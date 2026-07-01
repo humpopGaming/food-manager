@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("FoodManager.Mobile.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8414b5ea09cc340180d373fa8cd2b7724546a91c")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a035bc1603faf056869eb75a8e02c8e84847885c")]
 [assembly: System.Reflection.AssemblyProductAttribute("FoodManager.Mobile.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("FoodManager.Mobile.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

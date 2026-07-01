@@ -1,5 +1,6 @@
 using FoodManager.Mobile.Services;
 using FoodManager.Mobile.ViewModels;
+using FoodManager.Shared.Services;
 
 namespace FoodManager.Mobile;
 
@@ -23,8 +24,17 @@ public static class MauiProgram
                 () => FileSystem.OpenAppPackageFileAsync("categories.json"),
                 sp.GetRequiredService<IShoppingListService>()));
 
-        builder.Services.AddSingleton<IAiCategorizationService, MockAiCategorizationService>();
-        builder.Services.AddSingleton<ISignalRService, SignalRService>();
+        // Uncategorized category Id — matches the seeded entry in categories.json
+        var uncategorizedId = Guid.Parse("00000000-0009-0009-0009-000000000000");
+
+        builder.Services.AddSingleton<IEmbedder, OnnxEmbedder>();
+        builder.Services.AddSingleton<IAiCategorizationService>(sp =>
+            new EmbeddingCategorizationService(sp.GetRequiredService<IEmbedder>(), uncategorizedId));
+
+        builder.Services.AddSingleton<ICorrectionService>(_ =>
+            new SqliteCorrectionService(
+                Path.Combine(FileSystem.AppDataDirectory, "corrections.db")));
+
         builder.Services.AddSingleton<Services.AppSettingsService>();
 
         // ViewModels
@@ -33,7 +43,7 @@ public static class MauiProgram
                 sp.GetRequiredService<IShoppingListService>(),
                 sp.GetRequiredService<ICategoryService>(),
                 sp.GetRequiredService<IAiCategorizationService>(),
-                sp.GetRequiredService<ISignalRService>()));
+                sp.GetRequiredService<ICorrectionService>()));
         builder.Services.AddTransient<AddEditItemViewModel>();
         builder.Services.AddTransient<CategoryManagementViewModel>(sp =>
             new CategoryManagementViewModel(

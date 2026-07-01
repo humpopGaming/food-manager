@@ -11,16 +11,6 @@
 
     <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Offline banner -->
-        <Border
-            Grid.Row="0"
-            BackgroundColor="#FFA500"
-            Padding="8,4"
-            IsVisible="{Binding IsOffline}">
-            <Label Text="Offline — list is read-only" TextColor="White"
-                   HorizontalOptions="Center" FontSize="Small" />
-        </Border>
-
         <ActivityIndicator
             Grid.Row="1"
             IsRunning="{Binding IsLoading}"
@@ -38,12 +28,42 @@
 
             <CollectionView.GroupHeaderTemplate>
                 <DataTemplate x:DataType="vm:ShoppingItemGroup">
-                    <Border BackgroundColor="{StaticResource Primary}" Padding="12,6">
-                        <Label Text="{Binding CategoryName}"
-                               TextColor="White"
-                               FontAttributes="Bold"
-                               FontSize="Small" />
-                    </Border>
+                    <!-- Outer Grid: header band + 3 px drop-indicator line -->
+                    <Grid RowDefinitions="Auto,3">
+                        <Border Grid.Row="0" Padding="12,6">
+                            <Border.GestureRecognizers>
+                                <!-- x:Reference avoids the ancestor-type lookup that fails for group headers -->
+                                <DropGestureRecognizer
+                                    AllowDrop="True"
+                                    DragOverCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DragOverCategoryCommand}"
+                                    DragOverCommandParameter="{Binding Category}"
+                                    DragLeaveCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DragLeaveCommand}"
+                                    DropCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DropOnCategoryCommand}"
+                                    DropCommandParameter="{Binding Category}" />
+                            </Border.GestureRecognizers>
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border"
+                                             Binding="{Binding IsHoverTarget}"
+                                             Value="False">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Border"
+                                             Binding="{Binding IsHoverTarget}"
+                                             Value="True">
+                                    <Setter Property="BackgroundColor" Value="#4A148C" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Label Text="{Binding CategoryName}"
+                                   TextColor="White"
+                                   FontAttributes="Bold"
+                                   FontSize="Small" />
+                        </Border>
+
+                        <!-- Drop indicator: 3 px accent line, visible only when this header is the active drop target -->
+                        <BoxView Grid.Row="1"
+                                 BackgroundColor="{StaticResource Primary}"
+                                 IsVisible="{Binding IsHoverTarget}" />
+                    </Grid>
                 </DataTemplate>
             </CollectionView.GroupHeaderTemplate>
 
@@ -78,6 +98,20 @@
                                 <TapGestureRecognizer
                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=TogglePurchasedCommand}"
                                     CommandParameter="{Binding .}" />
+                                <DragGestureRecognizer
+                                    DragStartingCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=StartDragCommand}"
+                                    DragStartingCommandParameter="{Binding .}"
+                                    DragStarting="OnItemDragStarting"
+                                    DropCompletedCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=CancelDragCommand}"
+                                    DropCompleted="OnItemDropCompleted" />
+                                <!-- Items are also drop targets so the user can drop anywhere in the destination category -->
+                                <DropGestureRecognizer
+                                    AllowDrop="True"
+                                    DragOverCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DragOverItemCommand}"
+                                    DragOverCommandParameter="{Binding .}"
+                                    DragLeaveCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DragLeaveCommand}"
+                                    DropCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DropOnItemCommand}"
+                                    DropCommandParameter="{Binding .}" />
                             </Grid.GestureRecognizers>
 
                             <StackLayout Grid.Column="0" VerticalOptions="Center" Spacing="2">

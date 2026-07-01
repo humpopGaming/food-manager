@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FoodManager.Mobile.Services;
 using FoodManager.Shared.Models;
+using FoodManager.Shared.Services;
 using System.Collections.ObjectModel;
 
 namespace FoodManager.Mobile.ViewModels;
@@ -78,9 +79,10 @@ public partial class AddEditItemViewModel : ObservableObject
     private async Task SuggestCategoryAsync()
     {
         if (string.IsNullOrWhiteSpace(ItemName)) return;
-        var suggested = await _aiService.SuggestCategoryAsync(ItemName);
-        AiSuggestion = suggested;
-        SelectedCategory = Categories.FirstOrDefault(c => c.Name == suggested);
+        var categoryId = await _aiService.SuggestCategoryAsync(ItemName, Categories);
+        var suggested = Categories.FirstOrDefault(c => c.Id == categoryId);
+        AiSuggestion = suggested?.Name ?? string.Empty;
+        SelectedCategory = suggested;
     }
 
     [RelayCommand]
