@@ -26,6 +26,7 @@ public partial class ShoppingListViewModel : ObservableObject
     [ObservableProperty] private ShoppingItem? _pendingUndoItem;
     [ObservableProperty] private string _undoMessage = string.Empty;
     [ObservableProperty] private ShoppingItem? _draggedItem;
+    [ObservableProperty] private ShoppingItem? _dropTargetItem;
 
     public bool IsListEmpty => GroupedItems.Count == 0;
     public bool IsDragging => DraggedItem is not null;
@@ -117,30 +118,35 @@ public partial class ShoppingListViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteItemAsync(ShoppingItem item)
     {
-        // Cancel any in-progress undo and commit the previous deletion first
-        await CommitPendingUndoAsync();
+        // Guard: Mode="Execute" SwipeView can fire Invoked more than once per gesture
+        if (!_allItems.Any(i => i.Id == item.Id)) return;
 
-        // Optimistic remove from UI
+        ClearPendingUndo();
+
+        // Remove from UI synchronously — this runs before the first await so the
+        // CollectionView updates in the same frame as the swipe animation completing
         _allItems.RemoveAll(i => i.Id == item.Id);
         RebuildGroups();
 
-        // Stage for undo
+        // Stage for undo before the I/O so the toast appears immediately
         _undoService.Stage(item);
         PendingUndoItem = item;
         UndoMessage = $"\"{item.Name}\" deleted";
 
-        // Commit after 3 seconds unless undo is tapped
         _undoCts = new CancellationTokenSource();
         var token = _undoCts.Token;
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(3000, token);
-                await CommitPendingUndoAsync();
+                await Task.Delay(4000, token);
+                MainThread.BeginInvokeOnMainThread(ClearPendingUndo);
             }
             catch (OperationCanceledException) { }
         }, token);
+
+        // Delete from service last — does not block any of the UI work above
+        await _shoppingListService.DeleteAsync(item.Id);
     }
 
     [RelayCommand]
@@ -159,16 +165,19 @@ public partial class ShoppingListViewModel : ObservableObject
         RebuildGroups();
     }
 
-    public async Task CommitPendingUndoAsync()
+    // Called when navigating away — item was already deleted eagerly, just clear the toast state
+    public Task CommitPendingUndoAsync()
+    {
+        ClearPendingUndo();
+        return Task.CompletedTask;
+    }
+
+    private void ClearPendingUndo()
     {
         _undoCts?.Cancel();
         _undoCts = null;
-
-        var item = _undoService.Undo();
+        _undoService.Commit();
         PendingUndoItem = null;
-
-        if (item is not null)
-            await _shoppingListService.DeleteAsync(item.Id);
     }
 
     [RelayCommand]
@@ -178,12 +187,14 @@ public partial class ShoppingListViewModel : ObservableObject
     private void CancelDrag()
     {
         DraggedItem = null;
+        DropTargetItem = null;
         ClearHoverTargets();
     }
 
     [RelayCommand]
     private void DragOverCategory(Category target)
     {
+        DropTargetItem = null;
         foreach (var group in GroupedItems)
             group.IsHoverTarget = group.Category.Id == target.Id;
     }
@@ -191,21 +202,34 @@ public partial class ShoppingListViewModel : ObservableObject
     [RelayCommand]
     private void DragOverItem(ShoppingItem target)
     {
-        foreach (var group in GroupedItems)
-            group.IsHoverTarget = group.Category.Id == target.CategoryId;
+        DropTargetItem = target;
+        ClearHoverTargets();
     }
 
     [RelayCommand]
-    private void DragLeave() => ClearHoverTargets();
+    private void DragLeave()
+    {
+        DropTargetItem = null;
+        ClearHoverTargets();
+    }
 
     [RelayCommand]
     private async Task DropOnCategoryAsync(Category target)
     {
         var item = DraggedItem;
         DraggedItem = null;
+        DropTargetItem = null;
         ClearHoverTargets();
         if (item is null || item.CategoryId == target.Id) return;
-        await MoveItemToCategoryAsync((item, target));
+
+        var updated = item with { CategoryId = target.Id, UpdatedAt = DateTimeOffset.UtcNow };
+        await _correctionService.RecordAsync(item.Name, item.CategoryId, target.Id);
+
+        var idx = _allItems.FindIndex(i => i.Id == item.Id);
+        if (idx >= 0) _allItems[idx] = updated;
+
+        await _shoppingListService.SaveAllAsync(_allItems.AsReadOnly());
+        RebuildGroups();
     }
 
     [RelayCommand]
@@ -213,32 +237,34 @@ public partial class ShoppingListViewModel : ObservableObject
     {
         var item = DraggedItem;
         DraggedItem = null;
+        DropTargetItem = null;
         ClearHoverTargets();
-        if (item is null || item.CategoryId == targetItem.CategoryId) return;
-        var target = _allCategories.FirstOrDefault(c => c.Id == targetItem.CategoryId);
-        if (target is null) return;
-        await MoveItemToCategoryAsync((item, target));
+        if (item is null || item.Id == targetItem.Id) return;
+
+        // Remove from current position
+        _allItems.RemoveAll(i => i.Id == item.Id);
+
+        // Resolve updated item (may need a new CategoryId)
+        var updatedItem = item.CategoryId != targetItem.CategoryId
+            ? item with { CategoryId = targetItem.CategoryId, UpdatedAt = DateTimeOffset.UtcNow }
+            : item;
+
+        if (item.CategoryId != targetItem.CategoryId)
+            await _correctionService.RecordAsync(item.Name, item.CategoryId, targetItem.CategoryId);
+
+        // Insert just before the target item in the flat list
+        var insertAt = _allItems.FindIndex(i => i.Id == targetItem.Id);
+        if (insertAt < 0) insertAt = _allItems.Count;
+        _allItems.Insert(insertAt, updatedItem);
+
+        await _shoppingListService.SaveAllAsync(_allItems.AsReadOnly());
+        RebuildGroups();
     }
 
     private void ClearHoverTargets()
     {
         foreach (var group in GroupedItems)
             group.IsHoverTarget = false;
-    }
-
-    [RelayCommand]
-    private async Task MoveItemToCategoryAsync((ShoppingItem item, Category target) args)
-    {
-        var (item, target) = args;
-        var originalCategoryId = item.CategoryId;
-
-        var updated = item with { CategoryId = target.Id, UpdatedAt = DateTimeOffset.UtcNow };
-        await _shoppingListService.UpdateAsync(updated);
-        await _correctionService.RecordAsync(item.Name, originalCategoryId, target.Id);
-
-        var idx = _allItems.FindIndex(i => i.Id == item.Id);
-        if (idx >= 0) _allItems[idx] = updated;
-        RebuildGroups();
     }
 
     [RelayCommand]

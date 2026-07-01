@@ -16,6 +16,7 @@
             <converters:NullToBoolConverter x:Key="NullToBoolConverter" />
             <converters:BoolToStringConverter x:Key="BoolToStringConverter" />
             <converters:BoolToTextColorConverter x:Key="BoolToTextColorConverter" />
+            <converters:IsDropTargetConverter x:Key="IsDropTargetConverter" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
