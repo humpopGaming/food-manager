@@ -11,110 +11,17 @@
     <ScrollView>
         <VerticalStackLayout Spacing="0">
 
-            <!-- Account section -->
-            <Label Text="Account"
+            <!-- About section -->
+            <Label Text="About"
                    FontSize="Small"
                    FontAttributes="Bold"
                    TextColor="{StaticResource Gray400}"
                    Padding="16,20,16,6" />
 
-            <Border Stroke="{StaticResource Gray100}" StrokeThickness="0"
-                    BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
-                <Grid Padding="16,14" ColumnDefinitions="*,Auto">
-                    <VerticalStackLayout Grid.Column="0" Spacing="2">
-                        <Label Text="Signed in as" FontSize="Small" TextColor="{StaticResource Gray400}" />
-                        <Label Text="{Binding AccountEmail}" FontSize="Medium" />
-                    </VerticalStackLayout>
-                </Grid>
-            </Border>
-
-            <BoxView HeightRequest="1" Color="{StaticResource Gray100}" Margin="16,0" />
-
-            <!-- Display section -->
-            <Label Text="Display"
-                   FontSize="Small"
-                   FontAttributes="Bold"
-                   TextColor="{StaticResource Gray400}"
-                   Padding="16,20,16,6" />
-
-            <!-- Theme -->
             <Grid Padding="16,14" ColumnDefinitions="*,Auto"
                   BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
-                <Grid.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding NavigateToThemeCommand}" />
-                </Grid.GestureRecognizers>
-                <VerticalStackLayout Grid.Column="0" Spacing="2">
-                    <Label Text="Theme" FontSize="Medium" />
-                </VerticalStackLayout>
-                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
-                    <Label Text="{Binding ThemeDisplay}" FontSize="Medium" TextColor="{StaticResource Gray400}" />
-                    <Label Text="›" FontSize="20" TextColor="{StaticResource Gray300}" />
-                </HorizontalStackLayout>
-            </Grid>
-            <BoxView HeightRequest="1" Color="{StaticResource Gray100}" Margin="16,0" />
-
-            <!-- Portrait lock -->
-            <Grid Padding="16,14" ColumnDefinitions="*,Auto"
-                  BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
-                <Label Grid.Column="0" Text="Portrait Orientation Lock" FontSize="Medium" VerticalOptions="Center" />
-                <Switch Grid.Column="1" IsToggled="{Binding PortraitLock}" VerticalOptions="Center" />
-            </Grid>
-            <BoxView HeightRequest="1" Color="{StaticResource Gray100}" Margin="16,0" />
-
-            <!-- Behaviour section -->
-            <Label Text="Behaviour"
-                   FontSize="Small"
-                   FontAttributes="Bold"
-                   TextColor="{StaticResource Gray400}"
-                   Padding="16,20,16,6" />
-
-            <!-- Cross off items -->
-            <Grid Padding="16,14" ColumnDefinitions="*,Auto"
-                  BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
-                <Grid.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding NavigateToCrossOffCommand}" />
-                </Grid.GestureRecognizers>
-                <VerticalStackLayout Grid.Column="0" Spacing="2">
-                    <Label Text="Cross Off Items" FontSize="Medium" />
-                    <Label Text="How a tap marks an item" FontSize="Small" TextColor="{StaticResource Gray400}" />
-                </VerticalStackLayout>
-                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
-                    <Label Text="{Binding CrossOffDisplay}" FontSize="Medium" TextColor="{StaticResource Gray400}" />
-                    <Label Text="›" FontSize="20" TextColor="{StaticResource Gray300}" />
-                </HorizontalStackLayout>
-            </Grid>
-            <BoxView HeightRequest="1" Color="{StaticResource Gray100}" Margin="16,0" />
-
-            <!-- Quantity units -->
-            <Grid Padding="16,14" ColumnDefinitions="*,Auto"
-                  BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
-                <Grid.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding NavigateToQuantityUnitCommand}" />
-                </Grid.GestureRecognizers>
-                <VerticalStackLayout Grid.Column="0" Spacing="2">
-                    <Label Text="Quantity Units" FontSize="Medium" />
-                    <Label Text="Metric or imperial measurements" FontSize="Small" TextColor="{StaticResource Gray400}" />
-                </VerticalStackLayout>
-                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
-                    <Label Text="{Binding QuantityUnitDisplay}" FontSize="Medium" TextColor="{StaticResource Gray400}" />
-                    <Label Text="›" FontSize="20" TextColor="{StaticResource Gray300}" />
-                </HorizontalStackLayout>
-            </Grid>
-            <BoxView HeightRequest="1" Color="{StaticResource Gray100}" Margin="16,0" />
-
-            <!-- First day of week -->
-            <Grid Padding="16,14" ColumnDefinitions="*,Auto"
-                  BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
-                <Grid.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding NavigateToFirstDayCommand}" />
-                </Grid.GestureRecognizers>
-                <VerticalStackLayout Grid.Column="0" Spacing="2">
-                    <Label Text="First Day of Week" FontSize="Medium" />
-                </VerticalStackLayout>
-                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
-                    <Label Text="{Binding FirstDayDisplay}" FontSize="Medium" TextColor="{StaticResource Gray400}" />
-                    <Label Text="›" FontSize="20" TextColor="{StaticResource Gray300}" />
-                </HorizontalStackLayout>
+                <Label Grid.Column="0" Text="Version" FontSize="Medium" VerticalOptions="Center" />
+                <Label Grid.Column="1" Text="0.0.01" FontSize="Medium" TextColor="{StaticResource Gray400}" VerticalOptions="Center" />
             </Grid>
 
         </VerticalStackLayout>
