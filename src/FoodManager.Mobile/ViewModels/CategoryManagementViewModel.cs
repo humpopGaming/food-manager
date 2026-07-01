@@ -90,9 +90,6 @@ public partial class CategoryManagementViewModel : ObservableObject
     {
         var category = row.Category;
 
-        if (string.Equals(category.Name, "Uncategorized", StringComparison.OrdinalIgnoreCase))
-            return;
-
         // Check if any items live under this category
         var items = await _shoppingListService.GetAllAsync();
         var itemsInCategory = items.Where(i => i.CategoryId == category.Id).ToList();
@@ -106,8 +103,15 @@ public partial class CategoryManagementViewModel : ObservableObject
 
         if (!confirm) return;
 
-        await _categoryService.DeleteAsync(category.Id);
-        Categories.Remove(row);
+        try
+        {
+            await _categoryService.DeleteAsync(category.Id);
+            Categories.Remove(row);
+        }
+        catch (InvalidOperationException ex)
+        {
+            await Shell.Current.DisplayAlertAsync("Cannot Delete", ex.Message, "OK");
+        }
     }
 
     // ── Reorder ───────────────────────────────────────────────────────────────

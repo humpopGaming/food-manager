@@ -1,12 +1,25 @@
+using System.ComponentModel;
 using FoodManager.Shared.Models;
 
 namespace FoodManager.Mobile.ViewModels;
 
-/// <summary>
-/// Groups shopping items under a named category heading for CollectionView grouping.
-/// </summary>
-public sealed class ShoppingItemGroup : List<ShoppingItem>
+public sealed class ShoppingItemGroup : List<ShoppingItem>, INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private bool _isHoverTarget;
+    public bool IsHoverTarget
+    {
+        get => _isHoverTarget;
+        set
+        {
+            if (_isHoverTarget == value) return;
+            _isHoverTarget = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsHoverTarget)));
+        }
+    }
+
+    public Category Category { get; }
     public string CategoryName { get; }
     public int DisplayOrder { get; }
     public int ItemCount => Count;
@@ -14,6 +27,7 @@ public sealed class ShoppingItemGroup : List<ShoppingItem>
     public ShoppingItemGroup(Category category, IEnumerable<ShoppingItem> items)
         : base(items)
     {
+        Category = category;
         CategoryName = category.Name;
         DisplayOrder = category.DisplayOrder;
     }

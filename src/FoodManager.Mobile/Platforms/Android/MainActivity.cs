@@ -14,7 +14,9 @@ namespace FoodManager.Mobile;
         ConfigChanges.UiMode |
         ConfigChanges.ScreenLayout |
         ConfigChanges.SmallestScreenSize |
-        ConfigChanges.Density)]
+        ConfigChanges.Density |
+        ConfigChanges.Keyboard |
+        ConfigChanges.KeyboardHidden)]
 public class MainActivity : MauiAppCompatActivity
 {
 }

@@ -75,3 +75,7 @@ Thumbs.db
 # ── OS ────────────────────────────────────────────────────────────────────────
 desktop.ini
 $RECYCLE.BIN/
+
+# ── On-device AI model binaries (download separately per DOWNLOAD.md) ────────
+src/FoodManager.Mobile/Resources/Data/model/*.onnx
+src/FoodManager.Mobile/Resources/Data/model/vocab.txt

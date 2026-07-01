@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FoodManager.Mobile.Services;
+using FoodManager.Shared.Services;
 using FoodManager.Shared.Models;
 using System.Collections.ObjectModel;
 
@@ -50,9 +51,9 @@ public partial class AddItemViewModel : ObservableObject
     [RelayCommand]
     private async Task SuggestCategoryAsync()
     {
-        if (string.IsNullOrWhiteSpace(ItemName)) return;
-        var suggested = await _aiService.SuggestCategoryAsync(ItemName);
-        SelectedCategory = Categories.FirstOrDefault(c => c.Name == suggested);
+        if (string.IsNullOrWhiteSpace(ItemName) || Categories.Count == 0) return;
+        var categoryId = await _aiService.SuggestCategoryAsync(ItemName, Categories);
+        SelectedCategory = Categories.FirstOrDefault(c => c.Id == categoryId);
     }
 
     [RelayCommand]
@@ -63,12 +64,25 @@ public partial class AddItemViewModel : ObservableObject
         IsSaving = true;
         try
         {
+            // Auto-categorise if no category was manually selected
+            Guid categoryId;
+            if (SelectedCategory is not null)
+            {
+                categoryId = SelectedCategory.Id;
+            }
+            else
+            {
+                categoryId = Categories.Count > 0
+                    ? await _aiService.SuggestCategoryAsync(ItemName, Categories)
+                    : Guid.Empty;
+            }
+
             var item = new ShoppingItem
             {
                 Name = ItemName.Trim(),
                 Quantity = Quantity,
                 Unit = Unit,
-                CategoryId = SelectedCategory?.Id ?? Guid.Empty,
+                CategoryId = categoryId,
                 Source = ItemSource.Manual,
                 IsPurchased = false,
                 CreatedAt = DateTimeOffset.UtcNow,

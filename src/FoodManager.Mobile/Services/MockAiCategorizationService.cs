@@ -1,4 +1,6 @@
 using System.Text.Json;
+using FoodManager.Shared.Models;
+using FoodManager.Shared.Services;
 
 namespace FoodManager.Mobile.Services;
 
@@ -7,20 +9,19 @@ public class MockAiCategorizationService : IAiCategorizationService
     private record CategoryRule(string[] Keywords, string Category);
     private record RulesFile(CategoryRule[] Rules);
 
+    private static readonly Guid UncategorizedId = new("00000000-0009-0009-0009-000000000000");
+
     private List<CategoryRule>? _rules;
 
-    public async Task<string> SuggestCategoryAsync(string itemName)
+    public async Task<Guid> SuggestCategoryAsync(string itemName, IReadOnlyList<Category> categories)
     {
         if (string.IsNullOrWhiteSpace(itemName))
-            return "Uncategorized";
+            return UncategorizedId;
 
         _rules ??= await LoadRulesAsync();
 
         var lower = itemName.Trim().ToLowerInvariant();
-
-        // Longest-match: prefer the most specific (longest) keyword to avoid
-        // substring conflicts, e.g. "toilet roll" beats "roll"
-        string bestCategory = "Uncategorized";
+        string bestCategoryName = string.Empty;
         int bestLength = 0;
 
         foreach (var rule in _rules)
@@ -29,13 +30,19 @@ public class MockAiCategorizationService : IAiCategorizationService
             {
                 if (lower.Contains(k) && k.Length > bestLength)
                 {
-                    bestCategory = rule.Category;
+                    bestCategoryName = rule.Category;
                     bestLength = k.Length;
                 }
             }
         }
 
-        return bestCategory;
+        if (string.IsNullOrEmpty(bestCategoryName))
+            return UncategorizedId;
+
+        var match = categories.FirstOrDefault(c =>
+            string.Equals(c.Name, bestCategoryName, StringComparison.OrdinalIgnoreCase));
+
+        return match?.Id ?? UncategorizedId;
     }
 
     private static async Task<List<CategoryRule>> LoadRulesAsync()
@@ -45,6 +52,6 @@ public class MockAiCategorizationService : IAiCategorizationService
         var json = await reader.ReadToEndAsync();
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var file = JsonSerializer.Deserialize<RulesFile>(json, options);
-        return file?.Rules.ToList() ?? new List<CategoryRule>();
+        return file?.Rules.ToList() ?? [];
     }
 }
