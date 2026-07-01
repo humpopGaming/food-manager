@@ -1,8 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FoodManager.Mobile.Services;
-using FoodManager.Shared.Dtos;
 using FoodManager.Shared.Models;
+using FoodManager.Shared.Services;
 using System.Collections.ObjectModel;
 
 namespace FoodManager.Mobile.ViewModels;
@@ -12,15 +12,26 @@ public partial class ShoppingListViewModel : ObservableObject
     private readonly IShoppingListService _shoppingListService;
     private readonly ICategoryService _categoryService;
     private readonly IAiCategorizationService _aiService;
-    private readonly ISignalRService _signalRService;
+    private readonly ICorrectionService _correctionService;
+    private readonly UndoDeleteService _undoService = new();
 
     private readonly List<ShoppingItem> _allItems = [];
     private List<Category> _allCategories = [];
 
+    private CancellationTokenSource? _undoCts;
+
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private bool _isOffline;
     [ObservableProperty] private bool _isAddingItem;
     [ObservableProperty] private string _newItemName = string.Empty;
+    [ObservableProperty] private ShoppingItem? _pendingUndoItem;
+    [ObservableProperty] private string _undoMessage = string.Empty;
+    [ObservableProperty] private ShoppingItem? _draggedItem;
+    [ObservableProperty] private ShoppingItem? _dropTargetItem;
+
+    public bool IsListEmpty => GroupedItems.Count == 0;
+    public bool IsDragging => DraggedItem is not null;
+
+    partial void OnDraggedItemChanged(ShoppingItem? value) => OnPropertyChanged(nameof(IsDragging));
 
     public ObservableCollection<ShoppingItemGroup> GroupedItems { get; } = [];
 
@@ -28,15 +39,12 @@ public partial class ShoppingListViewModel : ObservableObject
         IShoppingListService shoppingListService,
         ICategoryService categoryService,
         IAiCategorizationService aiService,
-        ISignalRService signalRService)
+        ICorrectionService correctionService)
     {
         _shoppingListService = shoppingListService;
         _categoryService = categoryService;
         _aiService = aiService;
-        _signalRService = signalRService;
-
-        _signalRService.Closed += (_, _) => IsOffline = true;
-        _signalRService.Reconnected += (_, _) => IsOffline = false;
+        _correctionService = correctionService;
     }
 
     [RelayCommand]
@@ -50,21 +58,6 @@ public partial class ShoppingListViewModel : ObservableObject
             _allItems.Clear();
             _allItems.AddRange(items);
             RebuildGroups();
-
-            _signalRService.ItemAdded -= OnItemAdded;
-            _signalRService.ItemAdded += OnItemAdded;
-            _signalRService.ItemUpdated -= OnItemUpdated;
-            _signalRService.ItemUpdated += OnItemUpdated;
-            _signalRService.ItemDeleted -= OnItemDeleted;
-            _signalRService.ItemDeleted += OnItemDeleted;
-            _signalRService.PurchasedCleared -= OnPurchasedCleared;
-            _signalRService.PurchasedCleared += OnPurchasedCleared;
-
-            if (!_signalRService.IsConnected)
-            {
-                try { await _signalRService.ConnectAsync("http://10.0.2.2:5000/hubs/shopping"); }
-                catch { IsOffline = true; }
-            }
         }
         finally { IsLoading = false; }
     }
@@ -94,18 +87,12 @@ public partial class ShoppingListViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(name)) return;
 
-        // AI category suggestion (mocked)
-        var suggestedCategoryName = await _aiService.SuggestCategoryAsync(name);
-        var category = _allCategories.FirstOrDefault(c =>
-            string.Equals(c.Name, suggestedCategoryName, StringComparison.OrdinalIgnoreCase))
-            ?? _allCategories.FirstOrDefault(c =>
-                string.Equals(c.Name, "Uncategorized", StringComparison.OrdinalIgnoreCase))
-            ?? _allCategories.FirstOrDefault();
+        var categoryId = await _aiService.SuggestCategoryAsync(name, _allCategories);
 
         var item = new ShoppingItem
         {
             Name = name,
-            CategoryId = category?.Id ?? Guid.Empty,
+            CategoryId = categoryId,
             Source = ItemSource.Manual,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
@@ -121,7 +108,7 @@ public partial class ShoppingListViewModel : ObservableObject
     [RelayCommand]
     private async Task TogglePurchasedAsync(ShoppingItem item)
     {
-        var updated = item with { IsPurchased = !item.IsPurchased };
+        var updated = item with { IsPurchased = !item.IsPurchased, UpdatedAt = DateTimeOffset.UtcNow };
         await _shoppingListService.UpdateAsync(updated);
         var idx = _allItems.FindIndex(i => i.Id == item.Id);
         if (idx >= 0) _allItems[idx] = updated;
@@ -131,9 +118,153 @@ public partial class ShoppingListViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteItemAsync(ShoppingItem item)
     {
-        await _shoppingListService.DeleteAsync(item.Id);
+        // Guard: Mode="Execute" SwipeView can fire Invoked more than once per gesture
+        if (!_allItems.Any(i => i.Id == item.Id)) return;
+
+        ClearPendingUndo();
+
+        // Remove from UI synchronously — this runs before the first await so the
+        // CollectionView updates in the same frame as the swipe animation completing
         _allItems.RemoveAll(i => i.Id == item.Id);
         RebuildGroups();
+
+        // Stage for undo before the I/O so the toast appears immediately
+        _undoService.Stage(item);
+        PendingUndoItem = item;
+        UndoMessage = $"\"{item.Name}\" deleted";
+
+        _undoCts = new CancellationTokenSource();
+        var token = _undoCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(4000, token);
+                MainThread.BeginInvokeOnMainThread(ClearPendingUndo);
+            }
+            catch (OperationCanceledException) { }
+        }, token);
+
+        // Delete from service last — does not block any of the UI work above
+        await _shoppingListService.DeleteAsync(item.Id);
+    }
+
+    [RelayCommand]
+    private async Task UndoDeleteAsync()
+    {
+        _undoCts?.Cancel();
+        _undoCts = null;
+
+        var restored = _undoService.Undo();
+        PendingUndoItem = null;
+
+        if (restored is null) return;
+
+        var added = await _shoppingListService.AddAsync(restored);
+        _allItems.Add(added);
+        RebuildGroups();
+    }
+
+    // Called when navigating away — item was already deleted eagerly, just clear the toast state
+    public Task CommitPendingUndoAsync()
+    {
+        ClearPendingUndo();
+        return Task.CompletedTask;
+    }
+
+    private void ClearPendingUndo()
+    {
+        _undoCts?.Cancel();
+        _undoCts = null;
+        _undoService.Commit();
+        PendingUndoItem = null;
+    }
+
+    [RelayCommand]
+    private void StartDrag(ShoppingItem item) => DraggedItem = item;
+
+    [RelayCommand]
+    private void CancelDrag()
+    {
+        DraggedItem = null;
+        DropTargetItem = null;
+        ClearHoverTargets();
+    }
+
+    [RelayCommand]
+    private void DragOverCategory(Category target)
+    {
+        DropTargetItem = null;
+        foreach (var group in GroupedItems)
+            group.IsHoverTarget = group.Category.Id == target.Id;
+    }
+
+    [RelayCommand]
+    private void DragOverItem(ShoppingItem target)
+    {
+        DropTargetItem = target;
+        ClearHoverTargets();
+    }
+
+    [RelayCommand]
+    private void DragLeave()
+    {
+        DropTargetItem = null;
+        ClearHoverTargets();
+    }
+
+    [RelayCommand]
+    private async Task DropOnCategoryAsync(Category target)
+    {
+        var item = DraggedItem;
+        DraggedItem = null;
+        DropTargetItem = null;
+        ClearHoverTargets();
+        if (item is null || item.CategoryId == target.Id) return;
+
+        var updated = item with { CategoryId = target.Id, UpdatedAt = DateTimeOffset.UtcNow };
+        await _correctionService.RecordAsync(item.Name, item.CategoryId, target.Id);
+
+        var idx = _allItems.FindIndex(i => i.Id == item.Id);
+        if (idx >= 0) _allItems[idx] = updated;
+
+        await _shoppingListService.SaveAllAsync(_allItems.AsReadOnly());
+        RebuildGroups();
+    }
+
+    [RelayCommand]
+    private async Task DropOnItemAsync(ShoppingItem targetItem)
+    {
+        var item = DraggedItem;
+        DraggedItem = null;
+        DropTargetItem = null;
+        ClearHoverTargets();
+        if (item is null || item.Id == targetItem.Id) return;
+
+        // Remove from current position
+        _allItems.RemoveAll(i => i.Id == item.Id);
+
+        // Resolve updated item (may need a new CategoryId)
+        var updatedItem = item.CategoryId != targetItem.CategoryId
+            ? item with { CategoryId = targetItem.CategoryId, UpdatedAt = DateTimeOffset.UtcNow }
+            : item;
+
+        if (item.CategoryId != targetItem.CategoryId)
+            await _correctionService.RecordAsync(item.Name, item.CategoryId, targetItem.CategoryId);
+
+        // Insert just before the target item in the flat list
+        var insertAt = _allItems.FindIndex(i => i.Id == targetItem.Id);
+        if (insertAt < 0) insertAt = _allItems.Count;
+        _allItems.Insert(insertAt, updatedItem);
+
+        await _shoppingListService.SaveAllAsync(_allItems.AsReadOnly());
+        RebuildGroups();
+    }
+
+    private void ClearHoverTargets()
+    {
+        foreach (var group in GroupedItems)
+            group.IsHoverTarget = false;
     }
 
     [RelayCommand]
@@ -148,33 +279,9 @@ public partial class ShoppingListViewModel : ObservableObject
     private Task EditItemAsync(ShoppingItem item) =>
         Shell.Current.GoToAsync($"AddEditItem?itemId={item.Id}");
 
-    // ── SignalR handlers ───────────────────────────────────────────────────────
-
-    private void OnItemAdded(object? sender, ShoppingItemDto dto)
-    {
-        if (_allItems.Any(i => i.Id == dto.Id)) return;
-        _allItems.Add(DtoToModel(dto));
-        RebuildGroups();
-    }
-
-    private void OnItemUpdated(object? sender, ShoppingItemDto dto)
-    {
-        var idx = _allItems.FindIndex(i => i.Id == dto.Id);
-        if (idx >= 0) _allItems[idx] = DtoToModel(dto);
-        RebuildGroups();
-    }
-
-    private void OnItemDeleted(object? sender, Guid id)
-    {
-        _allItems.RemoveAll(i => i.Id == id);
-        RebuildGroups();
-    }
-
-    private void OnPurchasedCleared(object? sender, EventArgs e)
-    {
-        _allItems.RemoveAll(i => i.IsPurchased);
-        RebuildGroups();
-    }
+    [RelayCommand]
+    private Task NavigateToAddItemAsync() =>
+        Shell.Current.GoToAsync("AddItemPage");
 
     // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -187,19 +294,6 @@ public partial class ShoppingListViewModel : ObservableObject
             if (group.Count > 0)
                 GroupedItems.Add(group);
         }
+        OnPropertyChanged(nameof(IsListEmpty));
     }
-
-    private static ShoppingItem DtoToModel(ShoppingItemDto dto) =>
-        new()
-        {
-            Id = dto.Id,
-            Name = dto.Name,
-            Quantity = dto.Quantity,
-            Unit = dto.Unit,
-            CategoryId = dto.CategoryId,
-            Source = Enum.TryParse<ItemSource>(dto.Source, out var src) ? src : ItemSource.Manual,
-            IsPurchased = dto.IsPurchased,
-            CreatedAt = dto.CreatedAt,
-            UpdatedAt = dto.UpdatedAt
-        };
 }

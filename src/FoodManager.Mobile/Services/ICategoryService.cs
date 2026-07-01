@@ -1,12 +1,2 @@
-using FoodManager.Shared.Models;
-
-namespace FoodManager.Mobile.Services;
-
-public interface ICategoryService
-{
-    Task<IReadOnlyList<Category>> GetAllOrderedAsync();
-    Task<Category> AddAsync(Category category);
-    Task<Category> UpdateAsync(Category category);
-    Task DeleteAsync(Guid id);
-    Task ReorderAsync(IList<Guid> orderedIds);
-}
+// Interface lives in FoodManager.Shared.Services — re-exported here for callers within this assembly.
+global using ICategoryService = FoodManager.Shared.Services.ICategoryService;

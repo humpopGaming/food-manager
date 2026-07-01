@@ -1,3 +1,5 @@
+using FoodManager.Mobile.ViewModels;
+using FoodManager.Shared.Models;
 using System.Globalization;
 
 namespace FoodManager.Mobile.Converters;
@@ -43,6 +45,22 @@ public class NullToBoolConverter : IValueConverter
         => value is not null;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
+/// <summary>
+/// MultiBinding converter: values[0] = current ShoppingItem, values[1] = VM.DropTargetItem.
+/// Returns true when both are the same item, driving the between-item drop indicator line.
+/// </summary>
+public class IsDropTargetConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        => values.Length == 2
+           && values[0] is ShoppingItem item
+           && values[1] is ShoppingItem target
+           && item.Id == target.Id;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
 

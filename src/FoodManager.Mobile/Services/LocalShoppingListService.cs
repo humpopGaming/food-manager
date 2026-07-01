@@ -52,6 +52,16 @@ public class LocalShoppingListService : IShoppingListService
         finally { _lock.Release(); }
     }
 
+    public async Task SaveAllAsync(IReadOnlyList<ShoppingItem> items)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            await WriteAsync(new ShoppingListStore { Items = items.ToList() });
+        }
+        finally { _lock.Release(); }
+    }
+
     public async Task DeleteAsync(Guid id)
     {
         await _lock.WaitAsync();

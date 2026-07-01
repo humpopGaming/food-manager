@@ -11,16 +11,6 @@
 
     <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Offline banner -->
-        <Border
-            Grid.Row="0"
-            BackgroundColor="#FFA500"
-            Padding="8,4"
-            IsVisible="{Binding IsOffline}">
-            <Label Text="Offline — list is read-only" TextColor="White"
-                   HorizontalOptions="Center" FontSize="Small" />
-        </Border>
-
         <ActivityIndicator
             Grid.Row="1"
             IsRunning="{Binding IsLoading}"
@@ -38,80 +28,133 @@
 
             <CollectionView.GroupHeaderTemplate>
                 <DataTemplate x:DataType="vm:ShoppingItemGroup">
-                    <Border BackgroundColor="{StaticResource Primary}" Padding="12,6">
-                        <Label Text="{Binding CategoryName}"
-                               TextColor="White"
-                               FontAttributes="Bold"
-                               FontSize="Small" />
-                    </Border>
+                    <!-- Outer Grid: header band + 3 px drop-indicator line -->
+                    <Grid RowDefinitions="Auto,3">
+                        <Border Grid.Row="0" Padding="12,6">
+                            <Border.GestureRecognizers>
+                                <!-- x:Reference avoids the ancestor-type lookup that fails for group headers -->
+                                <DropGestureRecognizer
+                                    AllowDrop="True"
+                                    DragOverCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DragOverCategoryCommand}"
+                                    DragOverCommandParameter="{Binding Category}"
+                                    DragLeaveCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DragLeaveCommand}"
+                                    DropCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DropOnCategoryCommand}"
+                                    DropCommandParameter="{Binding Category}" />
+                            </Border.GestureRecognizers>
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border"
+                                             Binding="{Binding IsHoverTarget}"
+                                             Value="False">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Border"
+                                             Binding="{Binding IsHoverTarget}"
+                                             Value="True">
+                                    <Setter Property="BackgroundColor" Value="#4A148C" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Label Text="{Binding CategoryName}"
+                                   TextColor="White"
+                                   FontAttributes="Bold"
+                                   FontSize="Small" />
+                        </Border>
+
+                        <!-- Drop indicator: 3 px accent line, visible only when this header is the active drop target -->
+                        <BoxView Grid.Row="1"
+                                 BackgroundColor="{StaticResource Primary}"
+                                 IsVisible="{Binding IsHoverTarget}" />
+                    </Grid>
                 </DataTemplate>
             </CollectionView.GroupHeaderTemplate>
 
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="models:ShoppingItem">
+                    <!-- SwipeView as root so the swipe gesture hooks into RecyclerView's native touch handling.
+                         Mode=Execute fires the Invoked event the moment the threshold is crossed — no button reveal. -->
                     <SwipeView>
-                        <!-- Swipe left → delete -->
                         <SwipeView.RightItems>
-                            <SwipeItems>
-                                <SwipeItem
-                                    Text="Delete"
-                                    BackgroundColor="{StaticResource DangerColor}"
-                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=DeleteItemCommand}"
-                                    CommandParameter="{Binding .}" />
+                            <SwipeItems Mode="Execute">
+                                <SwipeItem BackgroundColor="{StaticResource DangerColor}"
+                                           Invoked="OnSwipeItemInvoked" />
                             </SwipeItems>
                         </SwipeView.RightItems>
-
-                        <!-- Swipe right → mark collected -->
                         <SwipeView.LeftItems>
-                            <SwipeItems>
-                                <SwipeItem
-                                    Text="Collected"
-                                    BackgroundColor="#4CAF50"
-                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=TogglePurchasedCommand}"
-                                    CommandParameter="{Binding .}" />
+                            <SwipeItems Mode="Execute">
+                                <SwipeItem BackgroundColor="{StaticResource DangerColor}"
+                                           Invoked="OnSwipeItemInvoked" />
                             </SwipeItems>
                         </SwipeView.LeftItems>
 
-                        <Grid Padding="16,12" ColumnDefinitions="*,Auto" ColumnSpacing="8"
-                              BackgroundColor="Transparent">
-                            <Grid.GestureRecognizers>
-                                <TapGestureRecognizer
-                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=TogglePurchasedCommand}"
-                                    CommandParameter="{Binding .}" />
-                            </Grid.GestureRecognizers>
+                        <!-- RowDefinitions="Auto,Auto" so the drop-indicator row collapses to 0 when hidden -->
+                        <Grid RowDefinitions="Auto,Auto">
 
-                            <StackLayout Grid.Column="0" VerticalOptions="Center" Spacing="2">
-                                <Label Text="{Binding Name}"
-                                       TextDecorations="{Binding IsPurchased, Converter={StaticResource BoolToStrikethroughConverter}}"
-                                       TextColor="{Binding IsPurchased, Converter={StaticResource BoolToTextColorConverter}}"
-                                       Opacity="{Binding IsPurchased, Converter={StaticResource BoolToOpacityConverter}}"
-                                       FontSize="Medium" />
-                                <Label IsVisible="{Binding Quantity, Converter={StaticResource NullToBoolConverter}}"
-                                       FontSize="Small"
-                                       TextColor="{StaticResource Gray500}">
-                                    <Label.FormattedText>
-                                        <FormattedString>
-                                            <Span Text="{Binding Quantity}" />
-                                            <Span Text=" " />
-                                            <Span Text="{Binding Unit}" />
-                                        </FormattedString>
-                                    </Label.FormattedText>
-                                </Label>
-                            </StackLayout>
+                            <!-- Drop-indicator line: visible only when this item is the drag-over target -->
+                            <BoxView Grid.Row="0"
+                                     BackgroundColor="{StaticResource Primary}"
+                                     HeightRequest="3">
+                                <BoxView.IsVisible>
+                                    <MultiBinding Converter="{StaticResource IsDropTargetConverter}">
+                                        <Binding Path="." />
+                                        <Binding Source="{x:Reference ItemsCollection}" Path="BindingContext.DropTargetItem" />
+                                    </MultiBinding>
+                                </BoxView.IsVisible>
+                            </BoxView>
 
-                            <!-- Edit pencil icon — blocks tap from propagating to toggle -->
-                            <Label
-                                Grid.Column="1"
-                                Text="✏"
-                                VerticalOptions="Center"
-                                FontSize="18"
-                                TextColor="{StaticResource Gray400}">
-                                <Label.GestureRecognizers>
+                            <Grid Grid.Row="1"
+                                  Padding="16,12" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                                  BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
+                                <Grid.GestureRecognizers>
                                     <TapGestureRecognizer
-                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=EditItemCommand}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=TogglePurchasedCommand}"
                                         CommandParameter="{Binding .}" />
-                                </Label.GestureRecognizers>
-                            </Label>
+                                    <DragGestureRecognizer
+                                        DragStartingCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=StartDragCommand}"
+                                        DragStartingCommandParameter="{Binding .}"
+                                        DragStarting="OnItemDragStarting"
+                                        DropCompletedCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=CancelDragCommand}"
+                                        DropCompleted="OnItemDropCompleted" />
+                                    <DropGestureRecognizer
+                                        AllowDrop="True"
+                                        DragOverCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DragOverItemCommand}"
+                                        DragOverCommandParameter="{Binding .}"
+                                        DragLeaveCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DragLeaveCommand}"
+                                        DropCommand="{Binding Source={x:Reference ItemsCollection}, Path=BindingContext.DropOnItemCommand}"
+                                        DropCommandParameter="{Binding .}" />
+                                </Grid.GestureRecognizers>
+
+                                <StackLayout Grid.Column="0" VerticalOptions="Center" Spacing="2">
+                                    <Label Text="{Binding Name}"
+                                           TextDecorations="{Binding IsPurchased, Converter={StaticResource BoolToStrikethroughConverter}}"
+                                           TextColor="{Binding IsPurchased, Converter={StaticResource BoolToTextColorConverter}}"
+                                           Opacity="{Binding IsPurchased, Converter={StaticResource BoolToOpacityConverter}}"
+                                           FontSize="Medium" />
+                                    <Label IsVisible="{Binding Quantity, Converter={StaticResource NullToBoolConverter}}"
+                                           FontSize="Small"
+                                           TextColor="{StaticResource Gray500}">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{Binding Quantity}" />
+                                                <Span Text=" " />
+                                                <Span Text="{Binding Unit}" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                </StackLayout>
+
+                                <Label
+                                    Grid.Column="1"
+                                    Text="✏"
+                                    VerticalOptions="Center"
+                                    FontSize="18"
+                                    TextColor="{StaticResource Gray400}">
+                                    <Label.GestureRecognizers>
+                                        <TapGestureRecognizer
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShoppingListViewModel}}, Path=EditItemCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    </Label.GestureRecognizers>
+                                </Label>
+                            </Grid>
+
                         </Grid>
                     </SwipeView>
                 </DataTemplate>
@@ -125,6 +168,34 @@
                        TextColor="{StaticResource Gray400}" />
             </CollectionView.EmptyView>
         </CollectionView>
+
+        <!-- Undo snackbar — floats above the add bar -->
+        <Border
+            Grid.Row="1"
+            VerticalOptions="End"
+            Margin="16,0,16,12"
+            IsVisible="{Binding PendingUndoItem, Converter={StaticResource NullToBoolConverter}}"
+            BackgroundColor="{StaticResource Gray700}"
+            StrokeShape="RoundRectangle 8"
+            Stroke="Transparent"
+            Padding="16,4"
+            ZIndex="10">
+            <Grid ColumnDefinitions="*,Auto">
+                <Label Grid.Column="0"
+                       Text="{Binding UndoMessage}"
+                       TextColor="White"
+                       VerticalOptions="Center"
+                       FontSize="Small" />
+                <Button Grid.Column="1"
+                        Text="Undo"
+                        Command="{Binding UndoDeleteCommand}"
+                        TextColor="White"
+                        BackgroundColor="Transparent"
+                        FontAttributes="Bold"
+                        FontSize="Small"
+                        Padding="8,0" />
+            </Grid>
+        </Border>
 
         <!-- Add Item bar at bottom -->
         <Grid Grid.Row="2" Padding="16,10" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
