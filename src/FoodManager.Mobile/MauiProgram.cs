@@ -1,3 +1,4 @@
+using CommunityToolkit.Maui;
 using FoodManager.Mobile.Services;
 using FoodManager.Mobile.ViewModels;
 using FoodManager.Shared.Services;
@@ -10,7 +11,12 @@ public static class MauiProgram
     {
         var builder = MauiApp.CreateBuilder();
         builder
-            .UseMauiApp<App>();
+            .UseMauiApp<App>()
+            .UseMauiCommunityToolkit()
+            .ConfigureFonts(fonts =>
+            {
+                fonts.AddFont("JetBrainsMono-Regular.ttf", "JetBrainsMono");
+            });
 
         // Services — JsonShoppingListService/JsonCategoryService use injectable file paths (T049/T050/T054)
         builder.Services.AddSingleton<IShoppingListService>(_ =>
@@ -43,7 +49,8 @@ public static class MauiProgram
                 sp.GetRequiredService<IShoppingListService>(),
                 sp.GetRequiredService<ICategoryService>(),
                 sp.GetRequiredService<IAiCategorizationService>(),
-                sp.GetRequiredService<ICorrectionService>()));
+                sp.GetRequiredService<ICorrectionService>(),
+                sp.GetRequiredService<Services.AppSettingsService>()));
         builder.Services.AddTransient<AddEditItemViewModel>();
         builder.Services.AddTransient<CategoryManagementViewModel>(sp =>
             new CategoryManagementViewModel(
@@ -51,6 +58,7 @@ public static class MauiProgram
                 sp.GetRequiredService<IShoppingListService>()));
         builder.Services.AddTransient<SettingsViewModel>();
         builder.Services.AddTransient<SettingDetailViewModel>();
+        builder.Services.AddTransient<EditItemPopupViewModel>();
 
         // Pages
         builder.Services.AddTransient<Views.ShoppingListPage>();

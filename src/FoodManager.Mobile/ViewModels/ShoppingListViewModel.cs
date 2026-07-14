@@ -4,6 +4,7 @@ using FoodManager.Mobile.Services;
 using FoodManager.Shared.Models;
 using FoodManager.Shared.Services;
 using System.Collections.ObjectModel;
+using System.Globalization;
 
 namespace FoodManager.Mobile.ViewModels;
 
@@ -13,38 +14,62 @@ public partial class ShoppingListViewModel : ObservableObject
     private readonly ICategoryService _categoryService;
     private readonly IAiCategorizationService _aiService;
     private readonly ICorrectionService _correctionService;
+    private readonly AppSettingsService _settingsService;
     private readonly UndoDeleteService _undoService = new();
 
     private readonly List<ShoppingItem> _allItems = [];
     private List<Category> _allCategories = [];
 
     private CancellationTokenSource? _undoCts;
+    private CancellationTokenSource? _toastCts;
+    private IDispatcherTimer? _autoDeleteTimer;
 
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private bool _isAddingItem;
     [ObservableProperty] private string _newItemName = string.Empty;
     [ObservableProperty] private ShoppingItem? _pendingUndoItem;
     [ObservableProperty] private string _undoMessage = string.Empty;
     [ObservableProperty] private ShoppingItem? _draggedItem;
     [ObservableProperty] private ShoppingItem? _dropTargetItem;
+    [ObservableProperty] private bool _isCheckedSectionExpanded;
+    [ObservableProperty] private string _toastMessage = string.Empty;
+    [ObservableProperty] private bool _isToastVisible;
 
-    public bool IsListEmpty => GroupedItems.Count == 0;
+    public bool CanAdd => !string.IsNullOrWhiteSpace(NewItemName);
+    partial void OnNewItemNameChanged(string value) => OnPropertyChanged(nameof(CanAdd));
+
+    public bool IsListEmpty => _allItems.Count == 0;
+    public bool AllGrabbed => _allItems.Count > 0 && GroupedItems.Count == 0 && CheckedItems.Count > 0;
     public bool IsDragging => DraggedItem is not null;
+
+    public int CheckedCount => CheckedItems.Count;
+    public int TotalCount => _allItems.Count;
+    public double ProgressFraction => TotalCount == 0 ? 0 : (double)CheckedCount / TotalCount;
+
+    public string AutoDeleteReminder => _settingsService.AutoDeleteMinutes switch
+    {
+        Services.AutoDeleteMinutes.Five => "Checked items auto-delete after 5 minutes.",
+        Services.AutoDeleteMinutes.Twenty => "Checked items auto-delete after 20 minutes.",
+        Services.AutoDeleteMinutes.Thirty => "Checked items auto-delete after 30 minutes.",
+        _ => "Checked items auto-delete after 10 minutes."
+    };
 
     partial void OnDraggedItemChanged(ShoppingItem? value) => OnPropertyChanged(nameof(IsDragging));
 
     public ObservableCollection<ShoppingItemGroup> GroupedItems { get; } = [];
+    public ObservableCollection<ShoppingItem> CheckedItems { get; } = [];
 
     public ShoppingListViewModel(
         IShoppingListService shoppingListService,
         ICategoryService categoryService,
         IAiCategorizationService aiService,
-        ICorrectionService correctionService)
+        ICorrectionService correctionService,
+        AppSettingsService settingsService)
     {
         _shoppingListService = shoppingListService;
         _categoryService = categoryService;
         _aiService = aiService;
         _correctionService = correctionService;
+        _settingsService = settingsService;
     }
 
     [RelayCommand]
@@ -58,35 +83,57 @@ public partial class ShoppingListViewModel : ObservableObject
             _allItems.Clear();
             _allItems.AddRange(items);
             RebuildGroups();
+            StartAutoDeleteSweep();
         }
         finally { IsLoading = false; }
+    }
+
+    public void StopAutoDeleteSweep()
+    {
+        _autoDeleteTimer?.Stop();
+        _autoDeleteTimer = null;
+    }
+
+    private void StartAutoDeleteSweep()
+    {
+        if (_autoDeleteTimer is not null) return;
+        _autoDeleteTimer = Application.Current?.Dispatcher.CreateTimer();
+        if (_autoDeleteTimer is null) return;
+        _autoDeleteTimer.Interval = TimeSpan.FromSeconds(20);
+        _autoDeleteTimer.Tick += async (_, _) => await SweepAutoDeleteAsync();
+        _autoDeleteTimer.Start();
+    }
+
+    private async Task SweepAutoDeleteAsync()
+    {
+        var thresholdMinutes = (int)_settingsService.AutoDeleteMinutes;
+        var cutoff = DateTimeOffset.UtcNow.AddMinutes(-thresholdMinutes);
+
+        var toRemove = _allItems
+            .Where(i => i.IsPurchased && i.CheckedAt is not null && i.CheckedAt.Value <= cutoff)
+            .ToList();
+
+        if (toRemove.Count == 0) return;
+
+        foreach (var item in toRemove)
+        {
+            await _shoppingListService.DeleteAsync(item.Id);
+            _allItems.RemoveAll(i => i.Id == item.Id);
+        }
+        RebuildGroups();
     }
 
     // ── Inline add ─────────────────────────────────────────────────────────────
 
     [RelayCommand]
-    private void StartAddItem()
-    {
-        NewItemName = string.Empty;
-        IsAddingItem = true;
-    }
-
-    [RelayCommand]
-    private void CancelAddItem()
-    {
-        IsAddingItem = false;
-        NewItemName = string.Empty;
-    }
-
-    [RelayCommand]
     private async Task CommitAddItemAsync()
     {
-        var name = NewItemName.Trim();
-        IsAddingItem = false;
+        var rawName = NewItemName.Trim();
         NewItemName = string.Empty;
 
-        if (string.IsNullOrWhiteSpace(name)) return;
+        if (string.IsNullOrWhiteSpace(rawName)) return;
 
+        var name = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(rawName.ToLowerInvariant());
         var categoryId = await _aiService.SuggestCategoryAsync(name, _allCategories);
 
         var item = new ShoppingItem
@@ -101,16 +148,59 @@ public partial class ShoppingListViewModel : ObservableObject
         var added = await _shoppingListService.AddAsync(item);
         _allItems.Add(added);
         RebuildGroups();
+
+        var categoryName = _allCategories.FirstOrDefault(c => c.Id == categoryId)?.Name ?? "Uncategorised";
+        ShowToast($"Sorted into {categoryName}");
     }
+
+    public string ToastActionText => "AI";
 
     // ── Item interactions ──────────────────────────────────────────────────────
 
     [RelayCommand]
     private async Task TogglePurchasedAsync(ShoppingItem item)
     {
-        var updated = item with { IsPurchased = !item.IsPurchased, UpdatedAt = DateTimeOffset.UtcNow };
+        var nowPurchased = !item.IsPurchased;
+        var updated = item with
+        {
+            IsPurchased = nowPurchased,
+            CheckedAt = nowPurchased ? DateTimeOffset.UtcNow : null,
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
         await _shoppingListService.UpdateAsync(updated);
         var idx = _allItems.FindIndex(i => i.Id == item.Id);
+        if (idx >= 0) _allItems[idx] = updated;
+        RebuildGroups();
+    }
+
+    [RelayCommand]
+    private async Task ToggleStruckAsync(ShoppingItem item)
+    {
+        var updated = item with { IsStruck = !item.IsStruck, UpdatedAt = DateTimeOffset.UtcNow };
+        await _shoppingListService.UpdateAsync(updated);
+        var idx = _allItems.FindIndex(i => i.Id == item.Id);
+        if (idx >= 0) _allItems[idx] = updated;
+        RebuildGroups();
+    }
+
+    [RelayCommand]
+    private void ToggleCheckedSection() => IsCheckedSectionExpanded = !IsCheckedSectionExpanded;
+
+    public async Task SaveItemDetailsAsync(ShoppingItem edits)
+    {
+        var existing = _allItems.FirstOrDefault(i => i.Id == edits.Id);
+        if (existing is null) return;
+
+        var updated = existing with
+        {
+            Name = string.IsNullOrWhiteSpace(edits.Name) ? existing.Name : edits.Name,
+            Quantity = edits.Quantity,
+            Unit = edits.Unit,
+            Note = edits.Note,
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
+        await _shoppingListService.UpdateAsync(updated);
+        var idx = _allItems.FindIndex(i => i.Id == updated.Id);
         if (idx >= 0) _allItems[idx] = updated;
         RebuildGroups();
     }
@@ -131,7 +221,7 @@ public partial class ShoppingListViewModel : ObservableObject
         // Stage for undo before the I/O so the toast appears immediately
         _undoService.Stage(item);
         PendingUndoItem = item;
-        UndoMessage = $"\"{item.Name}\" deleted";
+        UndoMessage = $"\"{item.Name}\" removed";
 
         _undoCts = new CancellationTokenSource();
         var token = _undoCts.Token;
@@ -178,6 +268,25 @@ public partial class ShoppingListViewModel : ObservableObject
         _undoCts = null;
         _undoService.Commit();
         PendingUndoItem = null;
+    }
+
+    private void ShowToast(string message)
+    {
+        _toastCts?.Cancel();
+        ToastMessage = message;
+        IsToastVisible = true;
+
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(2500, token);
+                MainThread.BeginInvokeOnMainThread(() => IsToastVisible = false);
+            }
+            catch (OperationCanceledException) { }
+        }, token);
     }
 
     [RelayCommand]
@@ -275,14 +384,6 @@ public partial class ShoppingListViewModel : ObservableObject
         RebuildGroups();
     }
 
-    [RelayCommand]
-    private Task EditItemAsync(ShoppingItem item) =>
-        Shell.Current.GoToAsync($"AddEditItem?itemId={item.Id}");
-
-    [RelayCommand]
-    private Task NavigateToAddItemAsync() =>
-        Shell.Current.GoToAsync("AddItemPage");
-
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     private void RebuildGroups()
@@ -290,10 +391,20 @@ public partial class ShoppingListViewModel : ObservableObject
         GroupedItems.Clear();
         foreach (var cat in _allCategories.OrderBy(c => c.DisplayOrder))
         {
-            var group = new ShoppingItemGroup(cat, _allItems.Where(i => i.CategoryId == cat.Id));
+            var group = new ShoppingItemGroup(cat, _allItems.Where(i => !i.IsPurchased && i.CategoryId == cat.Id));
             if (group.Count > 0)
                 GroupedItems.Add(group);
         }
+
+        CheckedItems.Clear();
+        foreach (var item in _allItems.Where(i => i.IsPurchased))
+            CheckedItems.Add(item);
+
         OnPropertyChanged(nameof(IsListEmpty));
+        OnPropertyChanged(nameof(AllGrabbed));
+        OnPropertyChanged(nameof(CheckedCount));
+        OnPropertyChanged(nameof(TotalCount));
+        OnPropertyChanged(nameof(ProgressFraction));
+        OnPropertyChanged(nameof(AutoDeleteReminder));
     }
 }

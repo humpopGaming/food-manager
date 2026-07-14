@@ -12,8 +12,9 @@ public partial class CategoryRowViewModel : ObservableObject
     [ObservableProperty] private bool _isEditing;
     [ObservableProperty] private string _editingName = string.Empty;
 
-    public bool CanDelete =>
-        !string.Equals(Category.Name, "Uncategorized", StringComparison.OrdinalIgnoreCase);
+    public bool CanDelete => !Category.IsSystemDefault;
+    public bool CanEdit => !Category.IsSystemDefault;
+    public bool IsLocked => Category.IsSystemDefault;
 
     public CategoryRowViewModel(Category category, Func<CategoryRowViewModel, Task> onCommitRename)
     {
@@ -21,11 +22,17 @@ public partial class CategoryRowViewModel : ObservableObject
         _onCommitRename = onCommitRename;
     }
 
-    partial void OnCategoryChanged(Category value) => OnPropertyChanged(nameof(CanDelete));
+    partial void OnCategoryChanged(Category value)
+    {
+        OnPropertyChanged(nameof(CanDelete));
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(IsLocked));
+    }
 
     [RelayCommand]
     private void StartEdit()
     {
+        if (Category.IsSystemDefault) return;
         EditingName = Category.Name;
         IsEditing = true;
     }
