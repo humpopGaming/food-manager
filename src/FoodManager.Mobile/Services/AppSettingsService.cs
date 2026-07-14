@@ -3,6 +3,8 @@ namespace FoodManager.Mobile.Services;
 public enum AppColorTheme { System, Light, Dark }
 public enum CrossOffMode { SingleTap, DoubleTap }
 public enum QuantityUnit { Metric, Imperial }
+public enum AutoDeleteMinutes { Five = 5, Ten = 10, Twenty = 20, Thirty = 30 }
+public enum ListItemSize { Small, Medium, Large }
 
 public class AppSettingsService
 {
@@ -11,6 +13,8 @@ public class AppSettingsService
     private const string KeyPortrait = "portrait_lock";
     private const string KeyQuantityUnit = "quantity_unit";
     private const string KeyFirstDayOfWeek = "first_day_of_week";
+    private const string KeyAutoDeleteMinutes = "auto_delete_minutes";
+    private const string KeyListItemSize = "list_item_size";
 
     public AppColorTheme Theme
     {
@@ -40,5 +44,17 @@ public class AppSettingsService
     {
         get => Enum.TryParse<DayOfWeek>(Preferences.Get(KeyFirstDayOfWeek, nameof(DayOfWeek.Monday)), out var v) ? v : DayOfWeek.Monday;
         set => Preferences.Set(KeyFirstDayOfWeek, value.ToString());
+    }
+
+    public AutoDeleteMinutes AutoDeleteMinutes
+    {
+        get => Enum.TryParse<AutoDeleteMinutes>(Preferences.Get(KeyAutoDeleteMinutes, nameof(AutoDeleteMinutes.Ten)), out var v) ? v : AutoDeleteMinutes.Ten;
+        set => Preferences.Set(KeyAutoDeleteMinutes, value.ToString());
+    }
+
+    public ListItemSize ListItemSize
+    {
+        get => Enum.TryParse<ListItemSize>(Preferences.Get(KeyListItemSize, nameof(ListItemSize.Medium)), out var v) ? v : ListItemSize.Medium;
+        set => Preferences.Set(KeyListItemSize, value.ToString());
     }
 }

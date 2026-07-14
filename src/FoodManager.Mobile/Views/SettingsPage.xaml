@@ -6,23 +6,74 @@
     xmlns:vm="clr-namespace:FoodManager.Mobile.ViewModels"
     x:DataType="vm:SettingsViewModel"
     NavigationPage.HasNavigationBar="False"
-    Shell.NavBarIsVisible="False">
+    Shell.NavBarIsVisible="False"
+    BackgroundColor="{StaticResource AppBackground}">
 
     <ScrollView>
-        <VerticalStackLayout Spacing="0">
+        <VerticalStackLayout Spacing="0" Padding="16,20,16,28">
 
-            <!-- About section -->
-            <Label Text="About"
-                   FontSize="Small"
-                   FontAttributes="Bold"
-                   TextColor="{StaticResource Gray400}"
-                   Padding="16,20,16,6" />
+            <!-- About -->
+            <Label Text="ABOUT" FontSize="12" FontAttributes="Bold" CharacterSpacing="1.2"
+                   TextColor="{StaticResource TextMuted}" Margin="0,0,0,12" />
+            <Border BackgroundColor="{StaticResource SurfaceCard}" Stroke="{StaticResource BorderStrong}" StrokeThickness="1" Margin="0,0,0,28">
+                <Grid Padding="16" ColumnDefinitions="*,Auto">
+                    <Label Grid.Column="0" Text="Version" FontSize="15" VerticalOptions="Center" />
+                    <Label Grid.Column="1" Text="{Binding AppVersion}" FontFamily="JetBrainsMono" FontSize="14" FontAttributes="Bold"
+                           TextColor="{StaticResource AccentYellow}" VerticalOptions="Center" />
+                </Grid>
+            </Border>
 
-            <Grid Padding="16,14" ColumnDefinitions="*,Auto"
-                  BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource Gray900}}">
-                <Label Grid.Column="0" Text="Version" FontSize="Medium" VerticalOptions="Center" />
-                <Label Grid.Column="1" Text="0.0.01" FontSize="Medium" TextColor="{StaticResource Gray400}" VerticalOptions="Center" />
-            </Grid>
+            <!-- Checked items auto-delete -->
+            <Label Text="CHECKED ITEMS" FontSize="12" FontAttributes="Bold" CharacterSpacing="1.2"
+                   TextColor="{StaticResource TextMuted}" Margin="0,0,0,4" />
+            <Label Text="Checked items are automatically deleted after this time."
+                   FontSize="13" TextColor="{StaticResource TextMuted}" Margin="0,0,0,12" />
+            <Border BackgroundColor="{StaticResource SurfaceCard}" Stroke="{StaticResource BorderStrong}" StrokeThickness="1" Margin="0,0,0,28">
+                <CollectionView ItemsSource="{Binding AutoDeleteOptions}">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SettingOption">
+                            <Grid Padding="16,15" ColumnDefinitions="*,Auto">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=SelectAutoDeleteCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </Grid.GestureRecognizers>
+                                <Label Grid.Column="0" Text="{Binding Label}" FontSize="15"
+                                       FontAttributes="{Binding IsSelected, Converter={StaticResource BoolToFontAttributesConverter}}"
+                                       TextColor="{Binding IsSelected, Converter={StaticResource BoolToOptionTextColorConverter}}" />
+                                <Label Grid.Column="1" Text="✓" TextColor="{StaticResource Primary}"
+                                       IsVisible="{Binding IsSelected}" FontAttributes="Bold" />
+                            </Grid>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </Border>
+
+            <!-- List item size -->
+            <Label Text="LIST ITEM SIZE" FontSize="12" FontAttributes="Bold" CharacterSpacing="1.2"
+                   TextColor="{StaticResource TextMuted}" Margin="0,0,0,4" />
+            <Label Text="Controls the row size of shopping list and category items."
+                   FontSize="13" TextColor="{StaticResource TextMuted}" Margin="0,0,0,12" />
+            <Border BackgroundColor="{StaticResource SurfaceCard}" Stroke="{StaticResource BorderStrong}" StrokeThickness="1">
+                <CollectionView ItemsSource="{Binding ItemSizeOptions}">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SettingOption">
+                            <Grid Padding="16,15" ColumnDefinitions="*,Auto">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=SelectItemSizeCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </Grid.GestureRecognizers>
+                                <Label Grid.Column="0" Text="{Binding Label}" FontSize="15"
+                                       FontAttributes="{Binding IsSelected, Converter={StaticResource BoolToFontAttributesConverter}}"
+                                       TextColor="{Binding IsSelected, Converter={StaticResource BoolToOptionTextColorConverter}}" />
+                                <Label Grid.Column="1" Text="✓" TextColor="{StaticResource Primary}"
+                                       IsVisible="{Binding IsSelected}" FontAttributes="Bold" />
+                            </Grid>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </Border>
 
         </VerticalStackLayout>
     </ScrollView>

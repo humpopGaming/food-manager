@@ -15,6 +15,9 @@ public record ShoppingItem
     public Guid CategoryId { get; init; }
     public ItemSource Source { get; init; }
     public bool IsPurchased { get; init; }
+    public bool IsStruck { get; init; }
+    public string? Note { get; init; }
+    public DateTimeOffset? CheckedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
 }

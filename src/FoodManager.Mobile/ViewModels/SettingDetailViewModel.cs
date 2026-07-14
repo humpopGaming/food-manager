@@ -65,6 +65,25 @@ public partial class SettingDetailViewModel : ObservableObject
                 foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
                     AddOption(day.ToString(), day.ToString(), currentDay);
                 break;
+
+            case "autodelete":
+                Title = "Auto-delete Checked Items";
+                Description = "Choose how long checked items stay on the list before they're removed automatically.";
+                var currentAutoDelete = _settings.AutoDeleteMinutes.ToString();
+                AddOption("5 minutes", nameof(AutoDeleteMinutes.Five), currentAutoDelete);
+                AddOption("10 minutes", nameof(AutoDeleteMinutes.Ten), currentAutoDelete);
+                AddOption("20 minutes", nameof(AutoDeleteMinutes.Twenty), currentAutoDelete);
+                AddOption("30 minutes", nameof(AutoDeleteMinutes.Thirty), currentAutoDelete);
+                break;
+
+            case "itemsize":
+                Title = "List Item Size";
+                Description = "Controls row height and text size on the Shopping list and Categories screens.";
+                var currentSize = _settings.ListItemSize.ToString();
+                AddOption("Small", nameof(ListItemSize.Small), currentSize);
+                AddOption("Medium", nameof(ListItemSize.Medium), currentSize);
+                AddOption("Large", nameof(ListItemSize.Large), currentSize);
+                break;
         }
     }
 
@@ -98,6 +117,14 @@ public partial class SettingDetailViewModel : ObservableObject
             case "firstday":
                 if (Enum.TryParse<DayOfWeek>(option.Value, out var day))
                     _settings.FirstDayOfWeek = day;
+                break;
+            case "autodelete":
+                if (Enum.TryParse<AutoDeleteMinutes>(option.Value, out var autoDelete))
+                    _settings.AutoDeleteMinutes = autoDelete;
+                break;
+            case "itemsize":
+                if (Enum.TryParse<ListItemSize>(option.Value, out var size))
+                    _settings.ListItemSize = size;
                 break;
         }
 

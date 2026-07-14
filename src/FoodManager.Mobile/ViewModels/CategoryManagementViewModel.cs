@@ -10,10 +10,16 @@ public partial class CategoryManagementViewModel : ObservableObject
 {
     private readonly ICategoryService _categoryService;
     private readonly IShoppingListService _shoppingListService;
+    private CancellationTokenSource? _toastCts;
+    private CategoryRowViewModel? _draggedRow;
 
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private bool _isAddingCategory;
     [ObservableProperty] private string _newCategoryName = string.Empty;
+    [ObservableProperty] private string _toastMessage = string.Empty;
+    [ObservableProperty] private bool _isToastVisible;
+
+    public bool CanAddCategory => !string.IsNullOrWhiteSpace(NewCategoryName);
+    partial void OnNewCategoryNameChanged(string value) => OnPropertyChanged(nameof(CanAddCategory));
 
     public ObservableCollection<CategoryRowViewModel> Categories { get; } = [];
 
@@ -42,24 +48,9 @@ public partial class CategoryManagementViewModel : ObservableObject
     // ── Add category ──────────────────────────────────────────────────────────
 
     [RelayCommand]
-    private void StartAddCategory()
-    {
-        NewCategoryName = string.Empty;
-        IsAddingCategory = true;
-    }
-
-    [RelayCommand]
-    private void CancelAddCategory()
-    {
-        IsAddingCategory = false;
-        NewCategoryName = string.Empty;
-    }
-
-    [RelayCommand]
     private async Task CommitAddCategoryAsync()
     {
         var name = NewCategoryName.Trim();
-        IsAddingCategory = false;
         NewCategoryName = string.Empty;
 
         if (string.IsNullOrWhiteSpace(name)) return;
@@ -71,7 +62,16 @@ public partial class CategoryManagementViewModel : ObservableObject
             CreatedAt = DateTimeOffset.UtcNow
         };
         var added = await _categoryService.AddAsync(category);
-        Categories.Add(new CategoryRowViewModel(added, CommitRenameAsync));
+
+        // Keep the locked Uncategorised row last
+        var lockedIndex = Categories.ToList().FindIndex(c => c.Category.IsSystemDefault);
+        var row = new CategoryRowViewModel(added, CommitRenameAsync);
+        if (lockedIndex >= 0)
+            Categories.Insert(lockedIndex, row);
+        else
+            Categories.Add(row);
+
+        ShowToast($"{added.Name} added");
     }
 
     // ── Rename (inline) ───────────────────────────────────────────────────────
@@ -83,46 +83,69 @@ public partial class CategoryManagementViewModel : ObservableObject
         row.Category = updated;
     }
 
-    // ── Delete ────────────────────────────────────────────────────────────────
+    // ── Delete (swipe) ───────────────────────────────────────────────────────
 
     [RelayCommand]
     private async Task DeleteCategoryAsync(CategoryRowViewModel row)
     {
-        var category = row.Category;
-
-        // Check if any items live under this category
-        var items = await _shoppingListService.GetAllAsync();
-        var itemsInCategory = items.Where(i => i.CategoryId == category.Id).ToList();
-
-        string message = itemsInCategory.Count > 0
-            ? $"'{category.Name}' has {itemsInCategory.Count} item(s). They will move to Uncategorized. Delete anyway?"
-            : $"Delete '{category.Name}'?";
-
-        var confirm = await Shell.Current.DisplayAlertAsync(
-            "Delete Category", message, "Delete", "Cancel");
-
-        if (!confirm) return;
+        if (row.Category.IsSystemDefault) return;
 
         try
         {
-            await _categoryService.DeleteAsync(category.Id);
+            await _categoryService.DeleteAsync(row.Category.Id);
             Categories.Remove(row);
+            ShowToast($"{row.Category.Name} moved to Uncategorised");
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException)
         {
-            await Shell.Current.DisplayAlertAsync("Cannot Delete", ex.Message, "OK");
+            // System-default categories can't be deleted; nothing to do here.
         }
     }
 
-    // ── Reorder ───────────────────────────────────────────────────────────────
+    // ── Reorder (pan-driven drag) ────────────────────────────────────────────
+    // DragOverRow moves the row live in the collection as the drag crosses each
+    // neighbor (no persistence — cheap, called on every step). CommitDrag persists
+    // the final order once the finger lifts.
 
     [RelayCommand]
-    private async Task ReorderAsync(IList<Guid> orderedIds)
+    private void StartDrag(CategoryRowViewModel row) => _draggedRow = row;
+
+    [RelayCommand]
+    private void DragOverRow(CategoryRowViewModel targetRow)
     {
-        await _categoryService.ReorderAsync(orderedIds);
-        var cats = await _categoryService.GetAllOrderedAsync();
-        Categories.Clear();
-        foreach (var c in cats)
-            Categories.Add(new CategoryRowViewModel(c, CommitRenameAsync));
+        var dragged = _draggedRow;
+        if (dragged is null || dragged == targetRow || targetRow.IsLocked) return;
+
+        var oldIndex = Categories.IndexOf(dragged);
+        var newIndex = Categories.IndexOf(targetRow);
+        if (oldIndex < 0 || newIndex < 0) return;
+
+        Categories.Move(oldIndex, newIndex);
+    }
+
+    [RelayCommand]
+    private async Task CommitDragAsync()
+    {
+        _draggedRow = null;
+        await _categoryService.ReorderAsync(Categories.Select(r => r.Category.Id).ToList());
+    }
+
+    private void ShowToast(string message)
+    {
+        _toastCts?.Cancel();
+        ToastMessage = message;
+        IsToastVisible = true;
+
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(2500, token);
+                MainThread.BeginInvokeOnMainThread(() => IsToastVisible = false);
+            }
+            catch (OperationCanceledException) { }
+        }, token);
     }
 }

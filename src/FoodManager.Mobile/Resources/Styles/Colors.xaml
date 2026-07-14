@@ -3,30 +3,50 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
 
-    <Color x:Key="Primary">#5B2D8E</Color>
-    <Color x:Key="PrimaryDark">#3D1F63</Color>
-    <Color x:Key="PrimaryDarkText">#FFFFFF</Color>
-    <Color x:Key="Secondary">#DFD8F7</Color>
-    <Color x:Key="SecondaryDarkText">#3D1F63</Color>
-    <Color x:Key="Tertiary">#2B0B98</Color>
+    <!-- Design source: specs/design/design.html (decoded) — dark theme, mint-green accent -->
+    <Color x:Key="Primary">#1FD07A</Color>
+    <Color x:Key="PrimaryDark">#159a5c</Color>
+    <Color x:Key="PrimaryDarkText">#181a20</Color>
+    <Color x:Key="Secondary">#1e2329</Color>
+    <Color x:Key="SecondaryDarkText">#eaecef</Color>
+    <Color x:Key="Tertiary">#1FD07A</Color>
+    <Color x:Key="AccentYellow">#FCD535</Color>
+    <Color x:Key="SuccessColor">#1FD07A</Color>
+    <Color x:Key="DangerColor">#f6465d</Color>
+    <Color x:Key="OnAccentText">#181a20</Color>
+    <Color x:Key="AddDisabled">#1b3b2c</Color>
+
+    <!-- Surfaces -->
+    <Color x:Key="AppBackground">#0b0e11</Color>
+    <Color x:Key="SurfaceCard">#1e2329</Color>
+    <Color x:Key="SurfaceRaised">#14181c</Color>
+    <Color x:Key="SurfaceSunken">#0d1013</Color>
+    <Color x:Key="BorderStrong">#2b3139</Color>
+    <Color x:Key="BorderSubtle">#1a1f24</Color>
+
+    <!-- Text -->
+    <Color x:Key="TextPrimary">#eaecef</Color>
+    <Color x:Key="TextSecondary">#9aa3af</Color>
+    <Color x:Key="TextMuted">#707a8a</Color>
+    <Color x:Key="TextFaint">#5a6270</Color>
+    <Color x:Key="TextFaintest">#454b54</Color>
+    <Color x:Key="TextStruck">#8b95a1</Color>
 
     <Color x:Key="White">#FFFFFF</Color>
     <Color x:Key="Black">#000000</Color>
     <Color x:Key="Magenta">#D600AA</Color>
     <Color x:Key="MidnightBlue">#190649</Color>
-    <Color x:Key="OffBlack">#1F1F1F</Color>
+    <Color x:Key="OffBlack">#0b0e11</Color>
 
-    <Color x:Key="Gray100">#E1E1E1</Color>
-    <Color x:Key="Gray200">#C8C8C8</Color>
-    <Color x:Key="Gray300">#ACACAC</Color>
-    <Color x:Key="Gray400">#919191</Color>
-    <Color x:Key="Gray500">#6E6E6E</Color>
-    <Color x:Key="Gray600">#404040</Color>
-    <Color x:Key="Gray700">#303030</Color>
-    <Color x:Key="Gray900">#212121</Color>
-    <Color x:Key="Gray950">#141414</Color>
-
-    <Color x:Key="DangerColor">#D32F2F</Color>
+    <Color x:Key="Gray100">#1e2329</Color>
+    <Color x:Key="Gray200">#2b3139</Color>
+    <Color x:Key="Gray300">#3a4048</Color>
+    <Color x:Key="Gray400">#707a8a</Color>
+    <Color x:Key="Gray500">#5a6270</Color>
+    <Color x:Key="Gray600">#454b54</Color>
+    <Color x:Key="Gray700">#2b3139</Color>
+    <Color x:Key="Gray900">#14181c</Color>
+    <Color x:Key="Gray950">#0b0e11</Color>
 
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}" />
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}" />

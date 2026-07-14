@@ -1,0 +1,74 @@
+/// How a shopping item was created.
+enum ItemSource { manual, voice }
+
+ItemSource _itemSourceFromJson(String? value) {
+  return ItemSource.values.firstWhere(
+    (ItemSource source) => source.name.toLowerCase() == (value ?? 'manual').toLowerCase(),
+    orElse: () => ItemSource.manual,
+  );
+}
+
+/// A single row on the shopping list.
+class ShoppingItem {
+  ShoppingItem({
+    required this.id,
+    required this.name,
+    required this.categoryId,
+    this.quantity,
+    this.unit,
+    this.note,
+    this.source = ItemSource.manual,
+    this.isPurchased = false,
+    this.isStruck = false,
+    this.checkedAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory ShoppingItem.fromJson(Map<String, dynamic> json) {
+    return ShoppingItem(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      categoryId: json['categoryId'] as String,
+      quantity: (json['quantity'] as num?)?.toDouble(),
+      unit: json['unit'] as String?,
+      note: json['note'] as String?,
+      source: _itemSourceFromJson(json['source'] as String?),
+      isPurchased: json['isPurchased'] as bool? ?? false,
+      isStruck: json['isStruck'] as bool? ?? false,
+      checkedAt: json['checkedAt'] == null ? null : DateTime.parse(json['checkedAt'] as String),
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      updatedAt: DateTime.parse(json['updatedAt'] as String),
+    );
+  }
+
+  final String id;
+  String name;
+  String categoryId;
+  double? quantity;
+  String? unit;
+  String? note;
+  ItemSource source;
+  bool isPurchased;
+  bool isStruck;
+  DateTime? checkedAt;
+  DateTime createdAt;
+  DateTime updatedAt;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'name': name,
+        'categoryId': categoryId,
+        'quantity': quantity,
+        'unit': unit,
+        'note': note,
+        'source': source == ItemSource.manual ? 'Manual' : 'Voice',
+        'isPurchased': isPurchased,
+        'isStruck': isStruck,
+        'checkedAt': checkedAt?.toUtc().toIso8601String(),
+        'createdAt': createdAt.toUtc().toIso8601String(),
+        'updatedAt': updatedAt.toUtc().toIso8601String(),
+      };
+
+  ShoppingItem copyWith() => ShoppingItem.fromJson(toJson());
+}
