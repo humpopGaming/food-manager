@@ -6,7 +6,7 @@
     xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
     xmlns:vm="clr-namespace:FoodManager.Mobile.ViewModels"
     x:DataType="vm:EditItemPopupViewModel"
-    Color="Transparent"
+    BackgroundColor="Transparent"
     VerticalOptions="End"
     HorizontalOptions="Fill">
 
