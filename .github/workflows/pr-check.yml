@@ -52,6 +52,12 @@ jobs:
       - name: Install MAUI Android workload
         run: dotnet workload install maui-android
 
+      - name: Download on-device model assets
+        run: |
+          $dir = "src/FoodManager.Mobile/Resources/Data/model"
+          Invoke-WebRequest -Uri "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx" -OutFile "$dir/model.onnx"
+          Invoke-WebRequest -Uri "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/vocab.txt" -OutFile "$dir/vocab.txt"
+
       - name: Restore
         run: dotnet restore FoodManager.slnx
 
