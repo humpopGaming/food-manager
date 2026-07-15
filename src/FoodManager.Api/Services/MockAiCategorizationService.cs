@@ -43,7 +43,7 @@ public class MockAiCategorizationService : IAiCategorizationService
 
     private static List<CategoryRule> LoadRules()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Data", "category-rules.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "Data", "seed", "category-rules.json");
 
         if (!File.Exists(path))
             return new List<CategoryRule>();
