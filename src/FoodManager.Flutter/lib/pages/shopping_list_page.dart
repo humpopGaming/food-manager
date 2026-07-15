@@ -514,7 +514,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     return Container(
       key: key,
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 11),
-      color: AppColors.appBackground,
+      decoration: const BoxDecoration(
+        color: AppColors.appBackground,
+        border: Border(bottom: BorderSide(color: AppColors.primary, width: 3)),
+      ),
       child: Text(
         category.name.toUpperCase(),
         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 1.2),
