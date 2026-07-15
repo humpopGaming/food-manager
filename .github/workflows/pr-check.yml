@@ -16,10 +16,10 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore
-        run: dotnet restore src/FoodManager.Api/FoodManager.Api.csproj src/FoodManager.Shared/FoodManager.Shared.csproj tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj
+        run: dotnet restore tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj
 
       - name: Build
-        run: dotnet build src/FoodManager.Api/FoodManager.Api.csproj src/FoodManager.Shared/FoodManager.Shared.csproj tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj --no-restore -c Release
+        run: dotnet build tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj --no-restore -c Release
 
       - name: Test
         run: dotnet test tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj --no-build -c Release
