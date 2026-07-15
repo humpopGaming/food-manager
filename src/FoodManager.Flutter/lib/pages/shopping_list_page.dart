@@ -59,7 +59,7 @@ class ShoppingListPage extends StatefulWidget {
   State<ShoppingListPage> createState() => _ShoppingListPageState();
 }
 
-class _ShoppingListPageState extends State<ShoppingListPage> {
+class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerProviderStateMixin {
   final TextEditingController _addController = TextEditingController();
 
   List<ShoppingItem> _allItems = <ShoppingItem>[];
@@ -75,6 +75,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
 
   Timer? _undoTimer;
   ShoppingItem? _pendingUndoItem;
+  late final AnimationController _undoCountdownController = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 4),
+  );
 
   final Map<String, Timer> _pendingSingleTaps = <String, Timer>{};
   static const Duration _doubleTapWindow = Duration(milliseconds: 260);
@@ -97,6 +101,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
   void dispose() {
     _toastTimer?.cancel();
     _undoTimer?.cancel();
+    _undoCountdownController.dispose();
     _autoDeleteTimer?.cancel();
     for (final Timer timer in _pendingSingleTaps.values) {
       timer.cancel();
@@ -238,6 +243,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     _undoTimer?.cancel();
     _undoTimer = null;
     _pendingUndoItem = null;
+    _undoCountdownController.stop();
+    _undoCountdownController.value = 0;
   }
 
   Future<void> _deleteItem(ShoppingItem item) async {
@@ -249,6 +256,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
       _allItems.removeWhere((ShoppingItem i) => i.id == item.id);
       _pendingUndoItem = item;
     });
+    _undoCountdownController.value = 0;
+    _undoCountdownController.forward();
     _undoTimer = Timer(const Duration(seconds: 4), () {
       if (mounted) {
         setState(_clearPendingUndo);
@@ -720,23 +729,58 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
 
   Widget _toastOrUndoBar() {
     if (_pendingUndoItem != null) {
-      return Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        color: AppColors.primary,
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                '"${_pendingUndoItem!.name}" removed',
-                style: const TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold),
+      return GestureDetector(
+        onTap: _undoDelete,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          color: AppColors.primary,
+          child: Stack(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        '"${_pendingUndoItem!.name}" removed',
+                        style: const TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const Text(
+                      'UNDO',
+                      style: TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            GestureDetector(
-              onTap: _undoDelete,
-              child: const Text('UNDO', style: TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold)),
-            ),
-          ],
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SizedBox(
+                  height: 3,
+                  child: Stack(
+                    children: <Widget>[
+                      Container(color: AppColors.onAccentText.withValues(alpha: 0.18)),
+                      AnimatedBuilder(
+                        animation: _undoCountdownController,
+                        builder: (BuildContext context, Widget? _) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: (1 - _undoCountdownController.value).clamp(0, 1),
+                              child: Container(color: AppColors.onAccentText),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
