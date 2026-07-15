@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// How long a checked-off item stays on the list before it's auto-deleted.
@@ -25,11 +26,47 @@ extension ListItemSizeLabel on ListItemSize {
       };
 }
 
+/// Row-content dimensions for a given [ListItemSize]. Row height is never
+/// set directly — it falls out of `verticalPadding * 2 + tallest of
+/// (checkboxSize, name + note text stack)`, same as the vertical padding +
+/// content approach used by the MAUI item template.
+class ItemSizeSpec {
+  const ItemSizeSpec({
+    required this.verticalPadding,
+    required this.checkboxSize,
+    required this.nameFontSize,
+    required this.noteFontSize,
+    required this.gap,
+  });
+
+  final double verticalPadding;
+  final double checkboxSize;
+  final double nameFontSize;
+  final double noteFontSize;
+  final double gap;
+}
+
+extension ListItemSizeSpecValue on ListItemSize {
+  ItemSizeSpec get spec => switch (this) {
+        ListItemSize.small =>
+          const ItemSizeSpec(verticalPadding: 8, checkboxSize: 18, nameFontSize: 14, noteFontSize: 12, gap: 10),
+        ListItemSize.medium =>
+          const ItemSizeSpec(verticalPadding: 11, checkboxSize: 21, nameFontSize: 15, noteFontSize: 12.5, gap: 12),
+        ListItemSize.large =>
+          const ItemSizeSpec(verticalPadding: 15, checkboxSize: 24, nameFontSize: 16, noteFontSize: 13, gap: 14),
+      };
+}
+
 /// App settings persisted via [SharedPreferences], mirroring the key names
 /// used by `AppSettingsService` (MAUI `Preferences`) in the original app.
 class SettingsService {
   static const String _autoDeleteKey = 'auto_delete_minutes';
   static const String _listItemSizeKey = 'list_item_size';
+
+  /// Live view of the list item size, kept in sync with persisted storage.
+  /// The shopping list and category pages stay alive in an `IndexedStack`,
+  /// so they listen to this instead of re-reading prefs on tab switch.
+  final ValueNotifier<ListItemSize> itemSizeNotifier = ValueNotifier<ListItemSize>(ListItemSize.medium);
 
   Future<AutoDeleteMinutes> getAutoDeleteMinutes() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -48,14 +85,17 @@ class SettingsService {
   Future<ListItemSize> getListItemSize() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final String? stored = prefs.getString(_listItemSizeKey);
-    return ListItemSize.values.firstWhere(
+    final ListItemSize value = ListItemSize.values.firstWhere(
       (ListItemSize v) => v.name == stored,
       orElse: () => ListItemSize.medium,
     );
+    itemSizeNotifier.value = value;
+    return value;
   }
 
   Future<void> setListItemSize(ListItemSize value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_listItemSizeKey, value.name);
+    itemSizeNotifier.value = value;
   }
 }

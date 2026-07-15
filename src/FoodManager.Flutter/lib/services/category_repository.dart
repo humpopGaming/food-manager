@@ -46,15 +46,15 @@ class CategoryRepository {
   }
 
   /// Deletes [id], reassigning any shopping items in that category to
-  /// Uncategorized. Throws [StateError] if [id] is the system-default
-  /// category (guarded a second time here even though the UI already blocks
-  /// deleting locked rows, matching the original service's double guard).
+  /// Uncategorized. Throws [StateError] if [id] is the Uncategorized
+  /// category itself (guarded a second time here even though the UI already
+  /// blocks deleting the locked row, matching the original service's double
+  /// guard).
   Future<void> delete(String id) {
     return _store.update((Map<String, dynamic> doc) async {
       final List<Category> categories = _categoriesOf(doc);
-      final Category target = categories.firstWhere((Category c) => c.id == id);
-      if (target.isSystemDefault) {
-        throw StateError('Cannot delete a system-default category.');
+      if (id == kUncategorizedId) {
+        throw StateError('Cannot delete the Uncategorized category.');
       }
       categories.removeWhere((Category c) => c.id == id);
       _writeBack(doc, categories);

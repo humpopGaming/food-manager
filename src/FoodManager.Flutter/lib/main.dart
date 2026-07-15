@@ -50,33 +50,39 @@ class _AppShellState extends State<_AppShell> {
 
     return Scaffold(
       body: IndexedStack(index: _tabIndex, children: pages),
-      bottomNavigationBar: NavigationBarTheme(
-        data: NavigationBarThemeData(
-          backgroundColor: AppColors.appBackground,
-          indicatorColor: Colors.transparent,
-          labelTextStyle: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-            final bool selected = states.contains(WidgetState.selected);
-            return TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: selected ? AppColors.primary : AppColors.textFaint,
-            );
-          }),
-          iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-            final bool selected = states.contains(WidgetState.selected);
-            return IconThemeData(color: selected ? AppColors.primary : AppColors.textFaint);
-          }),
+      bottomNavigationBar: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.borderSubtle, width: 1)),
         ),
-        child: NavigationBar(
-          selectedIndex: _tabIndex,
-          onDestinationSelected: (int index) => setState(() => _tabIndex = index),
-          backgroundColor: AppColors.appBackground,
-          surfaceTintColor: Colors.transparent,
-          destinations: const <Widget>[
-            NavigationDestination(icon: Icon(Icons.checklist), label: 'Shopping List'),
-            NavigationDestination(icon: Icon(Icons.category_outlined), label: 'Categories'),
-            NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
-          ],
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            backgroundColor: AppColors.appBackground,
+            indicatorColor: Colors.transparent,
+            labelTextStyle: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+              final bool selected = states.contains(WidgetState.selected);
+              return TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: selected ? AppColors.primary : AppColors.textFaint,
+              );
+            }),
+            iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+              final bool selected = states.contains(WidgetState.selected);
+              return IconThemeData(color: selected ? AppColors.primary : AppColors.textFaint);
+            }),
+          ),
+          child: NavigationBar(
+            selectedIndex: _tabIndex,
+            onDestinationSelected: (int index) => setState(() => _tabIndex = index),
+            backgroundColor: AppColors.appBackground,
+            surfaceTintColor: Colors.transparent,
+            destinations: const <Widget>[
+              NavigationDestination(icon: Icon(Icons.checklist), label: 'Shopping List'),
+              NavigationDestination(icon: Icon(Icons.category_outlined), label: 'Categories'),
+              NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+            ],
+          ),
         ),
       ),
     );

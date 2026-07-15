@@ -114,6 +114,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     final List<Category> categories = await widget.services.categoryRepository.getAllOrdered();
     final List<ShoppingItem> items = await widget.services.shoppingListRepository.getAll();
     final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
+    await widget.services.settingsService.getListItemSize();
     if (!mounted) {
       return;
     }
@@ -393,6 +394,13 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   }
 
   Widget _body() {
+    return ValueListenableBuilder<ListItemSize>(
+      valueListenable: widget.services.settingsService.itemSizeNotifier,
+      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(itemSize.spec),
+    );
+  }
+
+  Widget _bodyForSize(ItemSizeSpec spec) {
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
@@ -428,7 +436,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         }
       },
       onReorderEnd: (_) => setState(() => _draggingItemId = null),
-      itemBuilder: (BuildContext context, int index) => _buildRowWidget(rows[index], index),
+      itemBuilder: (BuildContext context, int index) => _buildRowWidget(rows[index], index, spec),
       proxyDecorator: _dragProxyDecorator,
     );
   }
@@ -487,25 +495,30 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return rows;
   }
 
-  Widget _buildRowWidget(_Row row, int index) {
+  Widget _buildRowWidget(_Row row, int index, ItemSizeSpec spec) {
     if (row is _HeaderRow) {
       return _categoryHeader(row.category, key: ValueKey<String>('header-${row.category.id}'));
     }
     if (row is _ItemRow) {
-      return _itemRow(row.item, index, key: ValueKey<String>('item-${row.item.id}'));
+      return _itemRow(row.item, index, spec, key: ValueKey<String>('item-${row.item.id}'));
     }
     if (row is _CheckedHeaderRow) {
       return _checkedSectionHeader(key: const ValueKey<String>('checked-header'));
     }
     if (row is _CheckedNoticeRow) {
-      return const Padding(
+      return const DecoratedBox(
         key: ValueKey<String>('checked-notice'),
-        padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
-        child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: AppColors.textFaint)),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: AppColors.textFaint)),
+        ),
       );
     }
     if (row is _CheckedItemRow) {
-      return _checkedItemRow(row.item, key: ValueKey<String>('checked-item-${row.item.id}'));
+      return _checkedItemRow(row.item, spec, key: ValueKey<String>('checked-item-${row.item.id}'));
     }
     if (row is _EmptyNoticeRow) {
       return const Padding(
@@ -523,7 +536,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return Container(
       key: key,
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 11),
-      color: AppColors.appBackground,
+      decoration: const BoxDecoration(
+        color: AppColors.appBackground,
+        border: Border(bottom: BorderSide(color: AppColors.primary, width: 3)),
+      ),
       child: Text(
         category.name.toUpperCase(),
         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 1.2),
@@ -531,7 +547,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _itemRow(ShoppingItem item, int index, {required Key key}) {
+  Widget _itemRow(ShoppingItem item, int index, ItemSizeSpec spec, {required Key key}) {
     return Dismissible(
       key: key,
       background: _swipeBackground(alignEnd: false, color: AppColors.primary, symbol: '✓'),
@@ -553,30 +569,36 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
               color: _draggingItemId == item.id ? AppColors.primary : Colors.transparent,
               width: 3,
             ),
+            bottom: BorderSide(
+              color: _draggingItemId == item.id ? Colors.transparent : AppColors.borderSubtle,
+              width: 1,
+            ),
           ),
         ),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 3,
-              height: 70,
-              color: item.isPurchased ? Colors.transparent : AppColors.primary,
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(13, 15, 16, 15),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    _checkbox(item),
-                    const SizedBox(width: 14),
-                    Expanded(child: _itemLabels(item)),
-                    _dragHandle(item, index),
-                  ],
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Container(
+                width: 3,
+                color: item.isPurchased ? Colors.transparent : AppColors.primary,
+              ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(13, spec.verticalPadding, 16, spec.verticalPadding),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      _checkbox(item, spec),
+                      SizedBox(width: spec.gap),
+                      Expanded(child: _itemLabels(item, spec)),
+                      _dragHandle(item, index),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -591,25 +613,31 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _checkbox(ShoppingItem item) {
+  Widget _checkbox(ShoppingItem item, ItemSizeSpec spec) {
     return GestureDetector(
       onTap: () => _togglePurchased(item),
       child: Container(
-        width: 24,
-        height: 24,
+        width: spec.checkboxSize,
+        height: spec.checkboxSize,
         margin: const EdgeInsets.only(left: 6),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: item.isPurchased ? AppColors.primary : Colors.transparent,
           border: Border.all(color: item.isPurchased ? AppColors.primary : AppColors.borderStrong, width: 2),
         ),
-        child: item.isPurchased ? const Text('✓', style: TextStyle(color: AppColors.onAccentText, fontSize: 12)) : null,
+        child: item.isPurchased
+            ? Text('✓', style: TextStyle(color: AppColors.onAccentText, fontSize: spec.checkboxSize * 0.5))
+            : null,
       ),
     );
   }
 
-  Widget _itemLabels(ShoppingItem item) {
-    final Color textColor = (item.isPurchased || item.isStruck) ? AppColors.textMuted : AppColors.textPrimary;
+  Widget _itemLabels(ShoppingItem item, ItemSizeSpec spec) {
+    final bool struckLook = item.isStruck || item.isPurchased;
+    final Color textColor = item.isPurchased
+        ? AppColors.textMuted
+        : (item.isStruck ? AppColors.textStruck : AppColors.textPrimary);
+    final TextDecoration? decoration = struckLook ? TextDecoration.lineThrough : null;
 
     return GestureDetector(
       onTap: () => _handleNameSingleTap(item),
@@ -621,17 +649,16 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         children: <Widget>[
           Row(
             children: <Widget>[
-              Stack(
-                alignment: Alignment.centerLeft,
-                children: <Widget>[
-                  Text(item.name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor)),
-                  if (item.isStruck && !item.isPurchased)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      child: Container(height: 2, color: AppColors.primary),
-                    ),
-                ],
+              Text(
+                item.name,
+                style: TextStyle(
+                  fontSize: spec.nameFontSize,
+                  fontWeight: FontWeight.bold,
+                  color: textColor,
+                  decoration: decoration,
+                  decorationColor: AppColors.primary,
+                  decorationThickness: 2,
+                ),
               ),
               if (item.quantity != null) ...<Widget>[
                 const SizedBox(width: 8),
@@ -648,7 +675,16 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           ),
           if (item.note != null) ...<Widget>[
             const SizedBox(height: 2),
-            Text(item.note!, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+            Text(
+              item.note!,
+              style: TextStyle(
+                fontSize: spec.noteFontSize,
+                color: textColor,
+                decoration: decoration,
+                decorationColor: AppColors.primary,
+                decorationThickness: 2,
+              ),
+            ),
           ],
         ],
       ),
@@ -663,7 +699,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       index: index,
       child: const SizedBox(
         width: 56,
-        height: 70,
         child: Center(child: Text('⠿', style: TextStyle(fontSize: 24, color: AppColors.textFaintest))),
       ),
     );
@@ -674,51 +709,57 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       key: key,
       onTap: () => setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
       child: Container(
-        color: AppColors.surfaceSunken,
+        decoration: const BoxDecoration(
+          color: AppColors.appBackground,
+          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
+        ),
         padding: const EdgeInsets.all(16),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Center(
-                child: Text(
-                  '($_checkedCount) Show/Hide checked items',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textSecondary),
-                ),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                '($_checkedCount) ${_checkedSectionExpanded ? 'Hide' : 'Show'} checked items',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textSecondary),
               ),
-            ),
-            Text(_checkedSectionExpanded ? '˄' : '˅', style: const TextStyle(color: AppColors.textSecondary)),
-          ],
+              const SizedBox(width: 6),
+              Text(_checkedSectionExpanded ? '˄' : '˅', style: const TextStyle(color: AppColors.textSecondary)),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _checkedItemRow(ShoppingItem item, {required Key key}) {
+  Widget _checkedItemRow(ShoppingItem item, ItemSizeSpec spec, {required Key key}) {
     return Dismissible(
       key: key,
       direction: DismissDirection.endToStart,
       background: _swipeBackground(alignEnd: true, color: AppColors.danger, symbol: '✕'),
       onDismissed: (_) => _deleteItem(item),
       child: Container(
-        color: AppColors.appBackground,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        decoration: const BoxDecoration(
+          color: AppColors.appBackground,
+          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
+        ),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: spec.verticalPadding),
         child: Row(
           children: <Widget>[
             GestureDetector(
               onTap: () => _togglePurchased(item),
               child: Container(
-                width: 21,
-                height: 21,
+                width: spec.checkboxSize,
+                height: spec.checkboxSize,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: AppColors.primary, border: Border.all(color: AppColors.primary, width: 2)),
-                child: const Text('✓', style: TextStyle(color: AppColors.onAccentText, fontSize: 12)),
+                child: Text('✓', style: TextStyle(color: AppColors.onAccentText, fontSize: spec.checkboxSize * 0.5)),
               ),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: spec.gap),
             Expanded(
               child: Text(
                 item.name,
-                style: const TextStyle(fontSize: 15, color: AppColors.textMuted, decoration: TextDecoration.lineThrough),
+                style: TextStyle(fontSize: spec.nameFontSize, color: AppColors.textMuted, decoration: TextDecoration.lineThrough),
               ),
             ),
           ],
@@ -806,8 +847,12 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     final bool canAdd = _addController.text.trim().isNotEmpty;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      color: AppColors.appBackground,
+      decoration: const BoxDecoration(
+        color: AppColors.appBackground,
+        border: Border(top: BorderSide(color: AppColors.borderStrong, width: 1)),
+      ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           Expanded(
             child: Container(
@@ -820,7 +865,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _commitAddItem(),
                 textInputAction: TextInputAction.done,
-                style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+                style: const TextStyle(color: Colors.white, fontSize: 15),
                 decoration: const InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
@@ -833,19 +878,41 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           const SizedBox(width: 10),
           GestureDetector(
             onTap: canAdd ? _commitAddItem : null,
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              curve: Curves.easeInOut,
               width: 56,
               height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: canAdd ? AppColors.primary : AppColors.addDisabled,
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(9999),
               ),
-              child: const Text('+', style: TextStyle(fontSize: 22, color: AppColors.onAccentText)),
+              child: const CustomPaint(size: Size(22, 22), painter: _PlusIconPainter()),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Two-stroke plus glyph: 22x22, stroke #181a20, stroke-width 2.4, round caps/joins.
+class _PlusIconPainter extends CustomPainter {
+  const _PlusIconPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = AppColors.onAccentText
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final Offset center = Offset(size.width / 2, size.height / 2);
+    canvas.drawLine(Offset(center.dx, 0), Offset(center.dx, size.height), paint);
+    canvas.drawLine(Offset(0, center.dy), Offset(size.width, center.dy), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
