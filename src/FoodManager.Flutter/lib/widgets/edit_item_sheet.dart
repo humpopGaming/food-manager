@@ -172,7 +172,11 @@ class _EditItemSheetState extends State<EditItemSheet> {
       height: height,
       padding: padding,
       alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(border: Border.all(color: AppColors.borderStrong), color: AppColors.appBackground),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.borderStrong),
+        color: AppColors.appBackground,
+        borderRadius: BorderRadius.circular(6),
+      ),
       child: child,
     );
   }
