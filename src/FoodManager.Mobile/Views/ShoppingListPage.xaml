@@ -59,6 +59,10 @@
                     ItemsSource="{Binding GroupedItems}"
                     IsGrouped="True">
 
+                    <CollectionView.ItemsLayout>
+                        <LinearItemsLayout Orientation="Vertical" ItemSpacing="0" />
+                    </CollectionView.ItemsLayout>
+
                     <CollectionView.GroupHeaderTemplate>
                         <DataTemplate x:DataType="vm:ShoppingItemGroup">
                             <Grid RowDefinitions="Auto,Auto">
@@ -128,7 +132,7 @@
 
                                         <!-- Left accent stripe: green while unchecked. Sits in an unpadded
                                              outer Grid so it touches the true left edge of the screen. -->
-                                        <BoxView WidthRequest="3" HorizontalOptions="Start"
+                                        <BoxView WidthRequest="3" HorizontalOptions="Start" VerticalOptions="Fill"
                                                  BackgroundColor="{Binding IsPurchased, Converter={StaticResource InvertedBoolToCheckColorConverter}}" />
 
                                         <Grid Padding="13,15,16,15" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">

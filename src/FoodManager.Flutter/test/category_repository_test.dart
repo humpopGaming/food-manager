@@ -30,14 +30,25 @@ void main() {
     expect(reassigned.categoryId, kUncategorizedId);
   });
 
-  test('deleting a system-default category throws', () async {
+  test('deleting the Uncategorized category throws', () async {
+    final ShoppingListRepository shoppingListRepo = ShoppingListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(shoppingListRepo);
+
+    await expectLater(categoryRepo.delete(kUncategorizedId), throwsStateError);
+  });
+
+  test('deleting a non-Uncategorized default category succeeds', () async {
     final ShoppingListRepository shoppingListRepo = ShoppingListRepository();
     final CategoryRepository categoryRepo = CategoryRepository(shoppingListRepo);
 
     final List<Category> categories = await categoryRepo.getAllOrdered();
-    final Category systemDefault = categories.firstWhere((Category c) => c.isSystemDefault);
+    final Category defaultCategory =
+        categories.firstWhere((Category c) => c.isSystemDefault && c.id != kUncategorizedId);
 
-    await expectLater(categoryRepo.delete(systemDefault.id), throwsStateError);
+    await categoryRepo.delete(defaultCategory.id);
+
+    final List<Category> remaining = await categoryRepo.getAllOrdered();
+    expect(remaining.any((Category c) => c.id == defaultCategory.id), isFalse);
   });
 
   test('reorder persists the new display order', () async {
