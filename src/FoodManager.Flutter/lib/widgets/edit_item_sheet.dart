@@ -67,10 +67,11 @@ class _EditItemSheetState extends State<EditItemSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surfaceCard,
-          border: Border(top: BorderSide(color: AppColors.borderStrong)),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          border: const Border(top: BorderSide(color: AppColors.borderStrong)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), offset: const Offset(0, -18), blurRadius: 40)],
         ),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
         child: Column(
@@ -90,10 +91,10 @@ class _EditItemSheetState extends State<EditItemSheet> {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: _done,
-                child: const Text('Done', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 15)),
+                child: const Text('Done', style: TextStyle(color: AppColors.accentYellow, fontWeight: FontWeight.bold, fontSize: 15)),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 14),
             _framedField(child: TextField(controller: _nameCtrl, style: _fieldStyle, decoration: _plainDecoration('Item name'))),
             const SizedBox(height: 12),
             Row(
@@ -142,10 +143,10 @@ class _EditItemSheetState extends State<EditItemSheet> {
                     padding: const EdgeInsets.symmetric(horizontal: 11),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      border: Border.all(color: selected ? AppColors.primary : AppColors.borderStrong),
+                      border: Border.all(color: selected ? AppColors.accentYellow : AppColors.borderStrong),
                       borderRadius: BorderRadius.circular(9999),
                     ),
-                    child: Text(u, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: selected ? AppColors.primary : AppColors.textMuted)),
+                    child: Text(u, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: selected ? AppColors.accentYellow : AppColors.textMuted)),
                   ),
                 );
               }).toList(),
@@ -172,7 +173,11 @@ class _EditItemSheetState extends State<EditItemSheet> {
       height: height,
       padding: padding,
       alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(border: Border.all(color: AppColors.borderStrong), color: AppColors.appBackground),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.borderStrong),
+        color: AppColors.appBackground,
+        borderRadius: BorderRadius.circular(6),
+      ),
       child: child,
     );
   }
@@ -184,7 +189,7 @@ class _EditItemSheetState extends State<EditItemSheet> {
         width: 46,
         height: 46,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: AppColors.accentYellow, borderRadius: BorderRadius.circular(14)),
         child: Text(label, style: const TextStyle(color: AppColors.onAccentText, fontSize: 20, fontWeight: FontWeight.bold)),
       ),
     );
