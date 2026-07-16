@@ -36,4 +36,4 @@ if (-not $alreadyBooted) {
     Write-Host "Emulator already running, skipping startup." -ForegroundColor Green
 }
 
-& "$PSScriptRoot\deploy-maui.ps1"
+& "$PSScriptRoot\deploy-flutter.ps1"
