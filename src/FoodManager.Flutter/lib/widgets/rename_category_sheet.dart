@@ -53,7 +53,7 @@ class _RenameCategorySheetState extends State<RenameCategorySheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Container(
-              margin: const EdgeInsets.only(top: 10, bottom: 4),
+              margin: const EdgeInsets.only(top: 10),
               alignment: Alignment.center,
               child: Container(
                 width: 36,
@@ -65,10 +65,18 @@ class _RenameCategorySheetState extends State<RenameCategorySheet> {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: _done,
-                child: const Text('Done', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 15)),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.only(top: 4, bottom: 14),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: Colors.transparent,
+                ),
+                child: const Text(
+                  'Done',
+                  style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 15, letterSpacing: 0),
+                ),
               ),
             ),
-            const SizedBox(height: 4),
             Container(
               height: 46,
               padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -76,7 +84,6 @@ class _RenameCategorySheetState extends State<RenameCategorySheet> {
               decoration: BoxDecoration(border: Border.all(color: AppColors.borderStrong), color: AppColors.appBackground),
               child: TextField(
                 controller: _nameCtrl,
-                autofocus: true,
                 style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
                 decoration: const InputDecoration(isDense: true, border: InputBorder.none),
                 textInputAction: TextInputAction.done,

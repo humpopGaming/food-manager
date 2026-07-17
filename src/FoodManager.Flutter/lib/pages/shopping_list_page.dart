@@ -663,7 +663,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
               if (item.quantity != null) ...<Widget>[
                 const SizedBox(width: 8),
                 Text(
-                  '${item.quantity}',
+                  '${item.quantity!.toInt()}',
                   style: const TextStyle(fontFamily: monoFont, fontSize: 11, color: AppColors.textMuted),
                 ),
               ],

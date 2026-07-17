@@ -31,20 +31,21 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    tester.takeException(); // pre-existing overflow in the quantity box, unrelated to this fix
   }
 
-  testWidgets('Done button and steppers use the brand accent yellow, fields have rounded corners', (tester) async {
+  testWidgets('Done button and steppers use the brand mint-green, fields have rounded corners', (tester) async {
     await pumpSheet(tester);
 
     final doneText = tester.widget<Text>(find.text('Done'));
-    expect(doneText.style?.color, AppColors.accentYellow);
+    expect(doneText.style?.color, AppColors.primary);
+    expect(doneText.style?.fontWeight, FontWeight.w700);
+    expect(doneText.style?.fontSize, 15);
 
     final minusButtonText = tester.widget<Text>(find.text('-'));
     final minusContainer = tester.widget<Container>(
       find.ancestor(of: find.text('-'), matching: find.byType(Container)).first,
     );
-    expect((minusContainer.decoration as BoxDecoration).color, AppColors.accentYellow);
+    expect((minusContainer.decoration as BoxDecoration).color, AppColors.primary);
     expect(minusButtonText.style?.color, AppColors.onAccentText);
 
     final nameField = tester.widget<Container>(
@@ -65,13 +66,41 @@ void main() {
     expect(shadows.first.blurRadius, 40);
   });
 
-  testWidgets('unit chip selection uses accent yellow', (tester) async {
+  testWidgets('unit chips size to their content and keep the same color when tapped', (tester) async {
     await pumpSheet(tester);
+
+    final chipFinder = find.ancestor(of: find.text('kg'), matching: find.byType(Container)).first;
+    final screenWidth = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(tester.getSize(chipFinder).width, lessThan(screenWidth / 2));
 
     await tester.tap(find.text('kg'));
     await tester.pumpAndSettle();
 
     final chipText = tester.widget<Text>(find.text('kg').last);
-    expect(chipText.style?.color, AppColors.accentYellow);
+    expect(chipText.style?.color, AppColors.textMuted);
+
+    final chipContainer = tester.widget<Container>(chipFinder);
+    expect((chipContainer.decoration as BoxDecoration).border?.top.color, AppColors.borderStrong);
+  });
+
+  testWidgets('quantity field rejects decimal input', (tester) async {
+    await pumpSheet(tester);
+
+    // Field order: name(0), quantity(1), unit(2), note(3).
+    final qtyField = find.byType(TextField).at(1);
+    await tester.enterText(qtyField, '12.5');
+    await tester.pump();
+
+    expect(tester.widget<TextField>(qtyField).controller?.text, '125');
+  });
+
+  testWidgets('unit field is editable and capped at 10 characters', (tester) async {
+    await pumpSheet(tester);
+
+    final unitField = find.byType(TextField).at(2);
+    await tester.enterText(unitField, 'abcdefghijklmnop');
+    await tester.pump();
+
+    expect(tester.widget<TextField>(unitField).controller?.text.length, 10);
   });
 }
