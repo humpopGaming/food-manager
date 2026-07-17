@@ -108,7 +108,13 @@
       "Bash(C:/Users/atSim/AppData/Local/Android/Sdk/platform-tools/adb.exe -s emulator-5554 shell screencap -p /sdcard/screen10.png)",
       "Bash(C:/Users/atSim/AppData/Local/Android/Sdk/platform-tools/adb.exe -s emulator-5554 pull /sdcard/screen10.png 'C:\\\\Users\\\\atSim\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--repos-food-manager\\\\f820de3c-204c-4cad-9dde-334a50e3886f\\\\scratchpad\\\\screen10.png')",
       "Bash(flutter analyze *)",
-      "Bash(flutter test *)"
+      "Bash(flutter test *)",
+      "Bash(where specify *)",
+      "Bash(where spec-kit *)",
+      "Bash(where uvx *)",
+      "Bash(pip show *)",
+      "Bash(specify.exe --help)",
+      "Bash(specify.exe check *)"
     ],
     "additionalDirectories": [
       "C:\\",

@@ -2,43 +2,41 @@
 
 ## Core Principles
 
-### I. Cross-Platform First
-All UI, logic, and data layers must be implemented in shared code targeting iOS and Android only via .NET MAUI; Platform-specific code is only permitted inside `Platforms/` folders and only when no MAUI abstraction exists; Every feature must be verified to build on both targets before merging.
+### I. Flutter, Android-First
+All UI, logic, and data layers are implemented in Flutter/Dart (`src/FoodManager.Flutter`), targeting Android for v1 — no `ios/` platform folder exists, and iOS-specific work is not undertaken without a concrete need. `FoodManager.Api` (ASP.NET) is not a second client; it exists solely to coordinate what a single device cannot do alone — voice-assistant integrations today, list sharing and cross-device sync as that work lands.
 
-### II. MVVM Architecture (NON-NEGOTIABLE)
-Every page must have a corresponding ViewModel; Views contain zero business logic — only data bindings and UI event forwarding; ViewModels expose `ObservableProperty` fields and `RelayCommand` methods via the CommunityToolkit.Mvvm source generators; Direct code-behind manipulation of UI controls is forbidden.
+### II. Repository/Service Separation
+Pages (`lib/pages`) hold only widget/UI state; domain logic and persistence live in `lib/services` (e.g. `ShoppingListRepository`, `CategoryRepository`, `CorrectionService`) and are wired through a single constructor-built `AppServices` bundle. No state-management package (Provider/Riverpod/BLoC, etc.) or DI framework is introduced without a concrete, present need — plain constructor injection is sufficient until proven otherwise.
 
 ### III. Test-First (NON-NEGOTIABLE)
-TDD mandatory: Tests written → approved → fail → implement; ViewModels and services are unit-tested with xUnit; MAUI-specific UI code that cannot be unit-tested must have explicit justification; Red-Green-Refactor cycle strictly enforced.
+TDD mandatory: tests written → approved → fail → implement; Red-Green-Refactor strictly enforced. Flutter code is tested with `flutter_test` (`src/FoodManager.Flutter/test`, mirroring `lib/`); `FoodManager.Api` and `FoodManager.Shared` are tested with xUnit (`tests/FoodManager.Api.Tests`).
 
-### IV. Shell Navigation
-All navigation is handled exclusively through .NET MAUI Shell (`AppShell.xaml`); Routes are registered at startup; Pages must not navigate to other pages directly — navigation is triggered through ViewModel commands using `Shell.Current.GoToAsync`; Query parameters are passed via `[QueryProperty]`.
+### IV. Local-First by Default, Opt-In Server Sync
+A user's shopping list, categories, and corrections are local-only and require no network call, by default. Data is promoted to server-authoritative only when the user takes an explicit sharing action (generating or joining a household invite) — from that point, and only for that list, the server becomes the source of truth and offline-outbox/sync mechanics apply. Categorisation itself always runs on-device via the local embedding model; server involvement is for coordination and shared-state persistence only, and is never a hard dependency for using the app solo. Any decision to route more work through the server requires explicit justification against this default.
 
-### V. Local-First Processing
-All processing that can be done on-device must be done on-device; The server handles only what the client genuinely cannot — coordination, persistence across devices, or operations requiring authoritative data; Business logic lives in shared ViewModel/service layers so it can be moved between client and server without rewriting; Server load is minimized by default, and any decision to shift work server-side requires explicit justification.
-
-### VI. Simplicity and YAGNI
+### V. Simplicity and YAGNI
 Start with the minimum viable implementation; No premature abstractions or over-engineering; Dependencies are added only when a concrete need arises; Complexity must be justified by a real, present requirement.
 
 ## Technology Stack
 
-- **Framework**: .NET MAUI (latest LTS)
-- **Language**: C# 12+
-- **Architecture**: MVVM via CommunityToolkit.Mvvm
-- **Local Storage**: SQLite via sqlite-net-pcl
-- **Testing**: xUnit + Moq
-- **Target Platforms**: Android 10+, iOS 15+
-- **Minimum SDK**: .NET 8
+- **Client**: Flutter (Dart SDK ^3.3.0), Android-only for v1
+- **Server**: ASP.NET Core (.NET 10), `FoodManager.Api` — voice-assistant integrations (Alexa, Google) + SignalR (`ShoppingHub`); not a general backend for the local-only flow
+- **Shared .NET domain code**: `FoodManager.Shared` (models + services), currently consumed only by `FoodManager.Api` — the Flutter client independently reimplements the same domain in Dart rather than sharing code across the language boundary
+- **Client storage**: JSON files (shopping list, categories, corrections) via `path_provider`
+- **Server storage**: JSON files (`IShoppingListRepository`/`ICategoryRepository`); SQLite (`sqlite-net-pcl`) for `CategoryCorrection` in `FoodManager.Shared`
+- **On-device AI**: ONNX Runtime sentence-embedding model (`assets/model/model.onnx`), loaded via the `onnxruntime` package
+- **Testing**: `flutter_test` (Flutter) + xUnit (.NET)
 
 ## Development Workflow
 
-- All new pages require a corresponding ViewModel and at least one unit test before implementation begins.
-- Platform-specific code must be isolated in the `Platforms/` directory with a shared interface abstraction.
-- The app must build and run without errors on both Android and iOS in CI before a feature branch is merged.
-- Breaking changes to navigation routes or shared data models require updating all affected pages and tests in the same commit.
+- New Flutter pages/services require at least one unit or widget test before implementation begins.
+- The app must build and pass tests in CI (`pr-check.yml`) before a feature branch is merged. CI currently builds/tests `FoodManager.Api.Tests` only — Flutter is not yet wired into CI; treat this as a known gap, not a standard to design around.
+- Breaking changes to shared data shapes (`lib/models`, `FoodManager.Shared`) require updating all affected call sites and tests in the same commit.
 
 ## Governance
 
-This constitution supersedes all other practices and decisions; Amendments require a written rationale and must be reflected in the version and amendment date below; All code reviews must verify compliance with MVVM separation, Shell navigation, and cross-platform build rules.
+This constitution supersedes all other practices and decisions; Amendments require a written rationale and must be reflected in the version and amendment date below; All code reviews must verify compliance with repository/service separation, local-first-by-default data handling, and test-first workflow.
 
-**Version**: 1.0.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-05-18
+**Amendment note (2026-07-17)**: v2.0.0 supersedes the MAUI-era constitution. The .NET MAUI app was removed in favor of the Flutter rewrite (`45f78f5`), so Principles I, II, and IV (Cross-Platform/MAUI, MVVM, Shell Navigation) no longer described real code and were replaced. Principle V (Local-First Processing) was loosened to local-first-by-default with opt-in server sync, ahead of the List Sharing feature, which requires a server-authoritative model for lists a user explicitly shares.
+
+**Version**: 2.0.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-07-17
