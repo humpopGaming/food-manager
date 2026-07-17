@@ -4,49 +4,46 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Food Manager: a .NET MAUI mobile app (Android-only for v1) for a single-device shopping list with on-device AI categorisation of items into user-defined categories. A parallel Flutter rewrite (`src/FoodManager.Flutter`) also exists — check which one a task actually targets before editing, since they duplicate the same domain (shopping list, categories, on-device embedding categorisation) in different stacks.
+Food Manager: a Flutter mobile app (`src/FoodManager.Flutter`, Android-only for v1) for a shopping list with on-device AI categorisation of items into user-defined categories. The original .NET MAUI client (`src/FoodManager.Mobile`) was removed in favor of this Flutter rewrite (`45f78f5`) — don't expect to find it. `FoodManager.Api` (ASP.NET) remains as a server, currently for voice-assistant integrations, with list sharing and cross-device sync as active roadmap items (see Constitution's local-first-by-default/opt-in-sync principle below).
 
 See `CONTEXT.md` for the project's ubiquitous language (Shopping List, Item, Category, Categorisation, Strike-through, Delete) — use these exact terms, and avoid the listed synonyms, in code, comments, and commit messages.
 
 ## Commands
 
-.NET solution (`FoodManager.slnx`) covers `src/FoodManager.Api`, `src/FoodManager.Mobile`, `src/FoodManager.Shared`, and their test projects under `tests/`.
+.NET solution (`FoodManager.slnx`) now covers only `src/FoodManager.Api`, `src/FoodManager.Shared`, and `tests/FoodManager.Api.Tests`.
 
 ```powershell
 dotnet restore FoodManager.slnx
 dotnet build FoodManager.slnx -c Release
 dotnet test FoodManager.slnx                                    # all tests
-dotnet test tests/FoodManager.Mobile.Tests                       # one project
-dotnet test tests/FoodManager.Mobile.Tests --filter "FullyQualifiedName~ShoppingListViewModelDeleteTests"  # one class
+dotnet test tests/FoodManager.Api.Tests                          # one project
+dotnet test tests/FoodManager.Api.Tests --filter "FullyQualifiedName~SomeTestClass"  # one class
 ```
-
-Run on the Android emulator (`FoodManager_API35` AVD):
-```powershell
-./run.ps1             # boots emulator if needed, then builds/installs/launches the MAUI app
-./deploy-maui.ps1     # MAUI: build + install + launch only, assumes emulator already running
-./deploy-flutter.ps1  # Flutter: build + install + launch only, assumes emulator already running
-```
-
-Both scripts are independent and use distinct package IDs (`com.foodmanager.mobile` vs `com.example.food_manager_poc`), so both apps can be installed and run side by side on the same emulator for comparison.
 
 Flutter app (`src/FoodManager.Flutter`) is a standard Flutter project — `flutter pub get`, `flutter test`, `flutter run` from that directory.
 
-CI (`.github/workflows/pr-check.yml`) requires `ApplicationDisplayVersion` in `FoodManager.Mobile.csproj` to be bumped (major/minor/patch) above `main` on every PR, and runs `dotnet build`/`dotnet test` on `windows-latest` with the `maui-android` workload. Release workflow publishes a signed `.aab` to the Play Store internal track on push to `main`.
+Run on the Android emulator (`FoodManager_API35` AVD):
+```powershell
+./run.ps1             # boots emulator if needed, then builds/installs/launches the Flutter app
+./deploy-flutter.ps1  # build + install + launch only, assumes emulator already running
+```
 
-## Architecture (.NET side)
+CI (`.github/workflows/pr-check.yml`) currently builds/tests only `tests/FoodManager.Api.Tests` on `ubuntu-latest` — Flutter is not yet wired into CI, and there is no release workflow publishing to the Play Store today; treat both as known gaps, not documented behavior.
 
-- **FoodManager.Shared** — cross-platform models (`ShoppingItem`, `Category`, `CategoryCorrection`) and services consumed by both Mobile and Api: `IShoppingListService`, `ICategoryService`, `IAiCategorizationService`/`EmbeddingCategorizationService` (on-device sentence-embedding categorisation via `IEmbedder`), `ICorrectionService`/`SqliteCorrectionService` (persists user category overrides), `UndoDeleteService`.
-- **FoodManager.Mobile** — MAUI app. Strict MVVM (see Constitution below): every `Views/*.xaml` page has a matching `ViewModels/*ViewModel.cs`; views contain only bindings, no business logic; ViewModels use CommunityToolkit.Mvvm `ObservableProperty`/`RelayCommand` source generators. Navigation is exclusively via `AppShell.xaml` Shell routes and `Shell.Current.GoToAsync` from ViewModel commands — never direct page-to-page navigation. All DI registration (services, ViewModels, pages) happens in `MauiProgram.cs`. Categorisation runs fully on-device via ONNX Runtime (`OnnxEmbedder` implementing `IEmbedder`); there is no network dependency in the shopping-list path. `Popups/` holds CommunityToolkit popup views (e.g. edit-item bottom sheet) paired with their own ViewModels.
-- **FoodManager.Api** — ASP.NET server, currently only for voice-assistant integrations (`Controllers/AlexaController.cs`, `Controllers/GoogleController.cs`) and a SignalR `Hubs/ShoppingHub.cs`; not used by the core local-only shopping list flow. Local `IShoppingListRepository`/`ICategoryRepository` (JSON-file backed) mirror the Shared interfaces for the server side.
-- Storage: shopping items/categories persist as JSON files (`IShoppingListService`/`ICategoryService` implementations use injectable file paths, not hardcoded `FileSystem.AppDataDirectory`, so they're testable); `CategoryCorrection` records persist in SQLite (`sqlite-net-pcl`) — a deliberately separate, narrower store than the JSON data.
+## Architecture
+
+- **`src/FoodManager.Flutter`** — the app. `lib/pages` holds screen widgets (UI/widget state only); domain logic and persistence live in `lib/services` (`ShoppingListRepository`, `CategoryRepository`, `CorrectionService`, `AiCategorizationService`, `SettingsService`), wired through a single constructor-built `AppServices` bundle in `main.dart` — deliberately no state-management package or DI framework. Categorisation runs on-device via ONNX Runtime (`services/embedder.dart`) against `assets/model/model.onnx`; no network dependency in the shopping-list path. Navigation today is a fixed 3-tab bottom `NavigationBar` + `IndexedStack` in `main.dart` (no named routes). Storage is JSON files under the app documents directory (`json_store.dart`) for the shopping list/categories/corrections — no SQLite on this side. Tests live in `test/`, mirroring `lib/`.
+- **`src/FoodManager.Shared`** (.NET) — models (`ShoppingItem`, `Category`, `CategoryCorrection`) and services consumed only by `FoodManager.Api` now that the MAUI client is gone: `IShoppingListService`, `ICategoryService`, `IAiCategorizationService`/`EmbeddingCategorizationService`, `ICorrectionService`/`SqliteCorrectionService`, `UndoDeleteService`. The Flutter client independently reimplements this same domain in Dart rather than sharing code across the language boundary.
+- **`src/FoodManager.Api`** — ASP.NET server, currently for voice-assistant integrations (`Controllers/AlexaController.cs`, `Controllers/GoogleController.cs`) and a SignalR `Hubs/ShoppingHub.cs`; not used by the local-only shopping list flow. Local `IShoppingListRepository`/`ICategoryRepository` (JSON-file backed) mirror the Shared interfaces server-side. `AlexaController` operates against a single global list today — it has no per-household concept yet.
+- Storage: shopping items/categories persist as JSON files on both client and server; `CategoryCorrection` records additionally persist in SQLite (`sqlite-net-pcl`) on the .NET/server side only — a deliberately separate, narrower store than the JSON data.
 
 ## Constitution (`.specify/memory/constitution.md`)
 
-This repo follows a spec-driven workflow (spec-kit: `.specify/`, `specs/00N-*/{spec,plan,tasks}.md`). Non-negotiable project rules, enforced in review:
-- **MVVM**: every page has a ViewModel; views bind only, zero business logic in code-behind.
+This repo follows a spec-driven workflow (spec-kit: `.specify/`, `specs/00N-*/{spec,plan,tasks}.md`). Non-negotiable project rules, enforced in review (v2.0.0):
+- **Flutter, Android-first**: `FoodManager.Api` coordinates, it doesn't duplicate the client.
+- **Repository/service separation**: pages bind only, domain logic and persistence live in `lib/services`; no state-management/DI package without a concrete need.
 - **Test-first**: tests before implementation, red-green-refactor.
-- **Shell navigation only**: no direct page navigation; routes registered at startup; `[QueryProperty]` for params.
-- **Local-first processing**: anything doable on-device stays on-device; server only for cross-device coordination — categorisation, corrections, and the shopping list itself must never require a network call.
+- **Local-first by default, opt-in server sync**: a list is local-only and network-free until its owner explicitly shares it; only then does the server become authoritative for that list. Categorisation always stays on-device regardless.
 - **YAGNI**: no dependencies or abstractions without a present, concrete need.
 
 When starting a new feature, follow the existing `specs/00N-feature-name/` pattern (spec.md → plan.md → tasks.md) rather than inventing a different structure.
