@@ -29,8 +29,8 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 
 **Purpose**: Confirm a clean baseline before touching either codebase (no new project scaffolding needed — both projects already exist).
 
-- [ ] T001 Verify baseline: `dotnet build FoodManager.slnx -c Release` and `dotnet test tests/FoodManager.Api.Tests` both succeed on branch `004-error-logging-outbox`, from the repo root
-- [ ] T002 [P] Verify baseline: `flutter test` succeeds from `src/FoodManager.Flutter`
+- [X] T001 Verify baseline: `dotnet build FoodManager.slnx -c Release` and `dotnet test tests/FoodManager.Api.Tests` both succeed on branch `004-error-logging-outbox`, from the repo root
+- [X] T002 [P] Verify baseline: `flutter test` succeeds from `src/FoodManager.Flutter`
 
 ---
 
@@ -40,11 +40,11 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T003 [P] Create `LoggedEvent` model in `src/FoodManager.Shared/Models/LoggedEvent.cs` — fields `Id` (Guid), `Type` (string), `Source` (string), `OccurredAt` (DateTimeOffset), `Payload` (JsonElement), per data-model.md
-- [ ] T004 [P] Create `IEventRepository` interface in `src/FoodManager.Api/Services/IEventRepository.cs` — an `AppendAsync(string type, string source, JsonElement payload)` method returning the persisted `LoggedEvent`
-- [ ] T005 Write failing tests in `tests/FoodManager.Api.Tests/JsonEventRepositoryTests.cs` covering: appending a record persists it to `events.json` with a generated `Id` and server-set `OccurredAt`; multiple appends preserve insertion order (depends on T003, T004)
-- [ ] T006 Implement `JsonEventRepository` in `src/FoodManager.Api/Services/JsonEventRepository.cs` to make T005 pass — mirrors the read/lock/write shape of `JsonShoppingListRepository`, storing `events.json` alongside `shopping-list.json`/`categories.json` (depends on T005)
-- [ ] T007 Register `IEventRepository` → `JsonEventRepository` as a singleton in `src/FoodManager.Api/Program.cs`, using the same `dataDir` as the existing repositories (depends on T006)
+- [X] T003 [P] Create `LoggedEvent` model in `src/FoodManager.Shared/Models/LoggedEvent.cs` — fields `Id` (Guid), `Type` (string), `Source` (string), `OccurredAt` (DateTimeOffset), `Payload` (JsonElement), per data-model.md
+- [X] T004 [P] Create `IEventRepository` interface in `src/FoodManager.Api/Services/IEventRepository.cs` — an `AppendAsync(string type, string source, JsonElement payload)` method returning the persisted `LoggedEvent`
+- [X] T005 Write failing tests in `tests/FoodManager.Api.Tests/JsonEventRepositoryTests.cs` covering: appending a record persists it to `events.json` with a generated `Id` and server-set `OccurredAt`; multiple appends preserve insertion order (depends on T003, T004)
+- [X] T006 Implement `JsonEventRepository` in `src/FoodManager.Api/Services/JsonEventRepository.cs` to make T005 pass — mirrors the read/lock/write shape of `JsonShoppingListRepository`, storing `events.json` alongside `shopping-list.json`/`categories.json` (depends on T005)
+- [X] T007 Register `IEventRepository` → `JsonEventRepository` as a singleton in `src/FoodManager.Api/Program.cs`, using the same `dataDir` as the existing repositories (depends on T006)
 
 **Checkpoint**: Foundation ready — server-side persistence exists; US1, US2, and US3 can now proceed.
 
@@ -58,11 +58,11 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 
 ### Tests for User Story 1
 
-- [ ] T008 [US1] Write failing tests in `tests/FoodManager.Api.Tests/ExceptionHandlerLoggingTests.cs` covering: (a) an unhandled exception during request handling results in a persisted `LoggedEvent` with `Type == "server-error"`, while the caller still receives the existing RFC 7807 problem response; (b) the same behavior when the exception originates inside `AlexaController`/`GoogleController` request handling; (c) a simulated failure inside the persistence step itself does not crash the server or the response pipeline (spec Acceptance Scenarios 1–3; FR-001, FR-002, FR-005)
+- [X] T008 [US1] Write failing tests in `tests/FoodManager.Api.Tests/ExceptionHandlerLoggingTests.cs` covering: (a) an unhandled exception during request handling results in a persisted `LoggedEvent` with `Type == "server-error"`, while the caller still receives the existing RFC 7807 problem response; (b) the same behavior when the exception originates inside `AlexaController`/`GoogleController` request handling; (c) a simulated failure inside the persistence step itself does not crash the server or the response pipeline (spec Acceptance Scenarios 1–3; FR-001, FR-002, FR-005)
 
 ### Implementation for User Story 1
 
-- [ ] T009 [US1] Extend `app.UseExceptionHandler(...)` in `src/FoodManager.Api/Program.cs` to resolve `IEventRepository` inside the handler delegate and persist a `LoggedEvent` (`Type: "server-error"`, `Source`: controller/action or middleware stage, `Payload`: exception message + type name + stack trace) before writing the existing problem response — wrap the persistence call in its own try/catch so a failure there is swallowed (not rethrown) and never blocks the response (depends on T008, T007; makes T008 pass)
+- [X] T009 [US1] Extend `app.UseExceptionHandler(...)` in `src/FoodManager.Api/Program.cs` to resolve `IEventRepository` inside the handler delegate and persist a `LoggedEvent` (`Type: "server-error"`, `Source`: controller/action or middleware stage, `Payload`: exception message + type name + stack trace) before writing the existing problem response — wrap the persistence call in its own try/catch so a failure there is swallowed (not rethrown) and never blocks the response (depends on T008, T007; makes T008 pass)
 
 **Checkpoint**: User Story 1 is fully functional and independently testable — this is the MVP slice.
 
@@ -76,18 +76,18 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 
 ### Tests for User Story 2
 
-- [ ] T010 [P] [US2] Write failing tests in `tests/FoodManager.Api.Tests/EventsControllerTests.cs` covering: a valid `POST /events` body (`{type, payload}`) persists a `LoggedEvent` and returns `201 Created` with an `id`; a body missing `type` or `payload` returns `400` and persists nothing (contracts/events-api.md; FR-003, FR-004)
-- [ ] T012 [P] [US2] Write failing tests in `src/FoodManager.Flutter/test/services/outbox_repository_test.dart` covering: enqueueing a record writes it to the local JSON store immediately with no network call involved; records are read back in insertion order; enqueueing beyond the 200-record cap evicts the oldest record first (data-model.md OutboxRecord; FR-007, FR-008, FR-014)
-- [ ] T014 [P] [US2] Write failing tests in `src/FoodManager.Flutter/test/services/events_client_test.dart` covering: a successful `POST /events` reports the record as delivered; a non-2xx response, a network error, or a timeout reports it as not delivered (contracts/events-api.md)
-- [ ] T016 [P] [US2] Write failing tests in `src/FoodManager.Flutter/test/services/error_reporting_service_test.dart` covering: capturing an error enqueues it via `OutboxRepository` immediately, independent of network availability; a flush attempt sends all queued records through `EventsClient` in queue order; only records confirmed delivered are removed; a failed/undelivered record remains queued for the next flush trigger (spec Acceptance Scenarios 1–4; FR-007, FR-009, FR-010, FR-011)
+- [X] T010 [P] [US2] Write failing tests in `tests/FoodManager.Api.Tests/EventsControllerTests.cs` covering: a valid `POST /events` body (`{type, payload}`) persists a `LoggedEvent` and returns `201 Created` with an `id`; a body missing `type` or `payload` returns `400` and persists nothing (contracts/events-api.md; FR-003, FR-004)
+- [X] T012 [P] [US2] Write failing tests in `src/FoodManager.Flutter/test/services/outbox_repository_test.dart` covering: enqueueing a record writes it to the local JSON store immediately with no network call involved; records are read back in insertion order; enqueueing beyond the 200-record cap evicts the oldest record first (data-model.md OutboxRecord; FR-007, FR-008, FR-014)
+- [X] T014 [P] [US2] Write failing tests in `src/FoodManager.Flutter/test/services/events_client_test.dart` covering: a successful `POST /events` reports the record as delivered; a non-2xx response, a network error, or a timeout reports it as not delivered (contracts/events-api.md)
+- [X] T016 [P] [US2] Write failing tests in `src/FoodManager.Flutter/test/services/error_reporting_service_test.dart` covering: capturing an error enqueues it via `OutboxRepository` immediately, independent of network availability; a flush attempt sends all queued records through `EventsClient` in queue order; only records confirmed delivered are removed; a failed/undelivered record remains queued for the next flush trigger (spec Acceptance Scenarios 1–4; FR-007, FR-009, FR-010, FR-011)
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] Implement `EventsController` (`POST /events`) in `src/FoodManager.Api/Controllers/EventsController.cs` — validates `type` (non-empty) and `payload` (present), delegates to `IEventRepository.AppendAsync`, returns `201`/`400` per contracts/events-api.md (depends on T010, T007; makes T010 pass)
-- [ ] T013 [US2] Implement `OutboxRepository` in `src/FoodManager.Flutter/lib/services/outbox_repository.dart` — a generic ordered queue backed by the existing `JsonStore` pattern, records shaped `{id, type, payload, capturedAt}` (uuid via the existing `uuid` package), capped at 200 records with oldest-first eviction; exposes enqueue/list/ack operations (depends on T012; makes T012 pass)
-- [ ] T015 [US2] Implement `EventsClient` in `src/FoodManager.Flutter/lib/services/events_client.dart` — POSTs `{type, payload}` to the server's `/events` endpoint via `dart:io` `HttpClient`, returning a delivered/not-delivered result per record (depends on T014; makes T014 pass)
-- [ ] T017 [US2] Implement `ErrorReportingService` in `src/FoodManager.Flutter/lib/services/error_reporting_service.dart` — wires `FlutterError.onError` and `PlatformDispatcher.instance.onError` to build a `client-error` payload (message, stack trace, screen context where available, device details via `package_info_plus`, and user content only when directly relevant per FR-013) and enqueue it via `OutboxRepository`; implements a flush routine triggered on app resume/foreground and a periodic timer that sends queued records through `EventsClient` in order and acks only confirmed-delivered records (depends on T013, T015, T016; makes T016 pass)
-- [ ] T018 [US2] Wire `OutboxRepository` → `EventsClient` → `ErrorReportingService` into `AppServices` (`src/FoodManager.Flutter/lib/services/app_services.dart`) and register the global error handlers from `main()` (`src/FoodManager.Flutter/lib/main.dart`) (depends on T017)
+- [X] T011 [US2] Implement `EventsController` (`POST /events`) in `src/FoodManager.Api/Controllers/EventsController.cs` — validates `type` (non-empty) and `payload` (present), delegates to `IEventRepository.AppendAsync`, returns `201`/`400` per contracts/events-api.md (depends on T010, T007; makes T010 pass)
+- [X] T013 [US2] Implement `OutboxRepository` in `src/FoodManager.Flutter/lib/services/outbox_repository.dart` — a generic ordered queue backed by the existing `JsonStore` pattern, records shaped `{id, type, payload, capturedAt}` (uuid via the existing `uuid` package), capped at 200 records with oldest-first eviction; exposes enqueue/list/ack operations (depends on T012; makes T012 pass)
+- [X] T015 [US2] Implement `EventsClient` in `src/FoodManager.Flutter/lib/services/events_client.dart` — POSTs `{type, payload}` to the server's `/events` endpoint via `dart:io` `HttpClient`, returning a delivered/not-delivered result per record (depends on T014; makes T014 pass)
+- [X] T017 [US2] Implement `ErrorReportingService` in `src/FoodManager.Flutter/lib/services/error_reporting_service.dart` — wires `FlutterError.onError` and `PlatformDispatcher.instance.onError` to build a `client-error` payload (message, stack trace, screen context where available, device details via `package_info_plus`, and user content only when directly relevant per FR-013) and enqueue it via `OutboxRepository`; implements a flush routine triggered on app resume/foreground and a periodic timer that sends queued records through `EventsClient` in order and acks only confirmed-delivered records (depends on T013, T015, T016; makes T016 pass)
+- [X] T018 [US2] Wire `OutboxRepository` → `EventsClient` → `ErrorReportingService` into `AppServices` (`src/FoodManager.Flutter/lib/services/app_services.dart`) and register the global error handlers from `main()` (`src/FoodManager.Flutter/lib/main.dart`) (depends on T017)
 
 **Checkpoint**: User Stories 1 AND 2 both work independently — client errors are captured offline and delivered once connectivity returns.
 
@@ -101,8 +101,8 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 
 ### Tests for User Story 3
 
-- [ ] T019 [P] [US3] Add a test in `tests/FoodManager.Api.Tests/EventsControllerTests.cs` that submits a previously-unused `type` value (e.g., `"corrections-review-placeholder"`) with an arbitrary payload and asserts it is accepted and persisted with no server-side code change (spec Acceptance Scenario 1, SC-005) — should pass against the existing T011 implementation; if it doesn't, that's a genericity regression to fix (depends on T011)
-- [ ] T020 [P] [US3] Add a test in `src/FoodManager.Flutter/test/services/outbox_repository_test.dart` that enqueues a non-`client-error` record type and asserts it queues, is listed, and can be acked identically to an error record, with no error-specific branching in `OutboxRepository` (spec Acceptance Scenario 2) — should pass against the existing T013 implementation; if it doesn't, that's a genericity regression to fix (depends on T013)
+- [X] T019 [P] [US3] Add a test in `tests/FoodManager.Api.Tests/EventsControllerTests.cs` that submits a previously-unused `type` value (e.g., `"corrections-review-placeholder"`) with an arbitrary payload and asserts it is accepted and persisted with no server-side code change (spec Acceptance Scenario 1, SC-005) — should pass against the existing T011 implementation; if it doesn't, that's a genericity regression to fix (depends on T011)
+- [X] T020 [P] [US3] Add a test in `src/FoodManager.Flutter/test/services/outbox_repository_test.dart` that enqueues a non-`client-error` record type and asserts it queues, is listed, and can be acked identically to an error record, with no error-specific branching in `OutboxRepository` (spec Acceptance Scenario 2) — should pass against the existing T013 implementation; if it doesn't, that's a genericity regression to fix (depends on T013)
 
 **Checkpoint**: All three user stories are independently functional — the pipeline is proven reusable for future event/record types (corrections-review, List Sharing) without further work here.
 
@@ -110,9 +110,9 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T021 [P] Run the full suites — `dotnet test tests/FoodManager.Api.Tests` and `flutter test` (from `src/FoodManager.Flutter`) — and confirm everything passes together
-- [ ] T022 [P] Execute the manual verification steps in `specs/004-error-logging-outbox/quickstart.md` against a running API + emulator (server capture, generic endpoint, offline client capture/flush, bounded eviction)
-- [ ] T023 Review every place a `LoggedEvent`/`OutboxRecord` payload is constructed (`Program.cs`, `error_reporting_service.dart`) against FR-013 — device details always included, user-entered content included only when directly relevant to the crash, nothing broader captured incidentally
+- [X] T021 [P] Run the full suites — `dotnet test tests/FoodManager.Api.Tests` and `flutter test` (from `src/FoodManager.Flutter`) — and confirm everything passes together
+- [X] T022 [P] Execute the manual verification steps in `specs/004-error-logging-outbox/quickstart.md` against a running API + emulator (server capture, generic endpoint, offline client capture/flush, bounded eviction)
+- [X] T023 Review every place a `LoggedEvent`/`OutboxRecord` payload is constructed (`Program.cs`, `error_reporting_service.dart`) against FR-013 — device details always included, user-entered content included only when directly relevant to the crash, nothing broader captured incidentally
 
 ---
 

@@ -18,6 +18,7 @@ dependencies:
   package_info_plus: ^10.2.1
   onnxruntime: ^1.4.1
   uuid: ^4.5.1
+  device_info_plus: ^13.2.0
 
 dev_dependencies:
   flutter_test:
@@ -37,6 +38,7 @@ flutter:
   assets:
     - assets/data/shopping-list.json
     - assets/data/categories.json
+    - assets/data/outbox.json
     - assets/model/model.onnx
     - assets/model/vocab.txt
   fonts:

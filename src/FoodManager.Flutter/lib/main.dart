@@ -7,7 +7,11 @@ import 'services/app_services.dart';
 import 'theme.dart';
 
 void main() {
-  runApp(FoodManagerApp(services: AppServices()));
+  final AppServices services = AppServices();
+  services.errorReportingService
+    ..registerGlobalHandlers()
+    ..startAutomaticFlushing();
+  runApp(FoodManagerApp(services: services));
 }
 
 /// Root widget: dark Material theme + a bottom-tab shell mirroring

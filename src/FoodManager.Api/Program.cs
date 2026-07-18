@@ -41,6 +41,8 @@ if (!Directory.Exists(dataDir))
 builder.Services.AddSingleton<IShoppingListRepository>(_ => new JsonShoppingListRepository(dataDir));
 builder.Services.AddSingleton<ICategoryRepository>(_ => new JsonCategoryRepository(dataDir));
 builder.Services.AddSingleton<IAiCategorizationService, MockAiCategorizationService>();
+builder.Services.AddSingleton<IEventRepository>(_ => new JsonEventRepository(dataDir));
+builder.Services.AddSingleton<ServerErrorEventLogger>();
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
@@ -51,6 +53,14 @@ app.UseExceptionHandler(errorApp =>
 {
     errorApp.Run(async context =>
     {
+        var exceptionFeature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature>();
+        if (exceptionFeature is not null)
+        {
+            var logger = context.RequestServices.GetRequiredService<ServerErrorEventLogger>();
+            var source = exceptionFeature.Endpoint?.DisplayName ?? exceptionFeature.Path;
+            await logger.LogAsync(exceptionFeature.Error, source);
+        }
+
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/problem+json";
         var problem = new
