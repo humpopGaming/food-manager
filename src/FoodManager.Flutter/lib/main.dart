@@ -7,6 +7,7 @@ import 'services/app_services.dart';
 import 'theme.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   final AppServices services = AppServices();
   services.errorReportingService
     ..registerGlobalHandlers()

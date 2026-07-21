@@ -7,55 +7,48 @@ namespace FoodManager.Api.Tests;
 
 public class ExceptionHandlerLoggingTests
 {
-    private readonly Mock<IEventRepository> _mockRepository;
+    private readonly Mock<ITelemetryEventSink> _mockSink;
     private readonly ServerErrorEventLogger _sut;
 
     public ExceptionHandlerLoggingTests()
     {
-        _mockRepository = new Mock<IEventRepository>();
-        _sut = new ServerErrorEventLogger(_mockRepository.Object);
+        _mockSink = new Mock<ITelemetryEventSink>();
+        _sut = new ServerErrorEventLogger(_mockSink.Object);
     }
 
     [Fact]
-    public async Task LogAsync_UnhandledException_PersistsServerErrorEvent()
+    public async Task LogAsync_UnhandledException_SendsServerErrorEvent()
     {
         var exception = new InvalidOperationException("boom");
 
         await _sut.LogAsync(exception, "/api/shopping-items");
 
-        _mockRepository.Verify(r => r.AppendAsync(
+        _mockSink.Verify(s => s.TrackAsync(
             "server-error",
             "/api/shopping-items",
             It.IsAny<JsonElement>()), Times.Once);
     }
 
     [Fact]
-    public async Task LogAsync_ExceptionFromAlexaOrGoogleSource_PersistsServerErrorEventTheSameWay()
+    public async Task LogAsync_ExceptionFromAlexaOrGoogleSource_SendsServerErrorEventTheSameWay()
     {
         var exception = new InvalidOperationException("webhook failure");
 
         await _sut.LogAsync(exception, "AlexaController.AddItem");
         await _sut.LogAsync(exception, "GoogleController.AddItem");
 
-        _mockRepository.Verify(r => r.AppendAsync("server-error", "AlexaController.AddItem", It.IsAny<JsonElement>()), Times.Once);
-        _mockRepository.Verify(r => r.AppendAsync("server-error", "GoogleController.AddItem", It.IsAny<JsonElement>()), Times.Once);
+        _mockSink.Verify(s => s.TrackAsync("server-error", "AlexaController.AddItem", It.IsAny<JsonElement>()), Times.Once);
+        _mockSink.Verify(s => s.TrackAsync("server-error", "GoogleController.AddItem", It.IsAny<JsonElement>()), Times.Once);
     }
 
     [Fact]
     public async Task LogAsync_PayloadIncludesMessageTypeAndStackTrace()
     {
         JsonElement capturedPayload = default;
-        _mockRepository
-            .Setup(r => r.AppendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()))
+        _mockSink
+            .Setup(s => s.TrackAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()))
             .Callback<string, string, JsonElement>((_, _, payload) => capturedPayload = payload.Clone())
-            .ReturnsAsync((string type, string source, JsonElement payload) => new FoodManager.Shared.Models.LoggedEvent
-            {
-                Id = Guid.NewGuid(),
-                Type = type,
-                Source = source,
-                OccurredAt = DateTimeOffset.UtcNow,
-                Payload = payload
-            });
+            .Returns(Task.CompletedTask);
 
         Exception exception;
         try { throw new InvalidOperationException("boom"); }
@@ -69,11 +62,11 @@ public class ExceptionHandlerLoggingTests
     }
 
     [Fact]
-    public async Task LogAsync_PersistenceThrows_DoesNotPropagate()
+    public async Task LogAsync_SinkThrows_DoesNotPropagate()
     {
-        _mockRepository
-            .Setup(r => r.AppendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()))
-            .ThrowsAsync(new IOException("disk full"));
+        _mockSink
+            .Setup(s => s.TrackAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()))
+            .ThrowsAsync(new InvalidOperationException("Application Insights unreachable"));
 
         var exception = new InvalidOperationException("boom");
 

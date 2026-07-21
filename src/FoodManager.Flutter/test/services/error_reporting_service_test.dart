@@ -38,7 +38,9 @@ void main() {
 
   test('capturing an error enqueues it immediately, independent of network availability', () async {
     final OutboxRepository outbox = OutboxRepository();
-    final FakeEventsClient client = FakeEventsClient();
+    // Never delivers, so the enqueued record's presence can't depend on the
+    // timing/outcome of the best-effort flush captureError also triggers.
+    final FakeEventsClient client = FakeEventsClient(deliverIds: <String>{'never-matches'});
     final ErrorReportingService service = ErrorReportingService(outboxRepository: outbox, eventsClient: client);
 
     await service.captureError(Exception('boom'), StackTrace.current, screen: 'ShoppingListPage');
@@ -48,7 +50,36 @@ void main() {
     expect(records.single.type, 'client-error');
     expect(records.single.payload['message'], contains('boom'));
     expect(records.single.payload['screen'], 'ShoppingListPage');
-    expect(client.sent, isEmpty); // capture never touches the network directly
+  });
+
+  test('capturing an error also attempts an immediate best-effort flush', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final FakeEventsClient client = FakeEventsClient();
+    final ErrorReportingService service = ErrorReportingService(outboxRepository: outbox, eventsClient: client);
+
+    await service.captureError(Exception('boom'), StackTrace.current, screen: 'ShoppingListPage');
+    // Real (temp-dir) file I/O underlies the outbox, so give the unawaited
+    // flush a real slice of wall-clock time rather than counting ticks.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(client.sent, hasLength(1));
+    expect(client.sent.single['payload']['message'], contains('boom'));
+    expect(await outbox.list(), isEmpty); // delivered and acked already
+  });
+
+  test('capture succeeds even when the immediate flush attempt fails', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final FakeEventsClient neverDelivers = FakeEventsClient(deliverIds: <String>{'never-matches'});
+    final ErrorReportingService service =
+        ErrorReportingService(outboxRepository: outbox, eventsClient: neverDelivers);
+
+    await service.captureError(Exception('boom'), StackTrace.current, screen: 'ShoppingListPage');
+    // Real (temp-dir) file I/O underlies the outbox, so give the unawaited
+    // flush a real slice of wall-clock time rather than counting ticks.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    final records = await outbox.list();
+    expect(records, hasLength(1)); // still queued, retried on the next trigger
   });
 
   test('flush sends all queued records through EventsClient in order', () async {

@@ -15,11 +15,11 @@ public sealed class EventSubmissionRequest
 [Route("events")]
 public class EventsController : ControllerBase
 {
-    private readonly IEventRepository _repository;
+    private readonly ITelemetryEventSink _sink;
 
-    public EventsController(IEventRepository repository)
+    public EventsController(ITelemetryEventSink sink)
     {
-        _repository = repository;
+        _sink = sink;
     }
 
     [HttpPost]
@@ -33,8 +33,9 @@ public class EventsController : ControllerBase
         }
 
         var payload = JsonSerializer.Deserialize<JsonElement>(request.Payload.ToString(Newtonsoft.Json.Formatting.None));
-        var logged = await _repository.AppendAsync(request.Type, "client", payload);
+        var id = Guid.NewGuid();
+        await _sink.TrackAsync(request.Type, "client", payload);
 
-        return Created(string.Empty, new { id = logged.Id });
+        return Created(string.Empty, new { id });
     }
 }

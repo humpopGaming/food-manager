@@ -36,6 +36,8 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
+**⚠️ SUPERSEDED**: T003-T007 below implemented server-side persistence as `JsonEventRepository` (`events.json`), which was then replaced, undocumented, by `SqliteEventRepository` (`events.db`). Both are retired by the Application Insights decision (research.md §9) — see **Phase 7** for the tasks that replace this phase's server-side output. T003 (`LoggedEvent` model) still stands as an in-flight DTO (data-model.md). Left as-is below for historical record; do not use T004/T006/T007 as the current server-side design.
+
 **Purpose**: The shared persistence layer every story needs — server-side exception capture (US1) persists directly through it, and the client outbox (US2) delivers to it via the endpoint built on top of it.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
@@ -116,6 +118,27 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 
 ---
 
+## Phase 7: Migrate server-side event sink to Azure Application Insights
+
+**Purpose**: Replace the local server-side persistence built in Phase 2/3 (`JsonEventRepository`, then the undocumented `SqliteEventRepository`) with Azure Application Insights as the server's telemetry sink, per research.md §9-10. Client-side (US2/US3) is untouched — `POST /events`'s contract doesn't change.
+
+**⚠️ CRITICAL**: Requires an Application Insights resource + connection string for full end-to-end manual/quickstart verification (T031, still open — no Azure resource available in this environment); unit tests (T026-T029) pass with no connection string present, matching CI.
+
+- [X] T024 [P] Add `Microsoft.ApplicationInsights.AspNetCore` to `src/FoodManager.Api/FoodManager.Api.csproj`; add `ApplicationInsights:ConnectionString` to `appsettings.json` (empty — real value via user-secrets or environment variable, never committed)
+- [X] T025 [P] Create `ITelemetryEventSink` interface in `src/FoodManager.Api/Services/ITelemetryEventSink.cs` — `Task TrackAsync(string type, string source, JsonElement payload)` (replaces `IEventRepository.AppendAsync`'s role; no return value needed since there's no local ID to hand back beyond the DTO already assigned in T003)
+- [X] T026 Write failing tests in `tests/FoodManager.Api.Tests/AppInsightsEventSinkTests.cs`. **Deviation from the task as originally written**: the planned "in-memory `TelemetryConfiguration`/`ITelemetryChannel` fake" doesn't exist in this SDK version (v3.1.2 is OpenTelemetry-backed, no public channel-interception seam) — discovered while writing this task. Actual coverage: telemetry shape (`type` as event name; `type`/`source`/`payload` as custom properties, payload serialized to a JSON string per research.md §10) is asserted against the pure `AppInsightsEventSink.BuildEventTelemetry` helper directly; `TrackAsync` itself is smoke-tested (doesn't throw) via a `TelemetryClient` built through the same DI path production code uses, both with and without a connection string configured (depends on T025)
+- [X] T027 Implement `AppInsightsEventSink` in `src/FoodManager.Api/Services/AppInsightsEventSink.cs` to make T026 pass. **Also discovered while implementing**: `TelemetryClient.TrackEvent` throws (`NullReferenceException`) when the underlying `TelemetryClient` wasn't built via `AddApplicationInsightsTelemetry()`'s DI registration with a connection string present — `TrackAsync` wraps the send in try/catch so the sink's "never throws" contract holds regardless of cause (depends on T026)
+- [X] T028 Update `tests/FoodManager.Api.Tests/ExceptionHandlerLoggingTests.cs` and `EventsControllerTests.cs` to assert against a fake `ITelemetryEventSink` instead of reading back from `JsonEventRepository`/`SqliteEventRepository` (depends on T025)
+- [X] T029 Update `app.UseExceptionHandler(...)` in `src/FoodManager.Api/Program.cs` and `EventsController` to depend on `ITelemetryEventSink` instead of `IEventRepository` (depends on T027, T028; makes T028 pass)
+- [X] T029a **Not in the original plan — added after a real startup failure was found by smoke-testing.** `AddApplicationInsightsTelemetry()` itself throws at host startup (`InvalidOperationException: A connection string was not found`) when registered with no connection string, so the server would fail to start at all in local dev/CI, not just fail to log. Fix: `Program.cs` now only calls `AddApplicationInsightsTelemetry()`/registers `AppInsightsEventSink` when `ApplicationInsights:ConnectionString` is non-empty; otherwise it registers `NoOpTelemetryEventSink` (`src/FoodManager.Api/Services/NoOpTelemetryEventSink.cs`, covered by `NoOpTelemetryEventSinkTests.cs`) — see research.md §9. Confirmed by running the API locally with no connection string configured: host starts, `POST /events` returns 201, malformed submissions still return 400 (depends on T029)
+- [X] T029b **Also not in the original plan — a deliberate product decision made after discussion.** A hard startup crash on missing connection string was considered (fail-fast, impossible to miss) and rejected: it would make an optional diagnostics dependency a hard dependency for the whole API (Alexa/Google/shopping-list endpoints included), in tension with FR-005's intent. Instead `Program.cs` emits `app.Logger.LogWarning(...)` immediately after build whenever no connection string is configured, so the gap is loud in startup/deploy logs without an outage (research.md §9). Confirmed via local smoke test: the warning appears in console output right before "Now listening on..." (depends on T029a)
+- [X] T030 Remove `IEventRepository.cs`, `SqliteEventRepository.cs`, and any remaining `events.json`/`events.db` read/write code and tests now dead after T029 (depends on T029)
+- [X] T031 Executed the quickstart.md server-capture and generic-endpoint steps against a real Application Insights resource (`appi-foodmanager-prod-uksouth`, `rg-foodmanager-prod-uksouth`, uksouth — created for this verification). Connection string set via `dotnet user-secrets` in `src/FoodManager.Api` (not committed); ran with `ASPNETCORE_ENVIRONMENT=Development` so user secrets load (they don't load under the default `Production` environment — worth knowing for next time). Sent a `client-error` via `POST /events` and triggered a real unhandled `NullReferenceException` through `AlexaController` (a null `Intent` on an `IntentRequest`, a genuine reachable bug, not synthetic). Confirmed via `az monitor app-insights query` (`customEvents` table) that both landed with the exact designed shape — `type`/`source`/`payload` custom properties, full stack trace, correct `source: "FoodManager.Api.Controllers.AlexaController.Post (FoodManager.Api)"`. **Note**: ingestion took ~5 minutes to become queryable on this newly-created resource — don't assume "no data yet" after a minute or two means something's broken (depends on T029)
+
+**Checkpoint**: Server-side events flow to Application Insights when configured (verified end-to-end against a real resource), and the server starts and behaves correctly (dropping events via `NoOpTelemetryEventSink`, with a startup warning) when it isn't; local server-side persistence is fully retired; client outbox behavior (US2/US3) is unaffected. Phase 7 complete.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -126,6 +149,7 @@ Existing repo layout (not a fresh choice): `src/FoodManager.Shared`, `src/FoodMa
 - **User Story 2 (Phase 4)**: Depends on Foundational only (not on US1 — independently testable, though both build on the same `IEventRepository`)
 - **User Story 3 (Phase 5)**: Depends on US2's `EventsController` (T011) and `OutboxRepository` (T013) already existing to prove they're generic — cannot start before Phase 4 completes
 - **Polish (Phase 6)**: Depends on all three user stories being complete
+- **Application Insights Migration (Phase 7)**: Depends on Phase 3/4 existing (there must be an `EventsController`/exception handler to retarget); independent of Phase 5/6 — can run any time after Phase 4, though doing it before Polish (Phase 6) avoids re-running the full suite twice
 
 ### Within Each User Story
 

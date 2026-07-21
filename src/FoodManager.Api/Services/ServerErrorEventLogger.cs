@@ -4,11 +4,11 @@ namespace FoodManager.Api.Services;
 
 public class ServerErrorEventLogger
 {
-    private readonly IEventRepository _repository;
+    private readonly ITelemetryEventSink _sink;
 
-    public ServerErrorEventLogger(IEventRepository repository)
+    public ServerErrorEventLogger(ITelemetryEventSink sink)
     {
-        _repository = repository;
+        _sink = sink;
     }
 
     public async Task LogAsync(Exception exception, string source)
@@ -21,11 +21,11 @@ public class ServerErrorEventLogger
                 exceptionType = exception.GetType().FullName,
                 stackTrace = exception.StackTrace
             });
-            await _repository.AppendAsync("server-error", source, payload);
+            await _sink.TrackAsync("server-error", source, payload);
         }
         catch
         {
-            // A failure while persisting must never crash the exception-handling pipeline (FR-005).
+            // A failure while sending must never crash the exception-handling pipeline (FR-005).
         }
     }
 }

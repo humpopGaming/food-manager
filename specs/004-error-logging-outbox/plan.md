@@ -8,17 +8,19 @@
 
 ## Summary
 
-Give both halves of the app a place to put failures instead of losing them. On the server, extend the existing global exception-handling middleware in `FoodManager.Api` to persist a structured `LoggedEvent` (rather than only returning an RFC 7807 problem response) whenever an unhandled exception occurs anywhere in the request pipeline, including inside `AlexaController`/`GoogleController`. Expose this same persistence behind one generic `POST /events` endpoint (`type` + `payload`) so later event types don't need new endpoints. On the client, add a generic, ordered on-device outbox (`lib/services`) that Flutter's global error hooks write to immediately regardless of connectivity, plus a background flush loop that POSTs queued records to `/events` and retries on failure — built so a future feature (List Sharing) can enqueue its own record types through the same mechanism. No new third-party dependencies are required on either side; both reuse this project's existing JSON-file storage convention.
+Give both halves of the app a place to put failures instead of losing them. On the server, extend the existing global exception-handling middleware in `FoodManager.Api` to send a structured event (rather than only returning an RFC 7807 problem response) whenever an unhandled exception occurs anywhere in the request pipeline, including inside `AlexaController`/`GoogleController`. Expose this same behavior behind one generic `POST /events` endpoint (`type` + `payload`) so later event types don't need new endpoints. Server-side, events are sent to Azure Application Insights (`TrackException`/`TrackEvent` via `TelemetryClient`) rather than persisted to a local file or database — this is a deliberate, documented exception to this project's usual JSON/SQLite storage convention (see research.md §9). On the client, add a generic, ordered on-device outbox (`lib/services`) that Flutter's global error hooks write to immediately regardless of connectivity, plus a background flush loop that POSTs queued records to `/events` and retries on failure — built so a future feature (List Sharing) can enqueue its own record types through the same mechanism. The client-side outbox introduces no new dependency and keeps this project's existing JSON-file storage convention; the server-side sink introduces one new dependency (an Application Insights SDK) in exchange for retiring the need to build any review/query surface ourselves.
+
+**Deviation note**: an earlier iteration of this branch implemented server-side persistence as `JsonEventRepository` (per the original plan) and then, undocumented, as `SqliteEventRepository` (`events.db`). Both are superseded by the Application Insights sink described here; see research.md §9 for why local persistence was replaced rather than kept as a fallback.
 
 ## Technical Context
 
 **Language/Version**: C# / .NET 10 (`FoodManager.Api`, `FoodManager.Shared`); Dart 3.3+ / Flutter (`FoodManager.Flutter`)
 
-**Primary Dependencies**: ASP.NET Core (existing, ships the exception-handling middleware this feature extends); `System.Text.Json` (existing, matches `JsonShoppingListRepository`'s serialization approach). Flutter side: `dart:io` `HttpClient` for the outbox's POST calls and `dart:io` `InternetAddress.lookup` (or an equivalent connectivity probe) for connectivity detection — both are SDK-provided, so no new pubspec dependency is added (see research.md for why `http`/`connectivity_plus` were rejected).
+**Primary Dependencies**: ASP.NET Core (existing, ships the exception-handling middleware this feature extends); `Microsoft.ApplicationInsights.AspNetCore` (**new**, server-only — the Azure Application Insights SDK, used via `TelemetryClient.TrackException`/`TrackEvent`; see research.md §9 for why this is a justified exception to Principle V). Flutter side: `dart:io` `HttpClient` for the outbox's POST calls and `dart:io` `InternetAddress.lookup` (or an equivalent connectivity probe) for connectivity detection — both are SDK-provided, so no new pubspec dependency is added (see research.md §1–2 for why `http`/`connectivity_plus` were rejected).
 
-**Storage**: JSON files on both sides, following the existing convention — a new `events.json` (server, next to `shopping-list.json`/`categories.json`, written via a new `JsonEventRepository`) and a new outbox JSON document (client, via the existing `JsonStore` read/update pattern). No SQLite; `CategoryCorrection` remains the only SQLite-backed data.
+**Storage**: Split by side. Client: unchanged — a JSON outbox document via the existing `JsonStore` read/update pattern, following this project's usual convention. Server: **no local persistence** — captured server exceptions and client-delivered events are sent directly to Azure Application Insights via `TelemetryClient`; there is no `events.json`/`events.db` file or table on the server (see research.md §9 for why this replaces the originally-planned `JsonEventRepository`/the undocumented `SqliteEventRepository` interim). `CategoryCorrection` remains the only server-side SQLite-backed data.
 
-**Testing**: xUnit (`tests/FoodManager.Api.Tests`) for the events endpoint, repository, and exception-handler integration; `flutter_test` (`src/FoodManager.Flutter/test`) for the outbox and error-capture services. Test-first per constitution Principle III.
+**Testing**: xUnit (`tests/FoodManager.Api.Tests`) for the events endpoint and exception-handler integration, asserting against a fake `ITelemetryEventSink` rather than a live Azure resource (no App Insights connection string is available in CI); `flutter_test` (`src/FoodManager.Flutter/test`) for the outbox and error-capture services, unchanged. Test-first per constitution Principle III.
 
 **Target Platform**: Existing targets, unchanged — ASP.NET Core server (any .NET 10 host) and Android (Flutter, v1 scope).
 
@@ -36,11 +38,11 @@ Give both halves of the app a place to put failures instead of losing them. On t
 
 - **I. Flutter, Android-First** — PASS. `FoodManager.Api` gains only a generic persistence endpoint; it does not duplicate client logic. All capture/UX logic lives in the Flutter client.
 - **II. Repository/Service Separation** — PASS. New client logic is confined to `lib/services` (an `OutboxRepository` and an `ErrorReportingService`); no page gains domain logic. No state-management or DI package is introduced — both new services are plain classes wired through `AppServices`, same as existing services. Server-side, a new `IEventRepository`/`JsonEventRepository` mirrors the existing `IShoppingListRepository`/`JsonShoppingListRepository` split.
-- **III. Test-First** — PASS (process gate, enforced at `/speckit.tasks` + `/speckit.implement`): exception-handler event logging, `EventsController` validation, `JsonEventRepository`, outbox enqueue/flush/retry/eviction, and Flutter global-error wiring all get failing tests before implementation.
-- **IV. Local-First by Default, Opt-In Server Sync** — PASS, with an explicit note: this principle governs the user's *shopping list, categories, and corrections* — it does not currently speak to diagnostic telemetry. This feature's outbox sends error events to the server unconditionally (not gated on a list-sharing opt-in), which is a deliberate, spec-confirmed distinction (see spec.md Assumptions: "operational telemetry, not... sharing a shopping list"). Flagging this explicitly so the distinction is visible at review time rather than silently assumed. Categorisation itself remains fully on-device and untouched by this feature.
-- **V. Simplicity and YAGNI** — PASS. No new dependencies (see Technical Context/research.md); reuses the existing JSON-file storage pattern and existing exception-handling middleware rather than introducing a logging framework or message queue.
+- **III. Test-First** — PASS (process gate, enforced at `/speckit.tasks` + `/speckit.implement`): exception-handler event logging, `EventsController` validation, the `ITelemetryEventSink` abstraction, outbox enqueue/flush/retry/eviction, and Flutter global-error wiring all get failing tests before implementation.
+- **IV. Local-First by Default, Opt-In Server Sync** — PASS, with an explicit note: this principle governs the user's *shopping list, categories, and corrections* — it does not currently speak to diagnostic telemetry. This feature's outbox sends error events to the server (and onward to Application Insights) unconditionally (not gated on a list-sharing opt-in), which is a deliberate, spec-confirmed distinction (see spec.md Assumptions: "operational telemetry, not... sharing a shopping list"). Flagging this explicitly so the distinction is visible at review time rather than silently assumed. Categorisation itself remains fully on-device and untouched by this feature.
+- **V. Simplicity and YAGNI** — **PASS, with a documented exception**: the server-side sink adds one new third-party dependency (`Microsoft.ApplicationInsights.AspNetCore`) where the original plan had none. This is justified, not incidental: it replaces both a storage mechanism (`JsonEventRepository`/`SqliteEventRepository`) *and* the review/query surface the spec explicitly excludes from this feature's scope ("Out of scope: any admin UI/dashboard for reviewing logged errors") — Application Insights' portal and KQL querying give that surface for free instead of requiring a follow-up feature to build one. The client side remains dependency-free, reusing the existing JSON-file storage pattern and existing exception-handling middleware extension point.
 
-No violations requiring the Complexity Tracking table.
+**Deviation flagged for review**: this Principle V exception, and the retirement of the originally-planned local server-side persistence, should be called out explicitly in code review — it is a real architectural change from what was originally approved, not a routine implementation detail.
 
 ## Project Structure
 
@@ -66,16 +68,18 @@ src/FoodManager.Shared/
 
 src/FoodManager.Api/
 ├── Controllers/
-│   └── EventsController.cs          # POST /events — accepts {type, payload}, delegates to IEventRepository
+│   └── EventsController.cs          # POST /events — accepts {type, payload}, delegates to ITelemetryEventSink
 ├── Services/
-│   ├── IEventRepository.cs
-│   └── JsonEventRepository.cs       # events.json, same read/lock/write shape as JsonShoppingListRepository
-└── Program.cs                       # UseExceptionHandler extended to persist a LoggedEvent before responding
+│   ├── ITelemetryEventSink.cs       # TrackAsync(string type, string source, JsonElement payload)
+│   ├── AppInsightsEventSink.cs      # wraps TelemetryClient.TrackEvent; BuildEventTelemetry() flattens payload into custom properties (research.md §10); TrackAsync swallows send failures (SDK throws when misconfigured — research.md §9)
+│   └── NoOpTelemetryEventSink.cs    # used instead of AppInsightsEventSink when no connection string is configured (research.md §9) — drops events rather than registering the AI SDK at all
+└── Program.cs                       # UseExceptionHandler extended to call ITelemetryEventSink before responding; AddApplicationInsightsTelemetry()/AppInsightsEventSink registered only when ApplicationInsights:ConnectionString is non-empty, NoOpTelemetryEventSink otherwise
 
 tests/FoodManager.Api.Tests/
 ├── EventsControllerTests.cs
-├── JsonEventRepositoryTests.cs
-└── ExceptionHandlerLoggingTests.cs  # integration: unhandled exception (incl. via Alexa/Google routes) → persisted event
+├── AppInsightsEventSinkTests.cs     # BuildEventTelemetry asserted directly (pure function); TrackAsync smoke-tested via a DI-built TelemetryClient, with and without a connection string — no live Azure call (research.md §10 testing note)
+├── NoOpTelemetryEventSinkTests.cs
+└── ExceptionHandlerLoggingTests.cs  # integration: unhandled exception (incl. via Alexa/Google routes) → ITelemetryEventSink invoked, via a fake sink
 
 src/FoodManager.Flutter/lib/
 └── services/
@@ -89,7 +93,7 @@ src/FoodManager.Flutter/test/services/
 └── events_client_test.dart
 ```
 
-**Structure Decision**: Follows the existing three-project layout (`FoodManager.Shared` models, `FoodManager.Api` controllers/services, `FoodManager.Flutter` lib/services) rather than introducing a new module or project. `LoggedEvent` lives in `FoodManager.Shared` alongside `ShoppingItem`/`Category`/`CategoryCorrection` for consistency, even though (per this project's established pattern) the Flutter client does not share this type across the language boundary — it defines its own `OutboxRecord` shape independently, same as it already does for shopping-list domain types.
+**Structure Decision**: Follows the existing three-project layout (`FoodManager.Shared` models, `FoodManager.Api` controllers/services, `FoodManager.Flutter` lib/services) rather than introducing a new module or project. `LoggedEvent` still lives in `FoodManager.Shared` alongside `ShoppingItem`/`Category`/`CategoryCorrection` for consistency — it remains the in-flight DTO passed from `EventsController`/the exception handler into `ITelemetryEventSink`, it's just no longer itself persisted to a local file or table; `AppInsightsEventSink` is where it's translated into an Application Insights telemetry call. The Flutter client still does not share this type across the language boundary — it defines its own `OutboxRecord` shape independently, unchanged by this revision, same as it already does for shopping-list domain types.
 
 ## Complexity Tracking
 

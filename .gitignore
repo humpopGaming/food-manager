@@ -52,7 +52,8 @@ local.properties
 src/FoodManager.Api/Data/shopping-list.json
 src/FoodManager.Api/Data/categories.json
 src/FoodManager.Api/Data/category-rules.json
-src/FoodManager.Api/Data/events.json
+src/FoodManager.Api/Data/events.db
+src/FoodManager.Api/Data/events.db-*
 
 # ── Secrets / config ──────────────────────────────────────────────────────────
 appsettings.Development.json

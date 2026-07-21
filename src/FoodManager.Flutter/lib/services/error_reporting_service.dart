@@ -12,8 +12,10 @@ import 'outbox_repository.dart';
 
 /// Captures unhandled on-device errors into [OutboxRepository] and flushes
 /// the queue to the server's events endpoint via [EventsClient] whenever
-/// triggered (app resume/foreground, or a periodic timer while active).
-/// Capture itself never touches the network — only [flush] does.
+/// triggered (app resume/foreground, a periodic timer while active, or a
+/// best-effort immediate attempt right after capture). Enqueueing on capture
+/// always succeeds independent of the network; a flush attempt failing just
+/// leaves the record queued for the next trigger.
 class ErrorReportingService {
   ErrorReportingService({
     required OutboxRepository outboxRepository,
@@ -63,6 +65,10 @@ class ErrorReportingService {
       'device': await _deviceDetails(),
     };
     await _outboxRepository.enqueue('client-error', payload);
+    // Best-effort immediate delivery attempt — capture above already
+    // succeeded and doesn't depend on this; a failure here just leaves the
+    // record queued for the next lifecycle/timer-triggered flush.
+    unawaited(flush());
   }
 
   /// Sends every queued record to the server in queue order, removing only
