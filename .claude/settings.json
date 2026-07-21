@@ -114,7 +114,11 @@
       "Bash(where uvx *)",
       "Bash(pip show *)",
       "Bash(specify.exe --help)",
-      "Bash(specify.exe check *)"
+      "Bash(specify.exe check *)",
+      "PowerShell(Test-Path \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\")",
+      "PowerShell($adb = \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\"; & $adb devices)",
+      "PowerShell($adb = \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\"; & $adb shell ps | Select-String \"food_manager\"; Write-Host \"---time---\"; & $adb shell date)",
+      "PowerShell($adb = \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\"; & $adb exec-out screencap -p > \"$env:TEMP\\\\emulator_screen.png\"; Write-Host \"saved\")"
     ],
     "additionalDirectories": [
       "C:\\",

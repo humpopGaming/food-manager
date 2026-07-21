@@ -3,6 +3,11 @@ using FoodManager.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Explicit URLs (no launchSettings.json in this project) — https uses the local
+// ASP.NET Core dev cert (`dotnet dev-certs https --trust`), picked up automatically
+// by Kestrel since no certificate is configured explicitly.
+builder.WebHost.UseUrls("http://localhost:5000", "https://localhost:5001");
+
 // ── Services ──────────────────────────────────────────────────────────────────
 
 builder.Services.AddControllers().AddNewtonsoftJson();
@@ -10,6 +15,21 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<FoodManager.Api.Controllers.GoogleWebhookAuthFilter>();
+
+// Application Insights — sink for logged events (server exceptions + POST /events).
+// AddApplicationInsightsTelemetry() itself throws at host startup when registered
+// with no connection string (observed, not documented) — so it's only registered
+// when one is actually configured; local dev/CI fall back to a no-op sink instead.
+var applicationInsightsConnectionString = builder.Configuration["ApplicationInsights:ConnectionString"];
+if (!string.IsNullOrWhiteSpace(applicationInsightsConnectionString))
+{
+    builder.Services.AddApplicationInsightsTelemetry();
+    builder.Services.AddSingleton<ITelemetryEventSink, AppInsightsEventSink>();
+}
+else
+{
+    builder.Services.AddSingleton<ITelemetryEventSink, NoOpTelemetryEventSink>();
+}
 
 // CORS — allow MAUI Android emulator origins
 builder.Services.AddCors(options =>
@@ -41,16 +61,37 @@ if (!Directory.Exists(dataDir))
 builder.Services.AddSingleton<IShoppingListRepository>(_ => new JsonShoppingListRepository(dataDir));
 builder.Services.AddSingleton<ICategoryRepository>(_ => new JsonCategoryRepository(dataDir));
 builder.Services.AddSingleton<IAiCategorizationService, MockAiCategorizationService>();
+builder.Services.AddSingleton<ServerErrorEventLogger>();
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
 var app = builder.Build();
+
+// Loud, hard-to-miss signal when telemetry isn't configured — logged events are
+// silently dropped (NoOpTelemetryEventSink) rather than the server refusing to
+// start, so this warning is the only thing standing between a misconfigured
+// deployment and quietly losing all error visibility.
+if (string.IsNullOrWhiteSpace(applicationInsightsConnectionString))
+{
+    app.Logger.LogWarning(
+        "ApplicationInsights:ConnectionString is not configured — server-side and client-forwarded " +
+        "logged events will be dropped (NoOpTelemetryEventSink), not sent anywhere. This is expected " +
+        "for local dev/CI; if this is a real deployment, set the connection string.");
+}
 
 // Global error handling — RFC 7807 problem details
 app.UseExceptionHandler(errorApp =>
 {
     errorApp.Run(async context =>
     {
+        var exceptionFeature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature>();
+        if (exceptionFeature is not null)
+        {
+            var logger = context.RequestServices.GetRequiredService<ServerErrorEventLogger>();
+            var source = exceptionFeature.Endpoint?.DisplayName ?? exceptionFeature.Path;
+            await logger.LogAsync(exceptionFeature.Error, source);
+        }
+
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/problem+json";
         var problem = new

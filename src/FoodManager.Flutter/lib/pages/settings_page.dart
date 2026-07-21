@@ -43,6 +43,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _selectAutoDelete(AutoDeleteMinutes value) async {
+    throw Exception('test'); // TEMPORARY: error-logging smoke test, remove after verifying
     setState(() => _autoDeleteMinutes = value);
     await widget.services.settingsService.setAutoDeleteMinutes(value);
   }

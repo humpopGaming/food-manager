@@ -1,7 +1,11 @@
 import 'ai_categorization_service.dart';
+import 'api_config.dart';
 import 'category_repository.dart';
 import 'correction_service.dart';
 import 'embedder.dart';
+import 'error_reporting_service.dart';
+import 'events_client.dart';
+import 'outbox_repository.dart';
 import 'settings_service.dart';
 import 'shopping_list_repository.dart';
 
@@ -14,9 +18,14 @@ class AppServices {
       : shoppingListRepository = ShoppingListRepository(),
         settingsService = SettingsService(),
         correctionService = CorrectionService(),
-        _embedder = Embedder() {
+        _embedder = Embedder(),
+        outboxRepository = OutboxRepository() {
     categoryRepository = CategoryRepository(shoppingListRepository);
     aiCategorizationService = AiCategorizationService(_embedder);
+    errorReportingService = ErrorReportingService(
+      outboxRepository: outboxRepository,
+      eventsClient: EventsClient(baseUrl: apiBaseUrl),
+    );
   }
 
   final ShoppingListRepository shoppingListRepository;
@@ -25,4 +34,6 @@ class AppServices {
   final CorrectionService correctionService;
   final Embedder _embedder;
   late final AiCategorizationService aiCategorizationService;
+  final OutboxRepository outboxRepository;
+  late final ErrorReportingService errorReportingService;
 }
