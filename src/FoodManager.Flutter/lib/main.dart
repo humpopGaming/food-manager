@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'pages/category_management_page.dart';
@@ -12,6 +14,7 @@ void main() {
   services.errorReportingService
     ..registerGlobalHandlers()
     ..startAutomaticFlushing();
+  unawaited(services.startHubIfShared());
   runApp(FoodManagerApp(services: services));
 }
 

@@ -7,17 +7,26 @@ public class ShoppingHub : Hub
 {
     public override async Task OnConnectedAsync()
     {
-        await Groups.AddToGroupAsync(Context.ConnectionId, "ShoppingList");
+        var householdId = Context.GetHttpContext()?.Request.Query["householdId"];
+        if (!string.IsNullOrEmpty(householdId))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, householdId!);
+        }
         await base.OnConnectedAsync();
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, "ShoppingList");
+        var householdId = Context.GetHttpContext()?.Request.Query["householdId"];
+        if (!string.IsNullOrEmpty(householdId))
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, householdId!);
+        }
         await base.OnDisconnectedAsync(exception);
     }
 
-    // Called by server-side services to broadcast changes
+    // Called by server-side services to broadcast changes to the single legacy global list
+    // (AlexaController/GoogleController — unaffected by List Sharing, research.md §4 non-goal).
     public static Task NotifyItemAdded(IHubContext<ShoppingHub> hub, ShoppingItemDto dto)
         => hub.Clients.Group("ShoppingList").SendAsync("ItemAdded", dto);
 
@@ -29,4 +38,14 @@ public class ShoppingHub : Hub
 
     public static Task NotifyPurchasedCleared(IHubContext<ShoppingHub> hub)
         => hub.Clients.Group("ShoppingList").SendAsync("PurchasedCleared");
+
+    // Household-scoped overloads (List Sharing) — broadcast only to the given household's group.
+    public static Task NotifyItemAdded(IHubContext<ShoppingHub> hub, string householdId, ShoppingItemDto dto)
+        => hub.Clients.Group(householdId).SendAsync("ItemAdded", dto);
+
+    public static Task NotifyItemUpdated(IHubContext<ShoppingHub> hub, string householdId, ShoppingItemDto dto)
+        => hub.Clients.Group(householdId).SendAsync("ItemUpdated", dto);
+
+    public static Task NotifyItemDeleted(IHubContext<ShoppingHub> hub, string householdId, Guid id)
+        => hub.Clients.Group(householdId).SendAsync("ItemDeleted", id);
 }

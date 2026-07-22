@@ -1,0 +1,155 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kDebugMode;
+
+import '../models/household_info.dart';
+import '../models/outbox_record.dart';
+import '../models/shopping_item.dart';
+import 'api_config.dart';
+import 'household_repository.dart';
+import 'outbox_repository.dart';
+
+const String _devHost = '10.0.2.2';
+
+const String typeAdd = 'shopping-item-add';
+const String typeUpdate = 'shopping-item-update';
+const String typeDelete = 'shopping-item-delete';
+
+/// Enqueues shopping-list mutations into 004's `OutboxRepository` (new record
+/// types only — data-model.md Outbox Entry) and flushes them against
+/// contracts/household-sync-api.md's endpoints in queue order, on the
+/// trigger set from research.md §9. Enqueueing never touches the network —
+/// it is always a pure local write, so a mutation made while offline (or
+/// with no live hub connection) behaves identically to one made online.
+class HouseholdSyncService {
+  HouseholdSyncService({
+    required OutboxRepository outboxRepository,
+    required HouseholdRepository householdRepository,
+    String baseUrl = apiBaseUrl,
+  })  : _outboxRepository = outboxRepository,
+        _householdRepository = householdRepository,
+        _baseUrl = baseUrl;
+
+  final OutboxRepository _outboxRepository;
+  final HouseholdRepository _householdRepository;
+  final String _baseUrl;
+
+  Future<void> enqueueAdd(ShoppingItem item) async {
+    final HouseholdInfo info = await _householdRepository.read();
+    if (info.householdId == null) return; // never shared — no-op, preserving FR-006
+    await _outboxRepository.enqueue(typeAdd, <String, dynamic>{
+      'householdId': info.householdId,
+      'deviceId': info.deviceId,
+      'item': <String, dynamic>{
+        'id': item.id,
+        'name': item.name,
+        'quantity': item.quantity,
+        'unit': item.unit,
+        'categoryId': item.categoryId,
+        'source': item.source == ItemSource.manual ? 'Manual' : 'Voice',
+      },
+    });
+  }
+
+  Future<void> enqueueUpdate(ShoppingItem item) async {
+    final HouseholdInfo info = await _householdRepository.read();
+    if (info.householdId == null) return;
+    await _outboxRepository.enqueue(typeUpdate, <String, dynamic>{
+      'householdId': info.householdId,
+      'deviceId': info.deviceId,
+      'item': <String, dynamic>{
+        'id': item.id,
+        'name': item.name,
+        'quantity': item.quantity,
+        'unit': item.unit,
+        'categoryId': item.categoryId,
+        'note': item.note,
+        'isPurchased': item.isPurchased,
+        'isStruck': item.isStruck,
+        'checkedAt': item.checkedAt?.toUtc().toIso8601String(),
+      },
+    });
+  }
+
+  Future<void> enqueueDelete(String itemId) async {
+    final HouseholdInfo info = await _householdRepository.read();
+    if (info.householdId == null) return;
+    await _outboxRepository.enqueue(typeDelete, <String, dynamic>{
+      'householdId': info.householdId,
+      'deviceId': info.deviceId,
+      'itemId': itemId,
+    });
+  }
+
+  /// Sends every queued shopping-sync record to the server in queue order,
+  /// removing only the ones the server confirms it received (at-least-once,
+  /// matching 004's `ErrorReportingService.flush()`). Records belonging to
+  /// other outbox users (e.g. `client-error`) are left untouched.
+  Future<void> flush() async {
+    final List<OutboxRecord> records = await _outboxRepository.list();
+    for (final OutboxRecord record in records) {
+      if (record.type != typeAdd && record.type != typeUpdate && record.type != typeDelete) {
+        continue;
+      }
+      final bool delivered = await _send(record);
+      if (delivered) {
+        await _outboxRepository.ack(record.id);
+      }
+    }
+  }
+
+  Future<bool> _send(OutboxRecord record) {
+    final String householdId = record.payload['householdId'] as String;
+    final String deviceId = record.payload['deviceId'] as String;
+
+    switch (record.type) {
+      case typeAdd:
+        final Map<String, dynamic> item = record.payload['item'] as Map<String, dynamic>;
+        return _request(
+          'POST',
+          '$_baseUrl/households/$householdId/items',
+          <String, dynamic>{'deviceId': deviceId, ...item},
+        );
+      case typeUpdate:
+        final Map<String, dynamic> item = record.payload['item'] as Map<String, dynamic>;
+        final String itemId = item['id'] as String;
+        return _request(
+          'PUT',
+          '$_baseUrl/households/$householdId/items/$itemId',
+          <String, dynamic>{'deviceId': deviceId, ...item}..remove('id'),
+        );
+      case typeDelete:
+        final String itemId = record.payload['itemId'] as String;
+        return _request(
+          'DELETE',
+          '$_baseUrl/households/$householdId/items/$itemId',
+          <String, dynamic>{'deviceId': deviceId},
+        );
+      default:
+        return Future<bool>.value(true);
+    }
+  }
+
+  Future<bool> _request(String method, String url, Map<String, dynamic> body) async {
+    final HttpClient httpClient = HttpClient();
+    if (kDebugMode) {
+      httpClient.badCertificateCallback = (X509Certificate cert, String host, int port) => host == _devHost;
+    }
+    try {
+      final HttpClientRequest request =
+          await httpClient.openUrl(method, Uri.parse(url)).timeout(const Duration(seconds: 10));
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode(body));
+
+      final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));
+      await response.drain<void>();
+
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    } finally {
+      httpClient.close(force: true);
+    }
+  }
+}
