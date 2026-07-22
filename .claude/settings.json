@@ -118,7 +118,12 @@
       "PowerShell(Test-Path \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\")",
       "PowerShell($adb = \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\"; & $adb devices)",
       "PowerShell($adb = \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\"; & $adb shell ps | Select-String \"food_manager\"; Write-Host \"---time---\"; & $adb shell date)",
-      "PowerShell($adb = \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\"; & $adb exec-out screencap -p > \"$env:TEMP\\\\emulator_screen.png\"; Write-Host \"saved\")"
+      "PowerShell($adb = \"$env:LOCALAPPDATA\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe\"; & $adb exec-out screencap -p > \"$env:TEMP\\\\emulator_screen.png\"; Write-Host \"saved\")",
+      "PowerShell(.specify/scripts/powershell/setup-tasks.ps1 -Json)",
+      "PowerShell(.specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks)",
+      "PowerShell(.specify/scripts/powershell/setup-plan.ps1 -Json)",
+      "Bash(awk '$1>1')",
+      "Bash(awk 'BEGIN{p=0} {if\\($1!=p+1\\) print \"gap before T\"$1; p=$1} END{print \"last: T\"p}')"
     ],
     "additionalDirectories": [
       "C:\\",

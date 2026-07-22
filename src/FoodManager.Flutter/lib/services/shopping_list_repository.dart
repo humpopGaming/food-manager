@@ -18,6 +18,14 @@ class ShoppingListRepository {
 
   final JsonStore _store;
 
+  /// Hooks called after each successful local mutation, wired by
+  /// `AppServices` to `HouseholdSyncService`'s enqueue methods. Left unset
+  /// (no-op) for a list that has never been shared — preserves FR-006 by
+  /// construction, since nothing here ever touches the network directly.
+  void Function(ShoppingItem item)? onLocalAdd;
+  void Function(ShoppingItem item)? onLocalUpdate;
+  void Function(String id)? onLocalDelete;
+
   Future<List<ShoppingItem>> getAll() async {
     final Map<String, dynamic> doc = await _store.read();
     return _itemsOf(doc);
@@ -52,6 +60,7 @@ class ShoppingListRepository {
       );
       items.add(added);
       _writeBack(doc, items);
+      onLocalAdd?.call(added);
       return added;
     });
   }
@@ -66,6 +75,32 @@ class ShoppingListRepository {
       item.updatedAt = DateTime.now().toUtc();
       items[index] = item;
       _writeBack(doc, items);
+      onLocalUpdate?.call(item);
+    });
+  }
+
+  /// Applies an already-confirmed remote item (add or update) directly to
+  /// the local store — bypasses [add]'s duplicate-name check since this is
+  /// not a new local mutation, just a sync of another household member's
+  /// already-applied change (User Story 3).
+  Future<void> applyRemote(ShoppingItem item) {
+    return _store.update((Map<String, dynamic> doc) async {
+      final List<ShoppingItem> items = _itemsOf(doc);
+      final int index = items.indexWhere((ShoppingItem i) => i.id == item.id);
+      if (index >= 0) {
+        items[index] = item;
+      } else {
+        items.add(item);
+      }
+      _writeBack(doc, items);
+    });
+  }
+
+  /// Applies an already-confirmed remote delete directly to the local store.
+  Future<void> applyRemoteDelete(String id) {
+    return _store.update((Map<String, dynamic> doc) async {
+      final List<ShoppingItem> items = _itemsOf(doc)..removeWhere((ShoppingItem i) => i.id == id);
+      _writeBack(doc, items);
     });
   }
 
@@ -74,6 +109,7 @@ class ShoppingListRepository {
       final List<ShoppingItem> items = _itemsOf(doc);
       items.removeWhere((ShoppingItem i) => i.id == id);
       _writeBack(doc, items);
+      onLocalDelete?.call(id);
     });
   }
 
@@ -101,6 +137,7 @@ class ShoppingListRepository {
         if (item.categoryId == from) {
           item.categoryId = to;
           item.updatedAt = DateTime.now().toUtc();
+          onLocalUpdate?.call(item);
         }
       }
       _writeBack(doc, items);

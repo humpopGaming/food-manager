@@ -40,6 +40,30 @@ public class JsonShoppingListRepository : IShoppingListRepository
         finally { _lock.Release(); }
     }
 
+    /// <summary>Inserts <paramref name="item"/> under its own <c>Id</c> (never minting a new one),
+    /// or overwrites the existing row with that id if one is already present — an upsert. Item ids
+    /// are always client-assigned (data-model.md "Id authority"); only the timestamps are
+    /// server-assigned here. Used for household-scoped item adds and for re-creating an item a
+    /// concurrent delete already removed (the PUT-after-delete case, research.md §10).</summary>
+    public async Task<ShoppingItem> AddWithIdAsync(ShoppingItem item)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            var store = await ReadAsync();
+            var now = DateTimeOffset.UtcNow;
+            var toAdd = item with { CreatedAt = now, UpdatedAt = now };
+            var idx = store.Items.FindIndex(i => i.Id == item.Id);
+            if (idx >= 0)
+                store.Items[idx] = toAdd;
+            else
+                store.Items.Add(toAdd);
+            await WriteAsync(store);
+            return toAdd;
+        }
+        finally { _lock.Release(); }
+    }
+
     public async Task<ShoppingItem> UpdateAsync(ShoppingItem item)
     {
         await _lock.WaitAsync();

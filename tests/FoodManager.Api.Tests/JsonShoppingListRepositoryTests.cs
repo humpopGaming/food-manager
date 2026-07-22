@@ -102,6 +102,65 @@ public class JsonShoppingListRepositoryTests : IDisposable
         Assert.Equal("Bread", all[0].Name);
     }
 
+    // ── Arbitrary base directory / confinement (T013) ────────────────────────
+
+    [Fact]
+    public async Task GetAllAsync_TwoRepositoriesOnDifferentDirectories_AreIsolated()
+    {
+        var otherDir = Path.Combine(Path.GetTempPath(), $"FoodManagerTests_{Guid.NewGuid()}");
+        Directory.CreateDirectory(otherDir);
+        try
+        {
+            var other = new JsonShoppingListRepository(otherDir);
+            await _sut.AddAsync(CreateItem("Milk"));
+            await other.AddAsync(CreateItem("Eggs"));
+
+            var sutItems = await _sut.GetAllAsync();
+            var otherItems = await other.GetAllAsync();
+
+            Assert.Single(sutItems);
+            Assert.Equal("Milk", sutItems[0].Name);
+            Assert.Single(otherItems);
+            Assert.Equal("Eggs", otherItems[0].Name);
+        }
+        finally
+        {
+            Directory.Delete(otherDir, recursive: true);
+        }
+    }
+
+    // ── Insert-with-specific-id (T014) ────────────────────────────────────────
+
+    [Fact]
+    public async Task AddWithIdAsync_NewId_PersistsUnderThatIdWithServerAssignedTimestamps()
+    {
+        var id = Guid.NewGuid();
+        var item = CreateItem("Cheese") with { Id = id };
+
+        var added = await _sut.AddWithIdAsync(item);
+
+        Assert.Equal(id, added.Id);
+        Assert.True((DateTimeOffset.UtcNow - added.CreatedAt).Duration() < TimeSpan.FromSeconds(5));
+        Assert.True((DateTimeOffset.UtcNow - added.UpdatedAt).Duration() < TimeSpan.FromSeconds(5));
+
+        var all = await _sut.GetAllAsync();
+        Assert.Single(all);
+        Assert.Equal(id, all[0].Id);
+    }
+
+    [Fact]
+    public async Task AddWithIdAsync_ExistingId_UpsertsInPlace()
+    {
+        var id = Guid.NewGuid();
+        await _sut.AddWithIdAsync(CreateItem("Cheese") with { Id = id });
+
+        await _sut.AddWithIdAsync(CreateItem("Cheddar") with { Id = id });
+
+        var all = await _sut.GetAllAsync();
+        Assert.Single(all);
+        Assert.Equal("Cheddar", all[0].Name);
+    }
+
     private static ShoppingItem CreateItem(string name) => new()
     {
         Id = Guid.Empty,

@@ -71,6 +71,14 @@ class CategoryRepository {
     });
   }
 
+  /// Replaces the entire category set (used when joining a shared household —
+  /// research.md §6 — which replaces, not merges, local state).
+  Future<void> replaceAll(List<Category> categories) {
+    return _store.update((Map<String, dynamic> doc) async {
+      _writeBack(doc, categories);
+    });
+  }
+
   /// Persists a new display order for every category, in the order given.
   Future<void> reorder(List<String> orderedIds) {
     return _store.update((Map<String, dynamic> doc) async {

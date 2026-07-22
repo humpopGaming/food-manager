@@ -10,7 +10,11 @@ builder.WebHost.UseUrls("http://localhost:5000", "https://localhost:5001");
 
 // ── Services ──────────────────────────────────────────────────────────────────
 
-builder.Services.AddControllers().AddNewtonsoftJson();
+// camelCase to match contracts/household-invites-api.md and household-sync-api.md, and the
+// Flutter client's JSON parsing — Newtonsoft's own default is PascalCase, unlike
+// System.Text.Json's built-in MVC formatter.
+builder.Services.AddControllers().AddNewtonsoftJson(options =>
+    options.SerializerSettings.ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver());
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSignalR();
@@ -62,6 +66,14 @@ builder.Services.AddSingleton<IShoppingListRepository>(_ => new JsonShoppingList
 builder.Services.AddSingleton<ICategoryRepository>(_ => new JsonCategoryRepository(dataDir));
 builder.Services.AddSingleton<IAiCategorizationService, MockAiCategorizationService>();
 builder.Services.AddSingleton<ServerErrorEventLogger>();
+
+// Sharing metadata (Household/Membership/Invite) — small relational tables via the
+// existing sqlite-net-pcl pattern (SqliteCorrectionService), not the JSON repos above.
+var householdsDbPath = Path.Combine(dataDir, "households.db");
+builder.Services.AddSingleton<IHouseholdRepository>(_ => new SqliteHouseholdRepository(householdsDbPath));
+builder.Services.AddSingleton<IMembershipRepository>(_ => new SqliteMembershipRepository(householdsDbPath));
+builder.Services.AddSingleton<IInviteRepository>(_ => new SqliteInviteRepository(householdsDbPath));
+builder.Services.AddSingleton<IHouseholdShoppingDataFactory>(_ => new HouseholdShoppingDataFactory(dataDir));
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
