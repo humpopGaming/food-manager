@@ -92,7 +92,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Generate'));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
     expect(labelPassed, "Alex's phone");

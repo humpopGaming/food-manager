@@ -27,7 +27,7 @@ void main() {
   testWidgets('opening the sheet shows the required label field, not a code yet', (tester) async {
     await pumpSheet(tester, generateInvite: (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()));
 
-    expect(find.text('Generate code for:'), findsOneWidget);
+    expect(find.text('GENERATE CODE FOR:'), findsOneWidget);
     expect(find.byKey(const Key('inviteeLabelField')), findsOneWidget);
     expect(find.text('00000'), findsNothing);
   });
@@ -35,12 +35,12 @@ void main() {
   testWidgets('the Generate button is disabled until a label is entered', (tester) async {
     await pumpSheet(tester, generateInvite: (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()));
 
-    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Generate')).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.byKey(const Key('generateButton'))).onPressed, isNull);
 
     await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
 
-    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Generate')).onPressed, isNotNull);
+    expect(tester.widget<IconButton>(find.byKey(const Key('generateButton'))).onPressed, isNotNull);
   });
 
   testWidgets('empty label is rejected — Generate does not call generateInvite()', (tester) async {
@@ -53,7 +53,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.text('Generate'));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
     expect(called, isFalse);
@@ -75,7 +75,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Generate'));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
     expect(labelPassed, "Alex's phone");
@@ -94,7 +94,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Generate'));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('try again'), findsOneWidget);
@@ -104,5 +104,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(attempts, 2);
+  });
+
+  testWidgets('tapping Copy code shows a check-mark for a couple seconds, then reverts', (tester) async {
+    await pumpSheet(
+      tester,
+      generateInvite: (String _) async => InviteResult(inviteCode: '04821', expiresAt: DateTime.now()),
+    );
+
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('generateButton')));
+    await tester.pumpAndSettle();
+
+    final Finder copyOption = find.byKey(const Key('copyCodeOption'));
+    expect(find.descendant(of: copyOption, matching: find.byIcon(Icons.copy_outlined)), findsOneWidget);
+
+    await tester.tap(copyOption);
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: copyOption, matching: find.byIcon(Icons.check)), findsOneWidget);
+    expect(find.descendant(of: copyOption, matching: find.text('Copied')), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: copyOption, matching: find.byIcon(Icons.copy_outlined)), findsOneWidget);
+    expect(find.descendant(of: copyOption, matching: find.text('Copy code')), findsOneWidget);
   });
 }
