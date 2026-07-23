@@ -1,14 +1,17 @@
 import 'package:uuid/uuid.dart';
 
 import '../models/category.dart';
+import '../models/shopping_item.dart';
+import '../models/shopping_list.dart';
 import 'json_store.dart';
-import 'shopping_list_repository.dart';
+import 'list_repository.dart';
 
-/// CRUD + reorder for shopping-list categories, backed by `categories.json`
-/// in the app's documents directory (seeded from the bundled asset on first
-/// run). Mirrors `JsonCategoryService` from the original app.
+/// CRUD for the single global set of shopping-list categories (identity
+/// only — FR-011), backed by `categories.json` in the app's documents
+/// directory (seeded from the bundled asset on first run). Per-list display
+/// order is delegated entirely to [ListRepository] (spec 006).
 class CategoryRepository {
-  CategoryRepository(this._shoppingListRepository)
+  CategoryRepository(this._listRepository)
       : _store = JsonStore(
           fileName: 'categories.json',
           seedAssetPath: 'assets/data/categories.json',
@@ -17,49 +20,48 @@ class CategoryRepository {
   static const Uuid _uuid = Uuid();
 
   final JsonStore _store;
-  final ShoppingListRepository _shoppingListRepository;
+  final ListRepository _listRepository;
 
-  Future<List<Category>> getAllOrdered() async {
+  Future<List<Category>> getAll() async {
     final Map<String, dynamic> doc = await _store.read();
-    final List<Category> categories = _categoriesOf(doc);
-    categories.sort((Category a, Category b) => a.displayOrder.compareTo(b.displayOrder));
-    return categories;
+    return _categoriesOf(doc);
   }
 
-  Future<Category> add(Category category) {
-    return _store.update((Map<String, dynamic> doc) async {
+  Future<Category> add(Category category) async {
+    final Category added = await _store.update((Map<String, dynamic> doc) async {
       final List<Category> categories = _categoriesOf(doc);
-      final int maxOrder = categories.isEmpty
-          ? -1
-          : categories.map((Category c) => c.displayOrder).reduce((int a, int b) => a > b ? a : b);
-      final Category added = Category(
+      final Category created = Category(
         id: _uuid.v4(),
         name: category.name,
-        displayOrder: maxOrder + 1,
         isSystemDefault: category.isSystemDefault,
         createdAt: category.createdAt,
       );
-      categories.add(added);
+      categories.add(created);
       _writeBack(doc, categories);
-      return added;
+      return created;
     });
+    // Edge Case: a newly created global Category must appear on every list,
+    // defaulting to the end of each list's own display order.
+    await _listRepository.appendCategoryToAllLists(added.id);
+    return added;
   }
 
   /// Deletes [id], reassigning any shopping items in that category to
-  /// Uncategorized. Throws [StateError] if [id] is the Uncategorized
-  /// category itself (guarded a second time here even though the UI already
-  /// blocks deleting the locked row, matching the original service's double
-  /// guard).
-  Future<void> delete(String id) {
-    return _store.update((Map<String, dynamic> doc) async {
+  /// Uncategorized **across every Shopping List**, not only the one whose
+  /// Manage Categories screen this was opened from (FR-017, Edge Case).
+  /// Throws [StateError] if [id] is the Uncategorized category itself
+  /// (guarded a second time here even though the UI already blocks deleting
+  /// the locked row, matching the original service's double guard).
+  Future<void> delete(String id) async {
+    if (id == kUncategorizedId) {
+      throw StateError('Cannot delete the Uncategorized category.');
+    }
+    await _store.update((Map<String, dynamic> doc) async {
       final List<Category> categories = _categoriesOf(doc);
-      if (id == kUncategorizedId) {
-        throw StateError('Cannot delete the Uncategorized category.');
-      }
       categories.removeWhere((Category c) => c.id == id);
       _writeBack(doc, categories);
-      await _shoppingListRepository.reassignCategory(from: id, to: kUncategorizedId);
     });
+    await _reassignAcrossAllLists(from: id, to: kUncategorizedId);
   }
 
   Future<void> rename(String id, String newName) {
@@ -79,15 +81,21 @@ class CategoryRepository {
     });
   }
 
-  /// Persists a new display order for every category, in the order given.
-  Future<void> reorder(List<String> orderedIds) {
-    return _store.update((Map<String, dynamic> doc) async {
-      final List<Category> categories = _categoriesOf(doc);
-      for (int i = 0; i < orderedIds.length; i++) {
-        categories.firstWhere((Category c) => c.id == orderedIds[i]).displayOrder = i;
-      }
-      _writeBack(doc, categories);
-    });
+  /// Reassigns every item currently in category [from] to category [to],
+  /// iterating every list this device has — not just one previously-injected
+  /// list — so a global Category change is reflected everywhere it applies.
+  Future<void> _reassignAcrossAllLists({required String from, required String to}) async {
+    final List<ShoppingList> lists = await _listRepository.getAllOrdered();
+    for (final ShoppingList list in lists) {
+      await _listRepository.updateItems<void>(list.id, (List<ShoppingItem> items) async {
+        for (final ShoppingItem item in items) {
+          if (item.categoryId == from) {
+            item.categoryId = to;
+            item.updatedAt = DateTime.now().toUtc();
+          }
+        }
+      });
+    }
   }
 
   List<Category> _categoriesOf(Map<String, dynamic> doc) {

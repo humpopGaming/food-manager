@@ -1,6 +1,8 @@
 using FoodManager.Api.Services;
+using FoodManager.Api.Hubs;
 using FoodManager.Shared.Dtos;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 
 namespace FoodManager.Api.Controllers;
 
@@ -8,6 +10,15 @@ public sealed class GenerateInviteRequest
 {
     public string? DeviceId { get; set; }
     public Guid? HouseholdId { get; set; }
+
+    /// <summary>The shared list's display name — required (and used) only when creating a new
+    /// household; ignored when re-inviting to an existing one (spec 006).</summary>
+    public string? Name { get; set; }
+
+    /// <summary>Owner-assigned name for whoever redeems this specific code — always required,
+    /// on both the create and re-invite branches (spec 006, FR-029).</summary>
+    public string? InviteeLabel { get; set; }
+
     public List<ShoppingItemDto>? Items { get; set; }
     public List<CategoryDto>? Categories { get; set; }
 }
@@ -19,10 +30,24 @@ public sealed class RedeemInviteRequest
     public string? DeviceId { get; set; }
 }
 
-public sealed record RedeemInviteResponse(Guid HouseholdId, IReadOnlyList<ShoppingItemDto> Items, IReadOnlyList<CategoryDto> Categories);
+public sealed record RedeemInviteResponse(
+    Guid HouseholdId,
+    string Name,
+    string OwnerDeviceId,
+    IReadOnlyList<ShoppingItemDto> Items,
+    IReadOnlyList<CategoryDto> Categories);
 
-/// <summary>The only two endpoints a device calls before it has an established
-/// householdId (contracts/household-invites-api.md).</summary>
+public sealed class RenameHouseholdRequest
+{
+    public string? DeviceId { get; set; }
+    public string? Name { get; set; }
+}
+
+public sealed record RenameHouseholdResponse(string Name);
+
+/// <summary>List-level household endpoints (contracts/household-list-sync.md): the two a device
+/// calls before it has an established householdId, plus rename/delete/membership management for
+/// an already-shared list.</summary>
 [ApiController]
 public class HouseholdsController : ControllerBase
 {
@@ -30,17 +55,20 @@ public class HouseholdsController : ControllerBase
     private readonly IMembershipRepository _memberships;
     private readonly IInviteRepository _invites;
     private readonly IHouseholdShoppingDataFactory _dataFactory;
+    private readonly IHubContext<ShoppingHub> _hub;
 
     public HouseholdsController(
         IHouseholdRepository households,
         IMembershipRepository memberships,
         IInviteRepository invites,
-        IHouseholdShoppingDataFactory dataFactory)
+        IHouseholdShoppingDataFactory dataFactory,
+        IHubContext<ShoppingHub> hub)
     {
         _households = households;
         _memberships = memberships;
         _invites = invites;
         _dataFactory = dataFactory;
+        _hub = hub;
     }
 
     [HttpPost("/households/invites")]
@@ -48,6 +76,8 @@ public class HouseholdsController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.DeviceId))
             return Problem(title: "deviceId is required.", statusCode: StatusCodes.Status400BadRequest);
+        if (string.IsNullOrWhiteSpace(request.InviteeLabel))
+            return Problem(title: "inviteeLabel is required.", statusCode: StatusCodes.Status400BadRequest);
 
         Guid householdId;
         if (request.HouseholdId is Guid existingHouseholdId)
@@ -62,16 +92,19 @@ public class HouseholdsController : ControllerBase
         }
         else
         {
-            var household = await _households.CreateAsync();
+            if (string.IsNullOrWhiteSpace(request.Name))
+                return Problem(title: "name is required.", statusCode: StatusCodes.Status400BadRequest);
+
+            var household = await _households.CreateAsync(request.Name, request.DeviceId);
             householdId = household.Id;
-            await _memberships.CreateAsync(householdId, request.DeviceId);
+            await _memberships.CreateAsync(householdId, request.DeviceId, string.Empty);
             await _dataFactory.SeedAsync(
                 householdId,
                 (IReadOnlyList<ShoppingItemDto>?)request.Items ?? [],
                 (IReadOnlyList<CategoryDto>?)request.Categories ?? []);
         }
 
-        var invite = await _invites.GenerateAsync(householdId);
+        var invite = await _invites.GenerateAsync(householdId, request.InviteeLabel);
         return Created(string.Empty, new GenerateInviteResponse(householdId, invite.Code, invite.ExpiresAt));
     }
 
@@ -100,8 +133,11 @@ public class HouseholdsController : ControllerBase
         }
 
         var householdId = result.Invite!.HouseholdId;
-        await _memberships.CreateAsync(householdId, request.DeviceId);
+        // The redeeming device's Membership is labeled with whatever name the owner assigned to
+        // this specific code at generation time (spec 006, FR-029/FR-030).
+        await _memberships.CreateAsync(householdId, request.DeviceId, result.Invite!.Label);
 
+        var household = await _households.GetByIdAsync(householdId);
         var shoppingListRepository = _dataFactory.CreateShoppingListRepository(householdId);
         var categoryRepository = _dataFactory.CreateCategoryRepository(householdId);
         var items = await shoppingListRepository.GetAllAsync();
@@ -118,6 +154,57 @@ public class HouseholdsController : ControllerBase
             .Select(c => new CategoryDto(c.Id, c.Name, c.DisplayOrder, c.IsSystemDefault))
             .ToList();
 
-        return Ok(new RedeemInviteResponse(householdId, itemDtos, categoryDtos));
+        return Ok(new RedeemInviteResponse(
+            householdId, household?.Name ?? string.Empty, household?.OwnerDeviceId ?? string.Empty, itemDtos, categoryDtos));
+    }
+
+    /// <summary>Renames a shared list. Any member may call this — unlike delete, rename is not
+    /// owner-restricted (spec 006, FR-021). Concurrent renames resolve last-write-wins by whichever
+    /// reaches the server last, matching the existing item-conflict precedent.</summary>
+    [HttpPatch("/households/{householdId:guid}")]
+    public async Task<IActionResult> RenameHousehold(Guid householdId, [FromBody] RenameHouseholdRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.DeviceId) || string.IsNullOrWhiteSpace(request.Name))
+            return Problem(title: "deviceId and name are required.", statusCode: StatusCodes.Status400BadRequest);
+
+        var isMember = await _memberships.ExistsAsync(householdId, request.DeviceId);
+        if (!isMember)
+            return Problem(
+                title: "Device is not a member of this household.",
+                statusCode: StatusCodes.Status403Forbidden);
+
+        var name = request.Name.Trim();
+        await _households.UpdateNameAsync(householdId, name);
+        await ShoppingHub.NotifyListRenamed(_hub, householdId.ToString(), name);
+        return Ok(new RenameHouseholdResponse(name));
+    }
+
+    /// <summary>Deletes a shared list — owner-only, enforced server-side regardless of what the
+    /// client UI offers, since FR-020 is a security boundary (spec 006). Idempotent.</summary>
+    [HttpDelete("/households/{householdId:guid}")]
+    public async Task<IActionResult> DeleteHousehold(Guid householdId, [FromQuery] string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+            return Problem(title: "deviceId is required.", statusCode: StatusCodes.Status400BadRequest);
+
+        var household = await _households.GetByIdAsync(householdId);
+        if (household is null)
+        {
+            return NoContent();
+        }
+        if (household.OwnerDeviceId != deviceId)
+            return Problem(
+                title: "Only the list's owner can delete it.",
+                statusCode: StatusCodes.Status403Forbidden);
+
+        await _dataFactory.DeleteDataAsync(householdId);
+        var members = await _memberships.GetAllForHouseholdAsync(householdId);
+        foreach (var member in members)
+        {
+            await _memberships.DeleteAsync(householdId, member.DeviceId);
+        }
+        await _households.DeleteAsync(householdId);
+        await ShoppingHub.NotifyListDeleted(_hub, householdId.ToString());
+        return NoContent();
     }
 }

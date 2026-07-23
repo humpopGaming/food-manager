@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../services/invite_service.dart';
 import '../theme.dart';
 
-/// Bottom sheet shown from "Share list" — generates a single-use invite
-/// (FR-001) and displays its 5-digit code (no deep-link/URL, Clarifications
-/// Q3), mirroring `EditItemSheet`'s sheet pattern.
+/// Bottom sheet shown from "Share list" — first collects a required
+/// owner-assigned name for whoever will redeem the code (FR-029), then
+/// generates a single-use invite (FR-001) and displays its 5-digit code (no
+/// deep-link/URL, Clarifications Q3), mirroring `EditItemSheet`'s sheet
+/// pattern.
 Future<void> showShareListSheet(
   BuildContext context, {
-  required Future<InviteResult> Function() generateInvite,
+  required Future<InviteResult> Function(String inviteeLabel) generateInvite,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -21,30 +23,35 @@ Future<void> showShareListSheet(
 class ShareListSheet extends StatefulWidget {
   const ShareListSheet({required this.generateInvite, super.key});
 
-  final Future<InviteResult> Function() generateInvite;
+  final Future<InviteResult> Function(String inviteeLabel) generateInvite;
 
   @override
   State<ShareListSheet> createState() => _ShareListSheetState();
 }
 
 class _ShareListSheetState extends State<ShareListSheet> {
+  final TextEditingController _labelController = TextEditingController();
   InviteResult? _result;
-  bool _loading = true;
+  bool _loading = false;
   bool _failed = false;
 
   @override
-  void initState() {
-    super.initState();
-    _generate();
+  void dispose() {
+    _labelController.dispose();
+    super.dispose();
   }
 
   Future<void> _generate() async {
+    final String label = _labelController.text.trim();
+    if (label.isEmpty) {
+      return;
+    }
     setState(() {
       _loading = true;
       _failed = false;
     });
     try {
-      final InviteResult result = await widget.generateInvite();
+      final InviteResult result = await widget.generateInvite(label);
       if (!mounted) return;
       setState(() {
         _result = result;
@@ -122,6 +129,35 @@ class _ShareListSheetState extends State<ShareListSheet> {
                     'Enter this code on another device to share this list.\nExpires in 1 hour.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  ),
+                ],
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Generate code for:',
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const Key('inviteeLabelField'),
+                    controller: _labelController,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _generate(),
+                    textInputAction: TextInputAction.done,
+                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: "e.g. Alex's phone",
+                      hintStyle: TextStyle(color: AppColors.textFaint),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: _labelController.text.trim().isEmpty ? null : _generate,
+                    child: const Text('Generate'),
                   ),
                 ],
               ),

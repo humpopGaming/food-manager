@@ -3,12 +3,13 @@
 /// throughout the original FoodManager.Mobile app.
 const String kUncategorizedId = '00000000-0009-0009-0009-000000000000';
 
-/// A shopping-list grouping such as "Dairy" or "Produce".
+/// A shopping-list grouping such as "Dairy" or "Produce". Identity only —
+/// display order is per-list now (`ShoppingList.categoryOrder`, spec 006),
+/// not a flat property of the Category itself.
 class Category {
   Category({
     required this.id,
     required this.name,
-    required this.displayOrder,
     required this.isSystemDefault,
     required this.createdAt,
   });
@@ -17,7 +18,6 @@ class Category {
     return Category(
       id: json['id'] as String,
       name: json['name'] as String,
-      displayOrder: (json['displayOrder'] as num).toInt(),
       isSystemDefault: json['isSystemDefault'] as bool? ?? false,
       createdAt: DateTime.parse(json['createdAt'] as String),
     );
@@ -25,14 +25,12 @@ class Category {
 
   final String id;
   String name;
-  int displayOrder;
   final bool isSystemDefault;
   final DateTime createdAt;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'name': name,
-        'displayOrder': displayOrder,
         'isSystemDefault': isSystemDefault,
         'createdAt': createdAt.toUtc().toIso8601String(),
       };

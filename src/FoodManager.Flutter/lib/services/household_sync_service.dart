@@ -15,13 +15,19 @@ const String _devHost = '10.0.2.2';
 const String typeAdd = 'shopping-item-add';
 const String typeUpdate = 'shopping-item-update';
 const String typeDelete = 'shopping-item-delete';
+const String typeListRename = 'list-rename';
+const String typeListDelete = 'list-delete';
 
 /// Enqueues shopping-list mutations into 004's `OutboxRepository` (new record
 /// types only — data-model.md Outbox Entry) and flushes them against
-/// contracts/household-sync-api.md's endpoints in queue order, on the
+/// contracts/household-list-sync.md's endpoints in queue order, on the
 /// trigger set from research.md §9. Enqueueing never touches the network —
 /// it is always a pure local write, so a mutation made while offline (or
 /// with no live hub connection) behaves identically to one made online.
+///
+/// Sharing is per-list now (spec 006) — every enqueue method takes the
+/// specific list's `householdId` explicitly (from the caller's list
+/// context) rather than reading a single device-wide value.
 class HouseholdSyncService {
   HouseholdSyncService({
     required OutboxRepository outboxRepository,
@@ -35,11 +41,10 @@ class HouseholdSyncService {
   final HouseholdRepository _householdRepository;
   final String _baseUrl;
 
-  Future<void> enqueueAdd(ShoppingItem item) async {
+  Future<void> enqueueAdd(String householdId, ShoppingItem item) async {
     final HouseholdInfo info = await _householdRepository.read();
-    if (info.householdId == null) return; // never shared — no-op, preserving FR-006
     await _outboxRepository.enqueue(typeAdd, <String, dynamic>{
-      'householdId': info.householdId,
+      'householdId': householdId,
       'deviceId': info.deviceId,
       'item': <String, dynamic>{
         'id': item.id,
@@ -52,11 +57,10 @@ class HouseholdSyncService {
     });
   }
 
-  Future<void> enqueueUpdate(ShoppingItem item) async {
+  Future<void> enqueueUpdate(String householdId, ShoppingItem item) async {
     final HouseholdInfo info = await _householdRepository.read();
-    if (info.householdId == null) return;
     await _outboxRepository.enqueue(typeUpdate, <String, dynamic>{
-      'householdId': info.householdId,
+      'householdId': householdId,
       'deviceId': info.deviceId,
       'item': <String, dynamic>{
         'id': item.id,
@@ -72,13 +76,34 @@ class HouseholdSyncService {
     });
   }
 
-  Future<void> enqueueDelete(String itemId) async {
+  Future<void> enqueueDelete(String householdId, String itemId) async {
     final HouseholdInfo info = await _householdRepository.read();
-    if (info.householdId == null) return;
     await _outboxRepository.enqueue(typeDelete, <String, dynamic>{
-      'householdId': info.householdId,
+      'householdId': householdId,
       'deviceId': info.deviceId,
       'itemId': itemId,
+    });
+  }
+
+  /// Enqueues a list rename for [householdId] — any member may call this
+  /// (contracts §2/§6).
+  Future<void> enqueueRename(String householdId, String name) async {
+    final HouseholdInfo info = await _householdRepository.read();
+    await _outboxRepository.enqueue(typeListRename, <String, dynamic>{
+      'householdId': householdId,
+      'deviceId': info.deviceId,
+      'name': name,
+    });
+  }
+
+  /// Enqueues a list delete for [householdId] — only ever enqueued by the
+  /// owning device (contracts §3/§6). Named distinctly from [enqueueDelete]
+  /// (item-level) since Dart has no method overloading.
+  Future<void> enqueueListDelete(String householdId) async {
+    final HouseholdInfo info = await _householdRepository.read();
+    await _outboxRepository.enqueue(typeListDelete, <String, dynamic>{
+      'householdId': householdId,
+      'deviceId': info.deviceId,
     });
   }
 
@@ -89,7 +114,11 @@ class HouseholdSyncService {
   Future<void> flush() async {
     final List<OutboxRecord> records = await _outboxRepository.list();
     for (final OutboxRecord record in records) {
-      if (record.type != typeAdd && record.type != typeUpdate && record.type != typeDelete) {
+      if (record.type != typeAdd &&
+          record.type != typeUpdate &&
+          record.type != typeDelete &&
+          record.type != typeListRename &&
+          record.type != typeListDelete) {
         continue;
       }
       final bool delivered = await _send(record);
@@ -125,6 +154,19 @@ class HouseholdSyncService {
           'DELETE',
           '$_baseUrl/households/$householdId/items/$itemId',
           <String, dynamic>{'deviceId': deviceId},
+        );
+      case typeListRename:
+        final String name = record.payload['name'] as String;
+        return _request(
+          'PATCH',
+          '$_baseUrl/households/$householdId',
+          <String, dynamic>{'deviceId': deviceId, 'name': name},
+        );
+      case typeListDelete:
+        return _request(
+          'DELETE',
+          '$_baseUrl/households/$householdId?deviceId=${Uri.encodeQueryComponent(deviceId)}',
+          <String, dynamic>{},
         );
       default:
         return Future<bool>.value(true);

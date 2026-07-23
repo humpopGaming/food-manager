@@ -24,50 +24,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('entering a code and tapping Join shows a replace-warning confirmation before redeeming', (tester) async {
+  testWidgets('entering a code and tapping Join redeems it immediately (no destructive confirmation)', (tester) async {
     bool redeemCalled = false;
 
     await pumpSheet(
       tester,
       redeemInvite: (code) async {
         redeemCalled = true;
-        return RedeemResult(householdId: 'h1');
+        return RedeemResult(householdId: 'h1', listId: 'list-1');
       },
     );
 
     await tester.enterText(find.byType(TextField), '04821');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
-    await tester.pumpAndSettle();
-
-    // Confirmation step shown, redeem not yet called.
-    expect(find.textContaining('replace'), findsWidgets);
-    expect(redeemCalled, isFalse);
-
-    await tester.tap(find.text('Replace my list'));
     await tester.pumpAndSettle();
 
     expect(redeemCalled, isTrue);
-  });
-
-  testWidgets('cancelling the confirmation does not call redeemInvite', (tester) async {
-    bool redeemCalled = false;
-
-    await pumpSheet(
-      tester,
-      redeemInvite: (code) async {
-        redeemCalled = true;
-        return RedeemResult(householdId: 'h1');
-      },
-    );
-
-    await tester.enterText(find.byType(TextField), '04821');
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-
-    expect(redeemCalled, isFalse);
+    expect(find.textContaining("joined the shared list"), findsOneWidget);
   });
 
   testWidgets('an already-used code shows a distinct error message', (tester) async {
@@ -78,8 +51,6 @@ void main() {
 
     await tester.enterText(find.byType(TextField), '04821');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Replace my list'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('already been used'), findsOneWidget);
@@ -94,8 +65,6 @@ void main() {
     await tester.enterText(find.byType(TextField), '04821');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Replace my list'));
-    await tester.pumpAndSettle();
 
     expect(find.textContaining('expired'), findsOneWidget);
   });
@@ -108,8 +77,6 @@ void main() {
 
     await tester.enterText(find.byType(TextField), '04821');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Replace my list'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining("couldn't find"), findsOneWidget);

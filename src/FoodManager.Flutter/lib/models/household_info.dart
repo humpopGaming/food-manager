@@ -1,21 +1,16 @@
-/// This device's sharing state. `householdId` is null until the device's
-/// list is shared or it joins one — absent/default means fully local, zero
-/// server calls (FR-006).
+/// This device's identity. Sharing state (`householdId`/`ownerDeviceId`) now
+/// lives per-list on `ShoppingList` (spec 006) — this device-wide model
+/// holds only its stable `deviceId`.
 class HouseholdInfo {
-  HouseholdInfo({required this.deviceId, this.householdId});
+  HouseholdInfo({required this.deviceId});
 
   factory HouseholdInfo.fromJson(Map<String, dynamic> json) {
-    return HouseholdInfo(
-      deviceId: json['deviceId'] as String,
-      householdId: json['householdId'] as String?,
-    );
+    return HouseholdInfo(deviceId: json['deviceId'] as String);
   }
 
   final String deviceId;
-  final String? householdId;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'deviceId': deviceId,
-        'householdId': householdId,
       };
 }

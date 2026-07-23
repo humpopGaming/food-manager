@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/shopping_item.dart';
+import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/household_sync_service.dart';
+import 'package:food_manager/services/list_repository.dart';
 import 'package:food_manager/services/outbox_repository.dart';
 import 'package:food_manager/services/shopping_hub_client.dart';
 import 'package:food_manager/services/shopping_list_repository.dart';
@@ -21,13 +23,16 @@ void main() {
 
   setUp(createTempDocumentsDir);
 
-  test('buildUrl() includes householdId and deviceId as query parameters', () {
-    final client = ShoppingHubClient(
-      shoppingListRepository: ShoppingListRepository(),
-      baseUrl: 'https://10.0.2.2:5001',
-    );
+  Future<ShoppingListRepository> seededShoppingListRepository() async {
+    final ListRepository listRepository = ListRepository();
+    final ShoppingList seeded = (await listRepository.getAllOrdered()).first;
+    return ShoppingListRepository(listId: seeded.id, listRepository: listRepository);
+  }
 
-    final url = client.buildUrl(householdId: 'house-1', deviceId: 'device-1');
+  test('buildUrl() includes householdId and deviceId as query parameters', () {
+    final ShoppingHubClient client = ShoppingHubClient(baseUrl: 'https://10.0.2.2:5001');
+
+    final String url = client.buildUrl(householdId: 'house-1', deviceId: 'device-1');
 
     expect(url, contains('householdId=house-1'));
     expect(url, contains('deviceId=device-1'));
@@ -35,8 +40,7 @@ void main() {
   });
 
   test('the periodic flush-fallback timer invokes onConnected repeatedly while running', () async {
-    final client = ShoppingHubClient(
-      shoppingListRepository: ShoppingListRepository(),
+    final ShoppingHubClient client = ShoppingHubClient(
       baseUrl: 'https://x',
       flushFallbackInterval: const Duration(milliseconds: 10),
     );
@@ -54,8 +58,8 @@ void main() {
   });
 
   test('an incoming ItemAdded event is applied directly to the local list, bypassing the outbox', () async {
-    final shoppingListRepository = ShoppingListRepository();
-    final client = ShoppingHubClient(shoppingListRepository: shoppingListRepository, baseUrl: 'https://x');
+    final ShoppingListRepository shoppingListRepository = await seededShoppingListRepository();
+    final ShoppingHubClient client = ShoppingHubClient(baseUrl: 'https://x')..attachForTesting(shoppingListRepository);
 
     await client.handleItemAdded(<Object?>[
       <String, dynamic>{
@@ -77,9 +81,9 @@ void main() {
   });
 
   test('an incoming ItemUpdated event overwrites the local item in place', () async {
-    final shoppingListRepository = ShoppingListRepository();
+    final ShoppingListRepository shoppingListRepository = await seededShoppingListRepository();
     final added = await shoppingListRepository.add(_localItem(id: 'ignored', name: 'Original'));
-    final client = ShoppingHubClient(shoppingListRepository: shoppingListRepository, baseUrl: 'https://x');
+    final ShoppingHubClient client = ShoppingHubClient(baseUrl: 'https://x')..attachForTesting(shoppingListRepository);
 
     await client.handleItemUpdated(<Object?>[
       <String, dynamic>{
@@ -105,11 +109,10 @@ void main() {
 
   test('an incoming ItemUpdated push overwrites local state outright even when a locally-queued '
       'outbox edit for the same item is now superseded (User Story 5: no client-side merge)', () async {
-    final shoppingListRepository = ShoppingListRepository();
+    final ShoppingListRepository shoppingListRepository = await seededShoppingListRepository();
     final outboxRepository = OutboxRepository();
     final householdRepository = HouseholdRepository();
     await householdRepository.read();
-    await householdRepository.setHouseholdId('house-1');
     final householdSyncService = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
@@ -117,14 +120,14 @@ void main() {
 
     final added = await shoppingListRepository.add(_localItem(id: 'ignored', name: 'Original'));
     // A local edit made while offline — still queued, not yet flushed (equivalent to what
-    // ShoppingListRepository's onLocalUpdate hook would enqueue, per T040's wiring).
+    // ShoppingListRepository's onLocalUpdate hook would enqueue).
     added.name = 'My Local Edit';
     await shoppingListRepository.update(added);
-    await householdSyncService.enqueueUpdate(added);
+    await householdSyncService.enqueueUpdate('house-1', added);
     final queuedBeforePush = await outboxRepository.list();
     expect(queuedBeforePush, isNotEmpty);
 
-    final client = ShoppingHubClient(shoppingListRepository: shoppingListRepository, baseUrl: 'https://x');
+    final ShoppingHubClient client = ShoppingHubClient(baseUrl: 'https://x')..attachForTesting(shoppingListRepository);
 
     // Another member's edit reaches the server first and is pushed back down — this is the
     // winning state regardless of the still-queued local edit; no merge/conflict prompt.
@@ -152,13 +155,46 @@ void main() {
   });
 
   test('an incoming ItemDeleted event removes the local item', () async {
-    final shoppingListRepository = ShoppingListRepository();
+    final ShoppingListRepository shoppingListRepository = await seededShoppingListRepository();
     final added = await shoppingListRepository.add(_localItem(id: 'ignored', name: 'Doomed'));
-    final client = ShoppingHubClient(shoppingListRepository: shoppingListRepository, baseUrl: 'https://x');
+    final ShoppingHubClient client = ShoppingHubClient(baseUrl: 'https://x')..attachForTesting(shoppingListRepository);
 
     await client.handleItemDeleted(<Object?>[added.id]);
 
     final items = await shoppingListRepository.getAll();
     expect(items.any((i) => i.id == added.id), isFalse);
+  });
+
+  test('an incoming ListRenamed event renames the shared local list', () async {
+    final ListRepository listRepository = ListRepository();
+    final ShoppingList seeded = (await listRepository.getAllOrdered()).first;
+    await listRepository.setHouseholdId(seeded.id, 'house-1', 'owner-device');
+    final ShoppingListRepository shoppingListRepository =
+        ShoppingListRepository(listId: seeded.id, listRepository: listRepository);
+    final ShoppingHubClient client = ShoppingHubClient(baseUrl: 'https://x')
+      ..attachForTesting(shoppingListRepository, listRepository: listRepository, householdId: 'house-1');
+
+    await client.handleListRenamed(<Object?>['Renamed Remotely']);
+
+    final ShoppingList updated = await listRepository.getById(seeded.id);
+    expect(updated.name, 'Renamed Remotely');
+  });
+
+  test('an incoming ListDeleted event removes the shared local list and fires onListDeleted', () async {
+    final ListRepository listRepository = ListRepository();
+    final ShoppingList seeded = (await listRepository.getAllOrdered()).first;
+    await listRepository.setHouseholdId(seeded.id, 'house-1', 'owner-device');
+    final ShoppingListRepository shoppingListRepository =
+        ShoppingListRepository(listId: seeded.id, listRepository: listRepository);
+    final ShoppingHubClient client = ShoppingHubClient(baseUrl: 'https://x')
+      ..attachForTesting(shoppingListRepository, listRepository: listRepository, householdId: 'house-1');
+    bool notified = false;
+    client.onListDeleted = () => notified = true;
+
+    await client.handleListDeleted(<Object?>[]);
+
+    final remaining = await listRepository.getAllOrdered();
+    expect(remaining.any((l) => l.id == seeded.id), isFalse);
+    expect(notified, isTrue);
   });
 }

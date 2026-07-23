@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/household_info.dart';
+import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/services/category_repository.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/invite_service.dart';
-import 'package:food_manager/services/shopping_list_repository.dart';
+import 'package:food_manager/services/list_repository.dart';
 
 import '../test_support.dart';
 
@@ -39,15 +41,14 @@ void main() {
     }
   }
 
-  test('first generateInvite() call sends the current items/categories snapshot', () async {
-    final shoppingListRepository = ShoppingListRepository();
-    final categoryRepository = CategoryRepository(shoppingListRepository);
-    final householdRepository = HouseholdRepository();
-
-    final existingItems = await shoppingListRepository.getAll();
+  test('first generateInvite() call for a list sends its current items/categories snapshot', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
 
     Map<String, dynamic>? receivedBody;
-    final server = await startServer((request, body) async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       receivedBody = body;
       request.response.statusCode = 201;
       request.response.headers.contentType = ContentType.json;
@@ -59,36 +60,40 @@ void main() {
       await request.response.close();
     });
 
-    final service = InviteService(
+    final InviteService service = InviteService(
       householdRepository: householdRepository,
-      shoppingListRepository: shoppingListRepository,
+      listRepository: listRepository,
       categoryRepository: categoryRepository,
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
-    final result = await withRealHttp(() => service.generateInvite());
+    final InviteResult result = await withRealHttp(() => service.generateInvite(list.id, "Alex's phone"));
 
     expect(result.inviteCode, '04821');
     expect(receivedBody, isNotNull);
     expect(receivedBody!['householdId'], isNull);
-    final items = receivedBody!['items'] as List<dynamic>;
-    expect(items, hasLength(existingItems.length));
-    expect((items.first as Map<String, dynamic>)['id'], existingItems.first.id);
+    expect(receivedBody!['inviteeLabel'], "Alex's phone");
+    expect(receivedBody!['name'], list.name);
+    expect(receivedBody!['items'], isA<List<dynamic>>());
     expect(receivedBody!['categories'], isNotEmpty);
 
-    final info = await householdRepository.read();
-    expect(info.householdId, 'household-1');
+    final ShoppingList updated = await listRepository.getById(list.id);
+    expect(updated.householdId, 'household-1');
+
+    final HouseholdInfo info = await householdRepository.read();
+    expect(updated.ownerDeviceId, info.deviceId);
 
     await server.close(force: true);
   });
 
   test('generateInvite() persists the returned householdId and expiry', () async {
-    final shoppingListRepository = ShoppingListRepository();
-    final categoryRepository = CategoryRepository(shoppingListRepository);
-    final householdRepository = HouseholdRepository();
-    final expiresAt = DateTime.now().toUtc().add(const Duration(hours: 1));
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    final DateTime expiresAt = DateTime.now().toUtc().add(const Duration(hours: 1));
 
-    final server = await startServer((request, body) async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 201;
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode(<String, dynamic>{
@@ -99,28 +104,28 @@ void main() {
       await request.response.close();
     });
 
-    final service = InviteService(
+    final InviteService service = InviteService(
       householdRepository: householdRepository,
-      shoppingListRepository: shoppingListRepository,
+      listRepository: listRepository,
       categoryRepository: categoryRepository,
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
-    final result = await withRealHttp(() => service.generateInvite());
+    final InviteResult result = await withRealHttp(() => service.generateInvite(list.id, "Alex's phone"));
 
     expect(result.expiresAt, expiresAt);
     await server.close(force: true);
   });
 
-  test('a subsequent generateInvite() call (household already set) omits the item/category snapshot', () async {
-    final shoppingListRepository = ShoppingListRepository();
-    final categoryRepository = CategoryRepository(shoppingListRepository);
-    final householdRepository = HouseholdRepository();
-    await householdRepository.read();
-    await householdRepository.setHouseholdId('existing-household');
+  test('a subsequent generateInvite() call for an already-shared list omits the item/category snapshot', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    await listRepository.setHouseholdId(list.id, 'existing-household', 'some-device');
 
     Map<String, dynamic>? receivedBody;
-    final server = await startServer((request, body) async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       receivedBody = body;
       request.response.statusCode = 201;
       request.response.headers.contentType = ContentType.json;
@@ -132,35 +137,40 @@ void main() {
       await request.response.close();
     });
 
-    final service = InviteService(
+    final InviteService service = InviteService(
       householdRepository: householdRepository,
-      shoppingListRepository: shoppingListRepository,
+      listRepository: listRepository,
       categoryRepository: categoryRepository,
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
-    await withRealHttp(() => service.generateInvite());
+    await withRealHttp(() => service.generateInvite(list.id, "Sam's tablet"));
 
     expect(receivedBody, isNotNull);
     expect(receivedBody!['householdId'], 'existing-household');
+    expect(receivedBody!['inviteeLabel'], "Sam's tablet");
+    expect(receivedBody!.containsKey('name'), isFalse);
     expect(receivedBody!.containsKey('items'), isFalse);
     expect(receivedBody!.containsKey('categories'), isFalse);
 
     await server.close(force: true);
   });
 
-  // ── redeemInvite() (T025) ──────────────────────────────────────────────────
+  // ── redeemInvite() ───────────────────────────────────────────────────────
 
-  test('redeemInvite() success replaces local list/category state and persists householdId', () async {
-    final shoppingListRepository = ShoppingListRepository();
-    final categoryRepository = CategoryRepository(shoppingListRepository);
-    final householdRepository = HouseholdRepository();
+  test('redeemInvite() success appends a new list, alongside existing ones, without touching them', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList existingList = (await listRepository.getAllOrdered()).first;
 
-    final server = await startServer((request, body) async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 200;
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode(<String, dynamic>{
         'householdId': 'joined-household',
+        'name': 'Hardware Store',
+        'ownerDeviceId': 'owner-device-1',
         'items': <Map<String, dynamic>>[
           <String, dynamic>{
             'id': 'remote-item-1',
@@ -187,111 +197,115 @@ void main() {
       await request.response.close();
     });
 
-    final service = InviteService(
+    final InviteService service = InviteService(
       householdRepository: householdRepository,
-      shoppingListRepository: shoppingListRepository,
+      listRepository: listRepository,
       categoryRepository: categoryRepository,
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
-    final result = await withRealHttp(() => service.redeemInvite('04821'));
+    final RedeemResult result = await withRealHttp(() => service.redeemInvite('04821'));
 
     expect(result.householdId, 'joined-household');
 
-    final items = await shoppingListRepository.getAll();
-    expect(items, hasLength(1));
-    expect(items.first.name, 'Remote Milk');
+    final List<ShoppingList> allLists = await listRepository.getAllOrdered();
+    expect(allLists.map((ShoppingList l) => l.id), contains(existingList.id));
+    expect(allLists.map((ShoppingList l) => l.id), contains(result.listId));
+    expect(allLists, hasLength(2));
 
-    final categories = await categoryRepository.getAllOrdered();
-    expect(categories, hasLength(1));
-    expect(categories.first.name, 'Dairy');
+    final ShoppingList joined = await listRepository.getById(result.listId);
+    expect(joined.name, 'Hardware Store');
+    expect(joined.items, hasLength(1));
+    expect(joined.items.first.name, 'Remote Milk');
+    expect(joined.householdId, 'joined-household');
+    expect(joined.ownerDeviceId, 'owner-device-1');
 
-    final info = await householdRepository.read();
-    expect(info.householdId, 'joined-household');
+    // Merged by name — "Dairy" already exists locally (system default), so no
+    // duplicate category is created.
+    final categories = await categoryRepository.getAll();
+    expect(categories.where((c) => c.name == 'Dairy'), hasLength(1));
 
     await server.close(force: true);
   });
 
   test('redeemInvite() on an already-redeemed code surfaces a distinct error and leaves local state untouched', () async {
-    final shoppingListRepository = ShoppingListRepository();
-    final categoryRepository = CategoryRepository(shoppingListRepository);
-    final householdRepository = HouseholdRepository();
-    final originalItems = await shoppingListRepository.getAll();
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final List<ShoppingList> originalLists = await listRepository.getAllOrdered();
 
-    final server = await startServer((request, body) async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 409;
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode(<String, dynamic>{'reason': 'already-redeemed'}));
       await request.response.close();
     });
 
-    final service = InviteService(
+    final InviteService service = InviteService(
       householdRepository: householdRepository,
-      shoppingListRepository: shoppingListRepository,
+      listRepository: listRepository,
       categoryRepository: categoryRepository,
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
     await expectLater(
       withRealHttp(() => service.redeemInvite('11111')),
-      throwsA(isA<RedeemException>().having((e) => e.reason, 'reason', RedeemFailureReason.alreadyRedeemed)),
+      throwsA(isA<RedeemException>().having((RedeemException e) => e.reason, 'reason', RedeemFailureReason.alreadyRedeemed)),
     );
 
-    final items = await shoppingListRepository.getAll();
-    expect(items.map((i) => i.id), originalItems.map((i) => i.id));
-    final info = await householdRepository.read();
-    expect(info.householdId, isNull);
+    final List<ShoppingList> afterLists = await listRepository.getAllOrdered();
+    expect(afterLists.map((ShoppingList l) => l.id), originalLists.map((ShoppingList l) => l.id));
 
     await server.close(force: true);
   });
 
   test('redeemInvite() on an expired code surfaces a distinct error', () async {
-    final shoppingListRepository = ShoppingListRepository();
-    final categoryRepository = CategoryRepository(shoppingListRepository);
-    final householdRepository = HouseholdRepository();
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
 
-    final server = await startServer((request, body) async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 409;
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode(<String, dynamic>{'reason': 'expired'}));
       await request.response.close();
     });
 
-    final service = InviteService(
+    final InviteService service = InviteService(
       householdRepository: householdRepository,
-      shoppingListRepository: shoppingListRepository,
+      listRepository: listRepository,
       categoryRepository: categoryRepository,
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
     await expectLater(
       withRealHttp(() => service.redeemInvite('22222')),
-      throwsA(isA<RedeemException>().having((e) => e.reason, 'reason', RedeemFailureReason.expired)),
+      throwsA(isA<RedeemException>().having((RedeemException e) => e.reason, 'reason', RedeemFailureReason.expired)),
     );
 
     await server.close(force: true);
   });
 
   test('redeemInvite() on an unknown code surfaces notFound', () async {
-    final shoppingListRepository = ShoppingListRepository();
-    final categoryRepository = CategoryRepository(shoppingListRepository);
-    final householdRepository = HouseholdRepository();
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
 
-    final server = await startServer((request, body) async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 404;
       await request.response.close();
     });
 
-    final service = InviteService(
+    final InviteService service = InviteService(
       householdRepository: householdRepository,
-      shoppingListRepository: shoppingListRepository,
+      listRepository: listRepository,
       categoryRepository: categoryRepository,
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
     await expectLater(
       withRealHttp(() => service.redeemInvite('33333')),
-      throwsA(isA<RedeemException>().having((e) => e.reason, 'reason', RedeemFailureReason.notFound)),
+      throwsA(isA<RedeemException>().having((RedeemException e) => e.reason, 'reason', RedeemFailureReason.notFound)),
     );
 
     await server.close(force: true);

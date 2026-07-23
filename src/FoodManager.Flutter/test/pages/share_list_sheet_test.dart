@@ -6,7 +6,7 @@ import 'package:food_manager/services/invite_service.dart';
 void main() {
   Future<void> pumpSheet(
     WidgetTester tester, {
-    required Future<InviteResult> Function() generateInvite,
+    required Future<InviteResult> Function(String inviteeLabel) generateInvite,
   }) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -24,28 +24,85 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('tapping Share list calls generateInvite() and displays the returned invite code', (tester) async {
+  testWidgets('opening the sheet shows the required label field, not a code yet', (tester) async {
+    await pumpSheet(tester, generateInvite: (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()));
+
+    expect(find.text('Generate code for:'), findsOneWidget);
+    expect(find.byKey(const Key('inviteeLabelField')), findsOneWidget);
+    expect(find.text('00000'), findsNothing);
+  });
+
+  testWidgets('the Generate button is disabled until a label is entered', (tester) async {
+    await pumpSheet(tester, generateInvite: (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()));
+
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Generate')).onPressed, isNull);
+
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Generate')).onPressed, isNotNull);
+  });
+
+  testWidgets('empty label is rejected — Generate does not call generateInvite()', (tester) async {
     bool called = false;
+    await pumpSheet(
+      tester,
+      generateInvite: (String label) async {
+        called = true;
+        return InviteResult(inviteCode: '04821', expiresAt: DateTime.now());
+      },
+    );
+
+    await tester.tap(find.text('Generate'));
+    await tester.pumpAndSettle();
+
+    expect(called, isFalse);
+    expect(find.text('04821'), findsNothing);
+  });
+
+  testWidgets('entering a label and tapping Generate calls generateInvite(label) and displays the returned code',
+      (tester) async {
+    String? labelPassed;
     final expiresAt = DateTime.now().add(const Duration(hours: 1));
 
     await pumpSheet(
       tester,
-      generateInvite: () async {
-        called = true;
+      generateInvite: (String label) async {
+        labelPassed = label;
         return InviteResult(inviteCode: '04821', expiresAt: expiresAt);
       },
     );
 
-    expect(called, isTrue);
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Generate'));
+    await tester.pumpAndSettle();
+
+    expect(labelPassed, "Alex's phone");
     expect(find.text('04821'), findsOneWidget);
   });
 
-  testWidgets('shows an error message when generateInvite() fails', (tester) async {
+  testWidgets('shows an error message when generateInvite() fails, keeping the entered label for retry', (tester) async {
+    int attempts = 0;
     await pumpSheet(
       tester,
-      generateInvite: () async => throw Exception('network down'),
+      generateInvite: (String label) async {
+        attempts++;
+        throw Exception('network down');
+      },
     );
 
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Generate'));
+    await tester.pumpAndSettle();
+
     expect(find.textContaining('try again'), findsOneWidget);
+    expect(attempts, 1);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(attempts, 2);
   });
 }

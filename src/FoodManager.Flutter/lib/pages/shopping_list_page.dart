@@ -6,11 +6,16 @@ import 'package:flutter/services.dart';
 import '../models/category.dart';
 import '../models/category_correction.dart';
 import '../models/shopping_item.dart';
+import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
+import '../services/list_repository.dart';
 import '../services/settings_service.dart';
+import '../services/shopping_list_repository.dart';
 import '../theme.dart';
 import '../widgets/edit_item_sheet.dart';
+import 'category_management_page.dart';
+import 'settings_page.dart';
 
 /// A single row in the flattened, reorderable shopping-list view.
 sealed class _Row {
@@ -48,12 +53,14 @@ class _FooterSpacerRow extends _Row {
   const _FooterSpacerRow();
 }
 
-/// Grouped-by-category shopping list — the main tab. Port of
-/// `Views/ShoppingListPage.xaml` + `ShoppingListViewModel`.
+/// Grouped-by-category shopping list for one [ShoppingList] — reached by
+/// pushing from Lists Home (FR-003). Port of `Views/ShoppingListPage.xaml` +
+/// `ShoppingListViewModel`.
 class ShoppingListPage extends StatefulWidget {
-  const ShoppingListPage({required this.services, super.key});
+  const ShoppingListPage({required this.services, required this.list, super.key});
 
   final AppServices services;
+  final ShoppingList list;
 
   @override
   State<ShoppingListPage> createState() => _ShoppingListPageState();
@@ -62,10 +69,14 @@ class ShoppingListPage extends StatefulWidget {
 class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerProviderStateMixin {
   final TextEditingController _addController = TextEditingController();
 
+  late final ShoppingListRepository _shoppingListRepository =
+      widget.services.shoppingListRepositoryFor(widget.list);
+
   List<ShoppingItem> _allItems = <ShoppingItem>[];
   List<Category> _categories = <Category>[];
   bool _isLoading = true;
   bool _checkedSectionExpanded = false;
+  bool _isOwner = true;
 
   Timer? _autoDeleteTimer;
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
@@ -75,10 +86,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   Timer? _undoTimer;
   ShoppingItem? _pendingUndoItem;
-  late final AnimationController _undoCountdownController = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 4),
-  );
+  late final AnimationController _undoCountdownController;
 
   final Map<String, Timer> _pendingSingleTaps = <String, Timer>{};
   static const Duration _doubleTapWindow = Duration(milliseconds: 260);
@@ -94,7 +102,20 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   @override
   void initState() {
     super.initState();
+    // Created eagerly here (not as a `late final` field initializer) so it
+    // always exists by the time dispose() runs — a page that's disposed
+    // without ever deleting an item would otherwise lazily create (and
+    // immediately need to dispose) a ticker on an already-deactivating widget.
+    _undoCountdownController = AnimationController(vsync: this, duration: const Duration(seconds: 4));
     _load();
+    unawaited(widget.services.connectHubFor(widget.list, _shoppingListRepository));
+    // Another member deleted this shared list remotely (contracts §5) — leave
+    // Navigator with nothing further to show for it.
+    widget.services.shoppingHubClient.onListDeleted = () {
+      if (mounted) {
+        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      }
+    };
   }
 
   @override
@@ -107,24 +128,60 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       timer.cancel();
     }
     _addController.dispose();
+    widget.services.shoppingHubClient.onListDeleted = null;
+    unawaited(widget.services.disconnectHub());
     super.dispose();
   }
 
   Future<void> _load() async {
-    final List<Category> categories = await widget.services.categoryRepository.getAllOrdered();
-    final List<ShoppingItem> items = await widget.services.shoppingListRepository.getAll();
+    final List<Category> allCategories = await widget.services.categoryRepository.getAll();
+    final List<ShoppingItem> items = await _shoppingListRepository.getAll();
     final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
     await widget.services.settingsService.getListItemSize();
+    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
     if (!mounted) {
       return;
     }
     setState(() {
-      _categories = categories;
+      _categories = orderCategoriesForList(allCategories, widget.list.categoryOrder);
       _allItems = items;
       _autoDeleteMinutes = autoDelete;
+      _isOwner = widget.list.isOwnedByDevice(deviceId);
       _isLoading = false;
     });
     _startAutoDeleteSweep();
+  }
+
+  /// Confirms, deletes this list, then pops back to Lists Home carrying the
+  /// deleted list so it can offer an undo toast there (FR-018, Acceptance
+  /// Scenario 2) — mirroring existing Item-deletion undo behavior.
+  Future<void> _deleteList() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        title: const Text('Delete this list?', style: TextStyle(color: AppColors.textPrimary)),
+        content: const Text(
+          "This list and all its items will be permanently removed.",
+          style: TextStyle(color: AppColors.textMuted),
+        ),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    await widget.services.listRepository.delete(widget.list.id);
+    if (!mounted) {
+      return;
+    }
+    Navigator.of(context).pop(widget.list);
   }
 
   void _startAutoDeleteSweep() {
@@ -140,7 +197,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return;
     }
     for (final ShoppingItem item in toRemove) {
-      await widget.services.shoppingListRepository.delete(item.id);
+      await _shoppingListRepository.delete(item.id);
     }
     if (!mounted) {
       return;
@@ -182,7 +239,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     final String categoryId = await widget.services.aiCategorizationService.suggestCategory(name, _categories);
 
     try {
-      final ShoppingItem added = await widget.services.shoppingListRepository.add(
+      final ShoppingItem added = await _shoppingListRepository.add(
         ShoppingItem(
           id: '',
           name: name,
@@ -208,12 +265,12 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       item.isPurchased = !item.isPurchased;
       item.checkedAt = item.isPurchased ? DateTime.now().toUtc() : null;
     });
-    await widget.services.shoppingListRepository.update(item);
+    await _shoppingListRepository.update(item);
   }
 
   Future<void> _toggleStruck(ShoppingItem item) async {
     setState(() => item.isStruck = !item.isStruck);
-    await widget.services.shoppingListRepository.update(item);
+    await _shoppingListRepository.update(item);
   }
 
   void _handleNameSingleTap(ShoppingItem item) {
@@ -237,7 +294,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       item.unit = result.unit;
       item.note = result.note;
     });
-    await widget.services.shoppingListRepository.update(item);
+    await _shoppingListRepository.update(item);
   }
 
   void _clearPendingUndo() {
@@ -264,7 +321,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         setState(_clearPendingUndo);
       }
     });
-    await widget.services.shoppingListRepository.delete(item.id);
+    await _shoppingListRepository.delete(item.id);
   }
 
   Future<void> _undoDelete() async {
@@ -273,7 +330,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     if (item == null) {
       return;
     }
-    final ShoppingItem restored = await widget.services.shoppingListRepository.add(item);
+    final ShoppingItem restored = await _shoppingListRepository.add(item);
     if (!mounted) {
       return;
     }
@@ -356,13 +413,42 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         ),
       );
     }
-    await widget.services.shoppingListRepository.saveAll(_allItems);
+    await _shoppingListRepository.saveAll(_allItems);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.appBackground,
+      appBar: AppBar(
+        backgroundColor: AppColors.appBackground,
+        title: Text(widget.list.name),
+        actions: <Widget>[
+          PopupMenuButton<String>(
+            onSelected: (String value) {
+              if (value == 'manage-categories') {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
+                  ),
+                );
+              } else if (value == 'delete-list') {
+                unawaited(_deleteList());
+              } else if (value == 'settings') {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
+                );
+              }
+            },
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              const PopupMenuItem<String>(value: 'manage-categories', child: Text('Manage categories')),
+              if (_isOwner)
+                const PopupMenuItem<String>(value: 'delete-list', child: Text('Delete list')),
+              const PopupMenuItem<String>(value: 'settings', child: Text('Settings')),
+            ],
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: <Widget>[

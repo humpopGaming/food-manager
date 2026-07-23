@@ -4,10 +4,11 @@ import 'package:flutter/services.dart';
 import '../services/invite_service.dart';
 import '../theme.dart';
 
-/// Bottom sheet shown from "Join via code" — enters a 5-digit invite code,
-/// confirms the destructive replace-local-list step (research.md §6) before
-/// redeeming, and shows a distinct message per failure reason (Acceptance
-/// Scenario 2.4).
+/// Bottom sheet shown from "Join via code" — enters a 5-digit invite code and
+/// redeems it, adding the shared list as a new, additional entry on Lists
+/// Home alongside whatever lists already exist (research.md §6 — redemption
+/// is additive, not a destructive replace, now that sharing is per-list),
+/// and shows a distinct message per failure reason (Acceptance Scenario 2.4).
 Future<void> showJoinHouseholdSheet(
   BuildContext context, {
   required Future<RedeemResult> Function(String code) redeemInvite,
@@ -38,9 +39,6 @@ class _JoinHouseholdSheetState extends State<JoinHouseholdSheet> {
   Future<void> _join() async {
     final String code = _codeCtrl.text.trim();
     if (code.isEmpty) return;
-
-    final bool confirmed = await _confirmReplace() ?? false;
-    if (!confirmed || !mounted) return;
 
     setState(() {
       _loading = true;
@@ -77,30 +75,6 @@ class _JoinHouseholdSheetState extends State<JoinHouseholdSheet> {
       case RedeemFailureReason.notFound:
         return "We couldn't find that code. Check it and try again.";
     }
-  }
-
-  Future<bool?> _confirmReplace() {
-    return showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        title: const Text('Replace this device\'s list?', style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text(
-          "Joining will replace this device's current shopping list with the shared list. This can't be undone.",
-          style: TextStyle(color: AppColors.textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Replace my list', style: TextStyle(color: AppColors.danger)),
-          ),
-        ],
-      ),
-    );
   }
 
   @override

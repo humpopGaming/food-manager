@@ -1,6 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Redirects `path_provider` to a fresh temp directory for the duration of a
 /// test, so repository tests don't touch the real app documents directory.
@@ -16,5 +19,49 @@ class FakePathProviderPlatform extends PathProviderPlatform {
 Future<Directory> createTempDocumentsDir() async {
   final Directory dir = await Directory.systemTemp.createTemp('food_manager_test_');
   PathProviderPlatform.instance = FakePathProviderPlatform(dir);
+  // SettingsService (read from ShoppingListPage/CategoryManagementPage) calls
+  // SharedPreferences.getInstance(), which otherwise hangs forever waiting on
+  // a platform-channel response no test host ever sends.
+  SharedPreferences.setMockInitialValues(<String, Object>{});
   return dir;
+}
+
+/// Pumps [widget], then lets any real (non-fake-time) async work started in
+/// `initState` — e.g. repository/`rootBundle` file I/O — actually resolve
+/// before returning. `testWidgets`'s default binding runs test bodies in a
+/// fake-time zone where a bare `await tester.pump()`/`pumpAndSettle()` does
+/// **not** drive genuine `dart:io`/asset-loading futures to completion (they
+/// hang indefinitely); `tester.runAsync` steps outside that zone just long
+/// enough for them to finish, and the plain `pump()` afterward then reflects
+/// whatever `setState` that work triggered.
+Future<void> pumpWithRealIO(WidgetTester tester, Widget widget) async {
+  await tester.runAsync(() async {
+    await tester.pumpWidget(widget);
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+  });
+  await tester.pump();
+}
+
+/// Lets real (non-fake-time) async work — e.g. repository/`rootBundle` file
+/// I/O triggered by a prior interaction's callback (tap/drag/submit) —
+/// actually resolve and be reflected in the widget tree.
+///
+/// A *single* `tester.runAsync(delay)` call is not reliable here: it only
+/// drives to completion work that is itself *started inside* that call, and
+/// a Future already pending from an earlier gesture's callback (created back
+/// in the fake-time zone) isn't rescued by it. Alternating short pumps with
+/// short `runAsync` excursions repeatedly is what actually lets such a
+/// pending Future progress and its resulting `setState` land.
+///
+/// That repetition has a cost: calling `runAsync` many times in one test
+/// leaves this Flutter SDK's test binding unable to service real async work
+/// in whichever `testWidgets` case runs *next* in the same file. Any test
+/// using this helper for an interaction (not just initial pump) must
+/// therefore live alone in its own file — see the `lists_home_page_*_test.dart`
+/// split.
+Future<void> settleRealIO(WidgetTester tester, {int cycles = 20, Duration step = const Duration(milliseconds: 50)}) async {
+  for (int i = 0; i < cycles; i++) {
+    await tester.pump(step);
+    await tester.runAsync(() => Future<void>.delayed(step));
+  }
 }

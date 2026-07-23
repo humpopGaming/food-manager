@@ -84,6 +84,43 @@ public class ShoppingHubGroupScopingTests
     }
 
     [Fact]
+    public async Task NotifyListRenamed_HouseholdScoped_CallsGroupWithHouseholdId()
+    {
+        var householdId = Guid.NewGuid().ToString();
+
+        await ShoppingHub.NotifyListRenamed(_mockHub.Object, householdId, "New Name");
+
+        _mockClients.Verify(c => c.Group(householdId), Times.Once);
+        _mockGroupProxy.Verify(
+            p => p.SendCoreAsync("ListRenamed", It.Is<object?[]>(a => a.Length == 1 && (string?)a[0] == "New Name"), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task NotifyListDeleted_HouseholdScoped_CallsGroupWithHouseholdId()
+    {
+        var householdId = Guid.NewGuid().ToString();
+
+        await ShoppingHub.NotifyListDeleted(_mockHub.Object, householdId);
+
+        _mockClients.Verify(c => c.Group(householdId), Times.Once);
+        _mockGroupProxy.Verify(p => p.SendCoreAsync("ListDeleted", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task NotifyMemberRemoved_HouseholdScoped_CallsGroupWithHouseholdIdAndDeviceId()
+    {
+        var householdId = Guid.NewGuid().ToString();
+
+        await ShoppingHub.NotifyMemberRemoved(_mockHub.Object, householdId, "device-9");
+
+        _mockClients.Verify(c => c.Group(householdId), Times.Once);
+        _mockGroupProxy.Verify(
+            p => p.SendCoreAsync("MemberRemoved", It.Is<object?[]>(a => a.Length == 1 && (string?)a[0] == "device-9"), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task OnConnectedAsync_HouseholdIdQueryParamPresent_JoinsThatGroup()
     {
         var householdId = Guid.NewGuid().ToString();
