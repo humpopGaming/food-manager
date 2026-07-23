@@ -17,4 +17,8 @@ public class Invite
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? RedeemedAt { get; set; }
     public string? RedeemedByDeviceId { get; set; }
+
+    /// <summary>Owner-assigned name for whoever redeems this code (spec 006, FR-029) — a plain
+    /// display string, not an identity; copied onto the resulting Membership at redemption.</summary>
+    public string Label { get; set; } = string.Empty;
 }

@@ -6,10 +6,11 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import '../models/category.dart';
 import '../models/household_info.dart';
 import '../models/shopping_item.dart';
+import '../models/shopping_list.dart';
 import 'api_config.dart';
 import 'category_repository.dart';
 import 'household_repository.dart';
-import 'shopping_list_repository.dart';
+import 'list_repository.dart';
 
 /// See `EventsClient` for why this app talks to the API via `dart:io`
 /// `HttpClient` directly rather than adding `http`/`dio`.
@@ -23,8 +24,9 @@ class InviteResult {
 }
 
 class RedeemResult {
-  RedeemResult({required this.householdId});
+  RedeemResult({required this.householdId, required this.listId});
   final String householdId;
+  final String listId;
 }
 
 enum RedeemFailureReason { notFound, alreadyRedeemed, expired }
@@ -37,55 +39,62 @@ class RedeemException implements Exception {
 }
 
 /// Calls `POST /households/invites` and `POST /invites/{code}/redeem`
-/// (contracts/household-invites-api.md), owning the "replace local list"
-/// flow on join (research.md §6).
+/// (contracts/household-list-sync.md), scoped to one specific Shopping List
+/// per invocation rather than the whole device (FR-013) — sharing seeds a
+/// household from that one list's items/categories; joining appends a brand
+/// new list to Lists Home rather than replacing local state (research.md §6
+/// correction).
 class InviteService {
   InviteService({
     required HouseholdRepository householdRepository,
-    required ShoppingListRepository shoppingListRepository,
+    required ListRepository listRepository,
     required CategoryRepository categoryRepository,
     String baseUrl = apiBaseUrl,
     this.onHouseholdEstablished,
   })  : _householdRepository = householdRepository,
-        _shoppingListRepository = shoppingListRepository,
+        _listRepository = listRepository,
         _categoryRepository = categoryRepository,
         _baseUrl = baseUrl;
 
   final HouseholdRepository _householdRepository;
-  final ShoppingListRepository _shoppingListRepository;
+  final ListRepository _listRepository;
   final CategoryRepository _categoryRepository;
   final String _baseUrl;
 
-  /// Called right after a `householdId` is first persisted — either by
-  /// generating the first invite for this device's list or by redeeming
+  /// Called right after a `householdId` is first persisted onto a list —
+  /// either by generating the first invite for that list or by redeeming
   /// another household's invite. Lets `AppServices` start the
-  /// `ShoppingHubClient` connection at exactly the moment sharing begins
-  /// (T036), without `InviteService` depending on the hub client directly.
+  /// `ShoppingHubClient` connection for that list.
   final void Function(String householdId)? onHouseholdEstablished;
 
-  /// Generates a fresh invite. On the first call for this device (no
-  /// household yet), also sends a snapshot of the device's current
-  /// items/categories so the server can seed the new household — omitted on
+  /// Generates a fresh invite for the list identified by [listId], labeled
+  /// [inviteeLabel] for whoever redeems it (always required, FR-029). On the
+  /// first call for that list (no household yet), also sends the list's
+  /// current `name` plus a snapshot of its current items/categories so the
+  /// server can seed the new household — the name/snapshot are omitted on
   /// subsequent calls, when the household already exists.
-  Future<InviteResult> generateInvite() async {
+  Future<InviteResult> generateInvite(String listId, String inviteeLabel) async {
     final HouseholdInfo info = await _householdRepository.read();
-    final Map<String, dynamic> body = <String, dynamic>{'deviceId': info.deviceId};
+    final ShoppingList list = await _listRepository.getById(listId);
+    final Map<String, dynamic> body = <String, dynamic>{'deviceId': info.deviceId, 'inviteeLabel': inviteeLabel};
 
-    if (info.householdId != null) {
-      body['householdId'] = info.householdId;
+    if (list.householdId != null) {
+      body['householdId'] = list.householdId;
     } else {
-      final List<ShoppingItem> items = await _shoppingListRepository.getAll();
-      final List<Category> categories = await _categoryRepository.getAllOrdered();
+      body['name'] = list.name;
+      final List<Category> categories = await _categoryRepository.getAll();
       final Map<String, String> categoryNames = <String, String>{
         for (final Category c in categories) c.id: c.name,
       };
-      body['items'] = items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList();
-      body['categories'] = categories.map(_categoryDto).toList();
+      body['items'] = list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList();
+      body['categories'] = categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList();
     }
 
     final Map<String, dynamic> response = await _post('$_baseUrl/households/invites', body);
     final String householdId = response['householdId'] as String;
-    await _householdRepository.setHouseholdId(householdId);
+    // Generating an invite is, by definition, the sharing action — this
+    // device becomes that list's owner (FR-020).
+    await _listRepository.setHouseholdId(listId, householdId, info.deviceId);
     onHouseholdEstablished?.call(householdId);
 
     return InviteResult(
@@ -94,12 +103,16 @@ class InviteService {
     );
   }
 
-  /// Redeems [code]. On success, **replaces** local list/category state with
-  /// the household's snapshot (research.md §6 — destructive to whatever was
-  /// previously on this device) and persists the returned `householdId`. On
-  /// failure, throws [RedeemException] with a reason distinguishing "not
-  /// found" from "already used"/"expired" (Acceptance Scenario 2.4), leaving
-  /// local state untouched.
+  /// Redeems [code]. On success, creates a **new** Shopping List from the
+  /// household's snapshot and appends it to Lists Home, alongside whatever
+  /// lists already exist on this device — never replacing them (research.md
+  /// §6 correction to 005's original device-wide replace behavior). Incoming
+  /// categories are merged into the local global set by name rather than
+  /// replacing it outright, since Categories remain shared across every
+  /// local list (FR-011) and a join must not disturb lists this device
+  /// already has. On failure, throws [RedeemException] with a reason
+  /// distinguishing "not found" from "already used"/"expired" (Acceptance
+  /// Scenario 2.4), leaving local state untouched.
   Future<RedeemResult> redeemInvite(String code) async {
     final HouseholdInfo info = await _householdRepository.read();
 
@@ -120,29 +133,60 @@ class InviteService {
     }
 
     final String householdId = response['householdId'] as String;
-    final List<ShoppingItem> items = (response['items'] as List<dynamic>)
-        .map((dynamic e) => ShoppingItem.fromJson(e as Map<String, dynamic>))
-        .toList();
-    // CategoryDto (server) has no createdAt (see FoodManager.Shared.Dtos.CategoryDto) —
-    // synthesize one rather than reusing Category.fromJson, which requires it for the
-    // local-storage round-trip shape.
-    final List<Category> categories = (response['categories'] as List<dynamic>).map((dynamic e) {
-      final Map<String, dynamic> map = e as Map<String, dynamic>;
-      return Category(
-        id: map['id'] as String,
-        name: map['name'] as String,
-        displayOrder: (map['displayOrder'] as num).toInt(),
-        isSystemDefault: map['isSystemDefault'] as bool? ?? false,
-        createdAt: DateTime.now().toUtc(),
-      );
+    final Map<String, String> remoteIdToLocalId = await _mergeRemoteCategories(
+      (response['categories'] as List<dynamic>).cast<Map<String, dynamic>>(),
+    );
+    final List<ShoppingItem> items = (response['items'] as List<dynamic>).map((dynamic e) {
+      final ShoppingItem item = ShoppingItem.fromJson(e as Map<String, dynamic>);
+      item.categoryId = remoteIdToLocalId[item.categoryId] ?? kUncategorizedId;
+      return item;
     }).toList();
 
-    await _shoppingListRepository.saveAll(items);
-    await _categoryRepository.replaceAll(categories);
-    await _householdRepository.setHouseholdId(householdId);
+    final String name = response['name'] as String;
+    final String ownerDeviceId = response['ownerDeviceId'] as String;
+    final ShoppingList created = await _listRepository.create(name);
+    await _listRepository.updateItems<void>(created.id, (List<ShoppingItem> existing) async {
+      existing.addAll(items);
+    });
+    await _listRepository.setHouseholdId(created.id, householdId, ownerDeviceId);
     onHouseholdEstablished?.call(householdId);
 
-    return RedeemResult(householdId: householdId);
+    return RedeemResult(householdId: householdId, listId: created.id);
+  }
+
+  /// Merges [remoteCategories] into the local global category set by
+  /// case-insensitive name match, creating any that don't already exist
+  /// locally. Returns a map from each remote category id to its local
+  /// equivalent's id, for remapping incoming items' `categoryId`.
+  Future<Map<String, String>> _mergeRemoteCategories(List<Map<String, dynamic>> remoteCategories) async {
+    final List<Category> localCategories = await _categoryRepository.getAll();
+    final Map<String, String> remoteIdToLocalId = <String, String>{};
+    for (final Map<String, dynamic> remote in remoteCategories) {
+      final String remoteId = remote['id'] as String;
+      final String remoteName = remote['name'] as String;
+      Category? existing;
+      for (final Category c in localCategories) {
+        if (c.name.toLowerCase() == remoteName.toLowerCase()) {
+          existing = c;
+          break;
+        }
+      }
+      if (existing != null) {
+        remoteIdToLocalId[remoteId] = existing.id;
+      } else {
+        final Category created = await _categoryRepository.add(
+          Category(
+            id: '',
+            name: remoteName,
+            isSystemDefault: remote['isSystemDefault'] as bool? ?? false,
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
+        remoteIdToLocalId[remoteId] = created.id;
+        localCategories.add(created);
+      }
+    }
+    return remoteIdToLocalId;
   }
 
   Map<String, dynamic> _itemDto(ShoppingItem item, Map<String, String> categoryNames) => <String, dynamic>{
@@ -158,10 +202,14 @@ class InviteService {
         'updatedAt': item.updatedAt.toUtc().toIso8601String(),
       };
 
-  Map<String, dynamic> _categoryDto(Category c) => <String, dynamic>{
+  /// The server's per-household storage still keys each category by a flat
+  /// `displayOrder` int (unchanged there — see `CategoryDto`/
+  /// `HouseholdShoppingDataFactory`); derive it from this specific list's own
+  /// `categoryOrder` now that the client no longer tracks a flat order.
+  Map<String, dynamic> _categoryDto(Category c, List<String> categoryOrder) => <String, dynamic>{
         'id': c.id,
         'name': c.name,
-        'displayOrder': c.displayOrder,
+        'displayOrder': categoryOrder.contains(c.id) ? categoryOrder.indexOf(c.id) : categoryOrder.length,
         'isSystemDefault': c.isSystemDefault,
       };
 

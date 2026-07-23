@@ -19,14 +19,12 @@ void main() {
   final Category dairy = Category(
     id: 'dairy',
     name: 'Dairy',
-    displayOrder: 0,
     isSystemDefault: true,
     createdAt: DateTime.now().toUtc(),
   );
   final Category uncategorized = Category(
     id: kUncategorizedId,
     name: 'Uncategorized',
-    displayOrder: 1,
     isSystemDefault: true,
     createdAt: DateTime.now().toUtc(),
   );

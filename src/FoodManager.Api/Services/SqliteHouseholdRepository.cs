@@ -15,10 +15,16 @@ public class SqliteHouseholdRepository : IHouseholdRepository
         _db = new SQLiteAsyncConnection(dbPath);
     }
 
-    public async Task<Household> CreateAsync()
+    public async Task<Household> CreateAsync(string name, string ownerDeviceId)
     {
         await EnsureInitialisedAsync();
-        var household = new Household { Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow };
+        var household = new Household
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = DateTimeOffset.UtcNow,
+            Name = name,
+            OwnerDeviceId = ownerDeviceId
+        };
         await _db.InsertAsync(household);
         return household;
     }
@@ -27,6 +33,18 @@ public class SqliteHouseholdRepository : IHouseholdRepository
     {
         await EnsureInitialisedAsync();
         return await _db.Table<Household>().Where(h => h.Id == id).FirstOrDefaultAsync();
+    }
+
+    public async Task UpdateNameAsync(Guid id, string name)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("UPDATE Household SET Name = ? WHERE Id = ?", name, id);
+    }
+
+    public async Task DeleteAsync(Guid id)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("DELETE FROM Household WHERE Id = ?", id);
     }
 
     private async Task EnsureInitialisedAsync()

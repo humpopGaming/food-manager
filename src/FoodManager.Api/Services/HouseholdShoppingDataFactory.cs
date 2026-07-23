@@ -75,4 +75,16 @@ public class HouseholdShoppingDataFactory : IHouseholdShoppingDataFactory
             });
         }
     }
+
+    public Task DeleteDataAsync(Guid householdId)
+    {
+        _shoppingListRepositories.TryRemove(householdId, out _);
+        _categoryRepositories.TryRemove(householdId, out _);
+        var dir = HouseholdDataPaths.DirectoryFor(_dataDir, householdId);
+        if (Directory.Exists(dir))
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+        return Task.CompletedTask;
+    }
 }

@@ -25,15 +25,23 @@ public class SqliteInviteRepositoryTests : IDisposable
     {
         for (var i = 0; i < 20; i++)
         {
-            var invite = await _sut.GenerateAsync(Guid.NewGuid());
+            var invite = await _sut.GenerateAsync(Guid.NewGuid(), "label");
             Assert.Matches(new Regex("^[0-9]{5}$"), invite.Code);
         }
     }
 
     [Fact]
+    public async Task GenerateAsync_PersistsTheOwnerAssignedLabel()
+    {
+        var invite = await _sut.GenerateAsync(Guid.NewGuid(), "Alex's phone");
+
+        Assert.Equal("Alex's phone", invite.Label);
+    }
+
+    [Fact]
     public async Task RedeemAsync_FreshInvite_Succeeds()
     {
-        var invite = await _sut.GenerateAsync(Guid.NewGuid());
+        var invite = await _sut.GenerateAsync(Guid.NewGuid(), "label");
         var deviceId = Guid.NewGuid().ToString();
 
         var result = await _sut.RedeemAsync(invite.Code, deviceId);
@@ -47,7 +55,7 @@ public class SqliteInviteRepositoryTests : IDisposable
     [Fact]
     public async Task RedeemAsync_AlreadyRedeemedCode_ReturnsAlreadyRedeemed()
     {
-        var invite = await _sut.GenerateAsync(Guid.NewGuid());
+        var invite = await _sut.GenerateAsync(Guid.NewGuid(), "label");
         await _sut.RedeemAsync(invite.Code, Guid.NewGuid().ToString());
 
         var second = await _sut.RedeemAsync(invite.Code, Guid.NewGuid().ToString());
@@ -58,7 +66,7 @@ public class SqliteInviteRepositoryTests : IDisposable
     [Fact]
     public async Task RedeemAsync_ExpiredCode_ReturnsExpired()
     {
-        var invite = await _sut.GenerateAsync(Guid.NewGuid(), TimeSpan.FromSeconds(-1));
+        var invite = await _sut.GenerateAsync(Guid.NewGuid(), "label", TimeSpan.FromSeconds(-1));
 
         var result = await _sut.RedeemAsync(invite.Code, Guid.NewGuid().ToString());
 
@@ -76,7 +84,7 @@ public class SqliteInviteRepositoryTests : IDisposable
     [Fact]
     public async Task RedeemAsync_ConcurrentRedemptionAttempts_OnlyOneSucceeds()
     {
-        var invite = await _sut.GenerateAsync(Guid.NewGuid());
+        var invite = await _sut.GenerateAsync(Guid.NewGuid(), "label");
 
         var attempts = await Task.WhenAll(
             _sut.RedeemAsync(invite.Code, "device-a"),
@@ -89,14 +97,14 @@ public class SqliteInviteRepositoryTests : IDisposable
     [Fact]
     public async Task GenerateAsync_CollidingCode_RetriesAndProducesDifferentCode()
     {
-        var existing = await _sut.GenerateAsync(Guid.NewGuid());
+        var existing = await _sut.GenerateAsync(Guid.NewGuid(), "label");
         var collidingCode = int.Parse(existing.Code);
         var freeCode = collidingCode == 12345 ? 54321 : 12345;
 
         var sutWithRiggedRandom = new SqliteInviteRepository(
             _dbPath, new SequenceRandom([collidingCode, freeCode]));
 
-        var invite = await sutWithRiggedRandom.GenerateAsync(Guid.NewGuid());
+        var invite = await sutWithRiggedRandom.GenerateAsync(Guid.NewGuid(), "label");
 
         Assert.NotEqual(existing.Code, invite.Code);
         Assert.Equal(freeCode.ToString("D5"), invite.Code);

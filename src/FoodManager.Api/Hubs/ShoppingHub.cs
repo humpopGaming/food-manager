@@ -48,4 +48,14 @@ public class ShoppingHub : Hub
 
     public static Task NotifyItemDeleted(IHubContext<ShoppingHub> hub, string householdId, Guid id)
         => hub.Clients.Group(householdId).SendAsync("ItemDeleted", id);
+
+    // List-level mutations (spec 006) — broadcast only to the given household's group.
+    public static Task NotifyListRenamed(IHubContext<ShoppingHub> hub, string householdId, string name)
+        => hub.Clients.Group(householdId).SendAsync("ListRenamed", name);
+
+    public static Task NotifyListDeleted(IHubContext<ShoppingHub> hub, string householdId)
+        => hub.Clients.Group(householdId).SendAsync("ListDeleted");
+
+    public static Task NotifyMemberRemoved(IHubContext<ShoppingHub> hub, string householdId, string deviceId)
+        => hub.Clients.Group(householdId).SendAsync("MemberRemoved", deviceId);
 }

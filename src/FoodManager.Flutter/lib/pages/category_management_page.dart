@@ -4,19 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/category.dart';
+import '../models/shopping_list.dart';
 import '../services/app_services.dart';
+import '../services/list_repository.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import '../widgets/rename_category_sheet.dart';
 
-/// Manage categories — inline add, rename via bottom sheet, delete (guarded
-/// for the locked "Uncategorised" row), and long-press drag-handle reorder.
+/// Manage categories for one [ShoppingList] — inline add, rename via bottom
+/// sheet, delete (guarded for the locked "Uncategorised" row), and
+/// long-press drag-handle reorder of this list's own display order (FR-012).
 /// Port of `Views/CategoryManagementPage.xaml` + `CategoryManagementViewModel`,
 /// sharing row mechanics (swipe/drag/density) with the shopping-list page.
 class CategoryManagementPage extends StatefulWidget {
-  const CategoryManagementPage({required this.services, super.key});
+  const CategoryManagementPage({required this.services, required this.list, super.key});
 
   final AppServices services;
+  final ShoppingList list;
 
   @override
   State<CategoryManagementPage> createState() => _CategoryManagementPageState();
@@ -53,14 +57,14 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   }
 
   Future<void> _load() async {
-    final List<Category> categories =
-        await widget.services.categoryRepository.getAllOrdered();
+    final List<Category> allCategories =
+        await widget.services.categoryRepository.getAll();
     await widget.services.settingsService.getListItemSize();
     if (!mounted) {
       return;
     }
     setState(() {
-      _categories = categories;
+      _categories = orderCategoriesForList(allCategories, widget.list.categoryOrder);
       _isLoading = false;
     });
   }
@@ -86,12 +90,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     final String name = raw[0].toUpperCase() + raw.substring(1);
     final int lockedIndex = _categories.indexWhere(_isLocked);
     final Category added = await widget.services.categoryRepository.add(
-      Category(
-          id: '',
-          name: name,
-          displayOrder: 0,
-          isSystemDefault: false,
-          createdAt: DateTime.now().toUtc()),
+      Category(id: '', name: name, isSystemDefault: false, createdAt: DateTime.now().toUtc()),
     );
     if (!mounted) {
       return;
@@ -154,8 +153,8 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
           lockedIndex == -1 ? newIndex : newIndex.clamp(0, lockedIndex);
       _categories.insert(clamped, dragged);
     });
-    widget.services.categoryRepository
-        .reorder(_categories.map((Category c) => c.id).toList());
+    widget.services.listRepository
+        .setCategoryOrder(widget.list.id, _categories.map((Category c) => c.id).toList());
   }
 
   @override

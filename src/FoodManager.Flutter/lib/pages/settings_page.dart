@@ -5,7 +5,6 @@ import '../services/app_services.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import 'join_household_sheet.dart';
-import 'share_list_sheet.dart';
 
 /// About/version + the two settings that are actually reachable in the
 /// original app: checked-items auto-delete, and list item size. Port of
@@ -45,7 +44,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _selectAutoDelete(AutoDeleteMinutes value) async {
-    throw Exception('test'); // TEMPORARY: error-logging smoke test, remove after verifying
     setState(() => _autoDeleteMinutes = value);
     await widget.services.settingsService.setAutoDeleteMinutes(value);
   }
@@ -65,22 +63,13 @@ class _SettingsPageState extends State<SettingsPage> {
           children: <Widget>[
             _section(
               eyebrow: 'SHARING',
-              description: 'Share this list with another device using a one-time code.',
+              description: 'Join a list someone else has shared with you using a one-time code.',
               child: _Card(
                 children: <Widget>[
                   _SelectableRow(
-                    label: 'Share list',
-                    selected: false,
-                    showTopBorder: false,
-                    onTap: () => showShareListSheet(
-                      context,
-                      generateInvite: widget.services.inviteService.generateInvite,
-                    ),
-                  ),
-                  _SelectableRow(
                     label: 'Join via code',
                     selected: false,
-                    showTopBorder: true,
+                    showTopBorder: false,
                     onTap: () => showJoinHouseholdSheet(
                       context,
                       redeemInvite: widget.services.inviteService.redeemInvite,

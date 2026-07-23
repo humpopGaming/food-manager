@@ -17,7 +17,7 @@ public class SqliteInviteRepository : IInviteRepository
         _random = random ?? new Random();
     }
 
-    public async Task<Invite> GenerateAsync(Guid householdId, TimeSpan? validFor = null)
+    public async Task<Invite> GenerateAsync(Guid householdId, string label, TimeSpan? validFor = null)
     {
         await EnsureInitialisedAsync();
 
@@ -42,7 +42,8 @@ public class SqliteInviteRepository : IInviteRepository
             CreatedAt = now,
             ExpiresAt = expiresAt,
             RedeemedAt = null,
-            RedeemedByDeviceId = null
+            RedeemedByDeviceId = null,
+            Label = label
         };
         await _db.InsertAsync(invite);
         return invite;

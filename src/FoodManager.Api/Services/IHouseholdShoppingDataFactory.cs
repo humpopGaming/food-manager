@@ -16,4 +16,8 @@ public interface IHouseholdShoppingDataFactory
     /// sharing device's current local state, preserving each item's already-existing client id
     /// (data-model.md "Id authority"). Only called once, at the moment a list is first shared.</summary>
     Task SeedAsync(Guid householdId, IReadOnlyList<ShoppingItemDto> items, IReadOnlyList<CategoryDto> categories);
+
+    /// <summary>Deletes a household's entire data directory (spec 006, FR-022) — called when its
+    /// owner deletes the shared list. Idempotent — no error if the directory is already gone.</summary>
+    Task DeleteDataAsync(Guid householdId);
 }

@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/category.dart';
 import 'package:food_manager/models/shopping_item.dart';
+import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/services/category_repository.dart';
+import 'package:food_manager/services/list_repository.dart';
 import 'package:food_manager/services/shopping_list_repository.dart';
 
 import 'test_support.dart';
@@ -11,62 +13,95 @@ void main() {
 
   setUp(createTempDocumentsDir);
 
-  test('deleting a category reassigns its items to Uncategorized', () async {
-    final ShoppingListRepository shoppingListRepo = ShoppingListRepository();
-    final CategoryRepository categoryRepo = CategoryRepository(shoppingListRepo);
+  test('getAll returns the global category set with no forced order', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(listRepository);
+
+    final List<Category> categories = await categoryRepo.getAll();
+
+    expect(categories, isNotEmpty);
+    expect(categories.any((Category c) => c.id == kUncategorizedId), isTrue);
+  });
+
+  test('add appends the new category id to every existing list\'s categoryOrder', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(listRepository);
+    await listRepository.create('Hardware Store');
+
+    final Category added = await categoryRepo.add(
+      Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+    );
+
+    final List<ShoppingList> lists = await listRepository.getAllOrdered();
+    for (final ShoppingList list in lists) {
+      expect(list.categoryOrder, contains(added.id));
+    }
+  });
+
+  test('deleting a category reassigns its items to Uncategorized across every list, not just one', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(listRepository);
 
     final Category custom = await categoryRepo.add(
-      Category(id: '', name: 'Snacks', displayOrder: 0, isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+      Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
     );
+
+    final ShoppingList firstList = (await listRepository.getAllOrdered()).first;
+    final ShoppingList secondList = await listRepository.create('Hardware Store');
+    final ShoppingListRepository firstRepo =
+        ShoppingListRepository(listId: firstList.id, listRepository: listRepository);
+    final ShoppingListRepository secondRepo =
+        ShoppingListRepository(listId: secondList.id, listRepository: listRepository);
+
     final DateTime now = DateTime.now().toUtc();
-    final ShoppingItem item = await shoppingListRepo.add(
+    final ShoppingItem firstItem = await firstRepo.add(
       ShoppingItem(id: '', name: 'Crisps', categoryId: custom.id, createdAt: now, updatedAt: now),
+    );
+    final ShoppingItem secondItem = await secondRepo.add(
+      ShoppingItem(id: '', name: 'Nails', categoryId: custom.id, createdAt: now, updatedAt: now),
     );
 
     await categoryRepo.delete(custom.id);
 
-    final List<ShoppingItem> items = await shoppingListRepo.getAll();
-    final ShoppingItem reassigned = items.firstWhere((ShoppingItem i) => i.id == item.id);
-    expect(reassigned.categoryId, kUncategorizedId);
+    final ShoppingItem reassignedFirst =
+        (await firstRepo.getAll()).firstWhere((ShoppingItem i) => i.id == firstItem.id);
+    final ShoppingItem reassignedSecond =
+        (await secondRepo.getAll()).firstWhere((ShoppingItem i) => i.id == secondItem.id);
+    expect(reassignedFirst.categoryId, kUncategorizedId);
+    expect(reassignedSecond.categoryId, kUncategorizedId);
   });
 
   test('deleting the Uncategorized category throws', () async {
-    final ShoppingListRepository shoppingListRepo = ShoppingListRepository();
-    final CategoryRepository categoryRepo = CategoryRepository(shoppingListRepo);
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(listRepository);
 
     await expectLater(categoryRepo.delete(kUncategorizedId), throwsStateError);
   });
 
   test('deleting a non-Uncategorized default category succeeds', () async {
-    final ShoppingListRepository shoppingListRepo = ShoppingListRepository();
-    final CategoryRepository categoryRepo = CategoryRepository(shoppingListRepo);
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(listRepository);
 
-    final List<Category> categories = await categoryRepo.getAllOrdered();
+    final List<Category> categories = await categoryRepo.getAll();
     final Category defaultCategory =
         categories.firstWhere((Category c) => c.isSystemDefault && c.id != kUncategorizedId);
 
     await categoryRepo.delete(defaultCategory.id);
 
-    final List<Category> remaining = await categoryRepo.getAllOrdered();
+    final List<Category> remaining = await categoryRepo.getAll();
     expect(remaining.any((Category c) => c.id == defaultCategory.id), isFalse);
   });
 
-  test('reorder persists the new display order', () async {
-    final ShoppingListRepository shoppingListRepo = ShoppingListRepository();
-    final CategoryRepository categoryRepo = CategoryRepository(shoppingListRepo);
-
-    final Category a = await categoryRepo.add(
-      Category(id: '', name: 'A', displayOrder: 0, isSystemDefault: false, createdAt: DateTime.now().toUtc()),
-    );
-    final Category b = await categoryRepo.add(
-      Category(id: '', name: 'B', displayOrder: 0, isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+  test('rename persists the new name', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(listRepository);
+    final Category added = await categoryRepo.add(
+      Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
     );
 
-    await categoryRepo.reorder(<String>[b.id, a.id]);
+    await categoryRepo.rename(added.id, 'Snacks & Treats');
 
-    final List<Category> reordered = await categoryRepo.getAllOrdered();
-    final int bIndex = reordered.indexWhere((Category c) => c.id == b.id);
-    final int aIndex = reordered.indexWhere((Category c) => c.id == a.id);
-    expect(bIndex, lessThan(aIndex));
+    final Category renamed = (await categoryRepo.getAll()).firstWhere((Category c) => c.id == added.id);
+    expect(renamed.name, 'Snacks & Treats');
   });
 }

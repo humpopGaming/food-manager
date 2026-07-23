@@ -123,7 +123,11 @@
       "PowerShell(.specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks)",
       "PowerShell(.specify/scripts/powershell/setup-plan.ps1 -Json)",
       "Bash(awk '$1>1')",
-      "Bash(awk 'BEGIN{p=0} {if\\($1!=p+1\\) print \"gap before T\"$1; p=$1} END{print \"last: T\"p}')"
+      "Bash(awk 'BEGIN{p=0} {if\\($1!=p+1\\) print \"gap before T\"$1; p=$1} END{print \"last: T\"p}')",
+      "Bash(command -v node)",
+      "Bash(powershell -NoProfile -File .specify/scripts/powershell/setup-plan.ps1 -Json)",
+      "Bash(pwsh -NoProfile -File .specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks)",
+      "Bash(powershell -NoProfile -File .specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks)"
     ],
     "additionalDirectories": [
       "C:\\",
