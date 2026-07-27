@@ -8,6 +8,7 @@ import 'correction_service.dart';
 import 'embedder.dart';
 import 'error_reporting_service.dart';
 import 'events_client.dart';
+import 'google_sign_in_service.dart';
 import 'household_repository.dart';
 import 'household_sync_service.dart';
 import 'invite_service.dart';
@@ -22,14 +23,23 @@ import 'shopping_list_repository.dart';
 /// constructor injection) without pulling in a state-management package for
 /// what is otherwise just a handful of long-lived services.
 class AppServices {
-  AppServices()
+  /// [googleSignInService]/[householdRepository] are overridable purely for
+  /// tests (e.g. injecting a fake Google identity or a test HTTP server for
+  /// the Alexa account-linking endpoints, spec 007) — every real call site
+  /// (`main.dart`) uses the no-arg constructor and gets the real services.
+  AppServices({GoogleSignInService? googleSignInService, HouseholdRepository? householdRepositoryOverride})
       : listRepository = ListRepository(),
         settingsService = SettingsService(),
         correctionService = CorrectionService(),
         _embedder = Embedder(),
         outboxRepository = OutboxRepository(),
-        householdRepository = HouseholdRepository() {
+        googleSignInService = googleSignInService ?? GoogleSignInService() {
     categoryRepository = CategoryRepository(listRepository);
+    householdRepository = householdRepositoryOverride ??
+        HouseholdRepository(
+          listRepository: listRepository,
+          categoryRepository: categoryRepository,
+        );
     aiCategorizationService = AiCategorizationService(_embedder);
     errorReportingService = ErrorReportingService(
       outboxRepository: outboxRepository,
@@ -61,7 +71,8 @@ class AppServices {
   late final AiCategorizationService aiCategorizationService;
   final OutboxRepository outboxRepository;
   late final ErrorReportingService errorReportingService;
-  final HouseholdRepository householdRepository;
+  late final HouseholdRepository householdRepository;
+  final GoogleSignInService googleSignInService;
   late final InviteService inviteService;
   late final ShoppingHubClient shoppingHubClient;
   late final HouseholdSyncService householdSyncService;

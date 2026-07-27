@@ -1,7 +1,7 @@
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 $flutterProject = "src\FoodManager.Flutter"
 $apk = "$flutterProject\build\app\outputs\flutter-apk\app-debug.apk"
-$packageId = "com.example.food_manager_poc"
+$packageId = "com.humpopgaming.foodmanager"
 
 # Build
 Write-Host "Building app..." -ForegroundColor Cyan

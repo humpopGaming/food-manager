@@ -46,14 +46,21 @@ builder.Services.AddCors(options =>
             .AllowCredentials());
 });
 
-// Data directory next to the executable
-var dataDir = Path.Combine(AppContext.BaseDirectory, "Data");
+// Data directory: next to the executable by default (local dev), or DataStore:BasePath if
+// configured — set to a persistent path outside wwwroot (e.g. /home/data) in Azure App Service,
+// since wwwroot is replaced on every deploy and is read-only under WEBSITE_RUN_FROM_PACKAGE.
+// Seed files always come from the deployed package's own Data/seed folder, regardless of where
+// the writable dataDir points.
+var seedSourceDir = Path.Combine(AppContext.BaseDirectory, "Data");
+var dataDir = builder.Configuration["DataStore:BasePath"] is { Length: > 0 } configuredBasePath
+    ? configuredBasePath
+    : seedSourceDir;
 if (!Directory.Exists(dataDir))
 {
     Directory.CreateDirectory(dataDir);
 
     // Seed from seed/ if runtime files don't exist
-    var seedDir = Path.Combine(AppContext.BaseDirectory, "Data", "seed");
+    var seedDir = Path.Combine(seedSourceDir, "seed");
     foreach (var seedFile in Directory.EnumerateFiles(seedDir, "*.json"))
     {
         var dest = Path.Combine(dataDir, Path.GetFileName(seedFile));
@@ -74,6 +81,28 @@ builder.Services.AddSingleton<IHouseholdRepository>(_ => new SqliteHouseholdRepo
 builder.Services.AddSingleton<IMembershipRepository>(_ => new SqliteMembershipRepository(householdsDbPath));
 builder.Services.AddSingleton<IInviteRepository>(_ => new SqliteInviteRepository(householdsDbPath));
 builder.Services.AddSingleton<IHouseholdShoppingDataFactory>(_ => new HouseholdShoppingDataFactory(dataDir));
+
+// Alexa account linking (spec 007) — signed-in identity + issued OAuth tokens, same households.db
+// file and sqlite-net-pcl pattern as the sharing tables above.
+builder.Services.AddSingleton<IUserAccountRepository>(_ => new SqliteUserAccountRepository(householdsDbPath));
+builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(_ => new SqliteAlexaOAuthTokenRepository(householdsDbPath));
+builder.Services.AddSingleton<IGoogleIdentityService>(_ => new GoogleIdentityService(
+    builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
+    builder.Configuration["GoogleSignIn:ClientSecret"] ?? string.Empty));
+builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAuthorizationCodeRepository(householdsDbPath));
+
+// OAuthController takes plain config strings alongside its DI services, so it's registered
+// explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on
+// MVC's default constructor-injection controller activation, which can't resolve bare strings.
+builder.Services.AddScoped<FoodManager.Api.Controllers.OAuthController>(sp => new FoodManager.Api.Controllers.OAuthController(
+    sp.GetRequiredService<IUserAccountRepository>(),
+    sp.GetRequiredService<IAuthorizationCodeRepository>(),
+    sp.GetRequiredService<IAlexaOAuthTokenRepository>(),
+    sp.GetRequiredService<IGoogleIdentityService>(),
+    alexaClientId: builder.Configuration["Alexa:OAuthClientId"] ?? string.Empty,
+    alexaClientSecret: builder.Configuration["Alexa:OAuthClientSecret"] ?? string.Empty,
+    googleClientId: builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
+    serverBaseUrl: builder.Configuration["Server:BaseUrl"] ?? "https://localhost:5001"));
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 

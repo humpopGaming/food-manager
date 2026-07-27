@@ -1,0 +1,28 @@
+using FoodManager.Shared.Models;
+
+namespace FoodManager.Api.Services;
+
+public interface IAlexaOAuthTokenRepository
+{
+    /// <summary>Issues a new access/refresh token pair for the given account, revoking any
+    /// existing active pair for that account first (spec 007, FR-005 — "replaced, not
+    /// duplicated"). Returns the raw (unhashed) token values — the only time they're ever
+    /// available in plaintext, since only their hashes are persisted (research.md §4).</summary>
+    Task<(string AccessToken, string RefreshToken, DateTimeOffset AccessTokenExpiresAt)> IssueAsync(Guid userAccountId);
+
+    /// <summary>Looks up a raw access token by hash, excluding revoked or expired rows.</summary>
+    Task<AlexaOAuthToken?> FindByAccessTokenAsync(string rawAccessToken);
+
+    /// <summary>Rotates the access token in place for the row matching the given raw refresh
+    /// token — same row, new access-token hash/expiry, refresh-token hash unchanged. Returns null
+    /// if the refresh token is unknown or revoked.</summary>
+    Task<(string AccessToken, DateTimeOffset AccessTokenExpiresAt)?> RotateAccessTokenAsync(string rawRefreshToken);
+
+    /// <summary>Revokes every non-revoked token row for the given account (FR-008 disconnect).
+    /// Idempotent — no error if nothing was linked.</summary>
+    Task RevokeAllForAccountAsync(Guid userAccountId);
+
+    /// <summary>Whether the given account currently has a non-revoked, non-expired token —
+    /// backs GET /users/me's `alexaLinked` status.</summary>
+    Task<bool> HasActiveTokenAsync(Guid userAccountId);
+}

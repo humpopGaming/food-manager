@@ -96,16 +96,33 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
   Future<void> _openActions(ShoppingList list) async {
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;
+    final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
     await showListActionsSheet(
       context,
       currentName: list.name,
       isOwner: list.isOwnedByDevice(deviceId),
+      isSignedIn: isSignedIn,
       rename: (String name) => widget.services.listRepository.rename(list.id, name),
       generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
       delete: () => _deleteList(list),
       duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
+      designateVoiceList: isSignedIn ? () => _designateVoiceList(list) : null,
     );
     await _load();
+  }
+
+  Future<void> _designateVoiceList(ShoppingList list) async {
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    if (idToken == null || !mounted) {
+      return;
+    }
+    await widget.services.householdRepository.designateVoiceList(idToken, list.id);
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('"${list.name}" is now your Alexa voice list.')),
+    );
   }
 
   Future<void> _deleteList(ShoppingList list) async {

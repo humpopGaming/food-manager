@@ -1,5 +1,7 @@
+using Alexa.NET;
 using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
+using Alexa.NET.Response;
 using FoodManager.Api.Controllers;
 using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
@@ -13,17 +15,26 @@ namespace FoodManager.Api.Tests;
 
 public class AlexaControllerTests
 {
-    private readonly Mock<IShoppingListRepository> _mockRepo;
+    private const string ValidAccessToken = "valid-access-token";
+
+    private readonly Mock<IHouseholdShoppingDataFactory> _mockDataFactory;
     private readonly Mock<IAiCategorizationService> _mockCategorization;
+    private readonly Mock<IUserAccountRepository> _mockUserAccounts;
+    private readonly Mock<IAlexaOAuthTokenRepository> _mockAlexaTokens;
+    private readonly Mock<IShoppingListRepository> _mockRepo;
     private readonly Mock<ICategoryRepository> _mockCategoryRepo;
     private readonly Mock<IHubContext<ShoppingHub>> _mockHub;
     private readonly Mock<IClientProxy> _mockClientProxy;
     private readonly AlexaController _controller;
+    private readonly Guid _householdId = Guid.NewGuid();
 
     public AlexaControllerTests()
     {
-        _mockRepo = new Mock<IShoppingListRepository>();
+        _mockDataFactory = new Mock<IHouseholdShoppingDataFactory>();
         _mockCategorization = new Mock<IAiCategorizationService>();
+        _mockUserAccounts = new Mock<IUserAccountRepository>();
+        _mockAlexaTokens = new Mock<IAlexaOAuthTokenRepository>();
+        _mockRepo = new Mock<IShoppingListRepository>();
         _mockCategoryRepo = new Mock<ICategoryRepository>();
         _mockHub = new Mock<IHubContext<ShoppingHub>>();
 
@@ -36,15 +47,36 @@ public class AlexaControllerTests
             .Returns(Task.CompletedTask);
 
         _controller = new AlexaController(
-            _mockRepo.Object,
+            _mockDataFactory.Object,
             _mockCategorization.Object,
-            _mockCategoryRepo.Object,
+            _mockUserAccounts.Object,
+            _mockAlexaTokens.Object,
             _mockHub.Object);
+
+        // Default: ValidAccessToken resolves to a UserAccount linked to _householdId, whose
+        // per-household repositories are the mocked _mockRepo/_mockCategoryRepo — the "linked,
+        // list-designated" happy path every add/edit/delete test builds on.
+        SetUpLinkedAccount(_householdId);
     }
 
-    private static SkillRequest BuildAddItemRequest(string itemName, DateTime? timestamp = null) =>
+    private void SetUpLinkedAccount(Guid householdId, string accessToken = ValidAccessToken)
+    {
+        var userAccountId = Guid.NewGuid();
+        _mockAlexaTokens.Setup(t => t.FindByAccessTokenAsync(accessToken))
+            .ReturnsAsync(new AlexaOAuthToken { Id = Guid.NewGuid(), UserAccountId = userAccountId, AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(userAccountId))
+            .ReturnsAsync(new UserAccount { Id = userAccountId, DesignatedHouseholdId = householdId });
+        _mockDataFactory.Setup(f => f.CreateShoppingListRepository(householdId)).Returns(_mockRepo.Object);
+        _mockDataFactory.Setup(f => f.CreateCategoryRepository(householdId)).Returns(_mockCategoryRepo.Object);
+    }
+
+    private static Session BuildSession(string? accessToken) =>
+        new() { User = new User { AccessToken = accessToken } };
+
+    private static SkillRequest BuildAddItemRequest(string itemName, DateTime? timestamp = null, string? accessToken = ValidAccessToken) =>
         new()
         {
+            Session = BuildSession(accessToken),
             Request = new IntentRequest
             {
                 Intent = new Intent
@@ -59,9 +91,10 @@ public class AlexaControllerTests
             }
         };
 
-    private static SkillRequest BuildRequestWithNoSlots(string intentName) =>
+    private static SkillRequest BuildRequestWithNoSlots(string intentName, string? accessToken = ValidAccessToken) =>
         new()
         {
+            Session = BuildSession(accessToken),
             Request = new IntentRequest
             {
                 Intent = new Intent
@@ -76,7 +109,7 @@ public class AlexaControllerTests
     // ── Add Item ──────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Post_AddItemIntent_ValidRequest_AddsItemToRepository()
+    public async Task Post_AddItemIntent_ValidRequest_AddsItemToHouseholdRepository()
     {
         var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
         _mockCategorization.Setup(s => s.SuggestCategoryAsync("milk")).ReturnsAsync("Dairy");
@@ -108,16 +141,20 @@ public class AlexaControllerTests
     }
 
     [Fact]
-    public async Task Post_AddItemIntent_ValidRequest_BroadcastsItemAddedViaSignalR()
+    public async Task Post_AddItemIntent_ValidRequest_BroadcastsItemAddedToHouseholdGroup()
     {
         var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
         _mockCategorization.Setup(s => s.SuggestCategoryAsync("milk")).ReturnsAsync("Dairy");
         _mockCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
         _mockRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>()))
                  .ReturnsAsync((ShoppingItem i) => i);
+        var mockClients = new Mock<IHubClients>();
+        _mockHub.Setup(h => h.Clients).Returns(mockClients.Object);
+        mockClients.Setup(c => c.Group(_householdId.ToString())).Returns(_mockClientProxy.Object);
 
         await _controller.Post(BuildAddItemRequest("milk"));
 
+        mockClients.Verify(c => c.Group(_householdId.ToString()), Times.Once);
         _mockClientProxy.Verify(p =>
             p.SendCoreAsync("ItemAdded", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -162,6 +199,7 @@ public class AlexaControllerTests
 
         var request = new SkillRequest
         {
+            Session = BuildSession(ValidAccessToken),
             Request = new IntentRequest
             {
                 Intent = new Intent
@@ -188,6 +226,7 @@ public class AlexaControllerTests
 
         var request = new SkillRequest
         {
+            Session = BuildSession(ValidAccessToken),
             Request = new IntentRequest
             {
                 Intent = new Intent
@@ -205,7 +244,7 @@ public class AlexaControllerTests
         _mockRepo.Verify(r => r.DeleteAsync(It.IsAny<Guid>()), Times.Never);
     }
 
-    // ── Edit Item (T060) ──────────────────────────────────────────────────────
+    // ── Edit Item ─────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task Post_EditItemIntent_ExistingItem_UpdatesAndBroadcasts()
@@ -218,6 +257,7 @@ public class AlexaControllerTests
 
         var request = new SkillRequest
         {
+            Session = BuildSession(ValidAccessToken),
             Request = new IntentRequest
             {
                 Intent = new Intent
@@ -250,6 +290,7 @@ public class AlexaControllerTests
 
         var request = new SkillRequest
         {
+            Session = BuildSession(ValidAccessToken),
             Request = new IntentRequest
             {
                 Intent = new Intent
@@ -257,7 +298,7 @@ public class AlexaControllerTests
                     Name = "EditItemIntent",
                     Slots = new Dictionary<string, Slot>
                     {
-                        ["item"] = new() { Name = "item", Value = "eggs" }
+                        ["item"] = new() { Name = "eggs" }
                     }
                 },
                 Timestamp = DateTime.UtcNow
@@ -268,5 +309,84 @@ public class AlexaControllerTests
 
         Assert.IsType<OkObjectResult>(result);
         _mockRepo.Verify(r => r.UpdateAsync(It.IsAny<ShoppingItem>()), Times.Never);
+    }
+
+    // ── Unlinked / not-yet-configured accounts (US4) ────────────────────────────
+
+    [Fact]
+    public async Task Post_NoAccessToken_ReturnsLinkAccountCardWithoutTouchingAnyRepository()
+    {
+        var result = await _controller.Post(BuildAddItemRequest("milk", accessToken: null));
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var response = Assert.IsType<SkillResponse>(ok.Value);
+        Assert.IsType<LinkAccountCard>(response.Response.Card);
+        _mockRepo.Verify(r => r.AddAsync(It.IsAny<ShoppingItem>()), Times.Never);
+        _mockDataFactory.Verify(f => f.CreateShoppingListRepository(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Post_UnrecognizedAccessToken_ReturnsLinkAccountCardWithoutTouchingAnyRepository()
+    {
+        _mockAlexaTokens.Setup(t => t.FindByAccessTokenAsync("unrecognized-token")).ReturnsAsync((AlexaOAuthToken?)null);
+
+        var result = await _controller.Post(BuildAddItemRequest("milk", accessToken: "unrecognized-token"));
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var response = Assert.IsType<SkillResponse>(ok.Value);
+        Assert.IsType<LinkAccountCard>(response.Response.Card);
+        _mockDataFactory.Verify(f => f.CreateShoppingListRepository(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Post_LinkedAccountWithNoDesignatedList_ReturnsDistinctPromptNotALinkAccountCard()
+    {
+        const string token = "linked-no-list-token";
+        var userAccountId = Guid.NewGuid();
+        _mockAlexaTokens.Setup(t => t.FindByAccessTokenAsync(token))
+            .ReturnsAsync(new AlexaOAuthToken { Id = Guid.NewGuid(), UserAccountId = userAccountId, AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(userAccountId))
+            .ReturnsAsync(new UserAccount { Id = userAccountId, DesignatedHouseholdId = null });
+
+        var result = await _controller.Post(BuildAddItemRequest("milk", accessToken: token));
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var response = Assert.IsType<SkillResponse>(ok.Value);
+        Assert.Null(response.Response.Card);
+        Assert.IsType<PlainTextOutputSpeech>(response.Response.OutputSpeech);
+        _mockDataFactory.Verify(f => f.CreateShoppingListRepository(It.IsAny<Guid>()), Times.Never);
+    }
+
+    // ── Cross-household isolation (US3) ─────────────────────────────────────────
+
+    [Fact]
+    public async Task Post_TwoDifferentLinkedTokens_ResolveToTheirOwnDistinctHouseholds()
+    {
+        const string secondToken = "second-valid-access-token";
+        var secondHouseholdId = Guid.NewGuid();
+        var secondRepo = new Mock<IShoppingListRepository>();
+        var secondCategoryRepo = new Mock<ICategoryRepository>();
+        var secondUserAccountId = Guid.NewGuid();
+        _mockAlexaTokens.Setup(t => t.FindByAccessTokenAsync(secondToken))
+            .ReturnsAsync(new AlexaOAuthToken { Id = Guid.NewGuid(), UserAccountId = secondUserAccountId, AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(secondUserAccountId))
+            .ReturnsAsync(new UserAccount { Id = secondUserAccountId, DesignatedHouseholdId = secondHouseholdId });
+        _mockDataFactory.Setup(f => f.CreateShoppingListRepository(secondHouseholdId)).Returns(secondRepo.Object);
+        _mockDataFactory.Setup(f => f.CreateCategoryRepository(secondHouseholdId)).Returns(secondCategoryRepo.Object);
+
+        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
+        _mockCategorization.Setup(s => s.SuggestCategoryAsync(It.IsAny<string>())).ReturnsAsync("Dairy");
+        _mockCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
+        secondCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
+        _mockRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>())).ReturnsAsync((ShoppingItem i) => i);
+        secondRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>())).ReturnsAsync((ShoppingItem i) => i);
+
+        await _controller.Post(BuildAddItemRequest("milk", accessToken: ValidAccessToken));
+        await _controller.Post(BuildAddItemRequest("eggs", accessToken: secondToken));
+
+        _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "milk")), Times.Once);
+        _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "eggs")), Times.Never);
+        secondRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "eggs")), Times.Once);
+        secondRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "milk")), Times.Never);
     }
 }

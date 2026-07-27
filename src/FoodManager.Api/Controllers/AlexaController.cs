@@ -18,20 +18,23 @@ public class AlexaController : ControllerBase
     private static readonly Guid UncategorizedId =
         Guid.Parse("00000000-0009-0009-0009-000000000000");
 
-    private readonly IShoppingListRepository _repository;
+    private readonly IHouseholdShoppingDataFactory _dataFactory;
     private readonly IAiCategorizationService _categorizationService;
-    private readonly ICategoryRepository _categoryRepository;
+    private readonly IUserAccountRepository _userAccounts;
+    private readonly IAlexaOAuthTokenRepository _alexaTokens;
     private readonly IHubContext<ShoppingHub> _hubContext;
 
     public AlexaController(
-        IShoppingListRepository repository,
+        IHouseholdShoppingDataFactory dataFactory,
         IAiCategorizationService categorizationService,
-        ICategoryRepository categoryRepository,
+        IUserAccountRepository userAccounts,
+        IAlexaOAuthTokenRepository alexaTokens,
         IHubContext<ShoppingHub> hubContext)
     {
-        _repository = repository;
+        _dataFactory = dataFactory;
         _categorizationService = categorizationService;
-        _categoryRepository = categoryRepository;
+        _userAccounts = userAccounts;
+        _alexaTokens = alexaTokens;
         _hubContext = hubContext;
     }
 
@@ -44,29 +47,57 @@ public class AlexaController : ControllerBase
         if (!AlexaRequestValidator.IsTimestampValid(intentRequest.Timestamp))
             return Ok(BuildSpeechResponse("Sorry, this request has expired. Please try again."));
 
+        // Every add/edit/delete intent resolves to the calling Alexa account's linked household
+        // (contracts/alexa-intents-v2.md) — the two rejection branches (unlinked; linked-but-no-list)
+        // are handled once here, before any repository is touched.
+        var userAccount = await ResolveLinkedUserAccountAsync(skillRequest);
+        if (userAccount is null)
+            return Ok(BuildLinkAccountResponse("You'll need to link your Food Manager account in the Alexa app before I can help with your shopping list."));
+
+        if (userAccount.DesignatedHouseholdId is not Guid householdId)
+            return Ok(BuildSpeechResponse("You're linked, but you haven't chosen a voice list yet. Open the Food Manager app and set one from a list's menu."));
+
+        var repository = _dataFactory.CreateShoppingListRepository(householdId);
+        var categoryRepository = _dataFactory.CreateCategoryRepository(householdId);
+
         return intentRequest.Intent.Name switch
         {
-            "AddItemIntent"    => await HandleAddItemAsync(intentRequest),
-            "EditItemIntent"   => await HandleEditItemAsync(intentRequest),
-            "DeleteItemIntent" => await HandleDeleteItemAsync(intentRequest),
-            _                  => Ok(BuildSpeechResponse("Sorry, I didn't understand that. You can say add, change, or remove an item."))
+            "AddItemIntent" => await HandleAddItemAsync(intentRequest, householdId, repository, categoryRepository),
+            "EditItemIntent" => await HandleEditItemAsync(intentRequest, householdId, repository, categoryRepository),
+            "DeleteItemIntent" => await HandleDeleteItemAsync(intentRequest, householdId, repository),
+            _ => Ok(BuildSpeechResponse("Sorry, I didn't understand that. You can say add, change, or remove an item."))
         };
     }
 
-    private async Task<IActionResult> HandleAddItemAsync(IntentRequest intentRequest)
+    private async Task<UserAccount?> ResolveLinkedUserAccountAsync(SkillRequest skillRequest)
+    {
+        var accessToken = skillRequest.Session?.User?.AccessToken;
+        if (string.IsNullOrWhiteSpace(accessToken))
+            return null;
+
+        var token = await _alexaTokens.FindByAccessTokenAsync(accessToken);
+        if (token is null)
+            return null;
+
+        return await _userAccounts.GetByIdAsync(token.UserAccountId);
+    }
+
+    private async Task<IActionResult> HandleAddItemAsync(
+        IntentRequest intentRequest, Guid householdId, IShoppingListRepository repository, ICategoryRepository categoryRepository)
     {
         var itemName = GetSlotValue(intentRequest, "item");
         if (string.IsNullOrWhiteSpace(itemName))
             return Ok(BuildSpeechResponse("I didn't catch the item name. Please try again."));
 
-        var (item, categoryName) = await CreateItemAsync(itemName, intentRequest);
-        var added = await _repository.AddAsync(item);
-        await BroadcastItemAddedAsync(added, categoryName);
+        var (item, categoryName) = await CreateItemAsync(itemName, intentRequest, categoryRepository);
+        var added = await repository.AddAsync(item);
+        await ShoppingHub.NotifyItemAdded(_hubContext, householdId.ToString(), ToDto(added, categoryName));
 
         return Ok(BuildSpeechResponse($"I've added {itemName} to your shopping list."));
     }
 
-    private async Task<IActionResult> HandleEditItemAsync(IntentRequest intentRequest)
+    private async Task<IActionResult> HandleEditItemAsync(
+        IntentRequest intentRequest, Guid householdId, IShoppingListRepository repository, ICategoryRepository categoryRepository)
     {
         var oldName = GetSlotValue(intentRequest, "item");
         var newName = GetSlotValue(intentRequest, "newItem") ?? oldName;
@@ -74,13 +105,13 @@ public class AlexaController : ControllerBase
         if (string.IsNullOrWhiteSpace(oldName))
             return Ok(BuildSpeechResponse("I didn't catch which item to change. Please try again."));
 
-        var all = await _repository.GetAllAsync();
+        var all = await repository.GetAllAsync();
         var existing = all.FirstOrDefault(i => i.Name.Equals(oldName, StringComparison.OrdinalIgnoreCase));
         if (existing is null)
             return Ok(BuildSpeechResponse($"I couldn't find {oldName} on your shopping list."));
 
         var categoryName = await _categorizationService.SuggestCategoryAsync(newName ?? oldName);
-        var category = await _categoryRepository.GetByNameAsync(categoryName);
+        var category = await categoryRepository.GetByNameAsync(categoryName);
 
         var quantityStr = GetSlotValue(intentRequest, "quantity");
         var unit = GetSlotValue(intentRequest, "unit");
@@ -95,35 +126,36 @@ public class AlexaController : ControllerBase
             UpdatedAt = DateTimeOffset.UtcNow
         };
 
-        var saved = await _repository.UpdateAsync(updated);
+        var saved = await repository.UpdateAsync(updated);
         var dto = ToDto(saved, categoryName);
-        await ShoppingHub.NotifyItemUpdated(_hubContext, dto);
+        await ShoppingHub.NotifyItemUpdated(_hubContext, householdId.ToString(), dto);
 
         return Ok(BuildSpeechResponse($"I've updated {oldName} on your shopping list."));
     }
 
-    private async Task<IActionResult> HandleDeleteItemAsync(IntentRequest intentRequest)
+    private async Task<IActionResult> HandleDeleteItemAsync(
+        IntentRequest intentRequest, Guid householdId, IShoppingListRepository repository)
     {
         var itemName = GetSlotValue(intentRequest, "item");
         if (string.IsNullOrWhiteSpace(itemName))
             return Ok(BuildSpeechResponse("I didn't catch which item to remove. Please try again."));
 
-        var all = await _repository.GetAllAsync();
+        var all = await repository.GetAllAsync();
         var existing = all.FirstOrDefault(i => i.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase));
         if (existing is null)
             return Ok(BuildSpeechResponse($"I couldn't find {itemName} on your shopping list."));
 
-        await _repository.DeleteAsync(existing.Id);
-        await ShoppingHub.NotifyItemDeleted(_hubContext, existing.Id);
+        await repository.DeleteAsync(existing.Id);
+        await ShoppingHub.NotifyItemDeleted(_hubContext, householdId.ToString(), existing.Id);
 
         return Ok(BuildSpeechResponse($"I've removed {itemName} from your shopping list."));
     }
 
     private async Task<(ShoppingItem Item, string CategoryName)> CreateItemAsync(
-        string itemName, IntentRequest intentRequest)
+        string itemName, IntentRequest intentRequest, ICategoryRepository categoryRepository)
     {
         var categoryName = await _categorizationService.SuggestCategoryAsync(itemName);
-        var category = await _categoryRepository.GetByNameAsync(categoryName);
+        var category = await categoryRepository.GetByNameAsync(categoryName);
 
         decimal? quantity = null;
         if (decimal.TryParse(GetSlotValue(intentRequest, "quantity"), out var qty))
@@ -141,12 +173,6 @@ public class AlexaController : ControllerBase
         };
 
         return (item, categoryName);
-    }
-
-    private async Task BroadcastItemAddedAsync(ShoppingItem item, string categoryName)
-    {
-        var dto = ToDto(item, categoryName);
-        await ShoppingHub.NotifyItemAdded(_hubContext, dto);
     }
 
     private static ShoppingItemDto ToDto(ShoppingItem item, string categoryName) =>
@@ -172,4 +198,7 @@ public class AlexaController : ControllerBase
                 ShouldEndSession = endSession
             }
         };
+
+    private static SkillResponse BuildLinkAccountResponse(string text) =>
+        ResponseBuilder.TellWithLinkAccountCard(text);
 }

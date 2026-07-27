@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../models/google_account.dart';
 import '../services/app_services.dart';
+import '../services/household_repository.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import 'join_household_sheet.dart';
@@ -22,6 +24,9 @@ class _SettingsPageState extends State<SettingsPage> {
   String _version = '';
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
   ListItemSize _listItemSize = ListItemSize.medium;
+  GoogleAccount? _googleAccount;
+  VoiceLinkStatus? _voiceLinkStatus;
+  bool _alexaBusy = false;
 
   @override
   void initState() {
@@ -41,6 +46,60 @@ class _SettingsPageState extends State<SettingsPage> {
       _autoDeleteMinutes = autoDelete;
       _listItemSize = itemSize;
     });
+    await _loadAlexaStatus();
+  }
+
+  Future<void> _loadAlexaStatus() async {
+    final GoogleAccount? account = widget.services.googleSignInService.currentAccount;
+    VoiceLinkStatus? status;
+    if (account != null) {
+      final String? idToken = await widget.services.googleSignInService.idToken();
+      if (idToken != null) {
+        status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _googleAccount = account;
+      _voiceLinkStatus = status;
+    });
+  }
+
+  Future<void> _signIn() async {
+    setState(() => _alexaBusy = true);
+    await widget.services.googleSignInService.signIn();
+    await _loadAlexaStatus();
+    if (mounted) {
+      setState(() => _alexaBusy = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    setState(() => _alexaBusy = true);
+    await widget.services.googleSignInService.signOut();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _googleAccount = null;
+      _voiceLinkStatus = null;
+      _alexaBusy = false;
+    });
+  }
+
+  Future<void> _disconnectAlexa() async {
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    if (idToken == null) {
+      return;
+    }
+    setState(() => _alexaBusy = true);
+    await widget.services.householdRepository.disconnectAlexa(idToken);
+    await _loadAlexaStatus();
+    if (mounted) {
+      setState(() => _alexaBusy = false);
+    }
   }
 
   Future<void> _selectAutoDelete(AutoDeleteMinutes value) async {
@@ -78,6 +137,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               ),
             ),
+            const SizedBox(height: 28),
+            _alexaSection(),
             const SizedBox(height: 28),
             _section(
               eyebrow: 'ABOUT',
@@ -133,6 +194,60 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Google sign-in + Alexa voice-list status (spec 007). Signing in itself
+  /// doesn't choose a voice list — that's done per-list from a list's own
+  /// actions sheet (FR-002); this section shows whichever list is currently
+  /// designated, if any, and lets the user disconnect Alexa (FR-008).
+  Widget _alexaSection() {
+    final GoogleAccount? account = _googleAccount;
+    return _section(
+      eyebrow: 'ALEXA',
+      description: account == null
+          ? 'Sign in with Google to link an Amazon Alexa account to one of your lists.'
+          : null,
+      child: _Card(
+        children: <Widget>[
+          if (account == null)
+            _SelectableRow(
+              label: 'Sign in with Google',
+              selected: false,
+              showTopBorder: false,
+              onTap: _alexaBusy ? () {} : _signIn,
+            )
+          else ...<Widget>[
+            _Row(label: 'Signed in as', trailing: Text(account.email, style: const TextStyle(color: AppColors.textMuted, fontSize: 13))),
+            if (_voiceLinkStatus?.designatedListName != null)
+              _Row(
+                label: 'Voice list',
+                trailing: Text(_voiceLinkStatus!.designatedListName!, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                child: Text(
+                  "Open a list's menu and choose \"Set as Alexa voice list\" to enable voice control.",
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                ),
+              ),
+            if (_voiceLinkStatus?.alexaLinked ?? false)
+              _SelectableRow(
+                label: 'Disconnect Alexa',
+                selected: false,
+                showTopBorder: true,
+                onTap: _alexaBusy ? () {} : _disconnectAlexa,
+              ),
+            _SelectableRow(
+              label: 'Sign out',
+              selected: false,
+              showTopBorder: true,
+              onTap: _alexaBusy ? () {} : _signOut,
+            ),
+          ],
+        ],
       ),
     );
   }

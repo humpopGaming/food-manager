@@ -23,12 +23,19 @@ Future<void> showListActionsSheet(
   required Future<InviteResult> Function(String inviteeLabel) generateInvite,
   required Future<void> Function() delete,
   required Future<void> Function(DuplicateListMode mode) duplicate,
+  bool isSignedIn = false,
+  Future<void> Function()? designateVoiceList,
 }) async {
   final String? action = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (_) => ListActionsSheet(currentName: currentName, isOwner: isOwner, rename: rename),
+    builder: (_) => ListActionsSheet(
+      currentName: currentName,
+      isOwner: isOwner,
+      rename: rename,
+      isSignedIn: isSignedIn,
+    ),
   );
   if (!context.mounted) {
     return;
@@ -40,6 +47,8 @@ Future<void> showListActionsSheet(
     if (mode != null) {
       await duplicate(mode);
     }
+  } else if (action == 'designateVoiceList') {
+    await designateVoiceList?.call();
   } else if (action == 'delete') {
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -70,12 +79,14 @@ class ListActionsSheet extends StatefulWidget {
     required this.currentName,
     required this.isOwner,
     required this.rename,
+    this.isSignedIn = false,
     super.key,
   });
 
   final String currentName;
   final bool isOwner;
   final Future<void> Function(String name) rename;
+  final bool isSignedIn;
 
   @override
   State<ListActionsSheet> createState() => _ListActionsSheetState();
@@ -194,6 +205,11 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
                 onPressed: () => Navigator.of(context).pop('share'),
                 child: const Text('Share list'),
               ),
+              if (widget.isSignedIn)
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop('designateVoiceList'),
+                  child: const Text('Set as Alexa voice list'),
+                ),
               TextButton(
                 onPressed: () => Navigator.of(context).pop('delete'),
                 child: const Text('Delete list', style: TextStyle(color: AppColors.danger)),
