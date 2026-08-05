@@ -9,9 +9,13 @@ void main() {
     WidgetTester tester, {
     required Future<void> Function(String name) rename,
     bool isOwner = true,
+    bool isSignedIn = false,
     Future<InviteResult> Function(String inviteeLabel)? generateInvite,
     Future<void> Function()? delete,
     Future<void> Function(DuplicateListMode mode)? duplicate,
+    Future<void> Function()? designateVoiceList,
+    bool isDesignatedVoiceList = false,
+    Future<void> Function()? unlinkVoiceList,
   }) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -22,11 +26,15 @@ void main() {
                 context,
                 currentName: 'My List',
                 isOwner: isOwner,
+                isSignedIn: isSignedIn,
+                isDesignatedVoiceList: isDesignatedVoiceList,
                 rename: rename,
                 generateInvite:
                     generateInvite ?? (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()),
                 delete: delete ?? () async {},
                 duplicate: duplicate ?? (DuplicateListMode _) async {},
+                designateVoiceList: designateVoiceList,
+                unlinkVoiceList: unlinkVoiceList,
               ),
               child: const Text('open'),
             ),
@@ -133,6 +141,68 @@ void main() {
     expect(find.text('Share list'), findsNothing);
     expect(find.text('Delete list'), findsNothing);
     expect(find.text('Duplicate list'), findsOneWidget);
+  });
+
+  testWidgets('"Set as Alexa voice list" is hidden when signed out, even for an owner', (tester) async {
+    await pumpSheet(tester, rename: (_) async {}, isOwner: true, isSignedIn: false);
+
+    expect(find.text('Set as Alexa voice list'), findsNothing);
+  });
+
+  testWidgets('"Set as Alexa voice list" is hidden for a non-owner, even when signed in', (tester) async {
+    await pumpSheet(tester, rename: (_) async {}, isOwner: false, isSignedIn: true);
+
+    expect(find.text('Set as Alexa voice list'), findsNothing);
+  });
+
+  testWidgets('"Set as Alexa voice list" is shown for a signed-in owner and calls the callback', (tester) async {
+    bool designateCalled = false;
+    await pumpSheet(
+      tester,
+      rename: (_) async {},
+      isOwner: true,
+      isSignedIn: true,
+      designateVoiceList: () async => designateCalled = true,
+    );
+
+    expect(find.text('Set as Alexa voice list'), findsOneWidget);
+    await tester.tap(find.text('Set as Alexa voice list'));
+    await tester.pumpAndSettle();
+
+    expect(designateCalled, isTrue);
+  });
+
+  testWidgets('shows "Unlink Alexa voice list" instead when this list is already designated', (tester) async {
+    await pumpSheet(
+      tester,
+      rename: (_) async {},
+      isOwner: true,
+      isSignedIn: true,
+      isDesignatedVoiceList: true,
+    );
+
+    expect(find.text('Set as Alexa voice list'), findsNothing);
+    expect(find.text('Unlink Alexa voice list'), findsOneWidget);
+  });
+
+  testWidgets('"Unlink Alexa voice list" calls the unlink callback, not designate', (tester) async {
+    bool unlinkCalled = false;
+    bool designateCalled = false;
+    await pumpSheet(
+      tester,
+      rename: (_) async {},
+      isOwner: true,
+      isSignedIn: true,
+      isDesignatedVoiceList: true,
+      designateVoiceList: () async => designateCalled = true,
+      unlinkVoiceList: () async => unlinkCalled = true,
+    );
+
+    await tester.tap(find.text('Unlink Alexa voice list'));
+    await tester.pumpAndSettle();
+
+    expect(unlinkCalled, isTrue);
+    expect(designateCalled, isFalse);
   });
 
   testWidgets('choosing Duplicate opens the mode picker and duplicates in the chosen mode', (tester) async {

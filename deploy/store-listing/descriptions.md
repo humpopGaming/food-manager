@@ -1,0 +1,23 @@
+# Play Store listing copy
+
+## Short description (72/80 chars)
+
+Shopping lists with on-device AI categorization and Alexa voice support.
+
+## Full description
+
+Food Manager is a shopping list app built for speed and privacy.
+
+• On-device AI categorization — items you add are automatically sorted into your own categories using on-device machine learning. Nothing leaves your phone for this.
+• Multiple lists — keep separate lists for different shops, trips, or purposes.
+• Share a list — invite others to a shared list using a one-time code, so everyone stays in sync.
+• Alexa integration — optionally link your account to add items to your shopping list by voice using your Alexa devices.
+• Local-first — your list works fully offline; only sharing and Alexa linking need a connection.
+
+No ads. No account required unless you choose to share a list or link Alexa.
+
+## Privacy policy URL
+
+https://app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net/privacy-policy.html
+
+(requires `src/FoodManager.Api/wwwroot/privacy-policy.html` to be deployed — see deploy-api.ps1 / the deploy-api.yml GitHub Actions workflow)

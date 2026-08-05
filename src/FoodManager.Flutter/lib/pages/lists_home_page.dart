@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
+import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/list_repository.dart' show DuplicateListMode;
 import '../theme.dart';
 import 'list_actions_sheet.dart';
@@ -96,16 +97,64 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
   Future<void> _openActions(ShoppingList list) async {
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;
+    final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
+
+    // Fetched fresh on every open (not cached in page state) so it can't go stale after
+    // designating/unlinking from a different list's sheet in the same session.
+    bool isDesignatedVoiceList = false;
+    if (isSignedIn && list.householdId != null) {
+      final String? idToken = await widget.services.googleSignInService.idToken();
+      if (idToken != null) {
+        final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
+        isDesignatedVoiceList = status.designatedHouseholdId == list.householdId;
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+
     await showListActionsSheet(
       context,
       currentName: list.name,
       isOwner: list.isOwnedByDevice(deviceId),
+      isSignedIn: isSignedIn,
+      isDesignatedVoiceList: isDesignatedVoiceList,
       rename: (String name) => widget.services.listRepository.rename(list.id, name),
       generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
       delete: () => _deleteList(list),
       duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
+      designateVoiceList: isSignedIn ? () => _designateVoiceList(list) : null,
+      unlinkVoiceList: isSignedIn ? () => _unlinkVoiceList(list) : null,
     );
     await _load();
+  }
+
+  Future<void> _designateVoiceList(ShoppingList list) async {
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    if (idToken == null || !mounted) {
+      return;
+    }
+    await widget.services.householdRepository.designateVoiceList(idToken, list.id);
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('"${list.name}" is now your Alexa voice list.')),
+    );
+  }
+
+  Future<void> _unlinkVoiceList(ShoppingList list) async {
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    if (idToken == null || !mounted) {
+      return;
+    }
+    await widget.services.householdRepository.unlinkVoiceList(idToken);
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('"${list.name}" is no longer your Alexa voice list.')),
+    );
   }
 
   Future<void> _deleteList(ShoppingList list) async {
