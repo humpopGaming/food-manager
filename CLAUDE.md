@@ -49,3 +49,7 @@ This repo follows a spec-driven workflow (spec-kit: `.specify/`, `specs/00N-*/{s
 - **YAGNI**: no dependencies or abstractions without a present, concrete need.
 
 When starting a new feature, follow the existing `specs/00N-feature-name/` pattern (spec.md → plan.md → tasks.md) rather than inventing a different structure.
+
+## Worktree workflow
+
+Start each new, distinct piece of work (a new feature, bug fix, or unrelated task) in its own git worktree: call `EnterWorktree` before making any changes, unless the session is already inside a worktree. Don't create a new worktree for follow-up requests on work already in progress in the current session — only for the first request of a new task. Worktrees for this repo live in the sibling `food-manager.worktrees/` directory, not `.claude/worktrees/`.
