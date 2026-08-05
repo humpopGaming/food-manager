@@ -1,0 +1,1 @@
+keystore location: Documents\HumpopGaming\Food Manager\upload-keystore.jks
