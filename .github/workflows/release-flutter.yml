@@ -4,11 +4,7 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 'Release tag (e.g. v0.1.001) — required for manual runs'
-        required: true
+  workflow_dispatch: {}
 
 permissions:
   contents: write
@@ -21,6 +17,22 @@ jobs:
         working-directory: src/FoodManager.Flutter
     steps:
       - uses: actions/checkout@v7
+
+      - name: Determine and verify release tag
+        id: tag
+        run: |
+          pubspec_version=$(grep -m1 '^version:' pubspec.yaml | sed 's/^version:[[:space:]]*//' | tr -d '\r')
+          derived_tag="v${pubspec_version}"
+
+          if [ "${{ github.event_name }}" = "push" ]; then
+            pushed_tag="${GITHUB_REF_NAME}"
+            if [ "$pushed_tag" != "$derived_tag" ]; then
+              echo "::error::Pushed tag '$pushed_tag' does not match pubspec.yaml version '$pubspec_version' (expected tag '$derived_tag'). Update pubspec.yaml or push the matching tag."
+              exit 1
+            fi
+          fi
+
+          echo "tag=${derived_tag}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -55,15 +67,6 @@ jobs:
 
       - name: Build release AAB
         run: flutter build appbundle --release
-
-      - name: Determine release tag
-        id: tag
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
