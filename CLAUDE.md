@@ -30,7 +30,7 @@ Run on the Android emulator (`FoodManager_API35` AVD):
 
 Release: `./deploy/deploy-all.ps1` runs `dotnet test`/`flutter test`, and on success deploys `FoodManager.Api` to Azure (`deploy/deploy-api.ps1`) and builds the signed Flutter release AAB (`build/app/outputs/bundle/release/app-release.aab`, requires `src/FoodManager.Flutter/android/key.properties`, gitignored). Play Store upload itself is still manual via the Play Console — not automated. `-SkipApiDeploy` / `-SkipFlutterBuild` run just one half.
 
-CI (`.github/workflows/pr-check.yml`) currently builds/tests only `tests/FoodManager.Api.Tests` on `ubuntu-latest` — Flutter is not yet wired into CI, and there is no release workflow publishing to the Play Store today; treat both as known gaps, not documented behavior.
+CI (`.github/workflows/pr-check.yml`) on PRs builds/tests only `tests/FoodManager.Api.Tests` on `ubuntu-latest` — Flutter is not yet wired into that PR check, treat it as a known gap. `.github/workflows/release-flutter.yml` runs on pushed `v*` tags (or manual `workflow_dispatch`): it runs `flutter test`, builds the signed release AAB, and publishes it as a GitHub Release asset — signing uses the `ANDROID_KEYSTORE_BASE64`/`ANDROID_KEY_ALIAS`/`ANDROID_KEY_PASSWORD`/`ANDROID_STORE_PASSWORD` repo secrets (mirroring `android/key.properties`, gitignored, used for local builds). Play Store upload itself is still manual via the Play Console — this workflow only gets the AAB onto the GitHub Releases page, it does not publish to the store.
 
 ## Architecture
 
