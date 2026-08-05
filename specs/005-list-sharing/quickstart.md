@@ -1,6 +1,6 @@
 # Quickstart: Validating List Sharing End-to-End
 
-Manual validation using two Android emulators (or one emulator + one physical device) against a locally-run `FoodManager.Api`, following this repo's existing `run.ps1`/`deploy-flutter.ps1` workflow.
+Manual validation using two Android emulators (or one emulator + one physical device) against a locally-run `FoodManager.Api`, following this repo's existing `deploy/run.ps1`/`deploy/deploy-flutter.ps1` workflow.
 
 ## Setup
 

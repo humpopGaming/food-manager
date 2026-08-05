@@ -165,4 +165,27 @@ void main() {
 
     await server.close(force: true);
   });
+
+  test('unlinkVoiceList posts the googleIdToken to the voice-list endpoint', () async {
+    Map<String, dynamic>? receivedBody;
+    String? receivedPath;
+    String? receivedMethod;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      receivedBody = body;
+      receivedPath = request.uri.path;
+      receivedMethod = request.method;
+      request.response.statusCode = 204;
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+
+    await withRealHttp(() => repo.unlinkVoiceList('id-token'));
+
+    expect(receivedMethod, 'DELETE');
+    expect(receivedPath, '/users/me/voice-list');
+    expect(receivedBody!['googleIdToken'], 'id-token');
+
+    await server.close(force: true);
+  });
 }

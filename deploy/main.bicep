@@ -5,7 +5,7 @@
 // template only adds the App Service Plan + Web App needed to actually host
 // the API, wiring its telemetry into the resource that's already there.
 //
-// Run via ../deploy-api.ps1, not directly — that script also builds/publishes
+// Run via ./deploy-api.ps1, not directly — that script also builds/publishes
 // the app and applies secret app settings that deliberately aren't parameters
 // here (see the script for why).
 
@@ -25,6 +25,22 @@ param baseName string = 'foodmanager'
 
 @description('Environment/deployment slot label, matching this project\'s existing rg-foodmanager-prod-uksouth / appi-foodmanager-prod-uksouth naming convention.')
 param envLabel string = 'prod'
+
+@description('OAuth secrets, declared as parameters (not hardcoded) so every redeploy explicitly carries them forward. Nested resource properties like siteConfig.appSettings are replaced wholesale on each deployment, not merged — anything set out-of-band via `az webapp config appsettings set` and left undeclared here gets silently wiped on the next `az deployment group create`. deploy-api.ps1 resolves these from env vars, the already-deployed value, or an interactive prompt before passing them in, so a redeploy without new values just re-applies what was already there.')
+@secure()
+param googleClientId string = ''
+
+@secure()
+param googleClientSecret string = ''
+
+@secure()
+param alexaOAuthClientId string = ''
+
+@secure()
+param alexaOAuthClientSecret string = ''
+
+@secure()
+param alexaSkillId string = ''
 
 var uniqueSuffix = uniqueString(resourceGroup().id)
 var regionLabel = replace(toLower(location), ' ', '')
@@ -87,6 +103,26 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'WEBSITE_RUN_FROM_PACKAGE'
           value: '1'
+        }
+        {
+          name: 'GoogleSignIn__ClientId'
+          value: googleClientId
+        }
+        {
+          name: 'GoogleSignIn__ClientSecret'
+          value: googleClientSecret
+        }
+        {
+          name: 'Alexa__OAuthClientId'
+          value: alexaOAuthClientId
+        }
+        {
+          name: 'Alexa__OAuthClientSecret'
+          value: alexaOAuthClientSecret
+        }
+        {
+          name: 'Alexa__SkillId'
+          value: alexaSkillId
         }
       ]
     }

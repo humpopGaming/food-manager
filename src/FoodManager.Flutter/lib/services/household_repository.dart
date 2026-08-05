@@ -127,6 +127,13 @@ class HouseholdRepository {
     await _send('DELETE', '$_baseUrl/users/me/alexa-link', body: <String, dynamic>{'googleIdToken': googleIdToken});
   }
 
+  /// Unlinks whichever list is currently the Alexa voice list, without disconnecting the Alexa
+  /// OAuth link itself (that's [disconnectAlexa]) — goes back to "linked, no list yet" (FR-016)
+  /// rather than forcing a full reconnect. Idempotent.
+  Future<void> unlinkVoiceList(String googleIdToken) async {
+    await _send('DELETE', '$_baseUrl/users/me/voice-list', body: <String, dynamic>{'googleIdToken': googleIdToken});
+  }
+
   Map<String, dynamic> _itemDto(ShoppingItem item, Map<String, String> categoryNames) => <String, dynamic>{
         'id': item.id,
         'name': item.name,
@@ -178,4 +185,7 @@ class HouseholdRequestException implements Exception {
   HouseholdRequestException({required this.statusCode, required this.body});
   final int statusCode;
   final String body;
+
+  @override
+  String toString() => 'HouseholdRequestException($statusCode): $body';
 }

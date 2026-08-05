@@ -1,5 +1,6 @@
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-$flutterProject = "src\FoodManager.Flutter"
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$flutterProject = Join-Path $repoRoot "src\FoodManager.Flutter"
 $apk = "$flutterProject\build\app\outputs\flutter-apk\app-debug.apk"
 $packageId = "com.humpopgaming.foodmanager"
 

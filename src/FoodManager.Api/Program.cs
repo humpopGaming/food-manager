@@ -3,17 +3,26 @@ using FoodManager.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Explicit URLs (no launchSettings.json in this project) — https uses the local
-// ASP.NET Core dev cert (`dotnet dev-certs https --trust`), picked up automatically
-// by Kestrel since no certificate is configured explicitly.
-builder.WebHost.UseUrls("http://localhost:5000", "https://localhost:5001");
+// Explicit URLs only for local dev (no launchSettings.json in this project) — https uses
+// the local ASP.NET Core dev cert (`dotnet dev-certs https --trust`), picked up automatically
+// by Kestrel since no certificate is configured explicitly. In Production (Azure App Service),
+// no dev cert exists, so this must NOT run there — the platform sets ASPNETCORE_URLS itself,
+// binding plain HTTP on the assigned port; Azure's front end terminates the public HTTPS.
+if (builder.Environment.IsDevelopment())
+{
+    builder.WebHost.UseUrls("http://localhost:5000", "https://localhost:5001");
+}
 
 // ── Services ──────────────────────────────────────────────────────────────────
 
 // camelCase to match contracts/household-invites-api.md and household-sync-api.md, and the
 // Flutter client's JSON parsing — Newtonsoft's own default is PascalCase, unlike
 // System.Text.Json's built-in MVC formatter.
-builder.Services.AddControllers().AddNewtonsoftJson(options =>
+// AddControllersAsServices() is required for OAuthController's explicit DI registration
+// below (`builder.Services.AddScoped<OAuthController>(...)`) to actually take effect —
+// without it, MVC's default controller activator ignores that registration and falls back
+// to its own constructor-injection, which can't resolve OAuthController's bare `string` params.
+builder.Services.AddControllers().AddControllersAsServices().AddNewtonsoftJson(options =>
     options.SerializerSettings.ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver());
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -153,6 +162,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("MauiPolicy");
+app.UseStaticFiles();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ShoppingHub>("/hubs/shopping");

@@ -24,7 +24,9 @@ Future<void> showListActionsSheet(
   required Future<void> Function() delete,
   required Future<void> Function(DuplicateListMode mode) duplicate,
   bool isSignedIn = false,
+  bool isDesignatedVoiceList = false,
   Future<void> Function()? designateVoiceList,
+  Future<void> Function()? unlinkVoiceList,
 }) async {
   final String? action = await showModalBottomSheet<String>(
     context: context,
@@ -35,6 +37,7 @@ Future<void> showListActionsSheet(
       isOwner: isOwner,
       rename: rename,
       isSignedIn: isSignedIn,
+      isDesignatedVoiceList: isDesignatedVoiceList,
     ),
   );
   if (!context.mounted) {
@@ -49,6 +52,8 @@ Future<void> showListActionsSheet(
     }
   } else if (action == 'designateVoiceList') {
     await designateVoiceList?.call();
+  } else if (action == 'unlinkVoiceList') {
+    await unlinkVoiceList?.call();
   } else if (action == 'delete') {
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -80,6 +85,7 @@ class ListActionsSheet extends StatefulWidget {
     required this.isOwner,
     required this.rename,
     this.isSignedIn = false,
+    this.isDesignatedVoiceList = false,
     super.key,
   });
 
@@ -87,6 +93,7 @@ class ListActionsSheet extends StatefulWidget {
   final bool isOwner;
   final Future<void> Function(String name) rename;
   final bool isSignedIn;
+  final bool isDesignatedVoiceList;
 
   @override
   State<ListActionsSheet> createState() => _ListActionsSheetState();
@@ -207,8 +214,10 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
               ),
               if (widget.isSignedIn)
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop('designateVoiceList'),
-                  child: const Text('Set as Alexa voice list'),
+                  onPressed: () => Navigator.of(context).pop(
+                    widget.isDesignatedVoiceList ? 'unlinkVoiceList' : 'designateVoiceList',
+                  ),
+                  child: Text(widget.isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list'),
                 ),
               TextButton(
                 onPressed: () => Navigator.of(context).pop('delete'),

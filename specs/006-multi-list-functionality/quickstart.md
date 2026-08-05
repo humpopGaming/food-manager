@@ -5,7 +5,7 @@ Manual validation using the `FoodManager_API35` emulator (single device for Stor
 ## Setup
 
 1. Start `FoodManager.Api` locally (`dotnet run` from `src/FoodManager.Api`).
-2. Boot the `FoodManager_API35` emulator via `./run.ps1`, or `./deploy-flutter.ps1` if it's already running.
+2. Boot the `FoodManager_API35` emulator via `./deploy/run.ps1`, or `./deploy/deploy-flutter.ps1` if it's already running.
 3. For Stories 7-9, boot a second emulator/device with its own separate install.
 
 ## Story: Fresh install default list (FR-023, SC-009)

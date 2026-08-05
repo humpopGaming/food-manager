@@ -56,6 +56,14 @@ public class SqliteUserAccountRepository : IUserAccountRepository
             householdId, userAccountId);
     }
 
+    public async Task ClearDesignatedHouseholdAsync(Guid userAccountId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync(
+            "UPDATE UserAccount SET DesignatedHouseholdId = NULL WHERE Id = ?",
+            userAccountId);
+    }
+
     private async Task EnsureInitialisedAsync()
     {
         if (_initialised) return;

@@ -38,6 +38,16 @@ Disconnects the signed-in user's Alexa link (FR-008).
 
 **Response**: `204 No Content`.
 
+## `DELETE /users/me/voice-list`
+
+Unlinks whichever list is currently designated as the Alexa voice list, without disconnecting the Alexa OAuth link itself (that's `DELETE /users/me/alexa-link`, above). Lets the user go back to "linked, no list yet" (FR-016) instead of forcing a full reconnect.
+
+**Body**: `{ "googleIdToken": "…" }`
+
+**Behavior**: Validate token → resolve `UserAccount` → set `DesignatedHouseholdId = null`. Idempotent (no error if nothing was designated).
+
+**Response**: `204 No Content`.
+
 ## `GET /users/me`
 
 Read-only status check, used by `settings_page.dart` to render the "ALEXA" section (signed-in email, whether a list is designated, whether an Alexa account is currently linked).

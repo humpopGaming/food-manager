@@ -14,4 +14,8 @@ public interface IUserAccountRepository
     /// <summary>Sets or overwrites which household this account's voice commands target
     /// (spec 007, FR-002/FR-009).</summary>
     Task SetDesignatedHouseholdAsync(Guid userAccountId, Guid householdId);
+
+    /// <summary>Clears the designated household (unlinking a list as the Alexa voice list without
+    /// disconnecting the Alexa OAuth link itself — that's <c>DELETE /users/me/alexa-link</c>).</summary>
+    Task ClearDesignatedHouseholdAsync(Guid userAccountId);
 }

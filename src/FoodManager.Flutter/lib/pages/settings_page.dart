@@ -69,10 +69,17 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _signIn() async {
     setState(() => _alexaBusy = true);
-    await widget.services.googleSignInService.signIn();
-    await _loadAlexaStatus();
-    if (mounted) {
-      setState(() => _alexaBusy = false);
+    try {
+      await widget.services.googleSignInService.signIn();
+      await _loadAlexaStatus();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Sign-in failed: $e')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _alexaBusy = false);
+      }
     }
   }
 
@@ -116,6 +123,10 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.appBackground,
+      appBar: AppBar(
+        backgroundColor: AppColors.appBackground,
+        title: const Text('Settings'),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),

@@ -131,7 +131,9 @@
       "PowerShell(& .specify/scripts/powershell/check-prerequisites.ps1 -Json -PathsOnly)",
       "PowerShell(& .specify/scripts/powershell/setup-plan.ps1 -Json)",
       "Bash(awk -F'T0' '{print $2}')",
-      "Bash(awk '{print $1}')"
+      "Bash(awk '{print $1}')",
+      "Bash(cd /tmp/webapp-logs *)",
+      "Read(//tmp/**)"
     ],
     "additionalDirectories": [
       "C:\\",

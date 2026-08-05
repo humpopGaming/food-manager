@@ -24,9 +24,11 @@ Flutter app (`src/FoodManager.Flutter`) is a standard Flutter project — `flutt
 
 Run on the Android emulator (`FoodManager_API35` AVD):
 ```powershell
-./run.ps1             # boots emulator if needed, then builds/installs/launches the Flutter app
-./deploy-flutter.ps1  # build + install + launch only, assumes emulator already running
+./deploy/run.ps1             # boots emulator if needed, then builds/installs/launches the Flutter app
+./deploy/deploy-flutter.ps1  # build + install + launch only, assumes emulator already running
 ```
+
+Release: `./deploy/deploy-all.ps1` runs `dotnet test`/`flutter test`, and on success deploys `FoodManager.Api` to Azure (`deploy/deploy-api.ps1`) and builds the signed Flutter release AAB (`build/app/outputs/bundle/release/app-release.aab`, requires `src/FoodManager.Flutter/android/key.properties`, gitignored). Play Store upload itself is still manual via the Play Console — not automated. `-SkipApiDeploy` / `-SkipFlutterBuild` run just one half.
 
 CI (`.github/workflows/pr-check.yml`) currently builds/tests only `tests/FoodManager.Api.Tests` on `ubuntu-latest` — Flutter is not yet wired into CI, and there is no release workflow publishing to the Play Store today; treat both as known gaps, not documented behavior.
 

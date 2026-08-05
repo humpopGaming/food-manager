@@ -40,6 +40,7 @@ public class UserAccountsController : ControllerBase
     private readonly IHouseholdShoppingDataFactory _dataFactory;
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
+    private readonly ILogger<UserAccountsController> _logger;
 
     public UserAccountsController(
         IUserAccountRepository userAccounts,
@@ -47,7 +48,8 @@ public class UserAccountsController : ControllerBase
         IMembershipRepository memberships,
         IHouseholdShoppingDataFactory dataFactory,
         IGoogleIdentityService googleIdentity,
-        IAlexaOAuthTokenRepository alexaTokens)
+        IAlexaOAuthTokenRepository alexaTokens,
+        ILogger<UserAccountsController> logger)
     {
         _userAccounts = userAccounts;
         _households = households;
@@ -55,6 +57,7 @@ public class UserAccountsController : ControllerBase
         _dataFactory = dataFactory;
         _googleIdentity = googleIdentity;
         _alexaTokens = alexaTokens;
+        _logger = logger;
     }
 
     [HttpPost("/users/me/voice-list")]
@@ -127,6 +130,19 @@ public class UserAccountsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Unlinks whichever list is currently designated as the Alexa voice list, without
+    /// disconnecting the Alexa OAuth link itself (that's <see cref="DisconnectAlexa"/>) — lets the
+    /// user go back to "linked, no list yet" (FR-016) rather than forcing a full reconnect.</summary>
+    [HttpDelete("/users/me/voice-list")]
+    public async Task<IActionResult> UnlinkVoiceList([FromBody] DisconnectAlexaRequest request)
+    {
+        var (account, unauthorized) = await ResolveAccountAsync(request.GoogleIdToken);
+        if (unauthorized is not null) return unauthorized;
+
+        await _userAccounts.ClearDesignatedHouseholdAsync(account!.Id);
+        return NoContent();
+    }
+
     private async Task<(FoodManager.Shared.Models.UserAccount? Account, IActionResult? Unauthorized)> ResolveAccountAsync(string? googleIdToken)
     {
         if (string.IsNullOrWhiteSpace(googleIdToken))
@@ -140,8 +156,9 @@ public class UserAccountsController : ControllerBase
             var account = await _userAccounts.GetOrCreateByGoogleSubjectAsync(subject, email, name);
             return (account, null);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Google ID token validation failed.");
             return (null, Problem(title: "Invalid or expired googleIdToken.", statusCode: StatusCodes.Status401Unauthorized));
         }
     }

@@ -4,6 +4,7 @@ using FoodManager.Shared.Dtos;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -34,7 +35,8 @@ public class UserAccountsControllerTests
             _mockMemberships.Object,
             _mockDataFactory.Object,
             _mockGoogleIdentity.Object,
-            _mockAlexaTokens.Object);
+            _mockAlexaTokens.Object,
+            NullLogger<UserAccountsController>.Instance);
     }
 
     private void SetUpValidToken(string idToken, string subject, string email, string name) =>
@@ -282,5 +284,46 @@ public class UserAccountsControllerTests
         Assert.IsType<NoContentResult>(result);
         _mockAlexaTokens.Verify(t => t.RevokeAllForAccountAsync(account.Id), Times.Once);
         _mockUserAccounts.Verify(u => u.SetDesignatedHouseholdAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+    }
+
+    // ── DELETE /users/me/voice-list ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task UnlinkVoiceList_DesignatedList_ClearsDesignationAndLeavesAlexaLinkUntouched()
+    {
+        SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1", DesignatedHouseholdId = Guid.NewGuid() };
+        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
+
+        var result = await _controller.UnlinkVoiceList(new DisconnectAlexaRequest { GoogleIdToken = "good-token" });
+
+        Assert.IsType<NoContentResult>(result);
+        _mockUserAccounts.Verify(u => u.ClearDesignatedHouseholdAsync(account.Id), Times.Once);
+        _mockAlexaTokens.Verify(t => t.RevokeAllForAccountAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UnlinkVoiceList_NothingDesignated_IsIdempotent()
+    {
+        SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1", DesignatedHouseholdId = null };
+        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
+
+        var result = await _controller.UnlinkVoiceList(new DisconnectAlexaRequest { GoogleIdToken = "good-token" });
+
+        Assert.IsType<NoContentResult>(result);
+        _mockUserAccounts.Verify(u => u.ClearDesignatedHouseholdAsync(account.Id), Times.Once);
+    }
+
+    [Fact]
+    public async Task UnlinkVoiceList_InvalidGoogleIdToken_Returns401()
+    {
+        _mockGoogleIdentity.Setup(g => g.ValidateIdTokenAsync("bad-token")).ThrowsAsync(new InvalidOperationException("bad token"));
+
+        var result = await _controller.UnlinkVoiceList(new DisconnectAlexaRequest { GoogleIdToken = "bad-token" });
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
+        _mockUserAccounts.Verify(u => u.ClearDesignatedHouseholdAsync(It.IsAny<Guid>()), Times.Never);
     }
 }
