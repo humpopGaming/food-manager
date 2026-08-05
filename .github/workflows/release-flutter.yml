@@ -50,7 +50,9 @@ jobs:
         run: flutter pub get
 
       - name: Run tests
-        run: flutter test
+        run: |
+          export LD_LIBRARY_PATH="$PWD/third_party/onnxruntime/linux:$LD_LIBRARY_PATH"
+          flutter test
 
       - name: Decode signing keystore
         run: |
