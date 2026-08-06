@@ -31,6 +31,9 @@ class _FakeGoogleAuthClient implements GoogleAuthClient {
 
   @override
   Future<String?> idToken() async => tokenToReturn;
+
+  @override
+  Future<GoogleAccount?> restoreSession() async => _current;
 }
 
 /// Overrides the network-calling methods so these widget tests never touch

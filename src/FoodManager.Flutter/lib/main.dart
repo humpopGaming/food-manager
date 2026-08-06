@@ -16,6 +16,11 @@ Future<void> main() async {
   services.errorReportingService
     ..registerGlobalHandlers()
     ..startAutomaticFlushing();
+  // Rehydrates Google sign-in state left over from a previous session (e.g.
+  // the "Set as Alexa voice list" option on Lists Home depends on it) —
+  // otherwise every cold start reads as signed-out until the user re-signs
+  // in manually, even though Google itself still remembers them.
+  await services.googleSignInService.restoreSession();
   runApp(FoodManagerApp(services: services));
 }
 

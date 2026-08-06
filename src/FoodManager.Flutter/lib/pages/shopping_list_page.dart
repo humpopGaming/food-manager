@@ -9,6 +9,7 @@ import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
+import '../services/household_repository.dart';
 import '../services/list_repository.dart';
 import '../services/settings_service.dart';
 import '../services/shopping_list_repository.dart';
@@ -77,6 +78,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   bool _isLoading = true;
   bool _checkedSectionExpanded = false;
   bool _isOwner = true;
+  bool _isSignedIn = false;
+  bool _isDesignatedVoiceList = false;
+  // Tracked separately from `widget.list.householdId` (a `final` field on an
+  // immutable snapshot) so designating a not-yet-shared list as the Alexa
+  // voice list — which seeds a new household server-side, see
+  // `HouseholdRepository.designateVoiceList` — is reflected immediately here
+  // without needing to re-fetch and swap out `widget.list` itself.
+  String? _householdId;
 
   Timer? _autoDeleteTimer;
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
@@ -108,7 +117,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     // immediately need to dispose) a ticker on an already-deactivating widget.
     _undoCountdownController = AnimationController(vsync: this, duration: const Duration(seconds: 4));
     _load();
-    unawaited(widget.services.connectHubFor(widget.list, _shoppingListRepository));
+    // A shared list's real-time hub sync is a nice-to-have on top of the
+    // local-first CRUD flow above, not a hard dependency — offline/unreachable
+    // shouldn't surface as an unhandled async exception.
+    unawaited(widget.services.connectHubFor(widget.list, _shoppingListRepository).catchError((_) {}));
     // Another member deleted this shared list remotely (contracts §5) — leave
     // Navigator with nothing further to show for it.
     widget.services.shoppingHubClient.onListDeleted = () {
@@ -139,6 +151,17 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
     await widget.services.settingsService.getListItemSize();
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;
+    final String? householdId = _householdId ?? widget.list.householdId;
+
+    final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
+    bool isDesignatedVoiceList = false;
+    if (isSignedIn && householdId != null) {
+      final String? idToken = await widget.services.googleSignInService.idToken();
+      if (idToken != null) {
+        final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
+        isDesignatedVoiceList = status.designatedHouseholdId == householdId;
+      }
+    }
     if (!mounted) {
       return;
     }
@@ -147,9 +170,45 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       _allItems = items;
       _autoDeleteMinutes = autoDelete;
       _isOwner = widget.list.isOwnedByDevice(deviceId);
+      _isSignedIn = isSignedIn;
+      _householdId = householdId;
+      _isDesignatedVoiceList = isDesignatedVoiceList;
       _isLoading = false;
     });
     _startAutoDeleteSweep();
+  }
+
+  Future<void> _designateVoiceList() async {
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    if (idToken == null || !mounted) {
+      return;
+    }
+    final String householdId = await widget.services.householdRepository.designateVoiceList(idToken, widget.list.id);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _householdId = householdId;
+      _isDesignatedVoiceList = true;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('"${widget.list.name}" is now your Alexa voice list.')),
+    );
+  }
+
+  Future<void> _unlinkVoiceList() async {
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    if (idToken == null || !mounted) {
+      return;
+    }
+    await widget.services.householdRepository.unlinkVoiceList(idToken);
+    if (!mounted) {
+      return;
+    }
+    setState(() => _isDesignatedVoiceList = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('"${widget.list.name}" is no longer your Alexa voice list.')),
+    );
   }
 
   /// Confirms, deletes this list, then pops back to Lists Home carrying the
@@ -434,6 +493,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                 );
               } else if (value == 'delete-list') {
                 unawaited(_deleteList());
+              } else if (value == 'designate-voice-list') {
+                unawaited(_designateVoiceList());
+              } else if (value == 'unlink-voice-list') {
+                unawaited(_unlinkVoiceList());
               } else if (value == 'settings') {
                 Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
@@ -442,6 +505,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
               const PopupMenuItem<String>(value: 'manage-categories', child: Text('Manage categories')),
+              if (_isOwner && _isSignedIn)
+                PopupMenuItem<String>(
+                  value: _isDesignatedVoiceList ? 'unlink-voice-list' : 'designate-voice-list',
+                  child: Text(_isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list'),
+                ),
               if (_isOwner)
                 const PopupMenuItem<String>(value: 'delete-list', child: Text('Delete list')),
               const PopupMenuItem<String>(value: 'settings', child: Text('Settings')),

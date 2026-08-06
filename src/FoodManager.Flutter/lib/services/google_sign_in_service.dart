@@ -15,6 +15,14 @@ abstract class GoogleAuthClient {
   /// A fresh ID token for the currently signed-in account, or null if
   /// nobody is signed in.
   Future<String?> idToken();
+
+  /// Rehydrates [currentAccount] from a previously-granted Google session
+  /// without prompting the user, or returns null if there isn't one. Must be
+  /// called on app startup — [currentAccount] otherwise only reflects an
+  /// explicit [signIn] made earlier in the *same* process, so it reads as
+  /// signed-out after every cold start even when Google still remembers the
+  /// user.
+  Future<GoogleAccount?> restoreSession();
 }
 
 class _RealGoogleAuthClient implements GoogleAuthClient {
@@ -45,6 +53,9 @@ class _RealGoogleAuthClient implements GoogleAuthClient {
     return auth.idToken;
   }
 
+  @override
+  Future<GoogleAccount?> restoreSession() async => _toAccount(await _googleSignIn.signInSilently());
+
   GoogleAccount? _toAccount(gsi.GoogleSignInAccount? account) =>
       account == null ? null : GoogleAccount(email: account.email, name: account.displayName ?? account.email);
 }
@@ -64,4 +75,6 @@ class GoogleSignInService {
   Future<void> signOut() => _client.signOut();
 
   Future<String?> idToken() => _client.idToken();
+
+  Future<GoogleAccount?> restoreSession() => _client.restoreSession();
 }
