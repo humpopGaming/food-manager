@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -7,6 +10,29 @@ import '../services/household_repository.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import 'join_household_sheet.dart';
+
+/// Turns a raw exception from the Google sign-in / `FoodManager.Api` calls
+/// into a message a user can act on, without exposing exception internals
+/// (socket errors, stack traces) in the UI. The original error is always
+/// logged via [debugPrint] first — visible in `flutter run`/`adb logcat` —
+/// so debugging doesn't require reproducing the failure with a debugger
+/// attached.
+String _friendlyAuthErrorMessage(Object error) {
+  debugPrint('[Settings/Alexa] $error');
+  if (error is SocketException || error is HandshakeException) {
+    return "Can't reach the Food Manager server. Check your connection and that the server is running, then try again.";
+  }
+  if (error is TimeoutException) {
+    return 'The Food Manager server took too long to respond. Try again.';
+  }
+  if (error is HouseholdRequestException) {
+    if (error.statusCode == 401 || error.statusCode == 403) {
+      return 'Your Google sign-in was not accepted by the server. Try signing in again.';
+    }
+    return 'The Food Manager server returned an error (${error.statusCode}). Try again later.';
+  }
+  return 'Something went wrong with Google sign-in. Try again.';
+}
 
 /// About/version + the two settings that are actually reachable in the
 /// original app: checked-items auto-delete, and list item size. Port of
@@ -49,22 +75,36 @@ class _SettingsPageState extends State<SettingsPage> {
     await _loadAlexaStatus();
   }
 
+  /// Refreshes the Alexa voice-link status for whichever Google account is
+  /// currently signed in. Reflects the sign-in itself in [_googleAccount]
+  /// unconditionally — a failure fetching the (optional) voice-link status
+  /// from `FoodManager.Api` must not hide a Google sign-in that already
+  /// succeeded.
   Future<void> _loadAlexaStatus() async {
     final GoogleAccount? account = widget.services.googleSignInService.currentAccount;
+    if (!mounted) {
+      return;
+    }
+    setState(() => _googleAccount = account);
+    if (account == null) {
+      return;
+    }
     VoiceLinkStatus? status;
-    if (account != null) {
+    try {
       final String? idToken = await widget.services.googleSignInService.idToken();
       if (idToken != null) {
         status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_friendlyAuthErrorMessage(e))));
+      }
+      return;
     }
     if (!mounted) {
       return;
     }
-    setState(() {
-      _googleAccount = account;
-      _voiceLinkStatus = status;
-    });
+    setState(() => _voiceLinkStatus = status);
   }
 
   Future<void> _signIn() async {
@@ -74,7 +114,7 @@ class _SettingsPageState extends State<SettingsPage> {
       await _loadAlexaStatus();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Sign-in failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_friendlyAuthErrorMessage(e))));
       }
     } finally {
       if (mounted) {
