@@ -128,6 +128,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
       }
     };
+    // `_load()` above only reads whatever was on disk at page-open time.
+    // `HouseholdSyncService.reconcile` (triggered by the hub connect just
+    // above) may still be in flight and write newer data afterward — this is
+    // the only thing that tells this already-mounted page to pick that up.
+    widget.services.shoppingHubClient.onReconciled = () {
+      if (mounted) {
+        unawaited(_load());
+      }
+    };
   }
 
   @override
@@ -141,6 +150,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     }
     _addController.dispose();
     widget.services.shoppingHubClient.onListDeleted = null;
+    widget.services.shoppingHubClient.onReconciled = null;
     unawaited(widget.services.disconnectHub());
     super.dispose();
   }

@@ -65,6 +65,57 @@ public class HouseholdItemsControllerTests
         IsStruck = false
     };
 
+    // ── GET /households/{householdId}/items ──────────────────────────────────
+
+    [Fact]
+    public async Task GetItems_Member_ReturnsCurrentItemsWithCategoryNames()
+    {
+        var categoryId = Guid.NewGuid();
+        var item = new ShoppingItem
+        {
+            Id = Guid.NewGuid(),
+            Name = "Bread",
+            CategoryId = categoryId,
+            Source = ItemSource.Voice,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
+        _mockShoppingListRepo.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<ShoppingItem> { item });
+        _mockCategoryRepo.Setup(r => r.GetAllAsync())
+            .ReturnsAsync(new List<Category> { new() { Id = categoryId, Name = "Bakery" } });
+
+        var result = await _controller.GetItems(_householdId, DeviceId);
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var dtos = Assert.IsAssignableFrom<List<FoodManager.Shared.Dtos.ShoppingItemDto>>(ok.Value);
+        var dto = Assert.Single(dtos);
+        Assert.Equal(item.Id, dto.Id);
+        Assert.Equal("Bakery", dto.CategoryName);
+    }
+
+    [Fact]
+    public async Task GetItems_NonMember_ReturnsForbidden()
+    {
+        _mockMemberships.Setup(m => m.ExistsAsync(_householdId, "stranger")).ReturnsAsync(false);
+
+        var result = await _controller.GetItems(_householdId, "stranger");
+
+        var problem = Assert.IsAssignableFrom<ObjectResult>(result);
+        Assert.Equal(403, problem.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetItems_UnknownHousehold_ReturnsNotFound()
+    {
+        var unknownHouseholdId = Guid.NewGuid();
+        _mockHouseholds.Setup(h => h.GetByIdAsync(unknownHouseholdId)).ReturnsAsync((Household?)null);
+
+        var result = await _controller.GetItems(unknownHouseholdId, DeviceId);
+
+        var problem = Assert.IsAssignableFrom<ObjectResult>(result);
+        Assert.Equal(404, problem.StatusCode);
+    }
+
     // ── POST /households/{householdId}/items ────────────────────────────────
 
     [Fact]

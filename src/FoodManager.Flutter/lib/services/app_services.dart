@@ -55,7 +55,21 @@ class AppServices {
     listRepository.onLocalDelete = (householdId) => unawaited(householdSyncService.enqueueListDelete(householdId));
     // A freshly (re)established hub connection is this feature's flush
     // trigger (research.md §9), far more direct than 004's timer-only cadence.
-    shoppingHubClient.onConnected = () => unawaited(householdSyncService.flush());
+    // Reconcile runs only after flush completes (not concurrently) — it
+    // overwrites local state with the server's response via `saveAll`, so
+    // running it before a pending local add has been flushed would silently
+    // drop that add. Reconciling at all recovers a change made by another
+    // party while disconnected (e.g. an Alexa voice command) that the hub
+    // itself never pushed a snapshot for.
+    shoppingHubClient.onConnected = (householdId, repository) {
+      unawaited(() async {
+        await householdSyncService.flush();
+        if (householdId != null && repository != null) {
+          await householdSyncService.reconcile(householdId, repository);
+          shoppingHubClient.onReconciled?.call();
+        }
+      }());
+    };
     inviteService = InviteService(
       householdRepository: householdRepository,
       listRepository: listRepository,

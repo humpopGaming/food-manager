@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/shopping_item.dart';
+import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/household_sync_service.dart';
+import 'package:food_manager/services/list_repository.dart';
 import 'package:food_manager/services/outbox_repository.dart';
+import 'package:food_manager/services/shopping_list_repository.dart';
 
 import '../test_support.dart';
 
@@ -224,5 +228,86 @@ void main() {
     expect(remaining.single.type, 'client-error');
 
     await server.close(force: true);
+  });
+
+  test('reconcile() replaces local items with the server\'s authoritative list', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    await householdRepository.read();
+    final listRepository = ListRepository();
+    final ShoppingList seeded = (await listRepository.getAllOrdered()).first;
+    final shoppingListRepository = ShoppingListRepository(listId: seeded.id, listRepository: listRepository);
+
+    // A stale local item that the server no longer has (e.g. deleted by another party while
+    // this device wasn't connected) — reconcile must remove it, not just add what's missing.
+    await shoppingListRepository.add(ShoppingItem(
+      id: 'stale',
+      name: 'Stale Item',
+      categoryId: '00000000-0001-0001-0001-000000000000',
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    ));
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      await request.drain<void>();
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'from-server',
+          'name': 'Bread',
+          'quantity': null,
+          'unit': null,
+          'categoryId': '00000000-0001-0001-0001-000000000000',
+          'categoryName': 'Bakery',
+          'source': 'Voice',
+          'isPurchased': false,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        },
+      ]));
+      await request.response.close();
+    });
+
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await withRealHttp(() => service.reconcile('house-1', shoppingListRepository));
+
+    final items = await shoppingListRepository.getAll();
+    expect(items.map((ShoppingItem i) => i.id), <String>['from-server']);
+    expect(items.single.name, 'Bread');
+
+    await server.close(force: true);
+  });
+
+  test('reconcile() leaves local state untouched when the server request fails', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    await householdRepository.read();
+    final listRepository = ListRepository();
+    final ShoppingList seeded = (await listRepository.getAllOrdered()).first;
+    final shoppingListRepository = ShoppingListRepository(listId: seeded.id, listRepository: listRepository);
+    final ShoppingItem kept = await shoppingListRepository.add(ShoppingItem(
+      id: 'ignored',
+      name: 'Kept Item',
+      categoryId: '00000000-0001-0001-0001-000000000000',
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    ));
+
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      baseUrl: 'http://127.0.0.1:1', // nothing listens here
+    );
+
+    await withRealHttp(() => service.reconcile('house-1', shoppingListRepository));
+
+    final items = await shoppingListRepository.getAll();
+    expect(items.map((ShoppingItem i) => i.id), <String>[kept.id]);
   });
 }

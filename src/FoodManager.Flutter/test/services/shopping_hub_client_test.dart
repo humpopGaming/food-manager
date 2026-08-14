@@ -45,7 +45,7 @@ void main() {
       flushFallbackInterval: const Duration(milliseconds: 10),
     );
     int callCount = 0;
-    client.onConnected = () => callCount++;
+    client.onConnected = (householdId, repository) => callCount++;
 
     client.startFlushFallbackTimer();
     await Future<void>.delayed(const Duration(milliseconds: 55));
