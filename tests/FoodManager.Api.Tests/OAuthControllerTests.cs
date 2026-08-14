@@ -3,6 +3,7 @@ using FoodManager.Api.Services;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -37,7 +38,12 @@ public class OAuthControllerTests
             alexaClientId: AlexaClientId,
             alexaClientSecret: AlexaClientSecret,
             googleClientId: GoogleClientId,
-            serverBaseUrl: ServerBaseUrl);
+            serverBaseUrl: ServerBaseUrl,
+            logger: NullLogger<OAuthController>.Instance);
+
+        // Token() reads Request.Headers (Authorization) unconditionally to check for HTTP
+        // Basic auth, so every test needs an HttpContext even when it doesn't use Basic auth.
+        _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
     }
 
     // ── GET /oauth/authorize ─────────────────────────────────────────────────
@@ -206,6 +212,52 @@ public class OAuthControllerTests
         var result = await _controller.Token(
             grant_type: "authorization_code", code: "any", redirect_uri: AmazonRedirectUri,
             client_id: AlexaClientId, client_secret: "wrong-secret", refresh_token: null);
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+    }
+
+    [Fact]
+    public async Task Token_ClientCredentialsViaHttpBasicAuth_IssuesTokens()
+    {
+        // Amazon's Alexa account-linking token calls authenticate via RFC 6749 §2.3.1 HTTP
+        // Basic auth rather than form-encoded client_id/client_secret — this was the actual
+        // production bug (form fields were always null for Amazon's real requests).
+        var userAccountId = Guid.NewGuid();
+        _mockAuthorizationCodes.Setup(a => a.RedeemAsync("valid-code")).ReturnsAsync(
+            new AuthorizationCodeRedemptionResult(
+                AuthorizationCodeRedemptionOutcome.Success,
+                new AuthorizationCode { Code = "valid-code", UserAccountId = userAccountId, RedirectUri = AmazonRedirectUri }));
+        _mockAlexaTokens.Setup(t => t.IssueAsync(userAccountId))
+            .ReturnsAsync(("access-tok", "refresh-tok", DateTimeOffset.UtcNow.AddHours(1)));
+
+        var basicAuthValue = Convert.ToBase64String(
+            System.Text.Encoding.UTF8.GetBytes($"{AlexaClientId}:{AlexaClientSecret}"));
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers.Authorization = $"Basic {basicAuthValue}";
+        _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var result = await _controller.Token(
+            grant_type: "authorization_code", code: "valid-code", redirect_uri: AmazonRedirectUri,
+            client_id: null, client_secret: null, refresh_token: null);
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        Assert.NotNull(ok.Value);
+        _mockAlexaTokens.Verify(t => t.IssueAsync(userAccountId), Times.Once);
+    }
+
+    [Fact]
+    public async Task Token_WrongClientSecretViaHttpBasicAuth_ReturnsInvalidClient()
+    {
+        var basicAuthValue = Convert.ToBase64String(
+            System.Text.Encoding.UTF8.GetBytes($"{AlexaClientId}:wrong-secret"));
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers.Authorization = $"Basic {basicAuthValue}";
+        _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var result = await _controller.Token(
+            grant_type: "authorization_code", code: "any", redirect_uri: AmazonRedirectUri,
+            client_id: null, client_secret: null, refresh_token: null);
 
         var problem = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);

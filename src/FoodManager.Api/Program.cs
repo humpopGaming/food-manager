@@ -1,5 +1,6 @@
 using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -103,7 +104,10 @@ builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAutho
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on
 // MVC's default constructor-injection controller activation, which can't resolve bare strings.
-builder.Services.AddScoped<FoodManager.Api.Controllers.OAuthController>(sp => new FoodManager.Api.Controllers.OAuthController(
+// Replace (not AddScoped) because AddControllersAsServices() above already TryAddTransient'd a
+// broken reflection-based descriptor for this exact type — AddScoped would coexist alongside it
+// rather than fixing it, which ValidateOnBuild (Development-only) then correctly flags.
+builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OAuthController, FoodManager.Api.Controllers.OAuthController>(sp => new FoodManager.Api.Controllers.OAuthController(
     sp.GetRequiredService<IUserAccountRepository>(),
     sp.GetRequiredService<IAuthorizationCodeRepository>(),
     sp.GetRequiredService<IAlexaOAuthTokenRepository>(),
@@ -111,7 +115,8 @@ builder.Services.AddScoped<FoodManager.Api.Controllers.OAuthController>(sp => ne
     alexaClientId: builder.Configuration["Alexa:OAuthClientId"] ?? string.Empty,
     alexaClientSecret: builder.Configuration["Alexa:OAuthClientSecret"] ?? string.Empty,
     googleClientId: builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
-    serverBaseUrl: builder.Configuration["Server:BaseUrl"] ?? "https://localhost:5001"));
+    serverBaseUrl: builder.Configuration["Server:BaseUrl"] ?? "https://localhost:5001",
+    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>())));
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 

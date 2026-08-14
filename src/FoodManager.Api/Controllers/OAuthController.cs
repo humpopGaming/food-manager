@@ -34,6 +34,7 @@ public class OAuthController : ControllerBase
     private readonly string _alexaClientSecret;
     private readonly string _googleClientId;
     private readonly string _serverBaseUrl;
+    private readonly ILogger<OAuthController> _logger;
 
     public OAuthController(
         IUserAccountRepository userAccounts,
@@ -43,7 +44,8 @@ public class OAuthController : ControllerBase
         string alexaClientId,
         string alexaClientSecret,
         string googleClientId,
-        string serverBaseUrl)
+        string serverBaseUrl,
+        ILogger<OAuthController> logger)
     {
         _userAccounts = userAccounts;
         _authorizationCodes = authorizationCodes;
@@ -53,6 +55,7 @@ public class OAuthController : ControllerBase
         _alexaClientSecret = alexaClientSecret;
         _googleClientId = googleClientId;
         _serverBaseUrl = serverBaseUrl;
+        _logger = logger;
     }
 
     [HttpGet("/oauth/authorize")]
@@ -125,8 +128,27 @@ public class OAuthController : ControllerBase
         [FromForm] string? client_secret,
         [FromForm] string? refresh_token)
     {
+        // RFC 6749 §2.3.1: HTTP Basic auth is the preferred way for a client to authenticate
+        // to the token endpoint, and Amazon's Alexa account-linking token calls use it exclusively
+        // rather than form-encoded client_id/client_secret — so those form fields are always empty
+        // for this caller and Basic auth must be checked too.
+        if (TryGetBasicAuthCredentials(out var basicClientId, out var basicClientSecret))
+        {
+            client_id = basicClientId;
+            client_secret = basicClientSecret;
+        }
+
         if (client_id != _alexaClientId || client_secret != _alexaClientSecret)
+        {
+            var authHeader = Request.Headers.Authorization.ToString();
+            var authScheme = string.IsNullOrEmpty(authHeader) ? "(none)" : authHeader.Split(' ')[0];
+            _logger.LogWarning(
+                "OAuth token: invalid_client. client_id match={ClientIdMatch}, client_secret match={ClientSecretMatch}, " +
+                "received secret={ReceivedSecretMask}, expected secret={ExpectedSecretMask}, Authorization header scheme={AuthScheme}",
+                client_id == _alexaClientId, client_secret == _alexaClientSecret,
+                MaskSecret(client_secret), MaskSecret(_alexaClientSecret), authScheme);
             return OAuthError("invalid_client");
+        }
 
         switch (grant_type)
         {
@@ -141,17 +163,33 @@ public class OAuthController : ControllerBase
 
     private async Task<IActionResult> HandleAuthorizationCodeGrantAsync(string? code, string? redirectUri)
     {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
         if (string.IsNullOrWhiteSpace(code))
+        {
+            _logger.LogWarning("OAuth token: invalid_grant, missing code. Elapsed={ElapsedMs}ms", stopwatch.ElapsedMilliseconds);
             return OAuthError("invalid_grant");
+        }
 
         var result = await _authorizationCodes.RedeemAsync(code);
         if (result.Outcome != AuthorizationCodeRedemptionOutcome.Success || result.Code is null)
+        {
+            _logger.LogWarning(
+                "OAuth token: invalid_grant, redeem outcome={Outcome}. Elapsed={ElapsedMs}ms",
+                result.Outcome, stopwatch.ElapsedMilliseconds);
             return OAuthError("invalid_grant");
+        }
 
         if (result.Code.RedirectUri != redirectUri)
+        {
+            _logger.LogWarning(
+                "OAuth token: invalid_grant, redirect_uri mismatch. Stored={StoredRedirectUri}, Received={ReceivedRedirectUri}. Elapsed={ElapsedMs}ms",
+                result.Code.RedirectUri, redirectUri, stopwatch.ElapsedMilliseconds);
             return OAuthError("invalid_grant");
+        }
 
         var issued = await _alexaTokens.IssueAsync(result.Code.UserAccountId);
+        _logger.LogInformation("OAuth token: issued successfully. Elapsed={ElapsedMs}ms", stopwatch.ElapsedMilliseconds);
         return Ok(new
         {
             access_token = issued.AccessToken,
@@ -179,4 +217,40 @@ public class OAuthController : ControllerBase
     }
 
     private ObjectResult OAuthError(string error) => new(new { error }) { StatusCode = StatusCodes.Status400BadRequest };
+
+    private bool TryGetBasicAuthCredentials(out string? clientId, out string? clientSecret)
+    {
+        clientId = null;
+        clientSecret = null;
+
+        var authHeader = Request.Headers.Authorization.ToString();
+        if (!authHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        try
+        {
+            var decoded = Convert.FromBase64String(authHeader["Basic ".Length..]);
+            var credentials = System.Text.Encoding.UTF8.GetString(decoded);
+            var separatorIndex = credentials.IndexOf(':');
+            if (separatorIndex < 0) return false;
+
+            clientId = Uri.UnescapeDataString(credentials[..separatorIndex]);
+            clientSecret = Uri.UnescapeDataString(credentials[(separatorIndex + 1)..]);
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    // Diagnostic-only: never logs the full secret, just enough to spot the mismatch class
+    // (whitespace, truncation, wrong value entirely) without leaking the credential.
+    private static string MaskSecret(string? secret)
+    {
+        if (secret is null) return "(null)";
+        if (secret.Length == 0) return "(empty, len=0)";
+        if (secret.Length <= 4) return $"(len={secret.Length}, too short to mask)";
+        return $"{secret[..2]}...{secret[^2..]} (len={secret.Length})";
+    }
 }
