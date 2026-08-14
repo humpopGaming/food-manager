@@ -9,6 +9,7 @@ import '../models/shopping_item.dart';
 import 'api_config.dart';
 import 'household_repository.dart';
 import 'outbox_repository.dart';
+import 'shopping_list_repository.dart';
 
 const String _devHost = '10.0.2.2';
 
@@ -125,6 +126,49 @@ class HouseholdSyncService {
       if (delivered) {
         await _outboxRepository.ack(record.id);
       }
+    }
+  }
+
+  /// Fetches [householdId]'s current, authoritative item list and replaces
+  /// [repository]'s local state with it (research.md §9 predates this: the
+  /// hub only ever pushes changes made *while* connected, with no
+  /// snapshot-on-connect or missed-event replay — see
+  /// `HouseholdItemsController.GetItems`). Called from
+  /// `ShoppingHubClient.onConnected` alongside [flush] so this device
+  /// recovers any change made by another party (another device, or Alexa via
+  /// `AlexaController`) while it wasn't connected to hear about it live.
+  /// Silently does nothing on failure — same "nice to have, not a hard
+  /// dependency" posture as the hub connection itself (shopping_list_page.dart).
+  Future<void> reconcile(String householdId, ShoppingListRepository repository) async {
+    final List<ShoppingItem>? items = await _fetchItems(householdId);
+    if (items != null) {
+      await repository.saveAll(items);
+    }
+  }
+
+  Future<List<ShoppingItem>?> _fetchItems(String householdId) async {
+    final HouseholdInfo info = await _householdRepository.read();
+    final Uri uri = Uri.parse('$_baseUrl/households/$householdId/items')
+        .replace(queryParameters: <String, String>{'deviceId': info.deviceId});
+
+    final HttpClient httpClient = HttpClient();
+    if (kDebugMode) {
+      httpClient.badCertificateCallback = (X509Certificate cert, String host, int port) => host == _devHost;
+    }
+    try {
+      final HttpClientRequest request = await httpClient.getUrl(uri).timeout(const Duration(seconds: 10));
+      final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        await response.drain<void>();
+        return null;
+      }
+      final String body = await utf8.decoder.bind(response).join();
+      final List<dynamic> decoded = jsonDecode(body) as List<dynamic>;
+      return decoded.map((dynamic e) => ShoppingItem.fromJson(e as Map<String, dynamic>)).toList();
+    } catch (_) {
+      return null;
+    } finally {
+      httpClient.close(force: true);
     }
   }
 

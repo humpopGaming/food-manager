@@ -1,0 +1,26 @@
+{
+  "version": "1.0",
+  "session": {
+    "new": true,
+    "sessionId": "amzn1.echo-api.session.regression",
+    "application": { "applicationId": "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4" },
+    "user": { "userId": "amzn1.ask.account.regression" }
+  },
+  "context": {
+    "System": {
+      "application": { "applicationId": "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4" },
+      "user": { "userId": "amzn1.ask.account.regression" }
+    }
+  },
+  "request": {
+    "type": "IntentRequest",
+    "requestId": "amzn1.echo-api.request.regression-no-token",
+    "timestamp": "{{TIMESTAMP}}",
+    "locale": "en-GB",
+    "intent": {
+      "name": "AddItemIntent",
+      "confirmationStatus": "NONE",
+      "slots": { "item": { "name": "item", "value": "milk", "confirmationStatus": "NONE" } }
+    }
+  }
+}

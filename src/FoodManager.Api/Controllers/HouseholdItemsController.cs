@@ -59,6 +59,24 @@ public class HouseholdItemsController : ControllerBase
         _hubContext = hubContext;
     }
 
+    // No snapshot is pushed on ShoppingHub connect/reconnect (contracts/shopping-hub.md predates
+    // this endpoint) — a device only ever learns of a change via a live push received while
+    // actively connected. This endpoint lets a client reconcile against the household's current,
+    // authoritative state on connect/reconnect, recovering changes made by another party (e.g.
+    // AlexaController) while this device wasn't connected to hear about them.
+    [HttpGet("/households/{householdId}/items")]
+    public async Task<IActionResult> GetItems(Guid householdId, [FromQuery] string? deviceId)
+    {
+        var authError = await AuthorizeAsync(householdId, deviceId);
+        if (authError is not null) return authError;
+
+        var shoppingListRepository = _dataFactory.CreateShoppingListRepository(householdId);
+        var items = await shoppingListRepository.GetAllAsync();
+        var dtos = await ToDtosAsync(householdId, items);
+
+        return Ok(dtos);
+    }
+
     [HttpPost("/households/{householdId}/items")]
     public async Task<IActionResult> AddItem(Guid householdId, [FromBody] AddItemRequest request)
     {
@@ -178,5 +196,19 @@ public class HouseholdItemsController : ControllerBase
             item.Id, item.Name, item.Quantity, item.Unit, item.CategoryId,
             category?.Name ?? string.Empty, item.Source.ToString(), item.IsPurchased,
             item.CreatedAt, item.UpdatedAt);
+    }
+
+    private async Task<List<ShoppingItemDto>> ToDtosAsync(Guid householdId, IReadOnlyList<ShoppingItem> items)
+    {
+        var categoryRepository = _dataFactory.CreateCategoryRepository(householdId);
+        var categories = await categoryRepository.GetAllAsync();
+        var categoryNamesById = categories.ToDictionary(c => c.Id, c => c.Name);
+
+        return items
+            .Select(item => new ShoppingItemDto(
+                item.Id, item.Name, item.Quantity, item.Unit, item.CategoryId,
+                categoryNamesById.GetValueOrDefault(item.CategoryId, string.Empty),
+                item.Source.ToString(), item.IsPurchased, item.CreatedAt, item.UpdatedAt))
+            .ToList();
     }
 }

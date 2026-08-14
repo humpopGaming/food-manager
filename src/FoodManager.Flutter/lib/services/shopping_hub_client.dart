@@ -34,15 +34,30 @@ class ShoppingHubClient {
   /// Fired on initial connect, every reconnect, and every
   /// [_flushFallbackInterval] tick while connected — the trigger
   /// `HouseholdSyncService` uses to flush queued outbox mutations
-  /// (research.md §9). The periodic tick covers the case where the HTTP
-  /// mutation endpoints are reachable but the hub connection itself hasn't
-  /// recovered yet.
-  void Function()? onConnected;
+  /// (research.md §9) and reconcile local state against the server's
+  /// authoritative item list (`HouseholdSyncService.reconcile`, since the hub
+  /// itself pushes no snapshot on connect). The periodic tick covers the case
+  /// where the HTTP endpoints are reachable but the hub connection itself
+  /// hasn't recovered yet. `householdId`/`repository` are null when fired
+  /// before a real [connect] call has ever set them (e.g. a test driving the
+  /// flush-fallback timer directly) — callers that need the household
+  /// context should no-op in that case, same as [flush]'s existing "nice to
+  /// have" posture.
+  void Function(String? householdId, ShoppingListRepository? repository)? onConnected;
 
   /// Fired once an incoming `ListDeleted` push has been applied locally —
   /// lets whoever is showing the now-deleted list navigate back to
   /// `ListsHomePage` (contracts §5).
   void Function()? onListDeleted;
+
+  /// Fired once `HouseholdSyncService.reconcile` (triggered from
+  /// [onConnected]) has finished writing the server's authoritative item
+  /// list to disk. `updateItems`/`saveAll` are pure disk I/O with no
+  /// reactive layer (no `ChangeNotifier`/`Stream`), so a page already showing
+  /// this list has no other way to learn its in-memory `_allItems` is now
+  /// stale — this is the hook `ShoppingListPage` uses to call `_load()`
+  /// again, same pattern as [onListDeleted].
+  void Function()? onReconciled;
 
   String buildUrl({required String householdId, required String deviceId}) =>
       '$_baseUrl/hubs/shopping?householdId=$householdId&deviceId=$deviceId';
@@ -66,11 +81,11 @@ class ShoppingHubClient {
     connection.on('ItemDeleted', handleItemDeleted);
     connection.on('ListRenamed', handleListRenamed);
     connection.on('ListDeleted', handleListDeleted);
-    connection.onreconnected(({String? connectionId}) => onConnected?.call());
+    connection.onreconnected(({String? connectionId}) => onConnected?.call(_householdId, _shoppingListRepository));
 
     _connection = connection;
     await connection.start();
-    onConnected?.call();
+    onConnected?.call(_householdId, _shoppingListRepository);
     startFlushFallbackTimer();
   }
 
@@ -102,7 +117,8 @@ class ShoppingHubClient {
   @visibleForTesting
   void startFlushFallbackTimer() {
     _flushFallbackTimer?.cancel();
-    _flushFallbackTimer = Timer.periodic(_flushFallbackInterval, (_) => onConnected?.call());
+    _flushFallbackTimer =
+        Timer.periodic(_flushFallbackInterval, (_) => onConnected?.call(_householdId, _shoppingListRepository));
   }
 
   @visibleForTesting
