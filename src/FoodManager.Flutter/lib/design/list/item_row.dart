@@ -69,6 +69,34 @@
 // - Strikethrough uses the prototype's exact decoration (green
 //   underline-through, 2px thick), not the browser default black/inherit
 //   line `ItemRow.jsx` would render.
+//
+// 2026-08-15 additions (`ShoppingListScreen.md`, closing gaps flagged in
+// `ItemRow.md`'s "Summary for the owner"):
+// - `struck` (`item.strike`): an independent-of-`checked` boolean per
+//   `ItemRow.md` §2 — name renders `colors.textStruck` (`#8b95a1`, neither
+//   full `textPrimary` nor the checked-muted `textMuted`) with the same
+//   strikethrough decoration. `checked` still wins when both are true
+//   (matches the shipped page's pre-existing `_itemLabels` precedence,
+//   which this widget now replaces).
+// - `onNameTap`/`onNameDoubleTap`: the row body's single/double-tap
+//   disambiguation is still the *caller's* responsibility (the shipped
+//   page already has a working 260ms debounce timer implementing this,
+//   `ItemRow.md` §3's ~300ms single/double-tap window at the page level,
+//   ported before this design-system piece existed) — this widget only
+//   exposes the callbacks and attaches them to the name/note region so
+//   the page's existing debounce logic can keep driving them unchanged.
+// - `wrapGrip`: the shipped app's drag-reorder is a working
+//   `ReorderableListView` + `ReorderableDelayedDragStartListener` on the
+//   grip (press-and-hold lift, settle animation) — NOT the
+//   `onDragStart`/`onDragUpdate`/`onDragEnd` manual long-press model this
+//   file originally speculated for a not-yet-built drag system. Per this
+//   piece's explicit instruction to preserve the shipped drag mechanic
+//   exactly rather than rebuild it, `wrapGrip` lets the caller substitute
+//   its own listener (e.g. `ReorderableDelayedDragStartListener`) around
+//   the visual grip, so the page can keep its real drag mechanism while
+//   still using this widget's grip visuals. `onDragStart`/`onDragUpdate`/
+//   `onDragEnd`/`onDragCancel` are left in place for callers (e.g.
+//   Widgetbook demos) that do want the manual long-press model.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -86,8 +114,11 @@ class FmItemRow extends StatelessWidget {
     this.qty,
     this.note,
     this.checked = false,
+    this.struck = false,
     this.density = FmDensity.large,
     this.onToggle,
+    this.onNameTap,
+    this.onNameDoubleTap,
     this.lifted = false,
     this.liftDy = 0,
     this.reorderActive = false,
@@ -96,6 +127,7 @@ class FmItemRow extends StatelessWidget {
     this.onDragUpdate,
     this.onDragEnd,
     this.onDragCancel,
+    this.wrapGrip,
     super.key,
   });
 
@@ -107,9 +139,21 @@ class FmItemRow extends StatelessWidget {
   final String? note;
   final bool checked;
 
+  /// `item.strike` (`ItemRow.md` §2) — independent of [checked]; see this
+  /// file's header for the precedence rule when both are true.
+  final bool struck;
+
   /// Matches Settings > List item size.
   final FmDensity density;
   final ValueChanged<bool>? onToggle;
+
+  /// Single tap on the name/note/qty region (not the checkbox or grip).
+  /// See this file's header — the caller drives its own single/double-tap
+  /// debounce timing.
+  final VoidCallback? onNameTap;
+
+  /// Double tap on the name/note/qty region — opens the edit sheet.
+  final VoidCallback? onNameDoubleTap;
 
   /// True only for the one row currently being long-press-dragged.
   final bool lifted;
@@ -133,16 +177,24 @@ class FmItemRow extends StatelessWidget {
   final GestureLongPressEndCallback? onDragEnd;
   final VoidCallback? onDragCancel;
 
+  /// Wraps the visual grip widget (e.g. with a
+  /// `ReorderableDelayedDragStartListener`) so a caller can drive its own
+  /// drag mechanism through this row's grip visuals. See this file's
+  /// header. Defaults to the identity function.
+  final Widget Function(Widget grip)? wrapGrip;
+
   @override
   Widget build(BuildContext context) {
+    final FmColorScheme colors = context.fmColors;
     final FmItemRowDensityValues sz = FmSpacing.itemRow[density]!;
     final bool draggable = !checked &&
         (onDragStart != null || onDragUpdate != null || onDragEnd != null);
+    final bool nameGestures = onNameTap != null || onNameDoubleTap != null;
 
-    final Color background = lifted ? FmColors.border : FmColors.canvas;
+    final Color background = lifted ? colors.border : colors.canvas;
     final Color leftBorderColor = lifted
-        ? FmColors.green
-        : (checked ? const Color(0x00000000) : FmColors.green);
+        ? colors.green
+        : (checked ? const Color(0x00000000) : colors.green);
     final double translateY =
         lifted ? liftDy : (reorderActive ? displacement : 0);
     final double scale = lifted ? 1.03 : 1.0;
@@ -166,12 +218,13 @@ class FmItemRow extends StatelessWidget {
                     child: Text(
                       name,
                       style: FmTypography.itemName(density).copyWith(
-                        color:
-                            checked ? FmColors.textMuted : FmColors.textPrimary,
-                        decoration: checked
+                        color: checked
+                            ? colors.textMuted
+                            : (struck ? colors.textStruck : colors.textPrimary),
+                        decoration: (checked || struck)
                             ? TextDecoration.lineThrough
                             : TextDecoration.none,
-                        decorationColor: FmColors.green,
+                        decorationColor: colors.green,
                         decorationThickness: 2,
                       ),
                       maxLines: 1,
@@ -183,8 +236,7 @@ class FmItemRow extends StatelessWidget {
                     Text(
                       qty!,
                       style: FmTypography.qty(density).copyWith(
-                        color:
-                            checked ? FmColors.textFaint : FmColors.textMuted,
+                        color: checked ? colors.textFaint : colors.textMuted,
                       ),
                     ),
                   ],
@@ -196,9 +248,13 @@ class FmItemRow extends StatelessWidget {
                   child: Text(
                     note!,
                     style: FmTypography.itemNote(density).copyWith(
-                      color: checked
-                          ? FmColors.noteCheckedDim
-                          : FmColors.textMuted,
+                      color:
+                          checked ? colors.noteCheckedDim : colors.textMuted,
+                      decoration: (checked || struck)
+                          ? TextDecoration.lineThrough
+                          : TextDecoration.none,
+                      decorationColor: colors.green,
+                      decorationThickness: 2,
                     ),
                   ),
                 ),
@@ -207,7 +263,9 @@ class FmItemRow extends StatelessWidget {
         ),
         if (!checked) ...[
           SizedBox(width: sz.gap + FmSpacing.gripLeadingInset),
-          ItemRowDragGrip(size: sz.gripSize, active: lifted),
+          (wrapGrip ?? (Widget grip) => grip)(
+            ItemRowDragGrip(size: sz.gripSize, active: lifted, colors: colors),
+          ),
         ],
       ],
     );
@@ -224,7 +282,7 @@ class FmItemRow extends StatelessWidget {
         border: Border(
           left: BorderSide(color: leftBorderColor, width: FmBorderWidth.active),
           bottom: BorderSide(
-            color: FmColors.borderSubtle,
+            color: colors.borderSubtle,
             width: FmBorderWidth.divider,
           ),
         ),
@@ -243,16 +301,19 @@ class FmItemRow extends StatelessWidget {
             boxSize: sz.checkboxSize,
             iconSize: sz.checkIconSize,
             onChanged: onToggle,
+            colors: colors,
           ),
           SizedBox(width: sz.gap),
           Expanded(
-            child: draggable
+            child: (draggable || nameGestures)
                 ? GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onLongPressStart: onDragStart,
-                    onLongPressMoveUpdate: onDragUpdate,
-                    onLongPressEnd: onDragEnd,
-                    onLongPressCancel: onDragCancel,
+                    onLongPressStart: draggable ? onDragStart : null,
+                    onLongPressMoveUpdate: draggable ? onDragUpdate : null,
+                    onLongPressEnd: draggable ? onDragEnd : null,
+                    onLongPressCancel: draggable ? onDragCancel : null,
+                    onTap: onNameTap,
+                    onDoubleTap: onNameDoubleTap,
                     child: textAndGrip,
                   )
                 : textAndGrip,
@@ -268,21 +329,23 @@ class _Checkbox extends StatelessWidget {
     required this.checked,
     required this.boxSize,
     required this.iconSize,
+    required this.colors,
     this.onChanged,
   });
 
   final bool checked;
   final double boxSize;
   final double iconSize;
+  final FmColorScheme colors;
   final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final Widget visual = DecoratedBox(
       decoration: BoxDecoration(
-        color: checked ? FmColors.green : const Color(0x00000000),
+        color: checked ? colors.green : const Color(0x00000000),
         border: Border.all(
-          color: checked ? FmColors.green : FmColors.checkboxIdleBorder,
+          color: checked ? colors.green : colors.checkboxIdleBorder,
           width: FmBorderWidth.checkbox,
         ),
       ),
@@ -295,7 +358,10 @@ class _Checkbox extends StatelessWidget {
                   width: iconSize,
                   height: iconSize,
                   child: CustomPaint(
-                    painter: _CheckmarkPainter(renderedSize: iconSize),
+                    painter: _CheckmarkPainter(
+                      renderedSize: iconSize,
+                      color: colors.checkGlyph,
+                    ),
                   ),
                 ),
               )
@@ -322,14 +388,15 @@ class _Checkbox extends StatelessWidget {
 }
 
 class _CheckmarkPainter extends CustomPainter {
-  const _CheckmarkPainter({required this.renderedSize});
+  const _CheckmarkPainter({required this.renderedSize, required this.color});
 
   final double renderedSize;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = FmColors.checkGlyph
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = FmBorderWidth.checkGlyphStrokeAt24 * renderedSize / 24
       ..strokeCap = StrokeCap.round
@@ -344,16 +411,23 @@ class _CheckmarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CheckmarkPainter oldDelegate) =>
-      oldDelegate.renderedSize != renderedSize;
+      oldDelegate.renderedSize != renderedSize ||
+      oldDelegate.color != color;
 }
 
 /// Not exported from `design.dart` — this isn't an independent design
 /// component (see the file header), just named instead of underscore
 /// -private so widget tests can assert on it directly.
 class ItemRowDragGrip extends StatelessWidget {
-  const ItemRowDragGrip({required this.size, this.active = false, super.key});
+  const ItemRowDragGrip({
+    required this.size,
+    required this.colors,
+    this.active = false,
+    super.key,
+  });
 
   final double size;
+  final FmColorScheme colors;
 
   /// Tints green while the row is lifted (`gripStyle.color` in the
   /// prototype).
@@ -364,20 +438,23 @@ class ItemRowDragGrip extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _SixDotPainter(active: active)),
+      child: CustomPaint(
+        painter: _SixDotPainter(active: active, colors: colors),
+      ),
     );
   }
 }
 
 class _SixDotPainter extends CustomPainter {
-  const _SixDotPainter({required this.active});
+  const _SixDotPainter({required this.active, required this.colors});
 
   final bool active;
+  final FmColorScheme colors;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = active ? FmColors.green : FmColors.textDisabled
+      ..color = active ? colors.green : colors.textDisabled
       ..style = PaintingStyle.fill;
     // circle cx/cy 9,15 x 6,12,18 in a 24x24 viewBox; r=1.6.
     final double r = size.shortestSide * (1.6 / 24);
@@ -396,5 +473,5 @@ class _SixDotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SixDotPainter oldDelegate) =>
-      oldDelegate.active != active;
+      oldDelegate.active != active || oldDelegate.colors != colors;
 }

@@ -22,6 +22,7 @@ dependencies:
   signalr_netcore: ^1.4.1
   share_plus: ^13.2.1
   google_sign_in: ^6.2.2
+  widgetbook: ^3.25.0
 
 dev_dependencies:
   flutter_test:
@@ -50,9 +51,24 @@ flutter:
     - assets/model/model.onnx
     - assets/model/vocab.txt
   fonts:
+    - family: Inter
+      fonts:
+        - asset: fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: fonts/Inter-Bold.ttf
+          weight: 700
     - family: JetBrainsMono
       fonts:
         - asset: fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: fonts/JetBrainsMono-Medium.ttf
+          weight: 500
+        - asset: fonts/JetBrainsMono-Bold.ttf
+          weight: 700
 
 # Placeholder launcher icon — a simple checklist glyph, generated as a stand-in
 # for real branding. Regenerate via `dart run flutter_launcher_icons` after

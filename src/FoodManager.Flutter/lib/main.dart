@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'design/design.dart';
 import 'pages/lists_home_page.dart';
 import 'services/app_services.dart';
 import 'services/list_migration.dart';
-import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,8 +24,9 @@ Future<void> main() async {
   runApp(FoodManagerApp(services: services));
 }
 
-/// Root widget: dark Material theme + a single `Navigator` stack rooted at
-/// Lists Home (FR-014), replacing the old fixed 3-tab bottom navigation.
+/// Root widget: light + dark Material theme (follows the system setting) +
+/// a single `Navigator` stack rooted at Lists Home (FR-014), replacing the
+/// old fixed 3-tab bottom navigation.
 class FoodManagerApp extends StatelessWidget {
   const FoodManagerApp({required this.services, super.key});
 
@@ -36,7 +37,9 @@ class FoodManagerApp extends StatelessWidget {
     return MaterialApp(
       title: 'FoodManager',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
+      theme: FmAppTheme.light(),
+      darkTheme: FmAppTheme.dark(),
+      themeMode: ThemeMode.system,
       home: ListsHomePage(services: services),
     );
   }

@@ -1,0 +1,29 @@
+/* Food Manager — spacing, radii, density tokens */
+:root {
+  --fm-space-xs: 4px;
+  --fm-space-sm: 8px;
+  --fm-space-md: 12px;
+  --fm-space-lg: 16px;
+  --fm-space-xl: 24px;
+  --fm-space-xxl: 28px;
+  --fm-space-xxxl: 32px;
+
+  /* Rows/cards/lists are square; inputs/fields/dialogs get a small radius; round controls are full pill */
+  --fm-radius-none: 0px;
+  --fm-radius-sm: 6px;    /* inputs, fields, secondary buttons */
+  --fm-radius-md: 8px;    /* confirm dialogs, share-code box */
+  --fm-radius-lg: 14px;   /* quantity steppers */
+  --fm-radius-sheet: 16px;/* bottom-sheet top corners */
+  --fm-radius-pill: 9999px; /* add button, unit chips, hero CTAs, badges */
+
+  /* List density scale (Settings > List item size) */
+  --fm-density-row-pad-sm: 8px;
+  --fm-density-row-pad-md: 11px;
+  --fm-density-row-pad-lg: 15px;
+  --fm-density-gap-sm: 10px;
+  --fm-density-gap-md: 12px;
+  --fm-density-gap-lg: 14px;
+  --fm-checkbox-sm: 18px;
+  --fm-checkbox-md: 21px;
+  --fm-checkbox-lg: 24px;
+}

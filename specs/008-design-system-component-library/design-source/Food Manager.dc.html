@@ -1,0 +1,2249 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  @keyframes mbShrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  @keyframes mbToastIn { from { transform: translateY(120%); } to { transform: translateY(0); } }
+  @keyframes mbSwipeTease {
+    0% { transform: translateX(var(--tease-dx, 0px)); }
+    30% { transform: translateX(calc(var(--tease-dx, 0px) * -0.55)); }
+    55% { transform: translateX(calc(var(--tease-dx, 0px) * 0.3)); }
+    78% { transform: translateX(calc(var(--tease-dx, 0px) * -0.12)); }
+    100% { transform: translateX(0px); }
+  }
+</style>
+</helmet>
+
+<x-import component-from-global-scope="AndroidDevice" from="./android-frame.jsx" dark="{{ true }}" hint-size="412px,892px">
+  <div style="height:100%;display:flex;flex-direction:column;background:#0b0e11;color:#eaecef;font-family:'Inter',sans-serif;overflow:hidden;position:relative">
+
+    <!-- TOP NAV -->
+    <div style="position:relative;display:flex;align-items:center;gap:6px;padding:10px 10px 10px 6px;flex-shrink:0">
+      <sc-if value="{{ showBack }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ goBack }}" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;cursor:pointer;color:#eaecef;flex-shrink:0">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"></path><path d="M12 19l-7-7 7-7"></path></svg>
+        </button>
+      </sc-if>
+      <div style="flex:1;min-width:0;padding-left:{{ navTitlePad }}">
+        <div style="font-size:20px;font-weight:700;letter-spacing:-0.4px;line-height:1.1;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ navTitle }}</div>
+      </div>
+      <sc-if value="{{ showCollabIcon }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ openCollabFromNav }}" style="width:38px;height:40px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;cursor:pointer;color:#9aa3af;flex-shrink:0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+        </button>
+      </sc-if>
+      <sc-if value="{{ showListNavActions }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ shareFromTopNav }}" style="width:38px;height:40px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;cursor:pointer;color:#9aa3af;flex-shrink:0">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="M8.6 10.6l6.8-3.8"></path><path d="M8.6 13.4l6.8 3.8"></path></svg>
+        </button>
+      </sc-if>
+      <sc-if value="{{ showContextMenu }}" hint-placeholder-val="{{ true }}">
+      <button onClick="{{ toggleContextMenu }}" style="width:36px;height:40px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;cursor:pointer;color:#707a8a;flex-shrink:0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="12" cy="19" r="1.7"></circle></svg>
+      </button>
+      </sc-if>
+      <sc-if value="{{ contextMenuOpen }}" hint-placeholder-val="{{ false }}">
+        <div style="position:fixed;inset:0;z-index:250" onClick="{{ closeContextMenu }}"></div>
+        <div style="position:absolute;top:52px;right:10px;z-index:251;background:#1e2329;border:1px solid #2b3139;border-radius:10px;min-width:200px;box-shadow:0 14px 34px rgba(0,0,0,.55);overflow:hidden" onClick="{{ stopClickPropagation }}">
+            <sc-for list="{{ contextMenuOptions }}" as="opt" hint-placeholder-count="1">
+              <div onClick="{{ opt.onSelect }}" style="{{ opt.rowStyle }}">{{ opt.label }}</div>
+            </sc-for>
+        </div>
+      </sc-if>
+    </div>
+
+    <!-- PROGRESS -->
+    <sc-if value="{{ showShopping }}" hint-placeholder-val="{{ false }}">
+    <div style="height:3px;background:#1e2329;flex-shrink:0">
+      <div style="{{ progressStyle }}"></div>
+    </div>
+    </sc-if>
+
+
+    <!-- SCROLL AREA -->
+    <div style="flex:1;overflow-y:auto;overflow-x:hidden;position:relative">
+
+      <sc-if value="{{ showSettings }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:20px 16px 28px">
+          <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#707a8a;margin:0 0 12px 2px">About</div>
+          <div style="background:#1e2329;border:1px solid #2b3139;margin-bottom:28px">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 16px">
+              <span style="font-size:15px;font-weight:500;color:#eaecef">Version</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:600;color:#FCD535;font-variant-numeric:tabular-nums">{{ appVersion }}</span>
+            </div>
+          </div>
+
+          <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#707a8a;margin:0 0 12px 2px">Shared lists</div>
+          <div style="background:#1e2329;border:1px solid #2b3139;margin-bottom:28px">
+            <div onClick="{{ openJoinSheet }}" style="display:flex;align-items:center;justify-content:space-between;padding:16px 16px;cursor:pointer;user-select:none">
+              <span style="font-size:15px;font-weight:500;color:#eaecef">Accept shared list</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#707a8a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>
+            </div>
+          </div>
+
+
+          <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#707a8a;margin:0 0 12px 2px">Checked items</div>
+          <div style="background:#1e2329;border:1px solid #2b3139;margin-bottom:28px">
+            <div onClick="{{ openCheckedSheet }}" style="display:flex;align-items:center;justify-content:space-between;padding:16px 16px;cursor:pointer;user-select:none">
+              <span style="font-size:15px;font-weight:500;color:#eaecef">Delete after</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span style="font-size:14px;color:#707a8a">{{ selectedDeleteLabel }}</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#707a8a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>
+              </div>
+            </div>
+          </div>
+
+          <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#707a8a;margin:0 0 12px 2px">List item size</div>
+          <div style="background:#1e2329;border:1px solid #2b3139">
+            <div onClick="{{ openSizeSheet }}" style="display:flex;align-items:center;justify-content:space-between;padding:16px 16px;cursor:pointer;user-select:none">
+              <span style="font-size:15px;font-weight:500;color:#eaecef">Row size</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span style="font-size:14px;color:#707a8a">{{ selectedSizeLabel }}</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#707a8a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- VOICE ASSISTANT DETAIL -->
+      <sc-if value="{{ showVoiceDetail }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:24px 16px 40px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
+            <div style="font-size:15px;font-weight:600;color:#eaecef">Status</div>
+            <div style="font-size:13px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:{{ alexaStatusColor }}">{{ alexaStatusLabel }}</div>
+          </div>
+          <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#707a8a;margin:0 0 12px 2px">How to use it</div>
+          <div style="background:#1e2329;border:1px solid #2b3139;padding:4px 16px;margin-bottom:28px">
+            <div style="display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid #2b3139">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#FCD535;flex-shrink:0;width:18px">1</div>
+              <div style="font-size:14px;line-height:1.55;color:#c7ccd1">Open the Alexa app and enable the "Food Manager" skill from the skills store.</div>
+            </div>
+            <div style="display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid #2b3139">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#FCD535;flex-shrink:0;width:18px">2</div>
+              <div style="font-size:14px;line-height:1.55;color:#c7ccd1">Link your Food Manager account when prompted, then choose the shopping list Alexa should use.</div>
+            </div>
+            <div style="display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid #2b3139">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#FCD535;flex-shrink:0;width:18px">3</div>
+              <div style="font-size:14px;line-height:1.55;color:#c7ccd1">Say "Alexa, add milk to my shopping list" to add an item hands-free.</div>
+            </div>
+            <div style="display:flex;gap:14px;align-items:flex-start;padding:16px 0">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#FCD535;flex-shrink:0;width:18px">4</div>
+              <div style="font-size:14px;line-height:1.55;color:#c7ccd1">Say "Alexa, what's on my shopping list" to hear everything you've added.</div>
+            </div>
+          </div>
+          <button onClick="{{ toggleAlexaEnabled }}" style="{{ alexaToggleBtnStyle }}">{{ alexaToggleBtnLabel }}</button>
+        </div>
+      </sc-if>
+
+      <!-- LISTS HOME -->
+      <sc-if value="{{ showListsHome }}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{ hasLists }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:4px 16px 100px;display:flex;flex-direction:column;gap:10px">
+            <sc-for list="{{ listsView }}" as="row" hint-placeholder-count="3">
+              <div data-listrow="true" style="{{ row.wrapStyle }}">
+                <div style="{{ row.fgStyle }}" onPointerDown="{{ row.onDown }}" onPointerMove="{{ row.onMove }}" onPointerUp="{{ row.onUp }}" onPointerCancel="{{ row.onCancel }}">
+                  <div style="min-width:0;flex:1">
+                    <div style="font-size:16px;font-weight:600;letter-spacing:-0.1px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ row.name }}</div>
+                    <div style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:500;color:#707a8a;margin-top:3px;font-variant-numeric:tabular-nums">{{ row.meta }}</div>
+                  </div>
+                  <sc-if value="{{ row.showOwnedByOther }}" hint-placeholder-val="{{ false }}">
+                    <div style="{{ row.ownerBadgeStyle }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10L4 15l5 5"></path><path d="M4 15h11a5 5 0 0 0 5-5V4"></path></svg>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ row.showShared }}" hint-placeholder-val="{{ false }}">
+                    <div style="{{ row.sharedBadgeStyle }}" onClick="{{ row.onSharedClick }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                    </div>
+                  </sc-if>
+                  <div style="{{ row.gripStyle }}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle><circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle><circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle></svg>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+        <sc-if value="{{ hasLists }}" hint-placeholder-val="{{ true }}">
+        </sc-if>
+        <sc-if value="{{ noLists }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:60px 32px 40px;text-align:center">
+            <div style="font-size:26px;font-weight:700;letter-spacing:-0.6px;color:#fff;margin-bottom:8px">No lists yet</div>
+            <div style="font-size:14px;color:#707a8a">Add your first shopping list below.</div>
+          </div>
+        </sc-if>
+      </sc-if>
+
+      <!-- CATEGORIES PAGE -->
+      <sc-if value="{{ showCats }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:18px 16px 10px">
+          <span style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#707a8a">Double-tap to edit</span>
+        </div>
+        <div style="border-top:1px solid #1a1f24">
+          <sc-for list="{{ categoriesView }}" as="cat" hint-placeholder-count="6">
+            <div data-catrow="true" data-catindex="{{ cat.index }}" style="{{ cat.wrapStyle }}">
+              <div style="{{ cat.delBgStyle }}">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+              </div>
+              <div style="{{ cat.fgStyle }}" onPointerDown="{{ cat.onDown }}" onPointerMove="{{ cat.onMove }}" onPointerUp="{{ cat.onUp }}" onPointerCancel="{{ cat.onCancel }}">
+                <span style="{{ cat.nameStyle }}">{{ cat.label }}</span>
+                <sc-if value="{{ cat.locked }}" hint-placeholder-val="{{ false }}">
+                  <span style="display:flex;align-items:center;gap:5px;padding:6px 10px;background:#14181c;border:1px solid #2b3139;flex-shrink:0">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5a6270" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="1.5"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                    <span style="font-size:10px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:#5a6270">Locked</span>
+                  </span>
+                </sc-if>
+                <sc-if value="{{ cat.draggable }}" hint-placeholder-val="{{ true }}">
+                  <div style="{{ cat.gripStyle }}">
+                    <svg width="{{ cat.gripIconSize }}" height="{{ cat.gripIconSize }}" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle><circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle><circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle></svg>
+                  </div>
+                </sc-if>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ showShopping }}" hint-placeholder-val="{{ false }}">
+      <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+        <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 32px 80px">
+          <div style="font-size:40px;font-weight:700;letter-spacing:-1px;line-height:1.1;color:#fff;text-align:center">Nothing to grab<span style="position:relative">.<span style="position:absolute;left:0;right:-2px;bottom:2px;height:4px;background:#1FD07A"></span></span></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ hasItems }}" hint-placeholder-val="{{ false }}">
+        <sc-for list="{{ groups }}" as="group" hint-placeholder-count="4">
+          <div data-cat="{{ group.key }}" style="{{ group.groupWrapStyle }}">
+            <!-- CATEGORY HEADER -->
+            <div style="{{ group.headerStyle }}">
+              <span style="font-size:13px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#fff">{{ group.label }}</span>
+              <span style="font:600 14px 'JetBrains Mono',monospace;line-height:1;font-variant-numeric:tabular-nums;color:#FCD535">{{ group.count }}</span>
+            </div>
+            <!-- ITEMS -->
+            <sc-for list="{{ group.items }}" as="item" hint-placeholder-count="3">
+              <div data-itemid="{{ item.id }}" style="{{ item.wrapStyle }}">
+                <div style="{{ item.checkBgStyle }}">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg>
+                </div>
+                <div style="{{ item.delBgStyle }}">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                </div>
+                <div style="{{ item.fgStyle }}" onPointerDown="{{ item.onDown }}" onPointerMove="{{ item.onMove }}" onPointerUp="{{ item.onUp }}" onPointerCancel="{{ item.onCancel }}">
+                  <div style="display:flex;align-items:center;justify-content:center;padding:10px;margin:-10px" data-zone="checkbox">
+                    <div style="{{ item.boxStyle }}">
+                      <svg style="{{ item.checkStyle }}" width="{{ item.checkIconSize }}" height="{{ item.checkIconSize }}" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg>
+                    </div>
+                  </div>
+                  <div style="flex:1;min-width:0" data-zone="text">
+                    <div style="display:flex;align-items:baseline;gap:8px">
+                      <span style="{{ item.nameStyle }}">{{ item.name }}</span>
+                      <span style="{{ item.qtyStyle }}">{{ item.qty }}</span>
+                    </div>
+                    <div style="{{ item.noteStyle }}">{{ item.note }}</div>
+                  </div>
+                  <sc-if value="{{ item.showGrip }}" hint-placeholder-val="{{ true }}">
+                    <div style="{{ item.gripStyle }}">
+                      <svg width="{{ item.gripIconSize }}" height="{{ item.gripIconSize }}" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle><circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle><circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle></svg>
+                    </div>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-for>
+            <sc-if value="{{ group.showEmptyZone }}" hint-placeholder-val="{{ false }}">
+              <div style="{{ group.emptyZoneStyle }}">Drop here</div>
+            </sc-if>
+          </div>
+        </sc-for>
+
+        <sc-if value="{{ allDone }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:28px 16px 20px;text-align:center;font-size:14px;color:#707a8a">Everything's grabbed.</div>
+        </sc-if>
+
+        <sc-if value="{{ hasChecked }}" hint-placeholder-val="{{ false }}">
+          <div onClick="{{ toggleShowChecked }}" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:16px;cursor:pointer;background:#0d1013;border-top:1px solid #1a1f24;border-bottom:1px solid #1a1f24;user-select:none">
+            <span style="font-size:14px;font-weight:600;color:#9aa3af">({{ checkedCount }}) {{ checkedVerb }} checked items</span>
+            <svg style="{{ chevronStyle }}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9aa3af" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+          </div>
+          <sc-if value="{{ showChecked }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:10px 16px 12px;font-size:12px;color:#5a6270;letter-spacing:0.2px;border-bottom:1px solid #1a1f24">All checked items are auto deleted</div>
+            <sc-for list="{{ checkedItems }}" as="item" hint-placeholder-count="2">
+              <div style="{{ item.wrapStyle }}">
+                <div style="{{ item.checkBgStyle }}">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg>
+                </div>
+                <div style="{{ item.delBgStyle }}">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                </div>
+                <div style="{{ item.fgStyle }}" onPointerDown="{{ item.onDown }}" onPointerMove="{{ item.onMove }}" onPointerUp="{{ item.onUp }}" onPointerCancel="{{ item.onCancel }}">
+                  <div style="display:flex;align-items:center;justify-content:center;padding:10px;margin:-10px" data-zone="checkbox">
+                    <div style="{{ item.boxStyle }}">
+                      <svg style="{{ item.checkStyle }}" width="{{ item.checkIconSize }}" height="{{ item.checkIconSize }}" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg>
+                    </div>
+                  </div>
+                  <div style="flex:1;min-width:0" data-zone="text">
+                    <div style="display:flex;align-items:baseline;gap:8px">
+                      <span style="{{ item.nameStyle }}">{{ item.name }}</span>
+                      <span style="{{ item.qtyStyle }}">{{ item.qty }}</span>
+                    </div>
+                    <div style="{{ item.noteStyle }}">{{ item.note }}</div>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </sc-if>
+        </sc-if>
+
+        <div style="height:16px"></div>
+      </sc-if>
+      </sc-if>
+
+    </div>
+
+    <!-- TOAST -->
+    <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+      <div style="padding:0 12px 8px;flex-shrink:0">
+        <div style="{{ toast.wrapStyle }}" onClick="{{ onToastClick }}">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px">
+            <div style="display:flex;align-items:center;gap:10px">
+              <span style="{{ toast.iconWrap }}">{{ toast.icon }}</span>
+              <span style="{{ toast.textStyle }}">{{ toast.text }}</span>
+            </div>
+            <span style="{{ toast.actionStyle }}">{{ toast.action }}</span>
+          </div>
+          <div style="{{ toast.barTrack }}"><div style="{{ toast.barFill }}"></div></div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- ADD BAR -->
+    <sc-if value="{{ showShopping }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;gap:10px;padding:10px 13px;height:72px;box-sizing:border-box;background:#0B0E11;border-top:1px solid #2B3139;flex-shrink:0">
+      <div style="flex:1;height:52px;border-radius:10px;background:#2B3139;position:relative">
+        <div style="position:absolute;top:8px;left:12px;font-family:'Inter',sans-serif;font-size:11px;color:#707A8A;pointer-events:none">Name</div>
+        <input value="{{ newItem }}" onInput="{{ onInput }}" onKeyDown="{{ onKeyDown }}" placeholder="Add an item" style="width:100%;height:100%;box-sizing:border-box;padding:26px 12px 10px 12px;background:transparent;border:none;border-radius:10px;color:#EAECEF;font-family:'Inter',sans-serif;font-size:16px;font-weight:600;outline:none">
+      </div>
+      <div style="{{ qtyFieldStyle }}">
+        <div style="position:absolute;top:8px;left:12px;font-family:'Inter',sans-serif;font-size:11px;color:#707A8A;pointer-events:none">Quantity</div>
+        <input value="{{ newItemQty }}" onInput="{{ onQtyInput }}" onKeyDown="{{ onKeyDown }}" disabled="{{ qtyDisabled }}" style="width:100%;height:100%;box-sizing:border-box;padding:26px 30px 10px 12px;background:transparent;border:none;color:#EAECEF;font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;text-align:center;outline:none;font-variant-numeric:tabular-nums">
+        <div style="position:absolute;top:0;right:0;bottom:0;width:30px;display:flex;flex-direction:column;border-left:1px solid #0B0E11">
+          <button onClick="{{ onQtyInc }}" disabled="{{ qtyDisabled }}" style="{{ miniStepBtnStyle }}">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="{{ miniStepIconColor }}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"></path></svg>
+          </button>
+          <button onClick="{{ onQtyDec }}" disabled="{{ qtyDisabled }}" style="{{ miniStepBtnStyle }}">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="{{ miniStepIconColor }}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+          </button>
+        </div>
+      </div>
+      <button onClick="{{ onAdd }}" style="{{ addBtnStyle }}">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{ addBtnIconColor }}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
+      </button>
+    </div>
+    </sc-if>
+
+    <!-- ADD CATEGORY BAR -->
+    <sc-if value="{{ showCats }}" hint-placeholder-val="{{ false }}">
+    <div style="padding:10px 12px 12px;border-top:1px solid #2b3139;background:#0b0e11;flex-shrink:0">
+      <div style="display:flex;align-items:center;gap:10px">
+        <input value="{{ newCat }}" onInput="{{ onNewCatInput }}" onKeyDown="{{ onNewCatKey }}" placeholder="New category…" style="flex:1;height:48px;padding:0 16px;background:#1e2329;border:1px solid #2b3139;border-radius:0;color:#fff;font-family:'Inter',sans-serif;font-size:15px;outline:none">
+        <button onClick="{{ onAddCat }}" style="{{ addCatBtnStyle }}">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
+        </button>
+      </div>
+    </div>
+    </sc-if>
+
+    <!-- ADD LIST BAR -->
+    <sc-if value="{{ showListsHome }}" hint-placeholder-val="{{ false }}">
+    <div style="padding:10px 12px 12px;border-top:1px solid #2b3139;background:#0b0e11;flex-shrink:0">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="flex:1;height:52px;border-radius:10px;background:#2B3139;position:relative">
+          <div style="position:absolute;top:8px;left:12px;font-family:'Inter',sans-serif;font-size:11px;color:#707A8A;pointer-events:none">Name</div>
+          <input value="{{ newListName }}" onInput="{{ onNewListInput }}" onKeyDown="{{ onNewListKey }}" placeholder="Add a list" style="width:100%;height:100%;box-sizing:border-box;padding:26px 12px 10px 12px;background:transparent;border:none;border-radius:10px;color:#EAECEF;font-family:'Inter',sans-serif;font-size:16px;font-weight:600;outline:none">
+        </div>
+        <button onClick="{{ onAddList }}" style="{{ addListBtnStyle }}">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{ addListBtnIconColor }}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
+        </button>
+      </div>
+    </div>
+    </sc-if>
+
+    <!-- EDIT ITEM SHEET -->
+    <sc-if value="{{ editingItem }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ editSheetBackdropStyle }}" onClick="{{ onEditBackdropClick }}">
+        <div style="{{ editSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px;cursor:grab" onPointerDown="{{ onSheetDragDown }}" onPointerMove="{{ onSheetDragMove }}" onPointerUp="{{ onSheetDragUp }}" onPointerCancel="{{ onSheetDragCancel }}">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:flex-end;padding:4px 20px 14px">
+            <span onClick="{{ onEditDone }}" style="{{ editDoneTextStyle }}">Done</span>
+          </div>
+          <div style="{{ editContentWrapStyle }}">
+            <input value="{{ editingItem.name }}" onInput="{{ onEditNameInput }}" placeholder="Item name" maxlength="{{ nameMaxLength }}" style="{{ editInputFieldStyle }}">
+            <div style="display:flex;gap:10px;flex-shrink:0">
+              <div style="{{ fieldBoxStyle }}">
+                <div style="{{ floatingLabelStyle }}">Quantity</div>
+                <input value="{{ editingItem.quantity }}" onInput="{{ onEditQuantityInput }}" style="{{ floatingInputStyle }}">
+              </div>
+              <div style="{{ fieldBoxStyle }}">
+                <div style="{{ floatingLabelStyle }}">Unit</div>
+                <input value="{{ editingItem.unit }}" onInput="{{ onEditUnitInput }}" placeholder="lbs, kg, box…" style="{{ floatingInputStyle }}">
+              </div>
+              <button onClick="{{ onDecrementQty }}" style="{{ stepBtnStyle }}">−</button>
+              <button onClick="{{ onIncrementQty }}" style="{{ stepBtnStyle }}">+</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:-2px;flex-shrink:0">
+              <sc-for list="{{ unitChips }}" as="chip" hint-placeholder-count="4">
+                <button onClick="{{ chip.onSelect }}" style="{{ chipStyle }}">{{ chip.label }}</button>
+              </sc-for>
+            </div>
+
+            <div style="{{ moreOptionsRowStyle }}" onClick="{{ toggleNotesExpanded }}">
+              <span style="{{ moreOptionsLabelStyle }}">More options</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5a6270" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="{{ moreOptionsChevronStyle }}"><path d="M6 9l6 6 6-6"></path></svg>
+            </div>
+            <div style="{{ noteFieldWrapStyle }}">
+              <div style="{{ fieldBoxStyle }}">
+                <div style="{{ floatingLabelStyle }}">Note</div>
+                <input value="{{ editingItem.note }}" onInput="{{ onEditNoteInput }}" maxlength="{{ nameMaxLength }}" placeholder="Add a note…" style="{{ floatingInputStyle }}">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- EDIT CATEGORY SHEET -->
+    <sc-if value="{{ editingCatItem }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ catSheetBackdropStyle }}" onClick="{{ onCatSheetBackdropClick }}">
+        <div style="{{ catSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px;cursor:grab" onPointerDown="{{ onCatSheetDragDown }}" onPointerMove="{{ onCatSheetDragMove }}" onPointerUp="{{ onCatSheetDragUp }}" onPointerCancel="{{ onCatSheetDragCancel }}">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:flex-end;padding:4px 20px 14px">
+            <span onClick="{{ onCatSheetDone }}" style="{{ editDoneTextStyle }}">Done</span>
+          </div>
+          <div style="padding:0 20px 28px;display:flex;flex-direction:column;gap:12px">
+            <input value="{{ editingCatItem.name }}" onInput="{{ onCatSheetNameInput }}" placeholder="Category name" style="{{ editInputFieldStyle }}">
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- LIST ACTIONS SHEET (double-tap a list) -->
+    <sc-if value="{{ listActionsId }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ listActionsBackdropStyle }}" onClick="{{ onListActionsBackdropClick }}">
+        <div style="{{ listActionsSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px;cursor:grab" onPointerDown="{{ onListActionsDragDown }}" onPointerMove="{{ onListActionsDragMove }}" onPointerUp="{{ onListActionsDragUp }}" onPointerCancel="{{ onListActionsDragCancel }}">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+
+          <sc-if value="{{ duplicateOptionsOpen }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;gap:10px;padding:4px 20px 14px">
+              <span onClick="{{ backFromDuplicateOptions }}" style="display:flex;align-items:center;cursor:pointer;color:#9aa3af">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+              </span>
+              <span style="font-size:16px;font-weight:700;color:#fff">Duplicate list</span>
+            </div>
+            <div style="padding:0 20px 24px;display:flex;flex-direction:column">
+              <sc-for list="{{ duplicateOptions }}" as="opt" hint-placeholder-count="4">
+                <div onClick="{{ opt.onSelect }}" style="display:flex;align-items:center;justify-content:space-between;padding:16px 4px;border-top:1px solid #2b3139;cursor:pointer;user-select:none">
+                  <span style="font-size:15px;font-weight:600;color:#eaecef">{{ opt.label }}</span>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5a6270" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ duplicateOptionsOpen }}" hint-placeholder-val="{{ false }}">
+          </sc-if>
+          <sc-if value="{{ showListActionsMain }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;align-items:center;justify-content:flex-end;padding:4px 20px 14px">
+              <span onClick="{{ onListActionsDone }}" style="{{ editDoneTextStyle }}">Done</span>
+            </div>
+            <div style="padding:0 20px 8px">
+              <input value="{{ listActionsNameEdit }}" onInput="{{ onListActionsNameInput }}" placeholder="List name" maxlength="20" style="{{ editInputFieldStyle }}">
+            </div>
+            <div style="padding:14px 20px 28px;display:flex;flex-direction:column">
+              <sc-if value="{{ showShareInListActions }}" hint-placeholder-val="{{ false }}">
+                <div onClick="{{ shareFromListActions }}" style="display:flex;align-items:center;gap:12px;padding:14px 4px;border-top:1px solid #2b3139;cursor:pointer;user-select:none">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9aa3af" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="M8.6 10.6l6.8-3.8"></path><path d="M8.6 13.4l6.8 3.8"></path></svg>
+                  <span style="font-size:15px;font-weight:600;color:#eaecef">Share list</span>
+                </div>
+              </sc-if>
+              <div onClick="{{ openDuplicateOptions }}" style="display:flex;align-items:center;gap:12px;padding:14px 4px;border-top:1px solid #2b3139;cursor:pointer;user-select:none">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9aa3af" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="1"></rect><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"></path></svg>
+                <span style="font-size:15px;font-weight:600;color:#eaecef">Duplicate list</span>
+              </div>
+              <sc-if value="{{ showDeleteInListActions }}" hint-placeholder-val="{{ true }}">
+                <div onClick="{{ deleteList }}" style="display:flex;align-items:center;gap:12px;padding:14px 4px;border-top:1px solid #2b3139;cursor:pointer;user-select:none">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f6465d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                  <span style="font-size:15px;font-weight:600;color:#f6465d">Delete list</span>
+                </div>
+              </sc-if>
+              <sc-if value="{{ showLeaveInListActions }}" hint-placeholder-val="{{ false }}">
+                <div onClick="{{ leaveListFromActions }}" style="display:flex;align-items:center;gap:12px;padding:14px 4px;border-top:1px solid #2b3139;cursor:pointer;user-select:none">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f6465d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="M16 17l5-5-5-5"></path><path d="M21 12H9"></path></svg>
+                  <span style="font-size:15px;font-weight:600;color:#f6465d">Leave list</span>
+                </div>
+              </sc-if>
+              <sc-if value="{{ showVoiceInListActions }}" hint-placeholder-val="{{ true }}">
+                <div onClick="{{ openVoiceFromListActions }}" style="display:flex;align-items:center;gap:12px;padding:14px 4px;border-top:1px solid #2b3139;cursor:pointer;user-select:none">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9aa3af" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><path d="M12 18v4"></path><path d="M8 22h8"></path></svg>
+                  <span style="font-size:15px;font-weight:600;color:#eaecef">Voice assistance</span>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- CONFIRM DELETE LIST -->
+    <sc-if value="{{ confirmDeleteId }}" hint-placeholder-val="{{ false }}">
+      <div style="position:absolute;inset:0;z-index:280;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;padding:24px" onClick="{{ cancelDeleteList }}">
+        <div style="width:100%;max-width:300px;background:#1e2329;border:1px solid #2b3139;border-radius:14px;padding:22px 20px;box-shadow:0 18px 40px rgba(0,0,0,.6)" onClick="{{ stopClickPropagation }}">
+          <div style="font-size:17px;font-weight:700;color:#fff;margin-bottom:8px">Are you sure?</div>
+          <div style="font-size:14px;line-height:1.5;color:#9aa3af;margin-bottom:20px">This list and its items will be deleted.</div>
+          <div style="display:flex;gap:10px">
+            <button onClick="{{ cancelDeleteList }}" style="flex:1;height:44px;border-radius:8px;border:1px solid #2b3139;background:transparent;color:#eaecef;font-family:'Inter',sans-serif;font-size:14px;font-weight:600;cursor:pointer">Cancel</button>
+            <button onClick="{{ confirmDeleteList }}" style="flex:1;height:44px;border-radius:8px;border:none;background:#f6465d;color:#fff;font-family:'Inter',sans-serif;font-size:14px;font-weight:700;cursor:pointer">Delete</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- CONFIRM LEAVE LIST -->
+    <sc-if value="{{ confirmLeaveId }}" hint-placeholder-val="{{ false }}">
+      <div style="position:absolute;inset:0;z-index:280;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;padding:24px" onClick="{{ cancelLeaveList }}">
+        <div style="width:100%;max-width:300px;background:#1e2329;border:1px solid #2b3139;border-radius:14px;padding:22px 20px;box-shadow:0 18px 40px rgba(0,0,0,.6)" onClick="{{ stopClickPropagation }}">
+          <div style="font-size:17px;font-weight:700;color:#fff;margin-bottom:8px">Are you sure?</div>
+          <div style="font-size:14px;line-height:1.5;color:#9aa3af;margin-bottom:20px">You'll lose access to this shared list.</div>
+          <div style="display:flex;gap:10px">
+            <button onClick="{{ cancelLeaveList }}" style="flex:1;height:44px;border-radius:8px;border:1px solid #2b3139;background:transparent;color:#eaecef;font-family:'Inter',sans-serif;font-size:14px;font-weight:600;cursor:pointer">Cancel</button>
+            <button onClick="{{ confirmLeaveList }}" style="flex:1;height:44px;border-radius:8px;border:none;background:#f6465d;color:#fff;font-family:'Inter',sans-serif;font-size:14px;font-weight:700;cursor:pointer">Leave</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- SHARE SHEET -->
+    <sc-if value="{{ shareListId }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ shareBackdropStyle }}" onClick="{{ onShareBackdropClick }}">
+        <div style="{{ shareSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px;cursor:grab" onPointerDown="{{ onShareSheetDragDown }}" onPointerMove="{{ onShareSheetDragMove }}" onPointerUp="{{ onShareSheetDragUp }}" onPointerCancel="{{ onShareSheetDragCancel }}">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 20px 6px">
+            <span style="font-size:18px;font-weight:700;color:#fff">Share list</span>
+            <span onClick="{{ closeShareSheet }}" style="{{ editDoneTextStyle }}">Done</span>
+          </div>
+          <div style="padding:0 20px 20px;font-size:13px;line-height:1.5;color:#707a8a">Generate a code and share it with the person you want to give access to this list</div>
+          <div style="padding:0 20px 30px">
+            <div style="{{ fieldLabelStyle }}">Generate code for:</div>
+            <div style="display:flex;gap:10px">
+              <input value="{{ shareForName }}" onInput="{{ onShareForNameInput }}" onKeyDown="{{ onShareForNameKey }}" readOnly="{{ shareCode }}" placeholder="Name" style="{{ shareNameInputStyle }}">
+              <button onClick="{{ generateShareCode }}" style="{{ sendBtnStyle }}">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#181a20" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.36"></path><path d="M21 3v6h-6"></path></svg>
+              </button>
+            </div>
+            <div style="{{ shareCodeBoxStyle }}">
+              <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#707a8a">Share code</span>
+              <span style="{{ shareCodeTextStyle }}">{{ shareCodeDisplay }}</span>
+            </div>
+            <sc-if value="{{ shareCode }}" hint-placeholder-val="{{ false }}">
+              <div style="margin-top:16px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+                <sc-for list="{{ codeShareOptions }}" as="opt" hint-placeholder-count="3">
+                  <div onClick="{{ opt.onSelect }}" style="display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;user-select:none;flex:1">
+                    <div style="width:52px;height:52px;border-radius:9999px;background:#0b0e11;border:1px solid #2b3139;display:flex;align-items:center;justify-content:center;color:#eaecef">{{ opt.icon }}</div>
+                    <span style="font-size:11px;font-weight:600;color:#9aa3af;text-align:center;white-space:nowrap">{{ opt.label }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- SHARED WITH SHEET -->
+    <sc-if value="{{ collabSheetId }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ collabBackdropStyle }}" onClick="{{ onCollabBackdropClick }}">
+        <div style="{{ collabSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px;cursor:grab" onPointerDown="{{ onCollabSheetDragDown }}" onPointerMove="{{ onCollabSheetDragMove }}" onPointerUp="{{ onCollabSheetDragUp }}" onPointerCancel="{{ onCollabSheetDragCancel }}">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 20px 6px">
+            <span style="font-size:18px;font-weight:700;color:#fff">Shared with</span>
+            <span onClick="{{ closeCollabSheet }}" style="{{ editDoneTextStyle }}">Done</span>
+          </div>
+          <div style="padding:0 12px 16px">
+            <sc-for list="{{ collabPeopleView }}" as="p" hint-placeholder-count="2">
+              <div style="display:flex;align-items:center;gap:12px;padding:10px 8px;border-radius:10px">
+                <div style="width:40px;height:40px;border-radius:9999px;background:#0b0e11;border:1px solid #2b3139;display:flex;align-items:center;justify-content:center;color:#9aa3af;flex-shrink:0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                </div>
+                <div style="min-width:0;flex:1">
+                  <div style="font-size:14px;font-weight:600;color:#eaecef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ p.name }}</div>
+                  <div style="font-size:12px;color:#707a8a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ p.email }}</div>
+                </div>
+                <button onClick="{{ p.onRemove }}" style="width:36px;height:36px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:transparent;border:none;cursor:pointer;color:#707a8a">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                </button>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- JOIN SHEET -->
+    <sc-if value="{{ joinSheetOpenState }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ joinBackdropStyle }}" onClick="{{ closeJoinSheet }}">
+        <div style="{{ joinSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 20px 6px">
+            <span style="font-size:18px;font-weight:700;color:#fff">Accept shared list</span>
+            <span onClick="{{ closeJoinSheet }}" style="{{ editDoneTextStyle }}">Done</span>
+          </div>
+          <div style="padding:0 20px 20px;font-size:13px;line-height:1.5;color:#707a8a">Enter the 5-digit code someone sent you to add their list to your account.</div>
+          <div style="padding:0 20px 30px;display:flex;flex-direction:column;align-items:center">
+            <div style="display:flex;gap:10px">
+              <sc-for list="{{ joinBoxes }}" as="box" hint-placeholder-count="5">
+                <input id="{{ box.id }}" value="{{ box.value }}" onChange="{{ box.onChange }}" onKeyDown="{{ box.onKeyDown }}" onPaste="{{ box.onPaste }}" inputmode="numeric" maxlength="1" style="{{ box.style }}">
+              </sc-for>
+            </div>
+            <sc-if value="{{ joinError }}" hint-placeholder-val="{{ false }}">
+              <div style="font-size:12px;color:#f6465d;margin-top:10px">{{ joinError }}</div>
+            </sc-if>
+            <button onClick="{{ submitJoinCode }}" style="{{ joinBtnStyle }}">Join list</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- CHECKED ITEMS SHEET -->
+    <sc-if value="{{ checkedSheetOpenState }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ checkedBackdropStyle }}" onClick="{{ closeCheckedSheet }}">
+        <div style="{{ checkedSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 20px 6px">
+            <span style="font-size:18px;font-weight:700;color:#fff">Checked items</span>
+            <span onClick="{{ closeCheckedSheet }}" style="{{ editDoneTextStyle }}">Done</span>
+          </div>
+          <div style="padding:0 20px 8px;font-size:13px;line-height:1.5;color:#707a8a">Checked items are automatically deleted after this time.</div>
+          <div style="padding:8px 20px 28px">
+            <div style="background:#0b0e11;border:1px solid #2b3139;border-radius:10px">
+              <sc-for list="{{ deleteOptions }}" as="opt" hint-placeholder-count="4">
+                <div onClick="{{ opt.onSelect }}" style="{{ opt.rowStyle }}">
+                  <span style="{{ opt.labelStyle }}">{{ opt.label }}</span>
+                  <sc-if value="{{ opt.selected }}" hint-placeholder-val="{{ false }}">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1FD07A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- LIST ITEM SIZE SHEET -->
+    <sc-if value="{{ sizeSheetOpenState }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ sizeBackdropStyle }}" onClick="{{ closeSizeSheet }}">
+        <div style="{{ sizeSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 20px 6px">
+            <span style="font-size:18px;font-weight:700;color:#fff">List item size</span>
+            <span onClick="{{ closeSizeSheet }}" style="{{ editDoneTextStyle }}">Done</span>
+          </div>
+          <div style="padding:0 20px 8px;font-size:13px;line-height:1.5;color:#707a8a">Controls the row size of shopping list and category items.</div>
+          <div style="padding:8px 20px 28px">
+            <div style="background:#0b0e11;border:1px solid #2b3139;border-radius:10px">
+              <sc-for list="{{ itemSizeOptions }}" as="opt" hint-placeholder-count="3">
+                <div onClick="{{ opt.onSelect }}" style="{{ opt.rowStyle }}">
+                  <span style="{{ opt.labelStyle }}">{{ opt.label }}</span>
+                  <sc-if value="{{ opt.selected }}" hint-placeholder-val="{{ false }}">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1FD07A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- VOICE ASSISTANCE SHEET -->
+    <sc-if value="{{ voiceSheetOpenState }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ voiceBackdropStyle }}" onClick="{{ closeVoiceSheet }}">
+        <div style="{{ voiceSheetStyle }}" onClick="{{ stopClickPropagation }}">
+          <div style="display:flex;justify-content:center;padding:10px 0 4px">
+            <div style="width:36px;height:4px;border-radius:2px;background:#3a4048"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 20px 6px">
+            <span style="font-size:18px;font-weight:700;color:#fff">Voice assistance</span>
+            <span onClick="{{ closeVoiceSheet }}" style="{{ editDoneTextStyle }}">Done</span>
+          </div>
+          <div style="padding:0 20px 8px;font-size:13px;line-height:1.5;color:#707a8a">Available voice assistants.</div>
+          <div style="padding:8px 20px 28px">
+            <div style="background:#0b0e11;border:1px solid #2b3139;border-radius:10px">
+              <div onClick="{{ openVoiceDetail }}" style="display:flex;align-items:center;justify-content:space-between;padding:16px;cursor:pointer;user-select:none">
+                <div>
+                  <div style="font-size:15px;font-weight:600;color:#eaecef">Amazon Alexa</div>
+                  <div style="font-size:13px;color:#707a8a;margin-top:2px">{{ alexaStatusLabel }}</div>
+                </div>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#707a8a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- CONFIRM REMOVE PERSON -->
+    <sc-if value="{{ confirmRemovePersonId }}" hint-placeholder-val="{{ false }}">
+      <div style="position:absolute;inset:0;z-index:300;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;padding:24px" onClick="{{ cancelRemovePerson }}">
+        <div style="width:100%;max-width:300px;background:#1e2329;border:1px solid #2b3139;border-radius:14px;padding:22px 20px;box-shadow:0 18px 40px rgba(0,0,0,.6)" onClick="{{ stopClickPropagation }}">
+          <div style="font-size:17px;font-weight:700;color:#fff;margin-bottom:8px">Remove this person?</div>
+          <div style="font-size:14px;line-height:1.5;color:#9aa3af;margin-bottom:20px">They'll lose access to this shopping list.</div>
+          <div style="display:flex;gap:10px">
+            <button onClick="{{ cancelRemovePerson }}" style="flex:1;height:44px;border-radius:8px;border:1px solid #2b3139;background:transparent;color:#eaecef;font-family:'Inter',sans-serif;font-size:14px;font-weight:600;cursor:pointer">Cancel</button>
+            <button onClick="{{ confirmRemovePerson }}" style="flex:1;height:44px;border-radius:8px;border:none;background:#f6465d;color:#fff;font-family:'Inter',sans-serif;font-size:14px;font-weight:700;cursor:pointer">Remove</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+  </div>
+</x-import>
+</helmet>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const KEYWORDS = {
+  produce: ['banana','onion','spinach','apple','tomato','lettuce','carrot','pepper','potato','garlic','lemon','lime','avocado','cucumber','broccoli','berry','berries','orange','grape','celery','mushroom','kale','herb','fruit','veg'],
+  dairy: ['milk','egg','cheese','butter','yogurt','yoghurt','cream','margarine'],
+  meat: ['chicken','beef','pork','steak','fish','salmon','tuna','turkey','bacon','sausage','shrimp','lamb','mince'],
+  bakery: ['bread','loaf','bun','bagel','croissant','roll','muffin','tortilla','pita','cake'],
+  pantry: ['pasta','rice','flour','sugar','oil','sauce','beans','cereal','oats','can','soup','coffee','tea','snack','chip','cracker','nut','spice','salt'],
+};
+
+function categorise(name) {
+  const n = name.toLowerCase();
+  for (const cat of ['produce','dairy','meat','bakery']) {
+    if (KEYWORDS[cat].some(k => n.includes(k))) return cat;
+  }
+  if (KEYWORDS.pantry.some(k => n.includes(k))) return 'pantry';
+  return 'uncat';
+}
+
+const ITEM_SIZES = {
+  small:  { padV: 8,  gap: 10, box: 18, checkIcon: 11, grip: 15, name: 14,   qty: 11,   note: 12,   catName: 12 },
+  medium: { padV: 11, gap: 12, box: 21, checkIcon: 12, grip: 16, name: 15,   qty: 11.5, note: 12.5, catName: 12.5 },
+  large:  { padV: 15, gap: 14, box: 24, checkIcon: 14, grip: 18, name: 16,   qty: 12,   note: 13,   catName: 13 },
+};
+
+function titleCase(s) {
+  return s.trim().replace(/\s+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function defaultCategories() {
+  return [
+    { id: 'produce', label: 'Produce' },
+    { id: 'dairy', label: 'Dairy' },
+    { id: 'meat', label: 'Meat & fish' },
+    { id: 'bakery', label: 'Bakery' },
+    { id: 'pantry', label: 'Pantry' },
+    { id: 'uncat', label: 'Uncategorised', locked: true },
+  ];
+}
+
+class Component extends DCLogic {
+  state = {
+    categories: defaultCategories(),
+    lists: [
+      {
+        id: 1, name: 'Weekly groceries', categoryOrder: defaultCategories().map(c => c.id),
+        sharedWith: [
+          { id: 'p1', name: 'Jordan Reyes', email: 'jordan.reyes@gmail.com' },
+          { id: 'p2', name: 'Sam Patel', email: 'sam.patel@gmail.com' },
+        ],
+        items: [
+          { id: 1, name: 'Bananas', qty: '6 pcs', note: 'Ripe bananas', category: 'produce', collected: false },
+          { id: 2, name: 'Onions', qty: '2 pcs', note: 'Yellow onions', category: 'produce', collected: false },
+          { id: 3, name: 'Spinach', qty: '1 bag', note: 'Fresh baby spinach', category: 'produce', collected: false },
+          { id: 4, name: 'Milk', qty: '1 gal', note: 'Whole milk', category: 'dairy', collected: false },
+          { id: 5, name: 'Eggs', qty: '1 dozen', note: 'Large eggs', category: 'dairy', collected: true },
+          { id: 6, name: 'Chicken breasts', qty: '2 lbs', note: 'Boneless, skinless', category: 'meat', collected: false },
+          { id: 7, name: 'Bread', qty: '1 loaf', note: 'Whole wheat', category: 'bakery', collected: false },
+          { id: 8, name: 'Pasta', qty: '1 box', note: 'Spaghetti', category: 'pantry', collected: false },
+          { id: 9, name: 'Rice', qty: '1 bag', note: 'Basmati, 5 lbs', category: 'pantry', collected: false },
+        ],
+      },
+      {
+        id: 2, name: 'Costco run', categoryOrder: defaultCategories().map(c => c.id), sharedWith: [],
+        items: [
+          { id: 101, name: 'Paper towels', qty: '12 pk', note: '', category: 'pantry', collected: false },
+          { id: 102, name: 'Olive oil', qty: '2 L', note: '', category: 'pantry', collected: false },
+          { id: 103, name: 'Greek yogurt', qty: '2 tub', note: '', category: 'dairy', collected: true },
+        ],
+      },
+      { id: 3, name: 'Party supplies', categoryOrder: defaultCategories().map(c => c.id), sharedWith: [], items: [] },
+      {
+        id: 4, name: "Sam's BBQ bash", categoryOrder: defaultCategories().map(c => c.id), sharedWith: [],
+        owner: { name: 'Sam Patel', email: 'sam.patel@gmail.com' },
+        items: [
+          { id: 401, name: 'Charcoal', qty: '2 bags', note: '', category: 'pantry', collected: false },
+          { id: 402, name: 'Burger buns', qty: '16', note: '', category: 'bakery', collected: false },
+          { id: 403, name: 'Ground beef', qty: '3 lb', note: '', category: 'meat', collected: true },
+        ],
+      },
+    ],
+    activeListId: null,
+    listSubView: 'items',
+    activeTab: 'lists',
+    newListName: '',
+    listActionsId: null,
+    listActionsOpen: false,
+    listActionsDragDy: 0,
+    listActionsDragging: false,
+    listActionsNameEdit: '',
+    duplicateOptionsOpen: false,
+    shareListId: null,
+    shareSheetOpen: false,
+    shareDragDy: 0,
+    shareDragging: false,
+    shareEmail: '',
+    shareForName: '',
+    shareCode: '',
+    joinDigits: ['', '', '', '', ''],
+    joinError: '',
+    voiceSheetOpen: false,
+    alexaEnabled: true,
+    settingsSubView: null,
+    contextMenuOpen: false,
+    newItem: '',
+    newItemQty: '1',
+    deleteTime: '10m',
+    itemSize: 'large',
+    showChecked: false,
+    drag: null,
+    reorder: null,
+    itemSettling: false,
+    toast: null,
+    editingItem: null,
+    sheetOpen: false,
+    sheetDragDy: 0,
+    notesExpanded: false,
+    sheetDragging: false,
+    editingCat: null,
+    editCatText: '',
+    catSheetOpen: false,
+    catSheetDragDy: 0,
+    catSheetDragging: false,
+    newCat: '',
+    catReorder: null,
+    catSwipe: null,
+    catSettling: false,
+    homeReorder: null,
+    homeSettling: false,
+    homeSwipe: null,
+    confirmDeleteId: null,
+    confirmDeleteFrom: null,
+    confirmLeaveId: null,
+    collabSheetId: null,
+    collabSheetOpen: false,
+    collabSheetDragDy: 0,
+    confirmRemovePersonId: null,
+    joinSheetOpen: false,
+  };
+
+  _nextId = 200;
+  _nextListId = 4;
+  _catSeq = 1;
+
+  componentWillUnmount() {
+    clearTimeout(this._toastTimer);
+    clearTimeout(this._exitTimer);
+    clearTimeout(this._lpTimer);
+    clearTimeout(this._catLp);
+    clearTimeout(this._catExit);
+    clearTimeout(this._singleTapTimer);
+    clearTimeout(this._checkExitTimer);
+    clearTimeout(this._sheetCloseTimer);
+    clearTimeout(this._catSheetCloseTimer);
+    clearTimeout(this._listTapTimer);
+    clearTimeout(this._listActionsCloseTimer);
+    clearTimeout(this._shareCloseTimer);
+  }
+
+  getActiveList() { return this.state.lists.find(l => l.id === this.state.activeListId) || null; }
+  getOrderedCategories(list) {
+    const all = this.state.categories;
+    const byId = new Map(all.map(c => [c.id, c]));
+    const order = list ? (list.categoryOrder || []) : [];
+    const ordered = order.map(id => byId.get(id)).filter(Boolean);
+    const present = new Set(ordered.map(c => c.id));
+    const extra = all.filter(c => !present.has(c.id));
+    const lockIdx = ordered.findIndex(c => c.locked);
+    if (lockIdx < 0) return ordered.concat(extra);
+    return ordered.slice(0, lockIdx).concat(extra, ordered.slice(lockIdx));
+  }
+  updateActiveList(fn) {
+    this.setState(s => ({ lists: s.lists.map(l => l.id === s.activeListId ? { ...l, ...fn(l) } : l) }));
+  }
+
+  toggle(id) {
+    this.updateActiveList(l => ({ items: l.items.map(it => it.id === id ? { ...it, collected: !it.collected } : it) }));
+  }
+
+  toggleStrike = (id) => {
+    this.updateActiveList(l => ({ items: l.items.map(it => it.id === id ? { ...it, strike: !it.strike } : it) }));
+  };
+
+  swipeCheckToggle = (item) => {
+    this.setState({ drag: { id: item.id, dx: 420, checking: true } });
+    clearTimeout(this._checkExitTimer);
+    this._checkExitTimer = setTimeout(() => {
+      this.toggle(item.id);
+      this.setState({ drag: null });
+    }, 190);
+  };
+
+  _splitQty(qtyStr) {
+    const s = (qtyStr || '').trim();
+    if (!s) return { quantity: '', unit: '' };
+    const m = s.match(/^([\d.\/]+)\s*(.*)$/);
+    if (m && m[1]) return { quantity: m[1], unit: m[2] };
+    return { quantity: '', unit: s };
+  }
+
+  openEditItem = (item) => {
+    clearTimeout(this._sheetCloseTimer);
+    const { quantity, unit } = this._splitQty(item.qty);
+    this.setState({ editingItem: { id: item.id, name: item.name, quantity, unit, note: item.note || '' }, sheetOpen: false, sheetDragDy: 0, notesExpanded: false });
+    requestAnimationFrame(() => { requestAnimationFrame(() => this.setState({ sheetOpen: true })); });
+  };
+
+  closeEditSheet = () => {
+    if (!this.state.editingItem) return;
+    this.setState({ sheetOpen: false, sheetDragDy: 0 });
+    clearTimeout(this._sheetCloseTimer);
+    this._sheetCloseTimer = setTimeout(() => this.setState({ editingItem: null, notesExpanded: false }), 260);
+  };
+
+  toggleNotesExpanded = () => this.setState(s => ({ notesExpanded: !s.notesExpanded }));
+
+  onEditBackdropClick = () => this.closeEditSheet();
+  stopClickPropagation = (e) => e.stopPropagation();
+
+  onEditNameInput = (e) => { const v = e.target.value; this.setState(s => ({ editingItem: { ...s.editingItem, name: v } })); };
+  onEditQuantityInput = (e) => { const v = e.target.value; this.setState(s => ({ editingItem: { ...s.editingItem, quantity: v } })); };
+  onEditUnitInput = (e) => { const v = e.target.value; this.setState(s => ({ editingItem: { ...s.editingItem, unit: v } })); };
+  onEditNoteInput = (e) => { const v = e.target.value; this.setState(s => ({ editingItem: { ...s.editingItem, note: v } })); };
+
+  adjustQuantity = (delta) => {
+    this.setState(s => {
+      if (!s.editingItem) return null;
+      let q = parseFloat(s.editingItem.quantity);
+      if (isNaN(q)) q = 0;
+      q = Math.max(0, q + delta);
+      return { editingItem: { ...s.editingItem, quantity: String(q) } };
+    });
+  };
+  onIncrementQty = () => this.adjustQuantity(1);
+  onDecrementQty = () => this.adjustQuantity(-1);
+  selectUnit = (unit) => this.setState(s => ({ editingItem: { ...s.editingItem, unit } }));
+
+  onEditDone = () => {
+    const ei = this.state.editingItem;
+    if (ei) {
+      const qty = [ei.quantity, ei.unit].filter(Boolean).join(' ').trim();
+      this.updateActiveList(l => ({ items: l.items.map(it => it.id === ei.id ? { ...it, name: (ei.name || '').trim() || it.name, qty, note: (ei.note || '').trim() } : it) }));
+    }
+    this.closeEditSheet();
+  };
+
+  onSheetDragDown = (e) => {
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    this._sheetPress = { startY: e.clientY };
+    this.setState({ sheetDragging: true });
+  };
+  onSheetDragMove = (e) => {
+    const p = this._sheetPress;
+    if (!p) return;
+    let dy = e.clientY - p.startY;
+    if (dy < 0) dy = 0;
+    this.setState({ sheetDragDy: dy });
+  };
+  onSheetDragUp = () => {
+    const p = this._sheetPress;
+    this._sheetPress = null;
+    this.setState({ sheetDragging: false });
+    if (!p) return;
+    if (this.state.sheetDragDy > 80) this.closeEditSheet();
+    else this.setState({ sheetDragDy: 0 });
+  };
+  onSheetDragCancel = () => { this._sheetPress = null; this.setState({ sheetDragging: false, sheetDragDy: 0 }); };
+
+  removeItem(item) {
+    const list = this.getActiveList();
+    if (!list) return;
+    const idx = list.items.findIndex(i => i.id === item.id);
+    if (idx < 0) return;
+    this.setState({ drag: { id: item.id, dx: -400, exiting: true } });
+    clearTimeout(this._exitTimer);
+    this._exitTimer = setTimeout(() => {
+      const items = list.items.slice();
+      const [rm] = items.splice(idx, 1);
+      this.updateActiveList(() => ({ items }));
+      this.setState({ drag: null });
+      this.showToast({ kind: 'undo', scope: 'item', item: rm, index: idx, listId: this.state.activeListId });
+    }, 190);
+  }
+
+  showToast(t) {
+    clearTimeout(this._toastTimer);
+    const id = Date.now();
+    this.setState({ toast: { ...t, id } });
+    this._toastTimer = setTimeout(() => this.setState({ toast: null }), t.kind === 'undo' ? 4000 : 2600);
+  }
+
+  handleToast = () => {
+    const t = this.state.toast;
+    if (!t) return;
+    clearTimeout(this._toastTimer);
+    if (t.kind === 'undo' && t.scope === 'list') {
+      this.setState(s => {
+        const lists = s.lists.slice();
+        const at = Math.min(t.index, lists.length);
+        lists.splice(at, 0, t.list);
+        return { lists, toast: null };
+      });
+    } else if (t.kind === 'undo') {
+      this.setState(s => ({
+        lists: s.lists.map(l => l.id === t.listId ? (() => {
+          const items = l.items.slice();
+          const at = Math.min(t.index, items.length);
+          items.splice(at, 0, t.item);
+          return { ...l, items };
+        })() : l),
+        toast: null,
+      }));
+    } else {
+      this.setState({ toast: null });
+    }
+  };
+
+  add = () => {
+    const raw = this.state.newItem.trim();
+    if (!raw) return;
+    const list = this.getActiveList();
+    if (!list) return;
+    const cat = categorise(raw);
+    const label = (this.state.categories.find(c => c.id === cat) || { label: 'Pantry' }).label;
+    const qty = this.state.newItemQty.trim();
+    const item = { id: this._nextId++, name: titleCase(raw), qty: (qty && qty !== '1') ? qty : '', note: '', category: cat, collected: false };
+    this.updateActiveList(l => ({ items: [...l.items, item] }));
+    this.setState({ newItem: '', newItemQty: '1' });
+    this.showToast({ kind: 'added', label });
+  };
+
+  onInput = (e) => this.setState({ newItem: e.target.value });
+  onQtyInput = (e) => this.setState({ newItemQty: e.target.value });
+  onQtyInc = () => this.setState(s => ({ newItemQty: String((parseInt(s.newItemQty, 10) || 0) + 1) }));
+  onQtyDec = () => this.setState(s => ({ newItemQty: String(Math.max(0, (parseInt(s.newItemQty, 10) || 0) - 1)) }));
+  onKeyDown = (e) => { if (e.key === 'Enter') { e.preventDefault(); this.add(); } };
+
+  rowDown = (e, item) => {
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    const wrap = e.currentTarget.parentElement;
+    const rect = wrap ? wrap.getBoundingClientRect() : null;
+    const rowH = rect ? Math.round(rect.height) : 70;
+    const origTop = rect ? rect.top : e.clientY;
+    const list = this.getActiveList();
+    const listItems = list ? list.items : [];
+    const arr = listItems.filter(i => i.category === item.category && !i.collected);
+    const startIndex = arr.findIndex(i => i.id === item.id);
+    const zoneEl = e.target.closest ? e.target.closest('[data-zone]') : null;
+    const zone = zoneEl ? zoneEl.getAttribute('data-zone') : 'text';
+    const p = { id: item.id, category: item.category, startX: e.clientX, startY: e.clientY, moved: false, mode: null, rowH, origTop, startIndex, zone };
+    this._press = p;
+    clearTimeout(this._lpTimer);
+    if (!item.collected && zone !== 'checkbox') {
+      this._lpTimer = setTimeout(() => {
+        if (this._press === p && !p.moved) {
+          p.mode = 'reorder';
+          if (navigator.vibrate) { try { navigator.vibrate(14); } catch (_) {} }
+          this.setState({ reorder: { id: p.id, startCat: p.category, startIndex: p.startIndex, cat: p.category, targetIndex: p.startIndex, dy: 0, rowH: p.rowH }, drag: null });
+        }
+      }, 300);
+    }
+  };
+
+  _findDropTarget(e, p, dy) {
+    const prev = this.state.reorder;
+    const fallback = prev ? { targetCat: prev.cat, targetIndex: prev.targetIndex } : { targetCat: p.category, targetIndex: p.startIndex };
+    const list = this.getActiveList();
+    if (!list) return fallback;
+    const draggedCenter = p.origTop + dy + p.rowH / 2;
+    const y = Math.max(0, Math.min(window.innerHeight - 1, draggedCenter));
+    const el = document.elementFromPoint(e.clientX, y);
+    if (!el) return fallback;
+    const catEl = el.closest('[data-cat]');
+    if (!catEl) return fallback;
+    const targetCat = catEl.getAttribute('data-cat');
+    const catItems = list.items.filter(i => i.category === targetCat && !i.collected && i.id !== p.id);
+    const itemEl = el.closest('[data-itemid]');
+    if (itemEl && catEl.contains(itemEl)) {
+      const hoverId = itemEl.getAttribute('data-itemid');
+      if (String(hoverId) === String(p.id)) return fallback;
+      const hoverIdx = catItems.findIndex(i => String(i.id) === hoverId);
+      if (hoverIdx < 0) return { targetCat, targetIndex: catItems.length };
+      const rect = itemEl.getBoundingClientRect();
+      const before = draggedCenter < (rect.top + rect.bottom) / 2;
+      return { targetCat, targetIndex: before ? hoverIdx : hoverIdx + 1 };
+    }
+    return { targetCat, targetIndex: catItems.length };
+  }
+
+  rowMove = (e) => {
+    const p = this._press;
+    if (!p) return;
+    if (p.mode === 'reorder') {
+      const dy = e.clientY - p.startY;
+      const { targetCat, targetIndex } = this._findDropTarget(e, p, dy);
+      this.setState({ reorder: { id: p.id, startCat: p.category, startIndex: p.startIndex, cat: targetCat, targetIndex, dy, rowH: p.rowH } });
+      return;
+    }
+    const dx = e.clientX - p.startX;
+    const dy = e.clientY - p.startY;
+    if (!p.moved && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) { p.moved = true; clearTimeout(this._lpTimer); }
+    if (!p.moved) return;
+    if (p.mode !== 'swipe' && Math.abs(dx) <= Math.abs(dy)) return;
+    p.mode = 'swipe';
+    let sx = dx; if (sx < -170) sx = -170; if (sx > 170) sx = 170;
+    this.setState({ drag: { id: p.id, dx: sx } });
+  };
+
+  rowUp = (e, item) => {
+    const p = this._press;
+    this._press = null;
+    clearTimeout(this._lpTimer);
+    if (!p) return;
+    if (p.mode === 'reorder') {
+      const r = this.state.reorder;
+      const list = this.getActiveList();
+      if (r && list) {
+        if (r.cat !== r.startCat) {
+          const catLabel = (this.state.categories.find(c => c.id === r.cat) || {}).label || '';
+          const movedName = (list.items.find(i => i.id === r.id) || {}).name || 'Item';
+          this.updateActiveList(l => ({ items: this._moveToCategory(l.items, r.id, r.cat, r.targetIndex) }));
+          this.showToast({ kind: 'info', text: movedName + ' moved to ' + catLabel });
+        } else if (r.targetIndex !== r.startIndex) {
+          const items = this._reorderWithinCat(list.items, r.cat, r.startIndex, r.targetIndex);
+          this.updateActiveList(() => ({ items }));
+        }
+      }
+      this.setState({ reorder: null, itemSettling: true });
+      requestAnimationFrame(() => this.setState({ itemSettling: false }));
+      return;
+    }
+    if (p.mode === 'swipe') {
+      const d = this.state.drag;
+      if (d && d.dx < -95) this.removeItem(item);
+      else if (d && d.dx > 95) this.swipeCheckToggle(item);
+      else this.setState({ drag: null });
+      return;
+    }
+    this.setState({ drag: null });
+    if (p.zone === 'checkbox') { this.toggle(item.id); return; }
+    const now = Date.now();
+    const last = this._lastTap;
+    if (last && last.id === item.id && (now - last.time) < 300) {
+      clearTimeout(this._singleTapTimer);
+      this._lastTap = null;
+      this.openEditItem(item);
+      return;
+    }
+    this._lastTap = { id: item.id, time: now };
+    clearTimeout(this._singleTapTimer);
+    this._singleTapTimer = setTimeout(() => { this.toggleStrike(item.id); this._lastTap = null; }, 300);
+  };
+
+  rowCancel = () => { this._press = null; clearTimeout(this._lpTimer); this.setState({ drag: null, reorder: null, itemSettling: false }); };
+
+  _moveToCategory(items, id, newCat, targetIndex) {
+    const moving = items.find(i => i.id === id);
+    if (!moving) return items;
+    const rest = items.filter(i => i.id !== id);
+    const changed = { ...moving, category: newCat };
+    const catPositions = [];
+    rest.forEach((it, i) => { if (it.category === newCat && !it.collected) catPositions.push(i); });
+    let insertAt;
+    if (catPositions.length === 0) insertAt = rest.length;
+    else if (targetIndex >= catPositions.length) insertAt = catPositions[catPositions.length - 1] + 1;
+    else insertAt = catPositions[targetIndex];
+    const out = rest.slice();
+    out.splice(insertAt, 0, changed);
+    return out;
+  }
+
+  _reorderWithinCat(items, cat, from, to) {
+    const positions = [];
+    items.forEach((it, i) => { if (it.category === cat && !it.collected) positions.push(i); });
+    const objs = positions.map(i => items[i]);
+    if (from < 0 || from >= objs.length) return items;
+    const [m] = objs.splice(from, 1);
+    objs.splice(to, 0, m);
+    const out = items.slice();
+    positions.forEach((pos, k) => { out[pos] = objs[k]; });
+    return out;
+  }
+
+  setDeleteTime = (v) => this.setState({ deleteTime: v, checkedSheetOpen: false });
+  setItemSize = (v) => this.setState({ itemSize: v, sizeSheetOpen: false });
+  toggleShowChecked = () => this.setState(s => ({ showChecked: !s.showChecked }));
+  openCheckedSheet = () => this.setState({ checkedSheetOpen: true });
+  closeCheckedSheet = () => this.setState({ checkedSheetOpen: false });
+  openSizeSheet = () => this.setState({ sizeSheetOpen: true });
+  closeSizeSheet = () => this.setState({ sizeSheetOpen: false });
+
+  openEditCatSheet = (cat) => {
+    clearTimeout(this._catSheetCloseTimer);
+    this.setState({ editingCat: cat.id, editCatText: cat.label, catSheetOpen: false, catSheetDragDy: 0 });
+    requestAnimationFrame(() => { requestAnimationFrame(() => this.setState({ catSheetOpen: true })); });
+  };
+
+  closeCatSheet = () => {
+    if (!this.state.editingCat) return;
+    this.setState({ catSheetOpen: false, catSheetDragDy: 0 });
+    clearTimeout(this._catSheetCloseTimer);
+    this._catSheetCloseTimer = setTimeout(() => this.setState({ editingCat: null, editCatText: '' }), 260);
+  };
+
+  onCatSheetBackdropClick = () => this.closeCatSheet();
+  onCatSheetNameInput = (e) => { const v = e.target.value; this.setState({ editCatText: v }); };
+
+  onCatSheetDone = () => {
+    const id = this.state.editingCat;
+    const t = this.state.editCatText.trim();
+    if (id && t) this.setState(s => ({ categories: s.categories.map(c => c.id === id ? { ...c, label: t } : c) }));
+    this.closeCatSheet();
+  };
+
+  onCatSheetDragDown = (e) => {
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    this._catSheetPress = { startY: e.clientY };
+    this.setState({ catSheetDragging: true });
+  };
+  onCatSheetDragMove = (e) => {
+    const p = this._catSheetPress;
+    if (!p) return;
+    let dy = e.clientY - p.startY;
+    if (dy < 0) dy = 0;
+    this.setState({ catSheetDragDy: dy });
+  };
+  onCatSheetDragUp = () => {
+    const p = this._catSheetPress;
+    this._catSheetPress = null;
+    this.setState({ catSheetDragging: false });
+    if (!p) return;
+    if (this.state.catSheetDragDy > 80) this.closeCatSheet();
+    else this.setState({ catSheetDragDy: 0 });
+  };
+  onCatSheetDragCancel = () => { this._catSheetPress = null; this.setState({ catSheetDragging: false, catSheetDragDy: 0 }); };
+
+  deleteCat = (cat) => {
+    if (cat.locked) return;
+    if (!this.state.categories.some(c => c.id === cat.id)) return;
+    this.setState({ catSwipe: { id: cat.id, dx: -400, exiting: true } });
+    clearTimeout(this._catExit);
+    this._catExit = setTimeout(() => {
+      this.setState(s => ({
+        categories: s.categories.filter(c => c.id !== cat.id),
+        lists: s.lists.map(l => ({
+          ...l,
+          categoryOrder: (l.categoryOrder || []).filter(id => id !== cat.id),
+          items: l.items.map(it => it.category === cat.id ? { ...it, category: 'uncat' } : it),
+        })),
+        editingCat: s.editingCat === cat.id ? null : s.editingCat,
+        catSwipe: null,
+      }));
+      this.showToast({ kind: 'info', text: cat.label + ' moved to Uncategorised' });
+    }, 190);
+  };
+
+  onNewCatInput = (e) => this.setState({ newCat: e.target.value });
+  onNewCatKey = (e) => { if (e.key === 'Enter') { e.preventDefault(); this.addCat(); } };
+  addCat = () => {
+    const raw = this.state.newCat.trim();
+    if (!raw) return;
+    const label = titleCase(raw);
+    const id = 'cat_' + (this._catSeq++);
+    this.setState(s => {
+      const arr = s.categories.slice();
+      const lockIdx = arr.findIndex(c => c.locked);
+      const at = lockIdx < 0 ? arr.length : lockIdx;
+      arr.splice(at, 0, { id, label });
+      const lists = s.lists.map(l => {
+        const order = (l.categoryOrder || []).slice();
+        const lockOrderIdx = order.findIndex(cid => { const c = arr.find(x => x.id === cid); return c && c.locked; });
+        const at2 = lockOrderIdx < 0 ? order.length : lockOrderIdx;
+        order.splice(at2, 0, id);
+        return { ...l, categoryOrder: order };
+      });
+      return { categories: arr, lists, newCat: '' };
+    });
+    this.showToast({ kind: 'info', text: label + ' added' });
+  };
+
+  catDown = (e, cat) => {
+    if (cat.locked) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    const rowEl = e.currentTarget.closest ? e.currentTarget.closest('[data-catrow]') : null;
+    const rowH = rowEl ? Math.round(rowEl.getBoundingClientRect().height) : 64;
+    const list = this.getActiveList();
+    const startIndex = list ? this.getOrderedCategories(list).findIndex(c => c.id === cat.id) : 0;
+    const p = { id: cat.id, startX: e.clientX, startY: e.clientY, moved: false, mode: null, rowH, startIndex };
+    this._catPress = p;
+    clearTimeout(this._catLp);
+    this._catLp = setTimeout(() => {
+      if (this._catPress === p && !p.moved) {
+        p.mode = 'reorder';
+        if (navigator.vibrate) { try { navigator.vibrate(14); } catch (_) {} }
+        this.setState({ catReorder: { id: p.id, startIndex: p.startIndex, targetIndex: p.startIndex, dy: 0, rowH: p.rowH }, catSwipe: null });
+      }
+    }, 300);
+  };
+
+  catMove = (e) => {
+    const p = this._catPress;
+    if (!p) return;
+    if (p.mode === 'reorder') {
+      const dy = e.clientY - p.startY;
+      const list = this.getActiveList();
+      const cats = this.getOrderedCategories(list);
+      const movableMax = cats.reduce((m, c, i) => c.locked ? m : i, 0);
+      let target = p.startIndex + Math.round(dy / p.rowH);
+      if (target < 0) target = 0;
+      if (target > movableMax) target = movableMax;
+      this.setState({ catReorder: { id: p.id, startIndex: p.startIndex, targetIndex: target, dy, rowH: p.rowH } });
+      return;
+    }
+    const dx = e.clientX - p.startX;
+    const dy = e.clientY - p.startY;
+    if (!p.moved && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) { p.moved = true; clearTimeout(this._catLp); }
+    if (!p.moved) return;
+    if (p.mode !== 'swipe' && Math.abs(dx) <= Math.abs(dy)) return;
+    p.mode = 'swipe';
+    let sx = dx; if (sx > 0) sx = 0; if (sx < -170) sx = -170;
+    this.setState({ catSwipe: { id: p.id, dx: sx } });
+  };
+
+  catUp = (e, cat) => {
+    const p = this._catPress;
+    this._catPress = null;
+    clearTimeout(this._catLp);
+    if (!p) return;
+    if (p.mode === 'reorder') {
+      const r = this.state.catReorder;
+      if (r && r.targetIndex !== r.startIndex) {
+        this.updateActiveList(l => {
+          const arr = this.getOrderedCategories(l).map(c => c.id);
+          const [m] = arr.splice(r.startIndex, 1);
+          arr.splice(r.targetIndex, 0, m);
+          return { categoryOrder: arr };
+        });
+      }
+      this.setState({ catReorder: null, catSettling: true });
+      requestAnimationFrame(() => this.setState({ catSettling: false }));
+      return;
+    }
+    if (p.mode === 'swipe') {
+      const d = this.state.catSwipe;
+      if (d && d.dx < -95) this.deleteCat(cat);
+      else this.setState({ catSwipe: null });
+      return;
+    }
+    this.setState({ catSwipe: null });
+    if (cat.locked) return;
+    const now = Date.now();
+    const last = this._lastCatTap;
+    if (last && last.id === cat.id && (now - last.time) < 300) {
+      this._lastCatTap = null;
+      this.openEditCatSheet(cat);
+      return;
+    }
+    this._lastCatTap = { id: cat.id, time: now };
+  };
+  catCancel = () => { this._catPress = null; clearTimeout(this._catLp); this.setState({ catSwipe: null, catReorder: null, catSettling: false }); };
+
+  // ---- navigation ----
+  openList = (list) => this.setState({ activeListId: list.id, listSubView: 'items', contextMenuOpen: false });
+  goBack = () => {
+    if (this.state.settingsSubView) { this.setState({ settingsSubView: null, voiceSheetOpen: false }); return; }
+    if (this.state.listSubView === 'cats') { this.setState({ listSubView: 'items' }); return; }
+    if (this.state.activeListId) { this.setState({ activeListId: null, contextMenuOpen: false }); return; }
+    if (this.state.activeTab === 'settings') {
+      const returnTo = this.state.settingsReturnTo;
+      if (returnTo && returnTo.activeListId) {
+        this.setState({ activeTab: 'lists', activeListId: returnTo.activeListId, listSubView: returnTo.listSubView || 'items', settingsReturnTo: null, contextMenuOpen: false });
+      } else {
+        this.setState({ activeTab: 'lists', settingsReturnTo: null, contextMenuOpen: false });
+      }
+      return;
+    }
+  };
+  toggleContextMenu = () => this.setState(s => ({ contextMenuOpen: !s.contextMenuOpen }));
+  closeContextMenu = () => this.setState({ contextMenuOpen: false });
+  openReorderCategories = () => this.setState({ listSubView: 'cats', contextMenuOpen: false });
+  goToSettings = () => this.setState(s => ({ activeListId: null, activeTab: 'settings', listSubView: 'items', settingsSubView: null, contextMenuOpen: false, settingsReturnTo: s.activeListId ? { activeListId: s.activeListId, listSubView: s.listSubView } : null }));
+  deleteActiveListFromMenu = () => {
+    this.setState({ confirmDeleteId: this.state.activeListId, confirmDeleteFrom: 'menu', contextMenuOpen: false });
+  };
+  askLeaveListFromMenu = () => {
+    this.setState({ confirmLeaveId: this.state.activeListId, contextMenuOpen: false });
+  };
+  cancelLeaveList = () => this.setState({ confirmLeaveId: null });
+  confirmLeaveList = () => {
+    const id = this.state.confirmLeaveId;
+    const idx = this.state.lists.findIndex(l => l.id === id);
+    if (idx < 0) { this.setState({ confirmLeaveId: null }); return; }
+    const list = this.state.lists[idx];
+    this.setState(s => ({ lists: s.lists.filter(l => l.id !== id), activeListId: s.activeListId === id ? null : s.activeListId, confirmLeaveId: null }));
+    this.closeListActions();
+    this.showToast({ kind: 'info', text: 'Left "' + list.name + '"' });
+  };
+  leaveListFromActions = () => {
+    this.setState({ confirmLeaveId: this.state.listActionsId });
+  };
+  cancelDeleteList = () => this.setState({ confirmDeleteId: null, confirmDeleteFrom: null });
+  confirmDeleteList = () => {
+    const id = this.state.confirmDeleteId;
+    const from = this.state.confirmDeleteFrom;
+    const idx = this.state.lists.findIndex(l => l.id === id);
+    if (idx < 0) { this.setState({ confirmDeleteId: null, confirmDeleteFrom: null }); return; }
+    const list = this.state.lists[idx];
+    this.setState(s => ({ lists: s.lists.filter(l => l.id !== id), activeListId: s.activeListId === id ? null : s.activeListId, confirmDeleteId: null, confirmDeleteFrom: null }));
+    if (from === 'sheet') this.closeListActions();
+    this.showToast({ kind: 'undo', scope: 'list', list, index: idx });
+  };
+
+  // ---- lists home: drag to reorder ----
+  listRowDown = (e, list) => {
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    const rowEl = e.currentTarget.closest ? e.currentTarget.closest('[data-listrow]') : null;
+    const rowH = rowEl ? Math.round(rowEl.getBoundingClientRect().height) : 64;
+    const startIndex = this.state.lists.findIndex(l => l.id === list.id);
+    const p = { id: list.id, startX: e.clientX, startY: e.clientY, moved: false, mode: null, rowH, startIndex };
+    this._listPress = p;
+    clearTimeout(this._listLp);
+    this._listLp = setTimeout(() => {
+      if (this._listPress === p && !p.moved) {
+        p.mode = 'reorder';
+        if (navigator.vibrate) { try { navigator.vibrate(14); } catch (_) {} }
+        this.setState({ homeReorder: { id: p.id, startIndex: p.startIndex, targetIndex: p.startIndex, dy: 0, rowH: p.rowH } });
+      }
+    }, 300);
+  };
+  listRowMove = (e) => {
+    const p = this._listPress;
+    if (!p) return;
+    if (p.mode === 'reorder') {
+      const dy = e.clientY - p.startY;
+      let target = p.startIndex + Math.round(dy / p.rowH);
+      if (target < 0) target = 0;
+      if (target > this.state.lists.length - 1) target = this.state.lists.length - 1;
+      this.setState({ homeReorder: { id: p.id, startIndex: p.startIndex, targetIndex: target, dy, rowH: p.rowH } });
+      return;
+    }
+    const dx = e.clientX - p.startX;
+    const dy = e.clientY - p.startY;
+    if (!p.moved && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) { p.moved = true; clearTimeout(this._listLp); }
+    if (!p.moved) return;
+    if (p.mode !== 'swipe' && Math.abs(dx) <= Math.abs(dy)) return;
+    p.mode = 'swipe';
+    const max = 56;
+    let sx = dx; if (sx < -max) sx = -max; if (sx > max) sx = max;
+    this.setState({ homeSwipe: { id: p.id, dx: sx, shaking: false } });
+  };
+  listRowUp = (e, list) => {
+    const p = this._listPress;
+    this._listPress = null;
+    clearTimeout(this._listLp);
+    if (!p) return;
+    if (p.mode === 'reorder') {
+      const r = this.state.homeReorder;
+      if (r && r.targetIndex !== r.startIndex) {
+        this.setState(s => {
+          const arr = s.lists.slice();
+          const [m] = arr.splice(r.startIndex, 1);
+          arr.splice(r.targetIndex, 0, m);
+          return { lists: arr, homeReorder: null, homeSettling: true };
+        });
+      } else {
+        this.setState({ homeReorder: null, homeSettling: true });
+      }
+      requestAnimationFrame(() => this.setState({ homeSettling: false }));
+      return;
+    }
+    if (p.mode === 'swipe') {
+      const d = this.state.homeSwipe;
+      if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_) {} }
+      this.setState({ homeSwipe: d ? { id: d.id, dx: d.dx, shaking: true } : null });
+      clearTimeout(this._homeSwipeTimer);
+      this._homeSwipeTimer = setTimeout(() => this.setState({ homeSwipe: null }), 340);
+      return;
+    }
+    if (p.moved) return;
+    this.listRowTap(list);
+  };
+  listRowCancel = () => { this._listPress = null; clearTimeout(this._listLp); this.setState({ homeReorder: null, homeSettling: false, homeSwipe: null }); };
+
+  // ---- lists home ----
+  onNewListInput = (e) => this.setState({ newListName: e.target.value });
+  onNewListKey = (e) => { if (e.key === 'Enter') { e.preventDefault(); this.addList(); } };
+  addList = () => {
+    const raw = this.state.newListName.trim();
+    if (!raw) return;
+    const list = { id: this._nextListId++, name: titleCase(raw), categoryOrder: this.state.categories.map(c => c.id), sharedWith: [], items: [] };
+    this.setState(s => ({ lists: [...s.lists, list], newListName: '' }));
+  };
+
+  listRowTap = (list) => {
+    const now = Date.now();
+    const last = this._lastListTap;
+    if (last && last.id === list.id && (now - last.time) < 300) {
+      clearTimeout(this._listTapTimer);
+      this._lastListTap = null;
+      this.openListActions(list);
+      return;
+    }
+    this._lastListTap = { id: list.id, time: now };
+    clearTimeout(this._listTapTimer);
+    this._listTapTimer = setTimeout(() => { this._lastListTap = null; this.openList(list); }, 300);
+  };
+
+  // ---- list actions sheet ----
+  openListActions = (list) => {
+    clearTimeout(this._listActionsCloseTimer);
+    this.setState({ listActionsId: list.id, listActionsNameEdit: list.name, listActionsOpen: false, listActionsDragDy: 0, duplicateOptionsOpen: false });
+    requestAnimationFrame(() => { requestAnimationFrame(() => this.setState({ listActionsOpen: true })); });
+  };
+  closeListActions = () => {
+    if (!this.state.listActionsId) return;
+    this.setState({ listActionsOpen: false, listActionsDragDy: 0 });
+    clearTimeout(this._listActionsCloseTimer);
+    this._listActionsCloseTimer = setTimeout(() => this.setState({ listActionsId: null, duplicateOptionsOpen: false }), 260);
+  };
+  onListActionsBackdropClick = () => this.closeListActions();
+  onListActionsNameInput = (e) => this.setState({ listActionsNameEdit: e.target.value });
+  onListActionsDone = () => {
+    const id = this.state.listActionsId;
+    const t = this.state.listActionsNameEdit.trim();
+    if (id && t) this.setState(s => ({ lists: s.lists.map(l => l.id === id ? { ...l, name: t } : l) }));
+    this.closeListActions();
+  };
+  onListActionsDragDown = (e) => {
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    this._listActionsPress = { startY: e.clientY };
+    this.setState({ listActionsDragging: true });
+  };
+  onListActionsDragMove = (e) => {
+    const p = this._listActionsPress;
+    if (!p) return;
+    let dy = e.clientY - p.startY;
+    if (dy < 0) dy = 0;
+    this.setState({ listActionsDragDy: dy });
+  };
+  onListActionsDragUp = () => {
+    const p = this._listActionsPress;
+    this._listActionsPress = null;
+    this.setState({ listActionsDragging: false });
+    if (!p) return;
+    if (this.state.listActionsDragDy > 80) this.closeListActions();
+    else this.setState({ listActionsDragDy: 0 });
+  };
+  onListActionsDragCancel = () => { this._listActionsPress = null; this.setState({ listActionsDragging: false, listActionsDragDy: 0 }); };
+
+  openDuplicateOptions = () => this.setState({ duplicateOptionsOpen: true });
+  backFromDuplicateOptions = () => this.setState({ duplicateOptionsOpen: false });
+  duplicateList = (mode) => {
+    const id = this.state.listActionsId;
+    const list = this.state.lists.find(l => l.id === id);
+    if (!list) return;
+    let items;
+    if (mode === 'whole') items = list.items.map(it => ({ ...it, id: this._nextId++ }));
+    else if (mode === 'unpurchased') items = list.items.filter(it => !it.collected).map(it => ({ ...it, id: this._nextId++ }));
+    else if (mode === 'purchased') items = list.items.filter(it => it.collected).map(it => ({ ...it, id: this._nextId++ }));
+    else items = [];
+    const newList = { id: this._nextListId++, name: list.name + ' copy', categoryOrder: (list.categoryOrder || []).slice(), sharedWith: [], items };
+    this.setState(s => {
+      const idx = s.lists.findIndex(l => l.id === id);
+      const lists = s.lists.slice();
+      lists.splice(idx + 1, 0, newList);
+      return { lists };
+    });
+    this.closeListActions();
+    this.showToast({ kind: 'info', text: 'List duplicated' });
+  };
+  deleteList = () => {
+    this.setState({ confirmDeleteId: this.state.listActionsId, confirmDeleteFrom: 'sheet' });
+  };
+
+  // ---- share sheet ----
+  openShareSheet = (list) => {
+    clearTimeout(this._shareCloseTimer);
+    this.setState({ shareListId: list.id, shareSheetOpen: false, shareDragDy: 0, shareEmail: '', shareForName: '', shareCode: '', shareCodeReveal: false });
+    requestAnimationFrame(() => { requestAnimationFrame(() => this.setState({ shareSheetOpen: true })); });
+  };
+  closeShareSheet = () => {
+    if (!this.state.shareListId) return;
+    this.setState({ shareSheetOpen: false, shareDragDy: 0 });
+    clearTimeout(this._shareCloseTimer);
+    this._shareCloseTimer = setTimeout(() => this.setState({ shareListId: null }), 260);
+  };
+  onShareBackdropClick = () => this.closeShareSheet();
+  openVoiceFromListActions = () => {
+    this.setState({ listActionsId: null, listActionsOpen: false, duplicateOptionsOpen: false, voiceSheetOpen: true });
+  };
+  openVoiceFromContextMenu = () => {
+    this.setState({ contextMenuOpen: false, voiceSheetOpen: true });
+  };
+  shareFromListActions = () => {
+    const id = this.state.listActionsId;
+    this.setState({ listActionsId: null, listActionsOpen: false, duplicateOptionsOpen: false });
+    const list = this.state.lists.find(l => l.id === id);
+    if (list) this.openShareSheet(list);
+  };
+  shareFromTopNav = () => {
+    const list = this.getActiveList();
+    if (list) this.openShareSheet(list);
+  };
+  onJoinDigitChange = (i, e) => {
+    const v = e.target.value.replace(/\D/g, '');
+    this.setState(s => { const d = s.joinDigits.slice(); d[i] = v ? v.slice(-1) : ''; return { joinDigits: d, joinError: '' }; });
+    if (v && i < 4) { const next = document.getElementById('joinbox-' + (i + 1)); if (next) next.focus(); }
+  };
+  onJoinDigitKeyDown = (i, e) => {
+    if (e.key === 'Backspace' && !this.state.joinDigits[i] && i > 0) {
+      const prev = document.getElementById('joinbox-' + (i - 1));
+      if (prev) prev.focus();
+      this.setState(s => { const d = s.joinDigits.slice(); d[i - 1] = ''; return { joinDigits: d }; });
+    } else if (e.key === 'ArrowLeft' && i > 0) {
+      const prev = document.getElementById('joinbox-' + (i - 1)); if (prev) prev.focus();
+    } else if (e.key === 'ArrowRight' && i < 4) {
+      const next = document.getElementById('joinbox-' + (i + 1)); if (next) next.focus();
+    } else if (e.key === 'Enter') {
+      this.submitJoinCode();
+    }
+  };
+  onJoinDigitPaste = (e) => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text');
+    const digits = text.replace(/\D/g, '').slice(0, 5).split('');
+    if (!digits.length) return;
+    const d = ['', '', '', '', ''];
+    digits.forEach((ch, idx) => { d[idx] = ch; });
+    this.setState({ joinDigits: d, joinError: '' });
+    const lastIdx = Math.min(digits.length, 5) - 1;
+    requestAnimationFrame(() => {
+      const el = document.getElementById('joinbox-' + Math.max(lastIdx, 0));
+      if (el) el.focus();
+    });
+  };
+  openJoinSheet = () => this.setState({ joinSheetOpen: true, joinDigits: ['', '', '', '', ''], joinError: '' });
+  closeJoinSheet = () => this.setState({ joinSheetOpen: false });
+  openVoiceSheet = () => this.setState({ voiceSheetOpen: true });
+  closeVoiceSheet = () => this.setState({ voiceSheetOpen: false });
+  openVoiceDetail = () => this.setState({ voiceSheetOpen: false, settingsSubView: 'voiceDetail' });
+  toggleAlexaEnabled = () => this.setState(s => ({ alexaEnabled: !s.alexaEnabled }));
+  submitJoinCode = () => {
+    const code = this.state.joinDigits.join('');
+    if (code.length < 5) { this.setState({ joinError: 'Enter all 5 digits' }); return; }
+    const owner = { name: 'Priya Nair', email: 'priya.nair@gmail.com' };
+    const list = { id: this._nextListId++, name: "Priya's shopping list", owner, categoryOrder: this.state.categories.map(c => c.id), sharedWith: [], items: [] };
+    this.setState(s => ({ lists: [...s.lists, list], joinDigits: ['', '', '', '', ''], joinError: '', joinSheetOpen: false }));
+    this.showToast({ kind: 'info', text: 'Joined "' + list.name + '"' });
+  };
+  onShareForNameInput = (e) => this.setState({ shareForName: e.target.value });
+  onShareForNameKey = (e) => { if (e.key === 'Enter') { e.preventDefault(); this.generateShareCode(); } };
+  onCodeShareOptionClick = (label) => this.showToast({ kind: 'info', text: 'Code shared via ' + label });
+  generateShareCode = () => {
+    const code = String(Math.floor(10000 + Math.random() * 90000));
+    this.setState({ shareCode: code, shareCodeReveal: false });
+    requestAnimationFrame(() => { requestAnimationFrame(() => this.setState({ shareCodeReveal: true })); });
+  };
+  onShareSheetDragDown = (e) => {
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    this._shareSheetPress = { startY: e.clientY };
+    this.setState({ shareDragging: true });
+  };
+  onShareSheetDragMove = (e) => {
+    const p = this._shareSheetPress;
+    if (!p) return;
+    let dy = e.clientY - p.startY;
+    if (dy < 0) dy = 0;
+    this.setState({ shareDragDy: dy });
+  };
+  onShareSheetDragUp = () => {
+    const p = this._shareSheetPress;
+    this._shareSheetPress = null;
+    this.setState({ shareDragging: false });
+    if (!p) return;
+    if (this.state.shareDragDy > 80) this.closeShareSheet();
+    else this.setState({ shareDragDy: 0 });
+  };
+  onShareSheetDragCancel = () => { this._shareSheetPress = null; this.setState({ shareDragging: false, shareDragDy: 0 }); };
+
+  // ---- shared-with sheet ----
+  openCollabSheet = (list) => {
+    clearTimeout(this._collabCloseTimer);
+    this.setState({ collabSheetId: list.id, collabSheetOpen: false, collabSheetDragDy: 0 });
+    requestAnimationFrame(() => { requestAnimationFrame(() => this.setState({ collabSheetOpen: true })); });
+  };
+  closeCollabSheet = () => {
+    if (!this.state.collabSheetId) return;
+    this.setState({ collabSheetOpen: false, collabSheetDragDy: 0 });
+    clearTimeout(this._collabCloseTimer);
+    this._collabCloseTimer = setTimeout(() => this.setState({ collabSheetId: null }), 260);
+  };
+  onCollabBackdropClick = () => this.closeCollabSheet();
+  onCollabSheetDragDown = (e) => {
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    this._collabSheetPress = { startY: e.clientY };
+    this.setState({ collabSheetDragging: true });
+  };
+  onCollabSheetDragMove = (e) => {
+    const p = this._collabSheetPress;
+    if (!p) return;
+    let dy = e.clientY - p.startY;
+    if (dy < 0) dy = 0;
+    this.setState({ collabSheetDragDy: dy });
+  };
+  onCollabSheetDragUp = () => {
+    const p = this._collabSheetPress;
+    this._collabSheetPress = null;
+    this.setState({ collabSheetDragging: false });
+    if (!p) return;
+    if (this.state.collabSheetDragDy > 80) this.closeCollabSheet();
+    else this.setState({ collabSheetDragDy: 0 });
+  };
+  onCollabSheetDragCancel = () => { this._collabSheetPress = null; this.setState({ collabSheetDragging: false, collabSheetDragDy: 0 }); };
+  askRemovePerson = (person) => this.setState({ confirmRemovePersonId: person.id });
+  cancelRemovePerson = () => this.setState({ confirmRemovePersonId: null });
+  confirmRemovePerson = () => {
+    const listId = this.state.collabSheetId;
+    const personId = this.state.confirmRemovePersonId;
+    if (!listId || !personId) { this.setState({ confirmRemovePersonId: null }); return; }
+    this.setState(s => ({
+      lists: s.lists.map(l => l.id === listId ? { ...l, sharedWith: (l.sharedWith || []).filter(p => p.id !== personId) } : l),
+      confirmRemovePersonId: null,
+    }));
+  };
+  openCollabFromNav = () => {
+    const list = this.getActiveList();
+    if (list) this.openCollabSheet(list);
+  };
+  openCollabFromRow = (e, list) => { e.stopPropagation(); this.openCollabSheet(list); };
+
+  renderVals() {
+    const s = this.state;
+    const drag = s.drag;
+    const activeList = this.getActiveList();
+    const inList = !!activeList;
+
+    const total = activeList ? activeList.items.length : 0;
+    const done = activeList ? activeList.items.filter(i => i.collected).length : 0;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+
+    const reorder = s.reorder;
+    const reorderActive = !!reorder;
+    const itemSettling = !!s.itemSettling;
+    const sz = ITEM_SIZES[s.itemSize] || ITEM_SIZES.large;
+    const rowPad = `${sz.padV}px 16px ${sz.padV}px 13px`;
+
+    const enrich = (item, idxInCat) => {
+      const isDrag = drag && drag.id === item.id;
+      const dx = isDrag ? drag.dx : 0;
+      const noAnim = isDrag && !drag.exiting && !drag.checking;
+      const c = item.collected;
+      const struck = !!item.strike || c;
+      const lifted = reorder && reorder.id === item.id;
+
+      let shift = 0;
+      if (reorder && !lifted && !c && typeof idxInCat === 'number') {
+        const crossCat = reorder.cat !== reorder.startCat;
+        if (crossCat) {
+          if (item.category === reorder.startCat && idxInCat > reorder.startIndex) shift = -reorder.rowH;
+          else if (item.category === reorder.cat && idxInCat >= reorder.targetIndex) shift = reorder.rowH;
+        } else if (item.category === reorder.cat) {
+          if (reorder.targetIndex > reorder.startIndex && idxInCat > reorder.startIndex && idxInCat <= reorder.targetIndex) shift = -reorder.rowH;
+          else if (reorder.targetIndex < reorder.startIndex && idxInCat >= reorder.targetIndex && idxInCat < reorder.startIndex) shift = reorder.rowH;
+        }
+      }
+
+      let fgStyle;
+      if (lifted) {
+        fgStyle = {
+          position: 'relative', display: 'flex', alignItems: 'center', gap: `${sz.gap}px`,
+          padding: rowPad, background: '#2b3139', borderLeft: '3px solid #1FD07A',
+          transform: `translateY(${reorder.dy}px) scale(1.03)`, boxShadow: '0 22px 46px rgba(0,0,0,.72)',
+          transition: 'none', touchAction: 'none', cursor: 'grabbing', userSelect: 'none', pointerEvents: 'none',
+        };
+      } else if (reorderActive) {
+        fgStyle = {
+          position: 'relative', display: 'flex', alignItems: 'center', gap: `${sz.gap}px`,
+          padding: rowPad, background: '#0b0e11', borderLeft: c ? '3px solid transparent' : '3px solid #1FD07A',
+          transform: `translateY(${shift}px)`, transition: 'transform .2s cubic-bezier(.2,.8,.2,1)',
+          touchAction: 'none', cursor: 'default', userSelect: 'none',
+        };
+      } else {
+        fgStyle = {
+          position: 'relative', display: 'flex', alignItems: 'center', gap: `${sz.gap}px`,
+          padding: rowPad, background: '#0b0e11', borderLeft: c ? '3px solid transparent' : '3px solid #1FD07A',
+          transform: `translateX(${dx}px)`, transition: (noAnim || itemSettling) ? 'none' : 'transform .19s ease',
+          touchAction: 'pan-y', cursor: 'pointer', userSelect: 'none',
+        };
+      }
+
+      return {
+        ...item,
+        onDown: (e) => this.rowDown(e, item), onMove: this.rowMove, onUp: (e) => this.rowUp(e, item), onCancel: this.rowCancel,
+        wrapStyle: {
+          position: 'relative', overflow: (reorderActive || lifted) ? 'visible' : 'hidden',
+          borderBottom: lifted ? '1px solid transparent' : '1px solid #1a1f24',
+          zIndex: lifted ? 40 : (reorderActive ? 1 : 'auto'), transition: 'opacity .15s ease',
+        },
+        delBgStyle: { position: 'absolute', inset: 0, background: '#f6465d', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 22px', opacity: (isDrag && dx < 0) ? 1 : 0 },
+        checkBgStyle: { position: 'absolute', inset: 0, background: '#1FD07A', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', padding: '0 22px', opacity: (isDrag && dx > 0) ? 1 : 0 },
+        gripStyle: { display: 'flex', flexShrink: 0, alignItems: 'center', color: lifted ? '#1FD07A' : '#454b54', paddingLeft: '2px', cursor: 'grab', transition: 'color .12s ease' },
+        gripIconSize: sz.grip, showGrip: !c, fgStyle,
+        boxStyle: { width: `${sz.box}px`, height: `${sz.box}px`, flexShrink: 0, borderRadius: 0, border: c ? '2px solid #1FD07A' : '2px solid #3a4048', background: c ? '#1FD07A' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background .12s ease, border-color .12s ease' },
+        checkIconSize: sz.checkIcon, checkStyle: { opacity: c ? 1 : 0, transition: 'opacity .12s ease' },
+        nameStyle: { fontSize: `${sz.name}px`, fontWeight: 600, letterSpacing: '-0.1px', color: c ? '#707a8a' : (item.strike ? '#8b95a1' : '#eaecef'), textDecoration: struck ? 'line-through' : 'none', textDecorationColor: '#1FD07A', textDecorationThickness: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+        qtyStyle: { display: item.qty ? 'inline' : 'none', flexShrink: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: `${sz.qty}px`, fontWeight: 500, color: c ? '#5a6270' : '#707a8a', fontVariantNumeric: 'tabular-nums' },
+        noteStyle: { display: item.note ? 'block' : 'none', marginTop: '2px', fontSize: `${sz.note}px`, color: c ? '#4e5561' : '#707a8a' },
+      };
+    };
+
+    const groups = (activeList ? this.getOrderedCategories(activeList) : []).map(({ id: key, label }) => {
+      const items = activeList.items.filter(i => i.category === key && !i.collected);
+      const headerStyle = { position: 'sticky', top: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '13px 16px 11px', background: '#0b0e11', borderBottom: '3px solid #1FD07A' };
+      const showEmptyZone = reorderActive && items.length === 0;
+      const emptyZoneStyle = { padding: '18px 16px', fontSize: '13px', color: '#454b54', border: '1px dashed #2b3139', margin: '8px 16px', textAlign: 'center' };
+      let catMarginBottom = 0;
+      if (reorderActive && reorder.cat !== reorder.startCat) {
+        if (key === reorder.startCat) catMarginBottom = -reorder.rowH;
+        else if (key === reorder.cat && items.length > 0) catMarginBottom = reorder.rowH;
+      }
+      const groupWrapStyle = { marginBottom: `${catMarginBottom}px`, transition: 'margin-bottom .2s cubic-bezier(.2,.8,.2,1)' };
+      return { key, label, count: items.length, headerStyle, items: items.map((it, idx) => enrich(it, idx)), showEmptyZone, emptyZoneStyle, groupWrapStyle };
+    }).filter(g => g.items.length > 0 || g.showEmptyZone);
+
+    const checkedItems = activeList ? activeList.items.filter(i => i.collected).map(it => enrich(it)) : [];
+    const activeCount = total - done;
+
+    let toast = null;
+    if (s.toast) {
+      const t = s.toast;
+      if (t.kind === 'undo') {
+        const isList = t.scope === 'list';
+        const name = isList ? t.list.name : t.item.name;
+        const verb = isList ? 'deleted' : 'removed';
+        toast = {
+          wrapStyle: { background: '#1FD07A', cursor: 'pointer', animation: 'mbToastIn .18s ease', overflow: 'hidden' },
+          iconWrap: { display: 'inline-flex', color: '#181a20' },
+          icon: React.createElement('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: '#181a20', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }, React.createElement('path', { d: 'M3 7v6h6' }), React.createElement('path', { d: 'M3.5 13a9 9 0 1 0 2.6-6.4L3 9' })),
+          textStyle: { fontSize: '14px', fontWeight: 600, color: '#181a20' },
+          text: `${name} ${verb}`,
+          actionStyle: { fontSize: '13px', fontWeight: 700, letterSpacing: '0.6px', color: '#181a20', textTransform: 'uppercase' },
+          action: 'Undo',
+          barTrack: { height: '3px', background: 'rgba(24,26,32,0.18)' },
+          barFill: { height: '100%', background: '#181a20', transformOrigin: 'left', animation: 'mbShrink 4s linear forwards' },
+        };
+      } else if (t.kind === 'info') {
+        toast = {
+          wrapStyle: { background: '#1e2329', border: '1px solid #2b3139', cursor: 'default', animation: 'mbToastIn .18s ease', overflow: 'hidden' },
+          iconWrap: { display: 'inline-flex' },
+          icon: React.createElement('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: '#1FD07A', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }, React.createElement('path', { d: 'M20 6L9 17l-5-5' })),
+          textStyle: { fontSize: '14px', fontWeight: 500, color: '#eaecef' },
+          text: t.text, actionStyle: { display: 'none' }, action: '', barTrack: { height: '0px' }, barFill: {},
+        };
+      } else {
+        toast = {
+          wrapStyle: { background: '#1e2329', border: '1px solid #2b3139', cursor: 'default', animation: 'mbToastIn .18s ease', overflow: 'hidden' },
+          iconWrap: { display: 'inline-flex' },
+          icon: React.createElement('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: '#1FD07A' }, React.createElement('path', { d: 'M12 2l1.6 6.4L20 10l-6.4 1.6L12 18l-1.6-6.4L4 10l6.4-1.6z' })),
+          textStyle: { fontSize: '14px', fontWeight: 500, color: '#eaecef' },
+          text: `Sorted into ${t.label}`,
+          actionStyle: { fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', fontWeight: 600, color: '#1FD07A', textTransform: 'uppercase', letterSpacing: '0.4px' },
+          action: 'AI', barTrack: { height: '0px' }, barFill: {},
+        };
+      }
+    }
+
+    const DELETE_OPTS = [['5m', 'After 5 minutes'], ['10m', 'After 10 minutes'], ['20m', 'After 20 minutes'], ['30m', 'After 30 minutes']];
+    const deleteOptions = DELETE_OPTS.map(([val, label], i) => {
+      const selected = s.deleteTime === val;
+      return { label, selected, onSelect: () => this.setDeleteTime(val), rowStyle: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px 16px', cursor: 'pointer', userSelect: 'none', borderTop: i === 0 ? 'none' : '1px solid #2b3139' }, labelStyle: { fontSize: '15px', fontWeight: selected ? 600 : 500, color: selected ? '#eaecef' : '#9aa3af' } };
+    });
+
+    const ITEM_SIZE_OPTS = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
+    const itemSizeOptions = ITEM_SIZE_OPTS.map(([val, label], i) => {
+      const selected = s.itemSize === val;
+      return { label, selected, onSelect: () => this.setItemSize(val), rowStyle: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px 16px', cursor: 'pointer', userSelect: 'none', borderTop: i === 0 ? 'none' : '1px solid #2b3139' }, labelStyle: { fontSize: '15px', fontWeight: selected ? 600 : 500, color: selected ? '#eaecef' : '#9aa3af' } };
+    });
+
+    const navBase = (active) => ({ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px', padding: '10px 0 12px', background: 'transparent', border: 'none', cursor: 'pointer', color: active ? '#1FD07A' : '#5a6270' });
+
+    const cr = s.catReorder;
+    const reordering = !!cr;
+    const settling = !!s.catSettling;
+    const catSwipe = s.catSwipe;
+    const categoriesView = (activeList ? this.getOrderedCategories(activeList) : []).map((cat, index) => {
+      const count = activeList.items.filter(i => i.category === cat.id).length;
+      const editing = s.editingCat === cat.id;
+      const lifted = cr && cr.id === cat.id;
+      const locked = !!cat.locked;
+      const swiping = catSwipe && catSwipe.id === cat.id;
+      const dx = swiping ? catSwipe.dx : 0;
+      const noAnim = swiping && !catSwipe.exiting;
+
+      let shift = 0;
+      if (cr && !lifted) {
+        if (cr.targetIndex > cr.startIndex && index > cr.startIndex && index <= cr.targetIndex) shift = -cr.rowH;
+        else if (cr.targetIndex < cr.startIndex && index >= cr.targetIndex && index < cr.startIndex) shift = cr.rowH;
+      }
+
+      let fgStyle;
+      if (lifted) {
+        fgStyle = { position: 'relative', display: 'flex', alignItems: 'center', gap: `${sz.gap}px`, padding: rowPad, background: '#2b3139', borderLeft: '3px solid #1FD07A', transform: `translateY(${cr.dy}px) scale(1.03)`, boxShadow: '0 22px 46px rgba(0,0,0,.72)', transition: 'none', touchAction: 'none', cursor: 'grabbing', userSelect: 'none' };
+      } else if (reordering) {
+        fgStyle = { position: 'relative', display: 'flex', alignItems: 'center', gap: `${sz.gap}px`, padding: rowPad, background: locked ? '#0d1013' : '#0b0e11', borderLeft: locked ? '3px solid #2b3139' : '3px solid #1FD07A', transform: `translateY(${shift}px)`, transition: 'transform .2s cubic-bezier(.2,.8,.2,1)', touchAction: 'none', cursor: 'default', userSelect: 'none' };
+      } else {
+        fgStyle = { position: 'relative', display: 'flex', alignItems: 'center', gap: `${sz.gap}px`, padding: rowPad, background: locked ? '#0d1013' : '#0b0e11', borderLeft: locked ? '3px solid #2b3139' : '3px solid #1FD07A', transform: `translateX(${dx}px)`, transition: (noAnim || settling) ? 'none' : 'transform .19s ease', touchAction: editing ? 'auto' : 'pan-y', cursor: locked ? 'default' : 'pointer', userSelect: 'none' };
+      }
+
+      return {
+        id: cat.id, label: cat.label, index, count: String(count).padStart(2, '0'), locked, draggable: !locked && !editing,
+        onDown: (e) => this.catDown(e, cat), onMove: this.catMove, onUp: (e) => this.catUp(e, cat), onCancel: this.catCancel,
+        wrapStyle: { position: 'relative', overflow: (reordering || lifted) ? 'visible' : 'hidden', borderBottom: lifted ? '1px solid transparent' : '1px solid #1a1f24', zIndex: lifted ? 60 : (reordering ? 1 : 'auto'), transition: 'opacity .15s ease' },
+        delBgStyle: { position: 'absolute', inset: 0, background: '#f6465d', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 22px', opacity: swiping ? 1 : 0 },
+        fgStyle, gripIconSize: sz.grip,
+        gripStyle: { display: 'flex', alignItems: 'center', flexShrink: 0, color: lifted ? '#1FD07A' : '#454b54', paddingLeft: '2px', transition: 'color .12s ease' },
+        nameStyle: { flex: 1, minWidth: 0, fontSize: `${sz.catName}px`, fontWeight: 700, letterSpacing: '1.2px', textTransform: 'uppercase', color: locked ? '#5a6270' : '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      };
+    });
+
+    const sheetOpen = s.sheetOpen;
+    const sheetDragDy = s.sheetDragDy || 0;
+    const sheetOffset = `calc(${sheetOpen ? '0px' : '100%'} + ${sheetDragDy}px)`;
+
+    const catSheetOpen = s.catSheetOpen;
+    const catSheetDragDy = s.catSheetDragDy || 0;
+    const catSheetOffset = `calc(${catSheetOpen ? '0px' : '100%'} + ${catSheetDragDy}px)`;
+    const editingCatItem = s.editingCat ? { id: s.editingCat, name: s.editCatText } : null;
+
+    const listActionsOpen = s.listActionsOpen;
+    const listActionsDragDy = s.listActionsDragDy || 0;
+    const listActionsOffset = `calc(${listActionsOpen ? '0px' : '100%'} + ${listActionsDragDy}px)`;
+
+    const shareSheetOpen = s.shareSheetOpen;
+    const shareDragDy = s.shareDragDy || 0;
+    const shareOffset = `calc(${shareSheetOpen ? '0px' : '100%'} + ${shareDragDy}px)`;
+
+    const hr = s.homeReorder;
+    const homeReordering = !!hr;
+    const homeSettling = !!s.homeSettling;
+    const hsw = s.homeSwipe;
+    const listsView = s.lists.map((list, index) => {
+      const lt = list.items.length;
+      const ld = list.items.filter(i => i.collected).length;
+      const lifted = hr && hr.id === list.id;
+      let shift = 0;
+      if (hr && !lifted) {
+        if (hr.targetIndex > hr.startIndex && index > hr.startIndex && index <= hr.targetIndex) shift = -hr.rowH;
+        else if (hr.targetIndex < hr.startIndex && index >= hr.targetIndex && index < hr.startIndex) shift = hr.rowH;
+      }
+      const teasing = hsw && hsw.id === list.id;
+      let fgStyle;
+      if (lifted) {
+        fgStyle = { position: 'relative', display: 'flex', alignItems: 'center', gap: '12px', padding: '16px', background: '#2b3139', border: '1px solid #2b3139', transform: `translateY(${hr.dy}px) scale(1.03)`, boxShadow: '0 22px 46px rgba(0,0,0,.72)', transition: 'none', touchAction: 'none', cursor: 'grabbing', userSelect: 'none' };
+      } else if (homeReordering) {
+        fgStyle = { position: 'relative', display: 'flex', alignItems: 'center', gap: '12px', padding: '16px', background: '#1e2329', border: '1px solid #2b3139', transform: `translateY(${shift}px)`, transition: 'transform .2s cubic-bezier(.2,.8,.2,1)', touchAction: 'none', cursor: 'default', userSelect: 'none' };
+      } else if (teasing && hsw.shaking) {
+        fgStyle = { position: 'relative', display: 'flex', alignItems: 'center', gap: '12px', padding: '16px', background: '#1e2329', border: '1px solid #2b3139', '--tease-dx': `${hsw.dx}px`, animation: 'mbSwipeTease .34s ease', touchAction: 'pan-y', cursor: 'pointer', userSelect: 'none' };
+      } else if (teasing) {
+        fgStyle = { position: 'relative', display: 'flex', alignItems: 'center', gap: '12px', padding: '16px', background: '#1e2329', border: '1px solid #2b3139', transform: `translateX(${hsw.dx}px)`, transition: 'none', touchAction: 'none', cursor: 'pointer', userSelect: 'none' };
+      } else {
+        fgStyle = { position: 'relative', display: 'flex', alignItems: 'center', gap: '12px', padding: '16px', background: '#1e2329', border: '1px solid #2b3139', transition: homeSettling ? 'none' : 'transform .19s ease', touchAction: 'pan-y', cursor: 'pointer', userSelect: 'none' };
+      }
+      return {
+        id: list.id, name: list.name, meta: lt ? `${ld}/${lt} items` : 'Empty',
+        onDown: (e) => this.listRowDown(e, list), onMove: this.listRowMove, onUp: (e) => this.listRowUp(e, list), onCancel: this.listRowCancel,
+        wrapStyle: { position: 'relative', overflow: (homeReordering || lifted) ? 'visible' : 'hidden', zIndex: lifted ? 40 : (homeReordering ? 1 : 'auto') },
+        fgStyle,
+        showShared: (list.sharedWith || []).length > 0,
+        onSharedClick: (e) => this.openCollabFromRow(e, list),
+        sharedBadgeStyle: { display: 'flex', flexShrink: 0, alignItems: 'center', justifyContent: 'center', width: '30px', height: '30px', borderRadius: '9999px', background: '#0b0e11', border: '1px solid #2b3139', color: '#9aa3af', cursor: 'pointer' },
+        showOwnedByOther: !!list.owner,
+        ownerLabel: list.owner ? 'Shared by ' + list.owner.name.split(' ')[0] : '',
+        ownerBadgeStyle: { display: 'flex', flexShrink: 0, alignItems: 'center', justifyContent: 'center', width: '30px', height: '30px', borderRadius: '9999px', background: '#0b0e11', border: '1px solid #2b3139', color: '#FCD535' },
+        gripStyle: { display: 'flex', flexShrink: 0, alignItems: 'center', color: lifted ? '#1FD07A' : '#454b54', cursor: 'grab', transition: 'color .12s ease' },
+      };
+    });
+
+    const listNavName = activeList ? (activeList.name.length > 20 ? activeList.name.slice(0, 20) + '…' : activeList.name) : '';
+    const menuRowStyle = (danger) => ({ padding: '14px 16px', fontSize: '14px', fontWeight: 600, color: danger ? '#f6465d' : '#eaecef', cursor: 'pointer', userSelect: 'none' });
+    let contextMenuOptions;
+    if (inList && s.listSubView === 'items') {
+      if (activeList && activeList.owner) {
+        contextMenuOptions = [
+          { label: 'Leave list', onSelect: this.askLeaveListFromMenu, rowStyle: menuRowStyle(true) },
+          { label: 'Settings', onSelect: this.goToSettings, rowStyle: menuRowStyle(false) },
+        ];
+      } else {
+        contextMenuOptions = [
+          { label: 'Manage categories', onSelect: this.openReorderCategories, rowStyle: menuRowStyle(false) },
+          { label: 'Voice assistance', onSelect: this.openVoiceFromContextMenu, rowStyle: menuRowStyle(false) },
+          { label: 'Delete list', onSelect: this.deleteActiveListFromMenu, rowStyle: menuRowStyle(true) },
+          { label: 'Settings', onSelect: this.goToSettings, rowStyle: menuRowStyle(false) },
+        ];
+      }
+    } else if (inList && s.listSubView === 'cats') {
+      contextMenuOptions = [{ label: 'Settings', onSelect: this.goToSettings, rowStyle: menuRowStyle(false) }];
+    } else if (!inList && s.activeTab === 'lists') {
+      contextMenuOptions = [{ label: 'Settings', onSelect: this.goToSettings, rowStyle: menuRowStyle(false) }];
+    } else {
+      contextMenuOptions = [];
+    }
+    const showContextMenu = contextMenuOptions.length > 0 && !s.settingsSubView;
+    const showBack = !!s.settingsSubView || inList || (!inList && s.activeTab === 'settings');
+    const navTitle = s.settingsSubView === 'voiceDetail' ? 'Amazon Alexa' : (inList ? (s.listSubView === 'cats' ? 'Reorder categories' : listNavName) : (s.activeTab === 'settings' ? 'Settings' : 'Shopping lists'));
+
+    const duplicateOptions = [
+      { key: 'whole', label: 'Whole list', onSelect: () => this.duplicateList('whole') },
+      { key: 'unpurchased', label: 'Unpurchased items', onSelect: () => this.duplicateList('unpurchased') },
+      { key: 'purchased', label: 'Purchased items', onSelect: () => this.duplicateList('purchased') },
+      { key: 'empty', label: 'Empty list', onSelect: () => this.duplicateList('empty') },
+    ];
+
+    const textIcon = React.createElement('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: '#eaecef', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }, React.createElement('path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }));
+    const whatsappIcon = React.createElement('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: '#1FD07A', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }, React.createElement('path', { d: 'M21 11.5a8.4 8.4 0 0 1-13.2 6.9L3 20l1.7-4.6A8.4 8.4 0 1 1 21 11.5z' }));
+    const copyIcon = React.createElement('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: '#eaecef', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }, React.createElement('rect', { x: 9, y: 9, width: 12, height: 12, rx: 2 }), React.createElement('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }));
+    const codeShareOptions = [
+      { key: 'text', label: 'Text', icon: textIcon, onSelect: () => this.onCodeShareOptionClick('Text') },
+      { key: 'whatsapp', label: 'WhatsApp', icon: whatsappIcon, onSelect: () => this.onCodeShareOptionClick('WhatsApp') },
+      { key: 'copy', label: 'Copy text', icon: copyIcon, onSelect: () => this.onCodeShareOptionClick('Copy text') },
+    ];
+
+    return {
+      listActionsId: s.listActionsId,
+      onListActionsBackdropClick: this.onListActionsBackdropClick,
+      onListActionsDragDown: this.onListActionsDragDown,
+      onListActionsDragMove: this.onListActionsDragMove,
+      onListActionsDragUp: this.onListActionsDragUp,
+      onListActionsDragCancel: this.onListActionsDragCancel,
+      onListActionsNameInput: this.onListActionsNameInput,
+      onListActionsDone: this.onListActionsDone,
+      listActionsNameEdit: s.listActionsNameEdit,
+      duplicateOptionsOpen: s.duplicateOptionsOpen,
+      showListActionsMain: !s.duplicateOptionsOpen,
+      openDuplicateOptions: this.openDuplicateOptions,
+      backFromDuplicateOptions: this.backFromDuplicateOptions,
+      duplicateOptions,
+      shareFromListActions: this.shareFromListActions,
+      deleteList: this.deleteList,
+      leaveListFromActions: this.leaveListFromActions,
+      showShareInListActions: !((this.state.lists.find(l => l.id === s.listActionsId) || {}).owner),
+      showDeleteInListActions: !((this.state.lists.find(l => l.id === s.listActionsId) || {}).owner),
+      showLeaveInListActions: !!((this.state.lists.find(l => l.id === s.listActionsId) || {}).owner),
+      showVoiceInListActions: !((this.state.lists.find(l => l.id === s.listActionsId) || {}).owner),
+      openVoiceFromListActions: this.openVoiceFromListActions,
+      openVoiceFromContextMenu: this.openVoiceFromContextMenu,
+      confirmLeaveId: s.confirmLeaveId,
+      cancelLeaveList: this.cancelLeaveList,
+      confirmLeaveList: this.confirmLeaveList,
+      listActionsBackdropStyle: { position: 'absolute', inset: 0, zIndex: 220, background: listActionsOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      listActionsSheetStyle: { position: 'relative', width: '100%', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.5)', transform: `translateY(${listActionsOffset})`, transition: s.listActionsDragging ? 'none' : 'transform .28s cubic-bezier(.22,.9,.32,1)' },
+
+      shareListId: s.shareListId,
+      onShareBackdropClick: this.onShareBackdropClick,
+      closeShareSheet: this.closeShareSheet,
+      shareFromTopNav: this.shareFromTopNav,
+      showCollabIcon: inList && s.listSubView === 'items' && !!activeList && (activeList.sharedWith || []).length > 0,
+      openCollabFromNav: this.openCollabFromNav,
+      collabSheetId: s.collabSheetId,
+      onCollabBackdropClick: this.onCollabBackdropClick,
+      closeCollabSheet: this.closeCollabSheet,
+      onCollabSheetDragDown: this.onCollabSheetDragDown,
+      onCollabSheetDragMove: this.onCollabSheetDragMove,
+      onCollabSheetDragUp: this.onCollabSheetDragUp,
+      onCollabSheetDragCancel: this.onCollabSheetDragCancel,
+      collabBackdropStyle: { position: 'absolute', inset: 0, zIndex: 240, background: s.collabSheetOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      collabSheetStyle: { position: 'relative', width: '100%', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.6)', transform: `translateY(calc(${s.collabSheetOpen ? '0px' : '100%'} + ${s.collabSheetDragDy || 0}px))`, transition: s.collabSheetDragging ? 'none' : 'transform .28s cubic-bezier(.2,.9,.25,1)', maxHeight: '70%', overflowY: 'auto' },
+      collabPeopleView: (this.state.lists.find(l => l.id === s.collabSheetId) || { sharedWith: [] }).sharedWith.map(p => ({
+        id: p.id, name: p.name, email: p.email,
+        onRemove: () => this.askRemovePerson(p),
+      })),
+      confirmRemovePersonId: s.confirmRemovePersonId,
+      cancelRemovePerson: this.cancelRemovePerson,
+      confirmRemovePerson: this.confirmRemovePerson,
+      shareForName: s.shareForName,
+      onShareForNameInput: this.onShareForNameInput,
+      onShareForNameKey: this.onShareForNameKey,
+      generateShareCode: this.generateShareCode,
+      codeShareOptions,
+      onCodeShareOptionClick: this.onCodeShareOptionClick,
+      shareCode: s.shareCode,
+      shareCodeDisplay: s.shareCode || '– – – – –',
+      shareNameInputStyle: { flex: 1, height: '46px', padding: '0 14px', background: '#0b0e11', border: '1px solid #2b3139', borderRadius: '6px', color: s.shareCode ? '#707a8a' : '#fff', fontFamily: "'Inter', sans-serif", fontSize: '15px', outline: 'none', cursor: s.shareCode ? 'default' : 'text' },
+      shareCodeBoxStyle: { marginTop: '20px', padding: '18px', background: '#0b0e11', border: '1px solid #2b3139', borderRadius: '8px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', transition: 'border-color .3s ease' },
+      shareCodeTextStyle: { fontFamily: "'JetBrains Mono', monospace", fontSize: '32px', fontWeight: 700, color: s.shareCode ? '#FCD535' : '#3a4048', letterSpacing: '6px', fontVariantNumeric: 'tabular-nums', transition: 'color .35s ease, transform .35s ease', transform: s.shareCodeReveal ? 'scale(1)' : 'scale(0.94)', display: 'inline-block' },
+      onShareSheetDragDown: this.onShareSheetDragDown,
+      onShareSheetDragMove: this.onShareSheetDragMove,
+      onShareSheetDragUp: this.onShareSheetDragUp,
+      onShareSheetDragCancel: this.onShareSheetDragCancel,
+      shareBackdropStyle: { position: 'absolute', inset: 0, zIndex: 240, background: shareSheetOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      shareSheetStyle: { position: 'relative', width: '100%', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.5)', transform: `translateY(${shareOffset})`, transition: s.shareDragging ? 'none' : 'transform .28s cubic-bezier(.22,.9,.32,1)' },
+      sendBtnStyle: { width: '46px', height: '46px', flexShrink: 0, borderRadius: '9999px', border: 'none', background: '#1FD07A', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' },
+
+      goBack: this.goBack, toggleContextMenu: this.toggleContextMenu, closeContextMenu: this.closeContextMenu, openReorderCategories: this.openReorderCategories,
+      contextMenuOpen: s.contextMenuOpen,
+      contextMenuOptions,
+      showContextMenu,
+      showBack,
+      navTitle,
+      navTitlePad: showBack ? '0px' : '10px',
+      showListNavActions: inList && s.listSubView === 'items' && !(activeList && activeList.owner),
+      hasLists: s.lists.length > 0,
+      noLists: s.lists.length === 0,
+      listsView,
+      newListName: s.newListName,
+      onNewListInput: this.onNewListInput,
+      onNewListKey: this.onNewListKey,
+      onAddList: this.addList,
+      addListBtnIconColor: s.newListName.trim() ? '#0B0E11' : '#707A8A',
+      addListBtnStyle: { width: '52px', height: '52px', flexShrink: 0, borderRadius: '10px', border: 'none', background: s.newListName.trim() ? '#1FD07A' : '#2B3139', transition: 'background 150ms ease', cursor: s.newListName.trim() ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', transition: 'background .12s ease' },
+
+      editingItem: s.editingItem,
+      onEditBackdropClick: this.onEditBackdropClick, stopClickPropagation: this.stopClickPropagation,
+      onEditNameInput: this.onEditNameInput, onEditQuantityInput: this.onEditQuantityInput, onEditUnitInput: this.onEditUnitInput,
+      onEditDone: this.onEditDone, onIncrementQty: this.onIncrementQty, onDecrementQty: this.onDecrementQty,
+      onEditNoteInput: this.onEditNoteInput, toggleNotesExpanded: this.toggleNotesExpanded,
+      onSheetDragDown: this.onSheetDragDown, onSheetDragMove: this.onSheetDragMove, onSheetDragUp: this.onSheetDragUp, onSheetDragCancel: this.onSheetDragCancel,
+      editSheetBackdropStyle: { position: 'absolute', inset: 0, zIndex: 200, background: sheetOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      editSheetStyle: { position: 'relative', width: '100%', display: 'flex', flexDirection: 'column', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.5)', transform: `translateY(${sheetOffset})`, transition: s.sheetDragging ? 'none' : 'transform .28s cubic-bezier(.22,.9,.32,1)' },
+      editContentWrapStyle: { padding: '0 20px 24px', display: 'flex', flexDirection: 'column', gap: '12px' },
+      moreOptionsRowStyle: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 2px', cursor: 'pointer', userSelect: 'none', flexShrink: 0 },
+      moreOptionsLabelStyle: { fontSize: '11px', fontWeight: 700, letterSpacing: '1.2px', textTransform: 'uppercase', color: '#707a8a' },
+      moreOptionsChevronStyle: { transform: s.notesExpanded ? 'rotate(180deg)' : 'none', transition: 'transform .2s ease' },
+      noteFieldWrapStyle: { overflow: 'hidden', maxHeight: s.notesExpanded ? '52px' : '0px', opacity: s.notesExpanded ? 1 : 0, transition: 'max-height .28s cubic-bezier(.22,.9,.32,1), opacity .2s ease' },
+      nameMaxLength: 40,
+      editingCatItem,
+      onCatSheetBackdropClick: this.onCatSheetBackdropClick, onCatSheetNameInput: this.onCatSheetNameInput, onCatSheetDone: this.onCatSheetDone,
+      onCatSheetDragDown: this.onCatSheetDragDown, onCatSheetDragMove: this.onCatSheetDragMove, onCatSheetDragUp: this.onCatSheetDragUp, onCatSheetDragCancel: this.onCatSheetDragCancel,
+      catSheetBackdropStyle: { position: 'absolute', inset: 0, zIndex: 200, background: catSheetOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      catSheetStyle: { position: 'relative', width: '100%', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.5)', transform: `translateY(${catSheetOffset})`, transition: s.catSheetDragging ? 'none' : 'transform .28s cubic-bezier(.22,.9,.32,1)' },
+      fieldLabelStyle: { fontSize: '12px', fontWeight: 700, letterSpacing: '0.6px', textTransform: 'uppercase', color: '#707a8a', marginBottom: '6px' },
+      editInputFieldStyle: { width: '100%', height: '46px', padding: '0 14px', background: '#0b0e11', border: '1px solid #2b3139', borderRadius: '6px', color: '#fff', fontFamily: "'Inter', sans-serif", fontSize: '15px', outline: 'none', boxSizing: 'border-box' },
+      editDoneTextStyle: { fontSize: '15px', fontWeight: 700, color: '#1FD07A', cursor: 'pointer', userSelect: 'none' },
+      fieldBoxStyle: { flex: 1, position: 'relative', height: '46px', padding: '5px 12px 0', background: '#0b0e11', border: '1px solid #2b3139', borderRadius: '6px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'center' },
+      floatingLabelStyle: { fontSize: '10px', fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', color: '#707a8a', lineHeight: 1, marginBottom: '3px' },
+      floatingInputStyle: { width: '100%', height: '20px', padding: 0, border: 'none', background: 'transparent', color: '#fff', fontFamily: "'Inter', sans-serif", fontSize: '15px', outline: 'none', boxSizing: 'border-box' },
+      stepBtnStyle: { width: '46px', height: '46px', flexShrink: 0, borderRadius: '14px', border: 'none', background: '#1FD07A', color: '#181a20', fontSize: '20px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 },
+      unitChips: ['L', 'kg', 'mL', 'g'].map(label => ({ label, onSelect: () => this.selectUnit(label) })),
+      chipStyle: { height: '24px', padding: '0 11px', borderRadius: '9999px', border: '1px solid #2b3139', background: 'transparent', color: '#707a8a', fontSize: '11px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 },
+
+      showShopping: inList && s.listSubView === 'items' && !s.settingsSubView,
+      showCats: inList && s.listSubView === 'cats' && !s.settingsSubView,
+      showSettings: !inList && s.activeTab === 'settings' && !s.settingsSubView,
+      showVoiceDetail: s.settingsSubView === 'voiceDetail',
+      openVoiceSheet: this.openVoiceSheet,
+      closeVoiceSheet: this.closeVoiceSheet,
+      openVoiceDetail: this.openVoiceDetail,
+      toggleAlexaEnabled: this.toggleAlexaEnabled,
+      alexaStatusLabel: s.alexaEnabled ? 'Enabled' : 'Disabled',
+      alexaStatusColor: s.alexaEnabled ? '#0ecb81' : '#707a8a',
+      alexaToggleBtnLabel: s.alexaEnabled ? 'Disable Amazon Alexa' : 'Enable Amazon Alexa',
+      alexaToggleBtnStyle: { width: '100%', height: '48px', borderRadius: '9999px', border: 'none', background: s.alexaEnabled ? 'transparent' : '#FCD535', outline: s.alexaEnabled ? '1px solid #2b3139' : 'none', color: s.alexaEnabled ? '#f6465d' : '#0b0e11', fontFamily: "'Inter', sans-serif", fontSize: '15px', fontWeight: 700, cursor: 'pointer' },
+      voiceSheetOpenState: s.voiceSheetOpen,
+      voiceBackdropStyle: { position: 'absolute', inset: 0, zIndex: 240, background: s.voiceSheetOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      voiceSheetStyle: { position: 'relative', width: '100%', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.55)', transform: `translateY(${s.voiceSheetOpen ? '0' : '100%'})`, transition: 'transform .25s ease' },
+      categoriesView,
+      newCat: s.newCat, onNewCatInput: this.onNewCatInput, onNewCatKey: this.onNewCatKey, onAddCat: this.addCat,
+      addCatBtnStyle: { width: '56px', height: '48px', flexShrink: 0, borderRadius: '9999px', border: 'none', background: s.newCat.trim() ? '#1FD07A' : '#1b3b2c', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', transition: 'background .12s ease' },
+      appVersion: '2.5.0',
+      deleteOptions, itemSizeOptions,
+      selectedDeleteLabel: (DELETE_OPTS.find(([val]) => val === s.deleteTime) || DELETE_OPTS[0])[1].replace('After ', ''),
+      selectedSizeLabel: (ITEM_SIZE_OPTS.find(([val]) => val === s.itemSize) || ITEM_SIZE_OPTS[1])[1],
+      openCheckedSheet: this.openCheckedSheet,
+      closeCheckedSheet: this.closeCheckedSheet,
+      checkedSheetOpenState: s.checkedSheetOpen,
+      checkedBackdropStyle: { position: 'absolute', inset: 0, zIndex: 240, background: s.checkedSheetOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      checkedSheetStyle: { position: 'relative', width: '100%', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.5)', transform: `translateY(${s.checkedSheetOpen ? '0px' : '100%'})`, transition: 'transform .28s cubic-bezier(.22,.9,.32,1)' },
+      openSizeSheet: this.openSizeSheet,
+      closeSizeSheet: this.closeSizeSheet,
+      sizeSheetOpenState: s.sizeSheetOpen,
+      sizeBackdropStyle: { position: 'absolute', inset: 0, zIndex: 240, background: s.sizeSheetOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      sizeSheetStyle: { position: 'relative', width: '100%', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.5)', transform: `translateY(${s.sizeSheetOpen ? '0px' : '100%'})`, transition: 'transform .28s cubic-bezier(.22,.9,.32,1)' },
+      joinBoxes: s.joinDigits.map((val, i) => ({
+        idx: i, id: 'joinbox-' + i, value: val,
+        onChange: (e) => this.onJoinDigitChange(i, e),
+        onKeyDown: (e) => this.onJoinDigitKeyDown(i, e),
+        onPaste: this.onJoinDigitPaste,
+        style: { width: '48px', height: '56px', textAlign: 'center', background: '#0b0e11', border: `1px solid ${val ? '#FCD535' : '#2b3139'}`, borderRadius: '8px', color: '#fff', fontFamily: "'JetBrains Mono', monospace", fontSize: '22px', fontWeight: 700, outline: 'none', transition: 'border-color .15s ease' },
+      })),
+      joinError: s.joinError,
+      joinComplete: s.joinDigits.every(d => d),
+      submitJoinCode: this.submitJoinCode,
+      joinBtnStyle: { height: '46px', padding: '0 22px', borderRadius: '9999px', border: 'none', background: s.joinDigits.every(d => d) ? '#FCD535' : '#1b3b2c', color: s.joinDigits.every(d => d) ? '#181a20' : '#5a6270', fontFamily: "'Inter', sans-serif", fontSize: '14px', fontWeight: 700, cursor: 'pointer', marginTop: '16px' },
+      openJoinSheet: this.openJoinSheet,
+      closeJoinSheet: this.closeJoinSheet,
+      joinSheetOpenState: s.joinSheetOpen,
+      joinBackdropStyle: { position: 'absolute', inset: 0, zIndex: 240, background: s.joinSheetOpen ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0)', transition: 'background .25s ease', display: 'flex', alignItems: 'flex-end' },
+      joinSheetStyle: { position: 'relative', width: '100%', background: '#1e2329', borderTop: '1px solid #2b3139', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', boxShadow: '0 -18px 40px rgba(0,0,0,.5)', transform: `translateY(${s.joinSheetOpen ? '0px' : '100%'})`, transition: 'transform .28s cubic-bezier(.22,.9,.32,1)' },
+      progressStyle: { height: '100%', width: `${pct}%`, background: '#1FD07A', transition: 'width .25s ease' },
+      groups, hasItems: total > 0, isEmpty: total === 0, reorderActive,
+      checkedItems, hasChecked: checkedItems.length > 0, checkedCount: done, allDone: total > 0 && activeCount === 0,
+      showChecked: s.showChecked, checkedVerb: s.showChecked ? 'Hide' : 'Show', toggleShowChecked: this.toggleShowChecked,
+      chevronStyle: { transition: 'transform .2s ease', transform: s.showChecked ? 'rotate(180deg)' : 'rotate(0deg)' },
+      newItem: s.newItem, onInput: this.onInput, onKeyDown: this.onKeyDown, onAdd: this.add,
+      newItemQty: s.newItemQty, onQtyInput: this.onQtyInput, onQtyInc: this.onQtyInc, onQtyDec: this.onQtyDec,
+      qtyDisabled: !s.newItem.trim(),
+      qtyFieldStyle: { width: '96px', height: '52px', borderRadius: '10px', background: '#2B3139', position: 'relative', opacity: s.newItem.trim() ? 1 : 0.5 },
+      miniStepBtnStyle: { flex: 1, background: 'transparent', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: s.newItem.trim() ? 'pointer' : 'default', padding: 0 },
+      miniStepIconColor: s.newItem.trim() ? '#9AA3AF' : 'rgba(154,163,175,0.4)',
+      addBtnIconColor: s.newItem.trim() ? '#0B0E11' : '#707A8A',
+      addBtnStyle: { width: '52px', height: '52px', flexShrink: 0, borderRadius: '10px', border: 'none', background: s.newItem.trim() ? '#1FD07A' : '#2B3139', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background 150ms ease', cursor: s.newItem.trim() ? 'pointer' : 'default' },
+      toast, onToastClick: this.handleToast,
+      showListsHome: !inList && s.activeTab === 'lists' && !s.settingsSubView,
+      confirmDeleteId: s.confirmDeleteId,
+      cancelDeleteList: this.cancelDeleteList,
+      confirmDeleteList: this.confirmDeleteList,
+    };
+  }
+}
+
+</script>
+</body>
+</html>

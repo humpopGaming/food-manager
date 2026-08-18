@@ -46,7 +46,7 @@ void main() {
     await tester.tap(find.text('open'));
     await settleRealIO(tester);
 
-    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.tap(find.byType(PopupMenuButton<int>));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300)); // popup menu open animation
     await tester.tap(find.text('Delete list'));
@@ -54,10 +54,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300)); // dialog open animation
 
     // Confirmation shown, not yet deleted.
-    expect(find.text('Delete this list?'), findsOneWidget);
+    expect(find.text('Are you sure?'), findsOneWidget);
     expect(popped, isFalse);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.tap(find.byKey(const Key('fm-confirm-dialog-confirm')));
     await settleRealIO(tester);
 
     final List<ShoppingList> remaining = await tester.runAsync(() => services.listRepository.getAllOrdered())

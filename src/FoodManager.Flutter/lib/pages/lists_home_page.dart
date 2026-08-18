@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../design/design.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
@@ -27,15 +28,21 @@ class ListsHomePage extends StatefulWidget {
 }
 
 class _ListsHomePageState extends State<ListsHomePage> {
-  final TextEditingController _addController = TextEditingController();
-
   List<ShoppingList> _lists = <ShoppingList>[];
   bool _isLoading = true;
   String _deviceId = '';
   String? _draggingListId;
 
-  Timer? _undoTimer;
-  ShoppingList? _pendingUndoList;
+  // Replaces the old ad hoc `_undoTimer`/`_pendingUndoList` fields —
+  // `FmToastHost` owns the dismiss timer/countdown-bar state now (spec 008,
+  // ToastNotifications.md). `_undoList` is kept separately (not inside the
+  // toast controller) purely so `_undoDelete()` still knows which list to
+  // restore when the toast's Undo action fires. This also fixes a
+  // pre-existing fidelity gap: the old `_undoBar()` had no draining
+  // countdown bar at all (unlike `shopping_list_page.dart`'s equivalent) —
+  // see `ToastNotifications.md` §9, decision 7.
+  final FmToastController _toastController = FmToastController();
+  ShoppingList? _undoList;
 
   @override
   void initState() {
@@ -45,14 +52,15 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
   @override
   void dispose() {
-    _addController.dispose();
-    _undoTimer?.cancel();
+    _toastController.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
-    final List<ShoppingList> lists = await widget.services.listRepository.getAllOrdered();
+    final String deviceId =
+        (await widget.services.householdRepository.read()).deviceId;
+    final List<ShoppingList> lists =
+        await widget.services.listRepository.getAllOrdered();
     if (!mounted) {
       return;
     }
@@ -63,13 +71,13 @@ class _ListsHomePageState extends State<ListsHomePage> {
     });
   }
 
-  Future<void> _commitAdd() async {
-    final String raw = _addController.text.trim();
-    _addController.clear();
-    if (raw.isEmpty) {
-      return;
-    }
-    final ShoppingList created = await widget.services.listRepository.create(raw);
+  /// [name] arrives already trimmed and title-cased —
+  /// [FmAddListBar] applies the prototype's `titleCase` transform (and
+  /// clears its own field) before invoking this, per the extraction spec's
+  /// data-behavior section.
+  Future<void> _commitAdd(String name) async {
+    final ShoppingList created =
+        await widget.services.listRepository.create(name);
     if (!mounted) {
       return;
     }
@@ -80,33 +88,38 @@ class _ListsHomePageState extends State<ListsHomePage> {
     // If the list was deleted while open, ShoppingListPage pops carrying the
     // deleted list back, so its undo toast can be offered here instead
     // (FR-018, Acceptance Scenario 2 — the user is returned to Lists Home).
-    final ShoppingList? deleted = await Navigator.of(context).push<ShoppingList?>(
-      MaterialPageRoute<ShoppingList?>(builder: (_) => ShoppingListPage(services: widget.services, list: list)),
+    final ShoppingList? deleted =
+        await Navigator.of(context).push<ShoppingList?>(
+      MaterialPageRoute<ShoppingList?>(
+          builder: (_) =>
+              ShoppingListPage(services: widget.services, list: list)),
     );
     await _load();
     if (deleted != null && mounted) {
-      _clearPendingUndo();
-      setState(() => _pendingUndoList = deleted);
-      _undoTimer = Timer(const Duration(seconds: 4), () {
-        if (mounted) {
-          setState(_clearPendingUndo);
-        }
-      });
+      _undoList = deleted;
+      _toastController.show(
+        FmToastSpec.undo(text: '"${deleted.name}" deleted', onUndo: _undoDelete),
+      );
     }
   }
 
   Future<void> _openActions(ShoppingList list) async {
-    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
-    final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
+    final String deviceId =
+        (await widget.services.householdRepository.read()).deviceId;
+    final bool isSignedIn =
+        widget.services.googleSignInService.currentAccount != null;
 
     // Fetched fresh on every open (not cached in page state) so it can't go stale after
     // designating/unlinking from a different list's sheet in the same session.
     bool isDesignatedVoiceList = false;
     if (isSignedIn && list.householdId != null) {
-      final String? idToken = await widget.services.googleSignInService.idToken();
+      final String? idToken =
+          await widget.services.googleSignInService.idToken();
       if (idToken != null) {
-        final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
-        isDesignatedVoiceList = status.designatedHouseholdId == list.householdId;
+        final VoiceLinkStatus status = await widget.services.householdRepository
+            .fetchVoiceLinkStatus(idToken);
+        isDesignatedVoiceList =
+            status.designatedHouseholdId == list.householdId;
       }
     }
     if (!mounted) {
@@ -119,10 +132,13 @@ class _ListsHomePageState extends State<ListsHomePage> {
       isOwner: list.isOwnedByDevice(deviceId),
       isSignedIn: isSignedIn,
       isDesignatedVoiceList: isDesignatedVoiceList,
-      rename: (String name) => widget.services.listRepository.rename(list.id, name),
-      generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
+      rename: (String name) =>
+          widget.services.listRepository.rename(list.id, name),
+      generateInvite: (String inviteeLabel) =>
+          widget.services.inviteService.generateInvite(list.id, inviteeLabel),
       delete: () => _deleteList(list),
-      duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
+      duplicate: (DuplicateListMode mode) =>
+          widget.services.listRepository.duplicate(list.id, mode),
       designateVoiceList: isSignedIn ? () => _designateVoiceList(list) : null,
       unlinkVoiceList: isSignedIn ? () => _unlinkVoiceList(list) : null,
     );
@@ -134,7 +150,8 @@ class _ListsHomePageState extends State<ListsHomePage> {
     if (idToken == null || !mounted) {
       return;
     }
-    await widget.services.householdRepository.designateVoiceList(idToken, list.id);
+    await widget.services.householdRepository
+        .designateVoiceList(idToken, list.id);
     if (!mounted) {
       return;
     }
@@ -153,36 +170,28 @@ class _ListsHomePageState extends State<ListsHomePage> {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${list.name}" is no longer your Alexa voice list.')),
+      SnackBar(
+          content: Text('"${list.name}" is no longer your Alexa voice list.')),
     );
   }
 
   Future<void> _deleteList(ShoppingList list) async {
-    _clearPendingUndo();
     await widget.services.listRepository.delete(list.id);
     if (!mounted) {
       return;
     }
     setState(() {
       _lists.removeWhere((ShoppingList l) => l.id == list.id);
-      _pendingUndoList = list;
     });
-    _undoTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) {
-        setState(_clearPendingUndo);
-      }
-    });
-  }
-
-  void _clearPendingUndo() {
-    _undoTimer?.cancel();
-    _undoTimer = null;
-    _pendingUndoList = null;
+    _undoList = list;
+    _toastController.show(
+      FmToastSpec.undo(text: '"${list.name}" deleted', onUndo: _undoDelete),
+    );
   }
 
   Future<void> _undoDelete() async {
-    final ShoppingList? list = _pendingUndoList;
-    _clearPendingUndo();
+    final ShoppingList? list = _undoList;
+    _undoList = null;
     if (list == null) {
       return;
     }
@@ -200,12 +209,14 @@ class _ListsHomePageState extends State<ListsHomePage> {
       final int clamped = newIndex.clamp(0, _lists.length);
       _lists.insert(clamped, dragged);
     });
-    widget.services.listRepository.saveOrder(_lists.map((ShoppingList l) => l.id).toList());
+    widget.services.listRepository
+        .saveOrder(_lists.map((ShoppingList l) => l.id).toList());
   }
 
   void _openSettings() {
     Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
+      MaterialPageRoute<void>(
+          builder: (_) => SettingsPage(services: widget.services)),
     );
   }
 
@@ -226,7 +237,7 @@ class _ListsHomePageState extends State<ListsHomePage> {
           children: <Widget>[
             _topBar(),
             Expanded(child: _body()),
-            _undoBar(),
+            FmToastHost(controller: _toastController),
             _addBar(),
           ],
         ),
@@ -235,119 +246,21 @@ class _ListsHomePageState extends State<ListsHomePage> {
   }
 
   Widget _topBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 10, 10, 10),
-      child: Row(
-        children: <Widget>[
-          const Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(left: 10),
-              child: Text(
-                'Shopping lists',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-          _contextMenuButton(),
-        ],
-      ),
-    );
-  }
-
-  Widget _contextMenuButton() {
-    return SizedBox(
-      width: 36,
-      height: 40,
-      child: PopupMenuButton<String>(
-        padding: EdgeInsets.zero,
-        icon: const Icon(Icons.more_vert, color: AppColors.textMuted),
-        color: AppColors.surfaceCard,
-        surfaceTintColor: Colors.transparent,
-        elevation: 24,
-        shadowColor: Colors.black.withValues(alpha: 0.55),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: AppColors.borderStrong),
-        ),
-        constraints: const BoxConstraints(minWidth: 200),
-        onSelected: (String value) {
-          if (value == 'settings') {
-            _openSettings();
-          }
-        },
-        itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
-          PopupMenuItem<String>(
-            value: 'settings',
-            height: 40,
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              'Settings',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _undoBar() {
-    if (_pendingUndoList == null) {
-      return const SizedBox.shrink();
-    }
-    return GestureDetector(
-      onTap: _undoDelete,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        color: AppColors.primary,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                '"${_pendingUndoList!.name}" deleted',
-                style: const TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-            ),
-            const Text(
-              'UNDO',
-              style: TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, letterSpacing: 0.5, fontSize: 16),
-            ),
-          ],
-        ),
-      ),
+    return FmTopNavBar(
+      title: 'Shopping lists',
+      menuOptions: <FmTopNavBarMenuOption>[
+        FmTopNavBarMenuOption(label: 'Settings', onSelect: _openSettings),
+      ],
     );
   }
 
   Widget _body() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+      return const Center(
+          child: CircularProgressIndicator(color: AppColors.primary));
     }
     if (_lists.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(32, 0, 32, 80),
-          child: RichText(
-            textAlign: TextAlign.center,
-            text: const TextSpan(
-              style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.white),
-              children: <InlineSpan>[
-                TextSpan(text: 'No lists yet'),
-                TextSpan(text: '.', style: TextStyle(color: AppColors.primary)),
-                TextSpan(
-                  text: '\nAdd one below to get started.',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal, color: AppColors.textMuted),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      return const Center(child: FmListsHomeEmptyState());
     }
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
@@ -359,187 +272,43 @@ class _ListsHomePageState extends State<ListsHomePage> {
         setState(() => _draggingListId = _lists[index].id);
       },
       onReorderEnd: (_) => setState(() => _draggingListId = null),
-      itemBuilder: (BuildContext context, int index) => _listRow(_lists[index], index, key: ValueKey<String>(_lists[index].id)),
+      itemBuilder: (BuildContext context, int index) => _listRow(
+          _lists[index], index,
+          key: ValueKey<String>(_lists[index].id)),
     );
-  }
-
-  String _itemCountLabel(ShoppingList list) {
-    final int total = list.items.length;
-    if (total == 0) {
-      return 'Empty';
-    }
-    final int done = list.items.where((item) => item.isPurchased).length;
-    return '$done/$total items';
   }
 
   Widget _listRow(ShoppingList list, int index, {required Key key}) {
     final bool dragging = _draggingListId == list.id;
     final bool owned = list.isOwnedByDevice(_deviceId);
     final bool shared = list.householdId != null;
+    final FmListRowBadge badge = !shared
+        ? FmListRowBadge.none
+        : (owned ? FmListRowBadge.shared : FmListRowBadge.ownedByOther);
+    final int total = list.items.length;
+    final int done = list.items.where((item) => item.isPurchased).length;
     return Padding(
       key: key,
       padding: const EdgeInsets.only(bottom: 10),
       child: _SwipeTeaseRow(
-        child: InkWell(
+        child: FmListRow(
+          index: index,
+          name: list.name,
+          itemCount: total,
+          checkedCount: done,
+          badge: badge,
+          dragging: dragging,
           onTap: () => _open(list),
           onDoubleTap: () => _openActions(list),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              border: Border.all(color: AppColors.borderStrong, width: 1),
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              spacing: 12,
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        list.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.1,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Text(
-                          _itemCountLabel(list),
-                          style: const TextStyle(
-                            fontFamily: monoFont,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textMuted,
-                            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (shared) (owned ? _sharedBadge(list) : _ownerBadge()),
-                ReorderableDelayedDragStartListener(
-                  index: index,
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Center(child: _dragHandle(dragging)),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          onBadgeTap:
+              badge == FmListRowBadge.shared ? () => _openCollaborators(list) : null,
         ),
-      ),
-    );
-  }
-
-  /// Green while actively being dragged (the sole visual cue a reorder is in
-  /// progress, alongside the card's own lift/scale) — dim gray otherwise.
-  Widget _dragHandle(bool dragging) {
-    return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: dragging ? AppColors.primary : AppColors.textFaintest),
-      duration: const Duration(milliseconds: 120),
-      curve: Curves.easeInOut,
-      builder: (BuildContext context, Color? color, Widget? child) {
-        return Icon(Icons.drag_indicator, size: 18, color: color);
-      },
-    );
-  }
-
-  /// A list shared with this device by someone else (FR-031) — informational
-  /// only, never tappable, and never reveals who the owner is.
-  Widget _ownerBadge() {
-    return Container(
-      width: 30,
-      height: 30,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.appBackground,
-        border: Border.all(color: AppColors.borderStrong),
-      ),
-      child: const Icon(Icons.login, size: 16, color: AppColors.accentYellow),
-    );
-  }
-
-  /// A list this device owns and has shared with others (FR-024) — tapping
-  /// it opens the (owner-only) collaborators view.
-  Widget _sharedBadge(ShoppingList list) {
-    return InkWell(
-      customBorder: const CircleBorder(),
-      onTap: () => _openCollaborators(list),
-      child: Container(
-        width: 30,
-        height: 30,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.appBackground,
-          border: Border.all(color: AppColors.borderStrong),
-        ),
-        child: const Icon(Icons.people, size: 16, color: AppColors.textSecondary),
       ),
     );
   }
 
   Widget _addBar() {
-    final bool canAdd = _addController.text.trim().isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(
-        color: AppColors.appBackground,
-        border: Border(top: BorderSide(color: AppColors.borderStrong, width: 1)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(border: Border.all(color: AppColors.borderStrong), color: AppColors.surfaceCard),
-              child: TextField(
-                controller: _addController,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _commitAdd(),
-                textInputAction: TextInputAction.done,
-                style: const TextStyle(color: Colors.white, fontSize: 17),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Add a list…',
-                  hintStyle: TextStyle(color: AppColors.textFaint),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: canAdd ? _commitAdd : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              curve: Curves.easeInOut,
-              width: 56,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: canAdd ? AppColors.primary : AppColors.addDisabled,
-                borderRadius: BorderRadius.circular(9999),
-              ),
-              child: const Icon(Icons.add, color: AppColors.onAccentText),
-            ),
-          ),
-        ],
-      ),
-    );
+    return FmAddListBar(onSubmit: _commitAdd);
   }
 }
 
@@ -556,7 +325,8 @@ class _SwipeTeaseRow extends StatefulWidget {
   State<_SwipeTeaseRow> createState() => _SwipeTeaseRowState();
 }
 
-class _SwipeTeaseRowState extends State<_SwipeTeaseRow> with SingleTickerProviderStateMixin {
+class _SwipeTeaseRowState extends State<_SwipeTeaseRow>
+    with SingleTickerProviderStateMixin {
   static const double _maxOffset = 48;
 
   double _offset = 0;
@@ -570,7 +340,8 @@ class _SwipeTeaseRowState extends State<_SwipeTeaseRow> with SingleTickerProvide
     // always exists by the time dispose() runs — a row that's never dragged
     // would otherwise lazily create (and immediately need to dispose) a
     // ticker on an already-deactivating widget.
-    _snapController = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+    _snapController = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 260));
   }
 
   @override
@@ -603,7 +374,8 @@ class _SwipeTeaseRowState extends State<_SwipeTeaseRow> with SingleTickerProvide
     return GestureDetector(
       onHorizontalDragUpdate: _onDragUpdate,
       onHorizontalDragEnd: _onDragEnd,
-      child: Transform.translate(offset: Offset(_offset, 0), child: widget.child),
+      child:
+          Transform.translate(offset: Offset(_offset, 0), child: widget.child),
     );
   }
 }
