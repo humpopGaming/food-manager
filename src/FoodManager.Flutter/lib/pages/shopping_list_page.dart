@@ -54,6 +54,11 @@ class _FooterSpacerRow extends _Row {
   const _FooterSpacerRow();
 }
 
+/// Lifecycle of one background `fetchVoiceLinkStatus` attempt on this page.
+/// Kept separate from local list data (`_isLoading`) so a network failure
+/// here can never block the local-first render (FR-001, FR-002).
+enum _VoiceLinkFetchState { idle, loading, failed }
+
 /// Grouped-by-category shopping list for one [ShoppingList] — reached by
 /// pushing from Lists Home (FR-003). Port of `Views/ShoppingListPage.xaml` +
 /// `ShoppingListViewModel`.
@@ -80,6 +85,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   bool _isOwner = true;
   bool _isSignedIn = false;
   bool _isDesignatedVoiceList = false;
+  _VoiceLinkFetchState _voiceLinkFetchState = _VoiceLinkFetchState.idle;
   // Tracked separately from `widget.list.householdId` (a `final` field on an
   // immutable snapshot) so designating a not-yet-shared list as the Alexa
   // voice list — which seeds a new household server-side, see
@@ -162,19 +168,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     await widget.services.settingsService.getListItemSize();
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;
     final String? householdId = _householdId ?? widget.list.householdId;
-
     final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
-    bool isDesignatedVoiceList = false;
-    if (isSignedIn && householdId != null) {
-      final String? idToken = await widget.services.googleSignInService.idToken();
-      if (idToken != null) {
-        final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
-        isDesignatedVoiceList = status.designatedHouseholdId == householdId;
-      }
-    }
+
     if (!mounted) {
       return;
     }
+    // Local data renders immediately (FR-001) — the voice-link status check
+    // below is a separate, unawaited background operation (FR-002) so a
+    // network failure there can never leave `_isLoading` stuck at true.
     setState(() {
       _categories = orderCategoriesForList(allCategories, widget.list.categoryOrder);
       _allItems = items;
@@ -182,10 +183,75 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       _isOwner = widget.list.isOwnedByDevice(deviceId);
       _isSignedIn = isSignedIn;
       _householdId = householdId;
-      _isDesignatedVoiceList = isDesignatedVoiceList;
       _isLoading = false;
     });
     _startAutoDeleteSweep();
+    if (isSignedIn && householdId != null) {
+      unawaited(_loadVoiceLinkStatus(householdId));
+    }
+  }
+
+  /// Background check of whether this list is the Alexa-designated one for
+  /// its household (FR-002-FR-005). Failure (e.g. offline) is caught and
+  /// reflected in [_voiceLinkFetchState] rather than propagating — the list
+  /// itself stays fully usable regardless of the outcome (SC-002).
+  Future<void> _loadVoiceLinkStatus(String householdId) async {
+    setState(() => _voiceLinkFetchState = _VoiceLinkFetchState.loading);
+    try {
+      final String? idToken = await widget.services.googleSignInService.idToken();
+      if (idToken == null) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _voiceLinkFetchState = _VoiceLinkFetchState.idle);
+        return;
+      }
+      final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isDesignatedVoiceList = status.designatedHouseholdId == householdId;
+        _voiceLinkFetchState = _VoiceLinkFetchState.idle;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _voiceLinkFetchState = _VoiceLinkFetchState.failed);
+    }
+  }
+
+  /// Explains the failed background sync and offers Retry (FR-006, FR-007).
+  /// Dismissing any other way (back button, tap outside) resolves via
+  /// `showDialog`'s default null result, which the `else` branch below
+  /// treats identically to "OK" (Clarification: dismissal == OK).
+  Future<void> _showVoiceLinkFailureDialog() async {
+    final String? result = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        title: const Text("Couldn't check voice-link status", style: TextStyle(color: AppColors.textPrimary)),
+        content: const Text(
+          "We couldn't reach the server to check your Alexa voice-link status. This is usually just a "
+          "connection problem — the rest of your list is unaffected.",
+          style: TextStyle(color: AppColors.textMuted),
+        ),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop('ok'), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop('retry'), child: const Text('Retry')),
+        ],
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    final String? householdId = _householdId;
+    if (result == 'retry' && householdId != null) {
+      unawaited(_loadVoiceLinkStatus(householdId));
+    } else {
+      setState(() => _voiceLinkFetchState = _VoiceLinkFetchState.idle);
+    }
   }
 
   Future<void> _designateVoiceList() async {
@@ -493,6 +559,21 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         backgroundColor: AppColors.appBackground,
         title: Text(widget.list.name),
         actions: <Widget>[
+          if (_voiceLinkFetchState == _VoiceLinkFetchState.loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.textMuted),
+              ),
+            ),
+          if (_voiceLinkFetchState == _VoiceLinkFetchState.failed)
+            IconButton(
+              icon: const Icon(Icons.sync_problem, color: AppColors.textMuted, size: 20),
+              tooltip: "Couldn't check voice-link status",
+              onPressed: _showVoiceLinkFailureDialog,
+            ),
           PopupMenuButton<String>(
             onSelected: (String value) {
               if (value == 'manage-categories') {

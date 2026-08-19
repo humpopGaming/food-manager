@@ -101,12 +101,20 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
     // Fetched fresh on every open (not cached in page state) so it can't go stale after
     // designating/unlinking from a different list's sheet in the same session.
+    // Guarded (FR-009): a failed/offline check must not stop the sheet from
+    // opening — non-voice-link actions (rename/duplicate/delete/share) stay
+    // available, and the voice-link row shows its own failure affordance.
     bool isDesignatedVoiceList = false;
+    bool voiceLinkFetchFailed = false;
     if (isSignedIn && list.householdId != null) {
-      final String? idToken = await widget.services.googleSignInService.idToken();
-      if (idToken != null) {
-        final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
-        isDesignatedVoiceList = status.designatedHouseholdId == list.householdId;
+      try {
+        final String? idToken = await widget.services.googleSignInService.idToken();
+        if (idToken != null) {
+          final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
+          isDesignatedVoiceList = status.designatedHouseholdId == list.householdId;
+        }
+      } catch (_) {
+        voiceLinkFetchFailed = true;
       }
     }
     if (!mounted) {
@@ -119,12 +127,14 @@ class _ListsHomePageState extends State<ListsHomePage> {
       isOwner: list.isOwnedByDevice(deviceId),
       isSignedIn: isSignedIn,
       isDesignatedVoiceList: isDesignatedVoiceList,
+      voiceLinkFetchFailed: voiceLinkFetchFailed,
       rename: (String name) => widget.services.listRepository.rename(list.id, name),
       generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
       delete: () => _deleteList(list),
       duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
       designateVoiceList: isSignedIn ? () => _designateVoiceList(list) : null,
       unlinkVoiceList: isSignedIn ? () => _unlinkVoiceList(list) : null,
+      retryVoiceLinkStatus: isSignedIn && list.householdId != null ? () => _openActions(list) : null,
     );
     await _load();
   }
