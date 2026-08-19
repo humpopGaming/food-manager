@@ -25,8 +25,10 @@ Future<void> showListActionsSheet(
   required Future<void> Function(DuplicateListMode mode) duplicate,
   bool isSignedIn = false,
   bool isDesignatedVoiceList = false,
+  bool voiceLinkFetchFailed = false,
   Future<void> Function()? designateVoiceList,
   Future<void> Function()? unlinkVoiceList,
+  Future<void> Function()? retryVoiceLinkStatus,
 }) async {
   final String? action = await showModalBottomSheet<String>(
     context: context,
@@ -38,6 +40,7 @@ Future<void> showListActionsSheet(
       rename: rename,
       isSignedIn: isSignedIn,
       isDesignatedVoiceList: isDesignatedVoiceList,
+      voiceLinkFetchFailed: voiceLinkFetchFailed,
     ),
   );
   if (!context.mounted) {
@@ -54,6 +57,8 @@ Future<void> showListActionsSheet(
     await designateVoiceList?.call();
   } else if (action == 'unlinkVoiceList') {
     await unlinkVoiceList?.call();
+  } else if (action == 'retryVoiceLink') {
+    await retryVoiceLinkStatus?.call();
   } else if (action == 'delete') {
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -86,6 +91,7 @@ class ListActionsSheet extends StatefulWidget {
     required this.rename,
     this.isSignedIn = false,
     this.isDesignatedVoiceList = false,
+    this.voiceLinkFetchFailed = false,
     super.key,
   });
 
@@ -95,6 +101,11 @@ class ListActionsSheet extends StatefulWidget {
   final bool isSignedIn;
   final bool isDesignatedVoiceList;
 
+  /// True when the background voice-link status check failed for this list
+  /// (FR-009, FR-010) — the voice-link row shows a failure affordance
+  /// instead of its normal designate/unlink state.
+  final bool voiceLinkFetchFailed;
+
   @override
   State<ListActionsSheet> createState() => _ListActionsSheetState();
 }
@@ -103,6 +114,7 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
   late final TextEditingController _nameController = TextEditingController(text: widget.currentName);
   String? _error;
   bool _saving = false;
+  bool _voiceLinkIconDismissed = false;
 
   @override
   void dispose() {
@@ -129,6 +141,71 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
         _error = 'Name cannot be empty.';
         _saving = false;
       });
+    }
+  }
+
+  /// Voice-link designate/unlink row (FR-009, FR-010): normal tappable state
+  /// when the status check succeeded (or wasn't needed), or a small trailing
+  /// status icon when it failed — tapping the row then opens the failure
+  /// dialog instead of designating/unlinking (Clarification: icon placement).
+  Widget _voiceLinkRow() {
+    if (widget.voiceLinkFetchFailed && !_voiceLinkIconDismissed) {
+      return TextButton(
+        onPressed: _showVoiceLinkFailureDialog,
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                widget.isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list',
+              ),
+            ),
+            const Icon(Icons.sync_problem, size: 18, color: AppColors.textMuted),
+          ],
+        ),
+      );
+    }
+    if (widget.voiceLinkFetchFailed) {
+      // Dismissed (OK/back/outside-tap) — icon hidden, row stays inert until
+      // the sheet is reopened with a fresh check (FR-008).
+      return const SizedBox.shrink();
+    }
+    return TextButton(
+      onPressed: () => Navigator.of(context).pop(
+        widget.isDesignatedVoiceList ? 'unlinkVoiceList' : 'designateVoiceList',
+      ),
+      child: Text(widget.isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list'),
+    );
+  }
+
+  /// Dismissing any other way (back button, tap outside) resolves via
+  /// `showDialog`'s default null result, which the `else` branch below
+  /// treats identically to "OK" (Clarification: dismissal == OK).
+  Future<void> _showVoiceLinkFailureDialog() async {
+    final String? result = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        title: const Text("Couldn't check voice-link status", style: TextStyle(color: AppColors.textPrimary)),
+        content: const Text(
+          "We couldn't reach the server to check your Alexa voice-link status. This is usually just a "
+          "connection problem.",
+          style: TextStyle(color: AppColors.textMuted),
+        ),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop('ok'), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop('retry'), child: const Text('Retry')),
+        ],
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    if (result == 'retry') {
+      // Closes this whole sheet with a sentinel the caller handles by
+      // re-running the guarded fetch and reopening a fresh sheet.
+      Navigator.of(context).pop('retryVoiceLink');
+    } else {
+      setState(() => _voiceLinkIconDismissed = true);
     }
   }
 
@@ -212,13 +289,7 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
                 onPressed: () => Navigator.of(context).pop('share'),
                 child: const Text('Share list'),
               ),
-              if (widget.isSignedIn)
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(
-                    widget.isDesignatedVoiceList ? 'unlinkVoiceList' : 'designateVoiceList',
-                  ),
-                  child: Text(widget.isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list'),
-                ),
+              if (widget.isSignedIn) _voiceLinkRow(),
               TextButton(
                 onPressed: () => Navigator.of(context).pop('delete'),
                 child: const Text('Delete list', style: TextStyle(color: AppColors.danger)),
