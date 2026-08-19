@@ -84,5 +84,5 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: com.humpopgaming.foodmanager
           releaseFiles: src/FoodManager.Flutter/build/app/outputs/bundle/release/app-release.aab
-          track: internal
+          tracks: internal
           status: draft
