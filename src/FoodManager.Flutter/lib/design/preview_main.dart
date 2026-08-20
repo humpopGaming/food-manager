@@ -277,21 +277,26 @@ class _CategorizedListPreviewPageState
         widgets.add(
           FmListRow(
             key: _keyFor(item.id),
-            name: item.name,
+            title: item.name,
             qty: item.qty,
             note: item.note,
+            showCheckbox: true,
             checked: item.checked,
+            trailing: item.checked ? FmRowTrailing.none : FmRowTrailing.grip,
             density: _density,
             onToggle: (v) => _toggle(item, v),
-            lifted: lifted,
-            liftDy: lifted ? _drag!.dy : 0,
-            reorderActive: reorderActiveForCat,
-            displacement: displacement,
-            onDragStart:
-                isActive ? (d) => _dragStart(item, idxInCat!, d) : null,
-            onDragUpdate: isActive ? (d) => _dragUpdate(activeCount, d) : null,
-            onDragEnd: isActive ? _dragEnd : null,
-            onDragCancel: isActive ? _dragCancel : null,
+            drag: FmRowDrag(
+              lifted: lifted,
+              liftDy: lifted ? _drag!.dy : 0,
+              reorderActive: reorderActiveForCat,
+              displacement: displacement,
+              onDragStart:
+                  isActive ? (d) => _dragStart(item, idxInCat!, d) : null,
+              onDragUpdate:
+                  isActive ? (d) => _dragUpdate(activeCount, d) : null,
+              onDragEnd: isActive ? _dragEnd : null,
+              onDragCancel: isActive ? _dragCancel : null,
+            ),
           ),
         );
       }

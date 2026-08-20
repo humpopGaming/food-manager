@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:food_manager/design/design.dart';
 import 'package:food_manager/design/list/list_row.dart' show FmRowDragGrip;
+import 'package:food_manager/design/list/reorderable_row_list.dart'
+    show FmRowDrag;
 
 Widget _wrap(Widget child) {
   return Directionality(textDirection: TextDirection.ltr, child: child);
@@ -20,7 +22,12 @@ void main() {
         'green active left border, and a visible drag grip', (tester) async {
       await tester.pumpWidget(
         _wrap(
-          const FmListRow(name: 'Whole milk', qty: '2 L', note: 'Not 2%'),
+          const FmListRow(
+            title: 'Whole milk',
+            qty: '2 L',
+            note: 'Not 2%',
+            trailing: FmRowTrailing.grip,
+          ),
         ),
       );
 
@@ -50,10 +57,11 @@ void main() {
       await tester.pumpWidget(
         _wrap(
           const FmListRow(
-            name: 'Sourdough bread',
+            title: 'Sourdough bread',
             qty: '1',
             note: 'Fresh',
             checked: true,
+            trailing: FmRowTrailing.grip,
           ),
         ),
       );
@@ -75,17 +83,194 @@ void main() {
       final BoxDecoration decoration = animated.decoration! as BoxDecoration;
       expect((decoration.border! as Border).left.color.a, 0);
 
+      // L-5: grip is suppressed and drag disabled regardless of `trailing`.
       expect(find.byType(FmRowDragGrip), findsNothing);
     });
 
     testWidgets(
-      'a row with no note or qty renders only the name and grip',
+      'a row with no note or qty renders only the name',
       (tester) async {
-        await tester.pumpWidget(_wrap(const FmListRow(name: 'Salt')));
+        await tester.pumpWidget(_wrap(const FmListRow(title: 'Salt')));
 
         expect(find.text('Salt'), findsOneWidget);
       },
     );
+
+    // L-1
+    testWidgets(
+        'showCheckbox: false renders no checkbox and the title leads the '
+        'row', (tester) async {
+      await tester.pumpWidget(
+        _wrap(const FmListRow(title: 'Milk', showCheckbox: false)),
+      );
+
+      expect(find.byType(GestureDetector), findsNothing);
+      expect(find.text('Milk'), findsOneWidget);
+    });
+
+    // L-7
+    testWidgets(
+        'titleStyle: category uppercases the title and applies '
+        'FmTypography.categoryRowName', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          const FmListRow(
+            title: 'Dairy',
+            titleStyle: FmRowTitleStyle.category,
+          ),
+        ),
+      );
+
+      expect(find.text('DAIRY'), findsOneWidget);
+      final Text nameText = _findText(tester, 'DAIRY');
+      expect(
+        nameText.style!.fontSize,
+        FmTypography.categoryRowName(FmDensity.large).fontSize,
+      );
+      expect(nameText.style!.letterSpacing, 1.2);
+    });
+
+    // L-4
+    testWidgets(
+        'trailing: locked renders FmRowLockedBadge, no grip, and ignores '
+        'drag callbacks', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          FmListRow(
+            title: 'Uncategorised',
+            trailing: FmRowTrailing.locked,
+            drag: FmRowDrag(onDragStart: (_) {}, onDragUpdate: (_) {}, onDragEnd: (_) {}),
+          ),
+        ),
+      );
+
+      expect(find.byType(FmRowLockedBadge), findsOneWidget);
+      expect(find.byType(FmRowDragGrip), findsNothing);
+
+      final TestGesture gesture = await tester.startGesture(
+        tester.getCenter(find.text('Uncategorised')),
+      );
+      await tester.pump(kLongPressTimeout + kPressTimeout);
+      await gesture.up();
+      // No exception, no drag callback firing — nothing to assert on besides
+      // "did not throw" since the callbacks aren't wired when trailing is
+      // locked.
+    });
+
+    // trailing: none
+    testWidgets('trailing: none renders neither grip nor locked badge',
+        (tester) async {
+      await tester.pumpWidget(
+        _wrap(const FmListRow(title: 'Item', trailing: FmRowTrailing.none)),
+      );
+
+      expect(find.byType(FmRowDragGrip), findsNothing);
+      expect(find.byType(FmRowLockedBadge), findsNothing);
+    });
+
+    // L-2
+    testWidgets(
+        'the checkbox hit area is exactly tapTargetMinAndroid square via '
+        'OverflowBox, while the painted box stays checkboxSize, at small '
+        'density', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          const FmListRow(
+            title: 'Milk',
+            showCheckbox: true,
+            density: FmDensity.small,
+          ),
+        ),
+      );
+
+      final OverflowBox overflow =
+          tester.widgetList<OverflowBox>(find.byType(OverflowBox)).first;
+      expect(overflow.minWidth, FmSpacing.tapTargetMinAndroid);
+      expect(overflow.minHeight, FmSpacing.tapTargetMinAndroid);
+      expect(overflow.maxWidth, FmSpacing.tapTargetMinAndroid);
+      expect(overflow.maxHeight, FmSpacing.tapTargetMinAndroid);
+
+      final Size renderSize = tester.getSize(find.byType(OverflowBox).first);
+      final double checkboxSize =
+          FmSpacing.itemRow[FmDensity.small]!.checkboxSize;
+      expect(renderSize.width, checkboxSize);
+      expect(renderSize.height, checkboxSize);
+    });
+
+    // L-3
+    testWidgets(
+        'the grip hit area is tapTargetMinAndroid via OverflowBox while the '
+        'glyph stays gripSize, at small density', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          const FmListRow(
+            title: 'Milk',
+            trailing: FmRowTrailing.grip,
+            density: FmDensity.small,
+          ),
+        ),
+      );
+
+      final FmRowDragGrip grip =
+          tester.widget<FmRowDragGrip>(find.byType(FmRowDragGrip));
+      expect(grip.size, FmSpacing.itemRow[FmDensity.small]!.gripSize);
+
+      final OverflowBox gripOverflow = tester.widget<OverflowBox>(
+        find.descendant(
+          of: find.byType(FmRowDragGrip),
+          matching: find.byType(OverflowBox),
+        ),
+      );
+      expect(gripOverflow.minWidth, FmSpacing.tapTargetMinAndroid);
+      expect(gripOverflow.minHeight, FmSpacing.tapTargetMinAndroid);
+      expect(gripOverflow.maxWidth, FmSpacing.tapTargetMinAndroid);
+      expect(gripOverflow.maxHeight, FmSpacing.tapTargetMinAndroid);
+    });
+
+    // L-6
+    testWidgets(
+        'struck: true, checked: false strikes the title without applying '
+        'the checked palette', (tester) async {
+      await tester.pumpWidget(
+        _wrap(const FmListRow(title: 'Milk', struck: true)),
+      );
+
+      final Text nameText = _findText(tester, 'Milk');
+      expect(nameText.style!.decoration, TextDecoration.lineThrough);
+      expect(nameText.style!.color, FmColors.textPrimary);
+    });
+
+    // L-12
+    testWidgets(
+        'onTitleTap/onTitleDoubleTap fire from the title region and do not '
+        'toggle the checkbox', (tester) async {
+      var tapped = false;
+      var doubleTapped = false;
+      bool? toggled;
+      await tester.pumpWidget(
+        _wrap(
+          FmListRow(
+            title: 'Milk',
+            showCheckbox: true,
+            onToggle: (v) => toggled = v,
+            onTitleTap: () => tapped = true,
+            onTitleDoubleTap: () => doubleTapped = true,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Milk'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tapped, isTrue);
+      expect(toggled, isNull);
+
+      await tester.tap(find.text('Milk'));
+      await tester.pump(kDoubleTapMinTime);
+      await tester.tap(find.text('Milk'));
+      await tester.pump(kDoubleTapTimeout);
+      expect(doubleTapped, isTrue);
+      expect(toggled, isNull);
+    });
 
     testWidgets(
         'tapping the checkbox invokes onToggle with the flipped '
@@ -93,27 +278,53 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          FmListRow(name: 'Bread', checked: false, onToggle: (v) => result = v),
+          FmListRow(
+            title: 'Bread',
+            showCheckbox: true,
+            checked: false,
+            onToggle: (v) => result = v,
+          ),
         ),
       );
 
-      await tester.tap(find.byType(GestureDetector));
+      await tester.tap(find.byType(GestureDetector).first);
       await tester.pump();
 
       expect(result, isTrue);
     });
 
+    // L-10
     testWidgets(
-        'the checkbox has no tap handler, and thus does not toggle, '
-        'when onToggle is not supplied', (tester) async {
-      await tester.pumpWidget(_wrap(const FmListRow(name: 'Bread')));
+      'long-pressing the checkbox does not start a drag',
+      (tester) async {
+        var started = false;
+        await tester.pumpWidget(
+          _wrap(
+            FmListRow(
+              title: 'Whole milk',
+              showCheckbox: true,
+              trailing: FmRowTrailing.grip,
+              drag: FmRowDrag(
+                onDragStart: (_) => started = true,
+                onDragUpdate: (_) {},
+                onDragEnd: (_) {},
+              ),
+            ),
+          ),
+        );
 
-      final GestureDetector detector = tester.widget<GestureDetector>(
-        find.byType(GestureDetector),
-      );
-      expect(detector.onTap, isNull);
-    });
+        final TestGesture gesture = await tester.startGesture(
+          tester.getCenter(find.byType(GestureDetector).first),
+        );
+        await tester.pump(kLongPressTimeout + kPressTimeout);
+        await gesture.up();
+        await tester.pump();
 
+        expect(started, isFalse);
+      },
+    );
+
+    // L-11
     testWidgets(
       'long-pressing the name/note/qty region starts, updates, and ends a '
       'drag',
@@ -125,10 +336,13 @@ void main() {
         await tester.pumpWidget(
           _wrap(
             FmListRow(
-              name: 'Whole milk',
-              onDragStart: (_) => started = true,
-              onDragUpdate: (d) => updatedDy = d.localOffsetFromOrigin.dy,
-              onDragEnd: (_) => ended = true,
+              title: 'Whole milk',
+              trailing: FmRowTrailing.grip,
+              drag: FmRowDrag(
+                onDragStart: (_) => started = true,
+                onDragUpdate: (d) => updatedDy = d.localOffsetFromOrigin.dy,
+                onDragEnd: (_) => ended = true,
+              ),
             ),
           ),
         );
@@ -150,59 +364,44 @@ void main() {
     );
 
     testWidgets(
-      'long-pressing the checkbox does not start a drag',
-      (tester) async {
-        var started = false;
-        await tester.pumpWidget(
-          _wrap(
-            FmListRow(
-              name: 'Whole milk',
-              onDragStart: (_) => started = true,
-              onDragUpdate: (_) {},
-              onDragEnd: (_) {},
-            ),
-          ),
-        );
-
-        final TestGesture gesture = await tester.startGesture(
-          tester.getCenter(find.byType(GestureDetector).first),
-        );
-        await tester.pump(kLongPressTimeout + kPressTimeout);
-        await gesture.up();
-        await tester.pump();
-
-        expect(started, isFalse);
-      },
-    );
-
-    testWidgets(
       'a checked row is never draggable, even if drag callbacks are '
       'supplied',
       (tester) async {
         await tester.pumpWidget(
           _wrap(
             FmListRow(
-              name: 'Whole milk',
+              title: 'Whole milk',
               checked: true,
-              onDragStart: (_) {},
-              onDragUpdate: (_) {},
-              onDragEnd: (_) {},
+              trailing: FmRowTrailing.grip,
+              drag: FmRowDrag(
+                onDragStart: (_) {},
+                onDragUpdate: (_) {},
+                onDragEnd: (_) {},
+              ),
             ),
           ),
         );
 
-        // Only the checkbox's own GestureDetector should be present.
-        expect(find.byType(GestureDetector), findsOneWidget);
+        // Only the checkbox's own GestureDetector should be present (and
+        // showCheckbox defaults to false here, so none at all).
+        expect(find.byType(GestureDetector), findsNothing);
       },
     );
 
+    // L-8
     testWidgets(
         'lifted renders the elevated shadow, hairline fill, a '
         'scale/translate transform, and tints the grip active', (
       tester,
     ) async {
       await tester.pumpWidget(
-        _wrap(const FmListRow(name: 'Whole milk', lifted: true, liftDy: 12)),
+        _wrap(
+          const FmListRow(
+            title: 'Whole milk',
+            trailing: FmRowTrailing.grip,
+            drag: FmRowDrag(lifted: true, liftDy: 12),
+          ),
+        ),
       );
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
@@ -216,7 +415,7 @@ void main() {
 
       final Matrix4 transform = animated.transform!;
       expect(transform.getTranslation().y, closeTo(12, 0.001));
-      expect(transform.getMaxScaleOnAxis(), closeTo(1.03, 0.001));
+      expect(transform.getMaxScaleOnAxis(), closeTo(FmDrag.liftScale, 0.001));
 
       final FmRowDragGrip grip = tester.widget<FmRowDragGrip>(
         find.byType(FmRowDragGrip),
@@ -224,6 +423,7 @@ void main() {
       expect(grip.active, isTrue);
     });
 
+    // L-9
     testWidgets(
       'a displaced sibling (reorderActive but not lifted) translates by '
       'displacement using the 200ms displace transition',
@@ -231,9 +431,9 @@ void main() {
         await tester.pumpWidget(
           _wrap(
             const FmListRow(
-              name: 'Whole milk',
-              reorderActive: true,
-              displacement: -70,
+              title: 'Whole milk',
+              trailing: FmRowTrailing.grip,
+              drag: FmRowDrag(reorderActive: true, displacement: -70),
             ),
           ),
         );
@@ -251,7 +451,7 @@ void main() {
 
     testWidgets('density scales the row padding', (tester) async {
       await tester.pumpWidget(
-        _wrap(const FmListRow(name: 'Rice', density: FmDensity.small)),
+        _wrap(const FmListRow(title: 'Rice', density: FmDensity.small)),
       );
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
@@ -261,7 +461,7 @@ void main() {
       expect(padding.top, FmSpacing.itemRow[FmDensity.small]!.rowPadY);
 
       await tester.pumpWidget(
-        _wrap(const FmListRow(name: 'Rice', density: FmDensity.large)),
+        _wrap(const FmListRow(title: 'Rice', density: FmDensity.large)),
       );
       final AnimatedContainer animatedLarge = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),

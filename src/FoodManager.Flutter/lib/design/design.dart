@@ -2,13 +2,15 @@
 /// primitives only from this barrel, never token or component files
 /// directly, once the library covers everything they need.
 ///
-/// Status: partial — `lists/ItemRow` (full public contract per the design
-/// project, `checked`/`name`/`note`/`qty`/`size`/`onToggle`, plus
-/// same-category drag-to-reorder support sourced from the live
-/// prototype's drag engine — no `locked`, see item_row.dart's header for
-/// why) and `FmCategoryHeader` (derived from the prototype, not backed by
-/// a `.prompt.md` — flagged for confirmation, see category_header.dart's
-/// header). Not yet consumed by `lib/pages/`.
+/// Status: `FmListRow` (spec 010-unify-list-row-component's generalisation
+/// of the former `FmItemRow` — deliberately merges the design project's
+/// separate `lists/ItemRow` and `lists/CategoryRow` entries into one
+/// component per that spec's FR-010, see list_row.dart's header),
+/// `FmReorderableRowList` (the long-press+pan reorder engine replacing
+/// `ReorderableListView`), and `FmCategoryHeader` (derived from the
+/// prototype, not backed by a `.prompt.md` — flagged for confirmation, see
+/// category_header.dart's header) are now consumed by both
+/// `ShoppingListPage` and `CategoryManagementPage` in `lib/pages/`.
 library;
 
 export 'tokens/colors.dart';
@@ -18,3 +20,4 @@ export 'tokens/typography.dart';
 
 export 'list/category_header.dart';
 export 'list/list_row.dart' hide FmRowDragGrip;
+export 'list/reorderable_row_list.dart';

@@ -93,80 +93,118 @@ import '../tokens/colors.dart';
 import '../tokens/shape.dart';
 import '../tokens/spacing.dart';
 import '../tokens/typography.dart';
+import 'reorderable_row_list.dart' show FmRowDrag;
 
-/// The shopping-list item row: checkbox, name, tabular qty, optional note,
-/// drag grip. Left border shows green when unchecked/active.
+/// Selects which typography/casing a row's title uses.
+enum FmRowTitleStyle {
+  /// `FmTypography.itemName(density)` — shopping-list rows.
+  item,
+
+  /// `FmTypography.categoryRowName(density)` + uppercased text (in Dart,
+  /// matching `FmCategoryHeader`'s existing precedent) — category rows.
+  category,
+}
+
+/// What occupies the row's trailing slot.
+enum FmRowTrailing {
+  /// `FmRowDragGrip` — the row is reorderable.
+  grip,
+
+  /// `FmRowLockedBadge` — the row can never be reordered or deleted.
+  locked,
+
+  /// Nothing — e.g. a checked/purchased shopping-list row.
+  none,
+}
+
+/// The single shared row for both the shopping-list and
+/// category-management screens (spec 010-unify-list-row-component,
+/// FR-010). Supersedes the separate `FmItemRow`/`CategoryRow` split —
+/// see this file's header for why.
 class FmListRow extends StatelessWidget {
   const FmListRow({
-    required this.name,
+    required this.title,
+    this.titleStyle = FmRowTitleStyle.item,
     this.qty,
     this.note,
+    this.showCheckbox = false,
     this.checked = false,
+    this.struck = false,
+    this.trailing = FmRowTrailing.none,
     this.density = FmDensity.large,
     this.onToggle,
-    this.lifted = false,
-    this.liftDy = 0,
-    this.reorderActive = false,
-    this.displacement = 0,
-    this.onDragStart,
-    this.onDragUpdate,
-    this.onDragEnd,
-    this.onDragCancel,
+    this.onTitleTap,
+    this.onTitleDoubleTap,
+    this.drag = FmRowDrag.disabled,
     super.key,
   });
 
-  final String name;
+  final String title;
+  final FmRowTitleStyle titleStyle;
 
   /// Combined quantity + unit, e.g. "2 L" — rendered in JetBrains Mono,
   /// tabular figures.
   final String? qty;
   final String? note;
+  final bool showCheckbox;
+
+  /// Purchased: dims + strikes + hides the grip + blocks drag, regardless
+  /// of [trailing]/[drag] (L-5).
   final bool checked;
+
+  /// Single-tap strike-through, independent of [checked] (L-6) — an
+  /// app-level item state with no counterpart in `ItemRow.d.ts` (see this
+  /// file's header).
+  final bool struck;
+
+  final FmRowTrailing trailing;
 
   /// Matches Settings > List item size.
   final FmDensity density;
   final ValueChanged<bool>? onToggle;
+  final VoidCallback? onTitleTap;
+  final VoidCallback? onTitleDoubleTap;
 
-  /// True only for the one row currently being long-press-dragged.
-  final bool lifted;
-
-  /// Live vertical drag delta while [lifted] (`reorder.dy`).
-  final double liftDy;
-
-  /// True while any sibling this row shares a category with is being
-  /// dragged (this row included) — selects the displacement transition.
-  final bool reorderActive;
-
-  /// Vertical shift to make room for the dragged row (`±rowH`, 0 when not
-  /// displaced). Ignored while [lifted].
-  final double displacement;
-
-  /// Fires ~300ms into a press outside the checkbox zone, if the row
-  /// isn't [checked]. `null` (together with the other drag callbacks)
-  /// disables dragging for this row.
-  final GestureLongPressStartCallback? onDragStart;
-  final GestureLongPressMoveUpdateCallback? onDragUpdate;
-  final GestureLongPressEndCallback? onDragEnd;
-  final VoidCallback? onDragCancel;
+  /// Drag visuals + gesture callbacks supplied by `FmReorderableRowList`.
+  /// [FmRowDrag.disabled] for rows that never participate.
+  final FmRowDrag drag;
 
   @override
   Widget build(BuildContext context) {
     final FmItemRowDensityValues sz = FmSpacing.itemRow[density]!;
-    final bool draggable = !checked &&
-        (onDragStart != null || onDragUpdate != null || onDragEnd != null);
+    final bool showGrip = trailing == FmRowTrailing.grip && !checked;
+    final bool draggable = showGrip &&
+        (drag.onDragStart != null ||
+            drag.onDragUpdate != null ||
+            drag.onDragEnd != null);
+    final bool hasTitleTap = onTitleTap != null || onTitleDoubleTap != null;
 
-    final Color background = lifted ? FmColors.border : FmColors.canvas;
-    final Color leftBorderColor = lifted
+    final Color background =
+        drag.lifted ? FmColors.border : FmColors.canvas;
+    final Color leftBorderColor = drag.lifted
         ? FmColors.green
         : (checked ? const Color(0x00000000) : FmColors.green);
     final double translateY =
-        lifted ? liftDy : (reorderActive ? displacement : 0);
-    final double scale = lifted ? 1.03 : 1.0;
-    final Duration duration = lifted
+        drag.lifted ? drag.liftDy : (drag.reorderActive ? drag.displacement : 0);
+    final double scale = drag.lifted ? FmDrag.liftScale : 1.0;
+    final Duration duration = drag.lifted
         ? Duration.zero
-        : (reorderActive ? FmMotion.displace : Duration.zero);
+        : (drag.reorderActive ? FmMotion.displace : Duration.zero);
 
-    final Widget textAndGrip = Row(
+    final TextStyle titleTextStyle = titleStyle == FmRowTitleStyle.category
+        ? FmTypography.categoryRowName(density)
+        : FmTypography.itemName(density);
+    final String displayTitle =
+        titleStyle == FmRowTitleStyle.category ? title.toUpperCase() : title;
+
+    Widget trailingWidget = const SizedBox.shrink();
+    if (showGrip) {
+      trailingWidget = FmRowDragGrip(size: sz.gripSize, active: drag.lifted);
+    } else if (trailing == FmRowTrailing.locked) {
+      trailingWidget = const FmRowLockedBadge();
+    }
+
+    final Widget titleAndTrailing = Row(
       children: [
         Expanded(
           child: Column(
@@ -180,11 +218,11 @@ class FmListRow extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      name,
-                      style: FmTypography.itemName(density).copyWith(
+                      displayTitle,
+                      style: titleTextStyle.copyWith(
                         color:
                             checked ? FmColors.textMuted : FmColors.textPrimary,
-                        decoration: checked
+                        decoration: (checked || struck)
                             ? TextDecoration.lineThrough
                             : TextDecoration.none,
                         decorationColor: FmColors.green,
@@ -221,12 +259,29 @@ class FmListRow extends StatelessWidget {
             ],
           ),
         ),
-        if (!checked) ...[
+        if (trailing != FmRowTrailing.none && (showGrip || trailing == FmRowTrailing.locked)) ...[
           SizedBox(width: sz.gap + FmSpacing.gripLeadingInset),
-          FmRowDragGrip(size: sz.gripSize, active: lifted),
+          trailingWidget,
         ],
       ],
     );
+
+    // The long-press drag detector and the title tap detectors live in the
+    // SAME subtree, as a sibling of the checkbox (never an ancestor), so
+    // there is no gesture-arena ambiguity between "tap to check" and
+    // "long-press to drag" (L-10, L-12).
+    final Widget titleRegion = (draggable || hasTitleTap)
+        ? GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTitleTap,
+            onDoubleTap: onTitleDoubleTap,
+            onLongPressStart: draggable ? drag.onDragStart : null,
+            onLongPressMoveUpdate: draggable ? drag.onDragUpdate : null,
+            onLongPressEnd: draggable ? drag.onDragEnd : null,
+            onLongPressCancel: draggable ? drag.onDragCancel : null,
+            child: titleAndTrailing,
+          )
+        : titleAndTrailing;
 
     return AnimatedContainer(
       duration: duration,
@@ -244,7 +299,7 @@ class FmListRow extends StatelessWidget {
             width: FmBorderWidth.divider,
           ),
         ),
-        boxShadow: lifted ? FmShadow.rowLifted : null,
+        boxShadow: drag.lifted ? FmShadow.rowLifted : null,
       ),
       padding: EdgeInsets.fromLTRB(
         FmSpacing.rowPadXLeft,
@@ -254,25 +309,16 @@ class FmListRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _Checkbox(
-            checked: checked,
-            boxSize: sz.checkboxSize,
-            iconSize: sz.checkIconSize,
-            onChanged: onToggle,
-          ),
-          SizedBox(width: sz.gap),
-          Expanded(
-            child: draggable
-                ? GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onLongPressStart: onDragStart,
-                    onLongPressMoveUpdate: onDragUpdate,
-                    onLongPressEnd: onDragEnd,
-                    onLongPressCancel: onDragCancel,
-                    child: textAndGrip,
-                  )
-                : textAndGrip,
-          ),
+          if (showCheckbox) ...[
+            _Checkbox(
+              checked: checked,
+              boxSize: sz.checkboxSize,
+              iconSize: sz.checkIconSize,
+              onChanged: onToggle,
+            ),
+            SizedBox(width: sz.gap),
+          ],
+          Expanded(child: titleRegion),
         ],
       ),
     );
@@ -366,6 +412,10 @@ class _CheckmarkPainter extends CustomPainter {
 /// Not exported from `design.dart` — this isn't an independent design
 /// component (see the file header), just named instead of underscore
 /// -private so widget tests can assert on it directly.
+///
+/// Hit area is forced to `FmSpacing.tapTargetMinAndroid` (48dp) via
+/// `OverflowBox`, overflowing into surrounding row space at small density
+/// (FR-004, L-3) — the same treatment `_Checkbox` already has.
 class FmRowDragGrip extends StatelessWidget {
   const FmRowDragGrip({required this.size, this.active = false, super.key});
 
@@ -380,7 +430,19 @@ class FmRowDragGrip extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _SixDotPainter(active: active)),
+      child: OverflowBox(
+        minWidth: FmSpacing.tapTargetMinAndroid,
+        minHeight: FmSpacing.tapTargetMinAndroid,
+        maxWidth: FmSpacing.tapTargetMinAndroid,
+        maxHeight: FmSpacing.tapTargetMinAndroid,
+        child: Center(
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: CustomPaint(painter: _SixDotPainter(active: active)),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -413,4 +475,71 @@ class _SixDotPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SixDotPainter oldDelegate) =>
       oldDelegate.active != active;
+}
+
+/// Static status indicator shown in place of the grip on a locked row (the
+/// category-management screen's "Uncategorised" row) — a rectangular tag
+/// with a padlock glyph and label. Moved here from
+/// `category_management_page.dart` (spec 010) and restyled onto
+/// `FmColors.surfaceLocked`/`FmColors.border`/`FmColors.textFaint` (no
+/// `AppColors`). Exported from `design.dart` (unlike the private-but-named
+/// [FmRowDragGrip]) since it is conceptually part of this row's public
+/// surface, even though it is only ever reached via [FmRowTrailing.locked].
+class FmRowLockedBadge extends StatelessWidget {
+  const FmRowLockedBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: FmColors.surfaceLocked,
+        border: Border.all(color: FmColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: const <Widget>[
+          SizedBox(width: 12, height: 12, child: CustomPaint(painter: _PadlockPainter())),
+          SizedBox(width: 5),
+          Text(
+            'LOCKED',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.8,
+              color: FmColors.textFaint,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 12x12 padlock outline (shackle arc + body rect), stroke `FmColors.textFaint`
+/// width 2 — ported as-is from `category_management_page.dart`'s
+/// `_PadlockPainter`.
+class _PadlockPainter extends CustomPainter {
+  const _PadlockPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = FmColors.textFaint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    const double bodyTop = 5.2;
+    final Rect body = Rect.fromLTWH(1, bodyTop, size.width - 2, size.height - bodyTop - 0.6);
+    canvas.drawRRect(RRect.fromRectAndRadius(body, const Radius.circular(1)), paint);
+
+    final Rect shackleRect = Rect.fromLTWH(2.6, 0.6, size.width - 5.2, 8);
+    canvas.drawArc(shackleRect, 3.4, 2.7, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
