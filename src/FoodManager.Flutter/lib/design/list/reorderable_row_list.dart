@@ -152,7 +152,7 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
 
   _DragSession? _session;
   Ticker? _autoScrollTicker;
-  Duration _lastTick = Duration.zero;
+  Duration? _lastTick;
 
   @override
   void initState() {
@@ -312,7 +312,7 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
     if (_autoScrollTicker != null) {
       return;
     }
-    _lastTick = Duration.zero;
+    _lastTick = null;
     _autoScrollTicker = createTicker(_onAutoScrollTick)..start();
   }
 
@@ -325,10 +325,13 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
       _stopAutoScroll();
       return;
     }
-    final Duration delta = _lastTick == Duration.zero
-        ? Duration.zero
-        : elapsed - _lastTick;
+    final Duration? previousTick = _lastTick;
     _lastTick = elapsed;
+    if (previousTick == null) {
+      // First tick since the ticker (re)started: no elapsed interval yet.
+      return;
+    }
+    final Duration delta = elapsed - previousTick;
     if (delta == Duration.zero) {
       return;
     }
@@ -355,7 +358,7 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
     _autoScrollTicker?.stop();
     _autoScrollTicker?.dispose();
     _autoScrollTicker = null;
-    _lastTick = Duration.zero;
+    _lastTick = null;
   }
 
   FmRowDrag _dragFor(int index) {
