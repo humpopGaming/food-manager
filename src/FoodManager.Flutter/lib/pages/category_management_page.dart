@@ -9,7 +9,6 @@ import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/list_repository.dart';
 import '../services/settings_service.dart';
-import '../theme.dart';
 import '../widgets/rename_category_sheet.dart';
 
 FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
@@ -161,7 +160,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.appBackground,
+      backgroundColor: FmColors.canvas,
       // Spec 010 FR-001/D9: a standard AppBar with an automatic back button
       // (no explicit `leading`), matching the shopping-list screen's
       // 'Manage categories' popup-menu entry that navigates here.
@@ -212,12 +211,12 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   Widget _bodyForSize(ListItemSize itemSize) {
     if (_isLoading) {
       return const Center(
-          child: CircularProgressIndicator(color: AppColors.primary));
+          child: CircularProgressIndicator(color: FmColors.green));
     }
     if (_categories.isEmpty) {
       return const Center(
           child: Text('No categories found.',
-              style: TextStyle(color: AppColors.textMuted)));
+              style: TextStyle(color: FmColors.textMuted)));
     }
     return FmReorderableRowList(
       itemCount: _categories.length,
@@ -266,15 +265,15 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       decoration: BoxDecoration(
-          color: AppColors.surfaceCard,
-          border: Border.all(color: AppColors.borderStrong)),
+          color: FmColors.surfaceCard,
+          border: Border.all(color: FmColors.border)),
       child: Row(
         children: <Widget>[
-          const Text('✦', style: TextStyle(color: AppColors.primary)),
+          const Text('✦', style: TextStyle(color: FmColors.green)),
           const SizedBox(width: 10),
           Expanded(
               child: Text(message,
-                  style: const TextStyle(color: AppColors.textPrimary))),
+                  style: const TextStyle(color: FmColors.textPrimary))),
         ],
       ),
     );
@@ -285,9 +284,8 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       decoration: const BoxDecoration(
-        color: AppColors.appBackground,
-        border:
-            Border(top: BorderSide(color: AppColors.borderStrong, width: 1)),
+        color: FmColors.canvas,
+        border: Border(top: BorderSide(color: FmColors.border, width: 1)),
       ),
       child: Row(
         children: <Widget>[
@@ -297,8 +295,8 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.borderStrong),
-                  color: AppColors.surfaceCard),
+                  border: Border.all(color: FmColors.border),
+                  color: FmColors.surfaceCard),
               child: TextField(
                 controller: _addController,
                 onChanged: (_) => setState(() {}),
@@ -309,7 +307,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
                   isDense: true,
                   border: InputBorder.none,
                   hintText: 'Add a category…',
-                  hintStyle: TextStyle(color: AppColors.textFaint),
+                  hintStyle: TextStyle(color: FmColors.textFaint),
                 ),
               ),
             ),
@@ -324,7 +322,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: canAdd ? AppColors.primary : AppColors.addDisabled,
+                color: canAdd ? FmColors.green : FmColors.greenMuted,
                 borderRadius: BorderRadius.circular(9999),
               ),
               child: const CustomPaint(
@@ -345,7 +343,7 @@ class _PlusIconPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final Paint paint = Paint()
-      ..color = AppColors.onAccentText
+      ..color = FmColors.checkGlyph
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
