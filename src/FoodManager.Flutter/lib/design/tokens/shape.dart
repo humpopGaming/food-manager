@@ -16,6 +16,37 @@ class FmRadius {
 
   /// Rows/blocks — `--fm-radius-none`.
   static const double none = 0;
+
+  /// Bottom-sheet top corners — `--fm-radius-sheet` (`tokens/spacing.css`),
+  /// confirmed by every sheet's own inline `borderTopLeftRadius`/
+  /// `borderTopRightRadius: '16px'` in `Food Manager.dc.html`.
+  static const double sheet = 16;
+
+  /// Confirm-dialog buttons (Cancel/Delete/Leave/Remove) — `--fm-radius-md`
+  /// (`tokens/spacing.css`, "confirm dialogs, share-code box"), confirmed
+  /// by every confirm dialog's own inline button `border-radius:8px` in
+  /// `Food Manager.dc.html` (`CONFIRM DELETE LIST`/`CONFIRM LEAVE LIST`/
+  /// `CONFIRM REMOVE PERSON` blocks). See
+  /// `specs/008-design-system-component-library/extractions/
+  /// ConfirmDialogs.md` §1 for the full trace, including the discrepancy
+  /// noted below.
+  static const double dialogButton = 8;
+
+  /// Confirm-dialog card corners — `border-radius:14px` on every confirm
+  /// dialog's own card `<div>` in `Food Manager.dc.html`. NOT
+  /// `--fm-radius-md` (8px) despite `tokens/spacing.css`'s comment
+  /// "confirm dialogs, share-code box" appearing to describe this value —
+  /// that 8px token is what the dialog's own *buttons* use (see
+  /// [dialogButton]), not the card. The card's actual 14px numerically
+  /// matches `--fm-radius-lg` ("quantity steppers") but isn't sourced from
+  /// that token either — it's a bespoke inline value on the dialog markup.
+  /// Per spec.md's ground-truth hierarchy the live prototype (higher
+  /// authority) wins over the token file's comment; flagged for owner
+  /// confirmation that the spacing.css comment is stale/mislabeled.
+  static const double dialog = 14;
+
+  /// `--fm-radius-pill` — fully-rounded pill shapes (`FmChip`).
+  static const double pill = 9999;
 }
 
 class FmBorderWidth {
@@ -46,6 +77,104 @@ class FmMotion {
   /// rows displaced out of the way while a sibling is being dragged.
   static const Duration displace = Duration(milliseconds: 200);
   static const Curve displaceCurve = Cubic(0.2, 0.8, 0.2, 1);
+
+  /// `FmAddListBar` submit button's background-color transition. The
+  /// prototype's `addListBtnStyle` object literal sets `transition` twice
+  /// (`'background 150ms ease'`, then later in the same literal
+  /// `'background .12s ease'`) — in a JS object literal the later
+  /// duplicate key wins, so the *effective* value is `120ms`, not `150ms`.
+  /// See `specs/008-design-system-component-library/extractions/
+  /// ListsHome.md` §1/§6 for the full trace.
+  static const Duration addButtonBg = Duration(milliseconds: 120);
+  static const Curve addButtonBgCurve = Curves.easeInOut;
+
+  /// Bottom-sheet open/close transform, from every sheet's own
+  /// `listActionsSheetStyle`-shaped `transition: transform .28s
+  /// cubic-bezier(.22,.9,.32,1)` (suppressed to `none` while the handle is
+  /// actively being dragged) — see
+  /// `specs/008-design-system-component-library/extractions/
+  /// ListActionsSheet.md` §6. Reused for the drag-to-dismiss handle's
+  /// snap-back-to-rest animation when a drag doesn't cross
+  /// [sheetDragDismissThreshold].
+  static const Duration sheetOpen = Duration(milliseconds: 280);
+  static const Curve sheetOpenCurve = Cubic(0.22, 0.9, 0.32, 1);
+
+  /// Backdrop fade, `transition: background .25s ease` — same source.
+  static const Duration sheetBackdrop = Duration(milliseconds: 250);
+
+  /// Drag-to-dismiss release threshold (`if (dy > 80) close()`), in
+  /// logical pixels — same source.
+  static const double sheetDragDismissThreshold = 80;
+
+  /// `FmShareListSheet`'s code-reveal color+scale transition
+  /// (`shareCodeTextStyle`'s `transition: color .35s ease, transform .35s
+  /// ease`) — see `specs/008-design-system-component-library/extractions/
+  /// ShareListSheet.md` §6.
+  static const Duration codeReveal = Duration(milliseconds: 350);
+  static const Curve codeRevealCurve = Curves.easeOut;
+
+  /// `FmCategoryRow`'s swipe-to-delete snap-back/exit transition
+  /// (`transform .19s ease`, `catMove`/`catUp`/`deleteCat`) — `Curves.ease`
+  /// is Flutter's exact `Cubic(0.25, 0.1, 0.25, 1.0)` equivalent of CSS's
+  /// `ease` keyword. See `specs/008-design-system-component-library/
+  /// extractions/CategoriesPage.md` §6.
+  static const Duration categorySwipe = Duration(milliseconds: 190);
+  static const Curve categorySwipeCurve = Curves.ease;
+
+  /// Shopping-list progress bar fill (`progressStyle: transition: width
+  /// .25s ease`) — see `ShoppingListScreen.md` §1. The pre-migration page
+  /// widget used 350ms/`easeOut`; this corrects it to the prototype's
+  /// actual 250ms/`ease`.
+  static const Duration progressBar = Duration(milliseconds: 250);
+  static const Curve progressBarCurve = Curves.ease;
+
+  /// Checked-items section chevron rotation (`chevronStyle: transition:
+  /// transform .2s ease`) — see `ShoppingListScreen.md` §1.
+  static const Duration checkedChevron = Duration(milliseconds: 200);
+  static const Curve checkedChevronCurve = Curves.ease;
+
+  /// `FmEditItemSheet`'s "More options" chevron rotation
+  /// (`moreOptionsChevronStyle: transition: transform .2s ease`) — see
+  /// `EditItemSheet.md` §6. Same numbers as [checkedChevron] but kept as a
+  /// separate constant since it traces to a different prototype style
+  /// object, per this project's established "same value, different
+  /// semantic source, separate token" convention (see [categorySwipe]'s own
+  /// comment for precedent).
+  static const Duration moreOptionsChevron = Duration(milliseconds: 200);
+  static const Curve moreOptionsChevronCurve = Curves.ease;
+
+  /// `FmEditItemSheet`'s collapsible note field max-height transition
+  /// (`noteFieldWrapStyle: transition: 'max-height .28s
+  /// cubic-bezier(.22,.9,.32,1), opacity .2s ease'` — the max-height half).
+  /// See `EditItemSheet.md` §6.
+  static const Duration noteFieldExpand = Duration(milliseconds: 280);
+  static const Curve noteFieldExpandCurve = Cubic(0.22, 0.9, 0.32, 1);
+
+  /// The same `noteFieldWrapStyle` transition's opacity half (`opacity .2s
+  /// ease`) — kept as its own constant, animated independently of
+  /// [noteFieldExpand] since the CSS itself declares two separate
+  /// transitions on two separate properties.
+  static const Duration noteFieldOpacity = Duration(milliseconds: 200);
+  static const Curve noteFieldOpacityCurve = Curves.ease;
+
+  /// `FmToast`'s slide-up entrance, `animation: mbToastIn .18s ease` (every
+  /// kind, `Food Manager.dc.html` lines 16-17/1873/1885/1893). See
+  /// `specs/008-design-system-component-library/extractions/
+  /// ToastNotifications.md` §6.
+  static const Duration toastEnter = Duration(milliseconds: 180);
+  static const Curve toastEnterCurve = Curves.ease;
+
+  /// `undo`-kind toast auto-dismiss window, also the countdown bar's own
+  /// drain duration (`animation: mbShrink 4s linear forwards` — hard-coded
+  /// to the same 4000ms as the dismiss `setTimeout`, `showToast` line 1026).
+  /// Reused for both the dismiss `Timer` and the bar's `AnimationController`
+  /// so they cannot drift apart — see `ToastNotifications.md` §9.
+  static const Duration toastUndoDismiss = Duration(milliseconds: 4000);
+  static const Curve toastCountdownCurve = Curves.linear;
+
+  /// `info`/`added`-kind toast auto-dismiss window (`showToast` line 1026:
+  /// `t.kind === 'undo' ? 4000 : 2600`).
+  static const Duration toastInfoDismiss = Duration(milliseconds: 2600);
 }
 
 class FmShadow {
@@ -56,4 +185,21 @@ class FmShadow {
   static const List<BoxShadow> rowLifted = [
     BoxShadow(color: Color(0xB8000000), blurRadius: 46, offset: Offset(0, 22)),
   ];
+
+  /// `boxShadow: '0 -18px 40px rgba(0,0,0,.5)'` — every bottom sheet's own
+  /// shadow (`listActionsSheetStyle`/`shareSheetStyle`, etc.).
+  static const List<BoxShadow> sheet = [
+    BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, -18)),
+  ];
+
+  /// `boxShadow: '0 18px 40px rgba(0,0,0,.6)'` — every confirm dialog's own
+  /// card (`CONFIRM DELETE LIST`/`CONFIRM LEAVE LIST`/`CONFIRM REMOVE
+  /// PERSON` blocks in `Food Manager.dc.html`), identical across all three.
+  static const List<BoxShadow> dialog = [
+    BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 18)),
+  ];
+
+  /// Confirm-dialog backdrop — `background: rgba(0,0,0,0.55)`, identical
+  /// across all three confirm dialogs in `Food Manager.dc.html`.
+  static const Color dialogBarrier = Color(0x8C000000);
 }

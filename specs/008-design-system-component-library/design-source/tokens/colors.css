@@ -1,0 +1,27 @@
+/* Food Manager — color tokens, extracted from the live app (Food Manager.dc.html) */
+:root {
+  /* Surfaces */
+  --fm-canvas: #0b0e11;        /* app floor, inputs, checkbox idle fill */
+  --fm-canvas-alt: #0d1013;    /* collapsed "checked items" toggle row */
+  --fm-surface-card: #1e2329;  /* settings blocks, sheets, toasts, context menu */
+  --fm-surface-locked: #14181c;/* locked-category pill background */
+  --fm-border: #2b3139;        /* default hairline / input border */
+  --fm-border-subtle: #1a1f24; /* row-to-row divider inside lists */
+
+  /* Brand + status */
+  --fm-yellow: #FCD535;        /* brand accent — counts, version, AI/voice numerals */
+  --fm-green: #1FD07A;         /* action green — check state, swipe-right, primary pill CTAs */
+  --fm-green-muted: #1b3b2c;   /* disabled/empty state of the green add button */
+  --fm-status-online: #0ecb81;/* status green — "voice assistant enabled" state only */
+  --fm-red: #f6465d;           /* delete / destructive — swipe-left reveal, delete confirmations */
+
+  /* Text */
+  --fm-text-hi: #ffffff;        /* headers, empty-state headlines, item names in lists-home */
+  --fm-text-primary: #eaecef;   /* default body / item text */
+  --fm-text-tertiary: #c7ccd1;  /* voice-assistant instructional copy */
+  --fm-text-secondary: #9aa3af; /* secondary labels, collapsed-checked toggle */
+  --fm-text-muted: #707a8a;     /* eyebrows, meta text, muted labels */
+  --fm-text-faint: #5a6270;     /* locked badge label, checked-items footnote */
+  --fm-text-disabled: #454b54;  /* disabled / idle grip icon */
+  --fm-checkbox-idle-border: #3a4048;
+}

@@ -5,6 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
 import 'package:food_manager/design/list/item_row.dart' show ItemRowDragGrip;
 
+// The design library exposes colors only via `FmColorScheme` (dark/light),
+// not a standalone `FmColors` constant class — tests assert against the
+// dark scheme's values directly since `FmItemRow` renders unthemed (falls
+// back to `FmColorScheme.dark()`, see `colors.dart`'s `fmColors` extension)
+// in these tests, which don't wrap it in a `Theme`.
+const FmColorScheme _colors = FmColorScheme.dark();
+
 Widget _wrap(Widget child) {
   return Directionality(textDirection: TextDirection.ltr, child: child);
 }
@@ -26,18 +33,18 @@ void main() {
 
       final Text nameText = _findText(tester, 'Whole milk');
       expect(nameText.style!.decoration, TextDecoration.none);
-      expect(nameText.style!.color, FmColors.textPrimary);
+      expect(nameText.style!.color, _colors.textPrimary);
       expect(find.text('Not 2%'), findsOneWidget);
 
       final Text qtyText = _findText(tester, '2 L');
-      expect(qtyText.style!.color, FmColors.textMuted);
+      expect(qtyText.style!.color, _colors.textMuted);
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),
       );
       final BoxDecoration decoration = animated.decoration! as BoxDecoration;
-      expect((decoration.border! as Border).left.color, FmColors.green);
-      expect(decoration.color, FmColors.canvas);
+      expect((decoration.border! as Border).left.color, _colors.green);
+      expect(decoration.color, _colors.canvas);
 
       expect(find.byType(ItemRowDragGrip), findsOneWidget);
     });
@@ -60,14 +67,14 @@ void main() {
 
       final Text nameText = _findText(tester, 'Sourdough bread');
       expect(nameText.style!.decoration, TextDecoration.lineThrough);
-      expect(nameText.style!.decorationColor, FmColors.green);
-      expect(nameText.style!.color, FmColors.textMuted);
+      expect(nameText.style!.decorationColor, _colors.green);
+      expect(nameText.style!.color, _colors.textMuted);
 
       final Text qtyText = _findText(tester, '1');
-      expect(qtyText.style!.color, FmColors.textFaint);
+      expect(qtyText.style!.color, _colors.textFaint);
 
       final Text noteText = _findText(tester, 'Fresh');
-      expect(noteText.style!.color, FmColors.noteCheckedDim);
+      expect(noteText.style!.color, _colors.noteCheckedDim);
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),
@@ -209,9 +216,9 @@ void main() {
         find.byType(AnimatedContainer),
       );
       final BoxDecoration decoration = animated.decoration! as BoxDecoration;
-      expect(decoration.color, FmColors.border);
+      expect(decoration.color, _colors.border);
       expect(decoration.boxShadow, isNotNull);
-      expect((decoration.border! as Border).left.color, FmColors.green);
+      expect((decoration.border! as Border).left.color, _colors.green);
       expect(animated.duration, Duration.zero);
 
       final Matrix4 transform = animated.transform!;
@@ -248,6 +255,86 @@ void main() {
         expect(transform.getMaxScaleOnAxis(), closeTo(1.0, 0.001));
       },
     );
+
+    testWidgets(
+        'struck (not checked) strikes through the name in the dedicated '
+        'struck color, distinct from both textPrimary and the '
+        'checked-muted color', (tester) async {
+      await tester.pumpWidget(
+        _wrap(const FmItemRow(name: 'Rice', struck: true)),
+      );
+
+      final Text nameText = _findText(tester, 'Rice');
+      expect(nameText.style!.decoration, TextDecoration.lineThrough);
+      expect(nameText.style!.decorationColor, _colors.green);
+      expect(nameText.style!.color, _colors.textStruck);
+      expect(nameText.style!.color, isNot(_colors.textPrimary));
+      expect(nameText.style!.color, isNot(_colors.textMuted));
+
+      // A struck row is still checkable and draggable — struck is
+      // independent of checked.
+      expect(find.byType(ItemRowDragGrip), findsOneWidget);
+    });
+
+    testWidgets(
+        'checked wins over struck when a row is somehow both (checked '
+        'muted color, not the struck color)', (tester) async {
+      await tester.pumpWidget(
+        _wrap(const FmItemRow(name: 'Rice', checked: true, struck: true)),
+      );
+
+      final Text nameText = _findText(tester, 'Rice');
+      expect(nameText.style!.color, _colors.textMuted);
+    });
+
+    testWidgets(
+        'tapping the name region invokes onNameTap; double-tapping '
+        'invokes onNameDoubleTap instead', (tester) async {
+      var singleTaps = 0;
+      var doubleTaps = 0;
+      await tester.pumpWidget(
+        _wrap(
+          FmItemRow(
+            name: 'Whole milk',
+            onNameTap: () => singleTaps++,
+            onNameDoubleTap: () => doubleTaps++,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Whole milk'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(singleTaps, 1);
+      expect(doubleTaps, 0);
+
+      await tester.tap(find.text('Whole milk'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('Whole milk'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(doubleTaps, 1);
+    });
+
+    testWidgets(
+        'wrapGrip lets a caller substitute its own listener around the '
+        'grip visuals (e.g. ReorderableDelayedDragStartListener)',
+        (tester) async {
+      var wrapped = false;
+      await tester.pumpWidget(
+        _wrap(
+          FmItemRow(
+            name: 'Whole milk',
+            wrapGrip: (Widget grip) {
+              wrapped = true;
+              return GestureDetector(key: const Key('custom-grip'), child: grip);
+            },
+          ),
+        ),
+      );
+
+      expect(wrapped, isTrue);
+      expect(find.byKey(const Key('custom-grip')), findsOneWidget);
+      expect(find.byType(ItemRowDragGrip), findsOneWidget);
+    });
 
     testWidgets('density scales the row padding', (tester) async {
       await tester.pumpWidget(

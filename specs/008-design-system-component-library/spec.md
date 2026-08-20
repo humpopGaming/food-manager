@@ -133,7 +133,8 @@ As the app owner, I want the existing pages (shopping list, lists home, settings
 
 ## Assumptions
 
-- Dark mode only — the design system defines a single dark surface; no light theme is built.
+- **Light + dark mode (updated 2026-08-15, supersedes the line below)**: the prototype (`Food Manager.dc.html` / `tokens/colors.css`) defines only a single dark palette — no light-mode treatment exists anywhere in the design project to trace. Owner decision (2026-08-15): dark mode still traces 1:1 to the prototype as ground truth; light mode is designed by the agent following the same design language (same radii, spacing, motion, type roles, density scale — only the color token *values* differ) since no prototype source exists for it. Record the derived light palette in `lib/design/tokens/colors.dart` alongside the ported dark one, both as first-class `ThemeData` (light/dark), not just color swaps.
+- ~~Dark mode only — the design system defines a single dark surface; no light theme is built.~~ (superseded above)
 - The design project is stable during implementation; if it changes, re-read via DesignSync before continuing.
 - Icons: the prototype inlines Lucide-style SVGs per use (24×24, 1.8–1.9px stroke, heavier for checks/deletes). In Flutter, use the `lucide_icons`-style outlined set or port the exact SVG paths; match stroke weights to the prototype. Record this as a translation decision.
 - Widgetbook (pub.dev `widgetbook`) is the viewer package; no cloud/Widgetbook-Hub account is needed — on-device browsing only.

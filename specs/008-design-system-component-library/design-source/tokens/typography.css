@@ -1,0 +1,23 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+/* Food Manager — type tokens. Inter = all UI/body/headlines. JetBrains Mono = numerals ONLY (qty, counts, version, tabular-nums). Never mix the two roles. */
+:root {
+  --fm-font-body: 'Inter', sans-serif;
+  --fm-font-number: 'JetBrains Mono', monospace;
+
+  --fm-text-header: 700 20px/1.1 var(--fm-font-body);        /* nav title, -0.4px tracking */
+  --fm-text-empty: 700 40px/1.1 var(--fm-font-body);          /* empty-state headline, -1px tracking */
+  --fm-text-eyebrow: 700 12px/1.3 var(--fm-font-body);        /* ALL CAPS section labels, +1.2px tracking */
+  --fm-text-category: 700 13px/1.3 var(--fm-font-body);       /* ALL CAPS category header, +1.2px tracking */
+  --fm-text-item-lg: 600 16px/1.3 var(--fm-font-body);        /* item name, large density, -0.1px tracking */
+  --fm-text-item-md: 600 15px/1.3 var(--fm-font-body);
+  --fm-text-item-sm: 600 14px/1.3 var(--fm-font-body);
+  --fm-text-note-lg: 400 13px/1.4 var(--fm-font-body);
+  --fm-text-note-sm: 400 12px/1.4 var(--fm-font-body);
+  --fm-text-body: 500 15px/1.5 var(--fm-font-body);           /* settings rows, input text */
+  --fm-text-instructional: 400 14px/1.55 var(--fm-font-body); /* voice-assistant steps */
+
+  --fm-number-qty: 500 12px/1.3 var(--fm-font-number);        /* qty/unit chip, tabular-nums */
+  --fm-number-count: 600 14px/1.3 var(--fm-font-number);      /* version, share code numerals, tabular-nums */
+  --fm-number-hero: 700 32px/1.1 var(--fm-font-number);       /* share-code display, 6px letter-spacing */
+}
