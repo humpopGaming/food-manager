@@ -275,7 +275,7 @@ class _CategorizedListPreviewPageState
         }
 
         widgets.add(
-          FmItemRow(
+          FmListRow(
             key: _keyFor(item.id),
             name: item.name,
             qty: item.qty,

@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:food_manager/design/design.dart';
-import 'package:food_manager/design/list/item_row.dart' show ItemRowDragGrip;
+import 'package:food_manager/design/list/list_row.dart' show FmRowDragGrip;
 
 Widget _wrap(Widget child) {
   return Directionality(textDirection: TextDirection.ltr, child: child);
@@ -14,13 +14,13 @@ Text _findText(WidgetTester tester, String data) {
 }
 
 void main() {
-  group('FmItemRow', () {
+  group('FmListRow', () {
     testWidgets(
         'unchecked state shows the name without strikethrough, a '
         'green active left border, and a visible drag grip', (tester) async {
       await tester.pumpWidget(
         _wrap(
-          const FmItemRow(name: 'Whole milk', qty: '2 L', note: 'Not 2%'),
+          const FmListRow(name: 'Whole milk', qty: '2 L', note: 'Not 2%'),
         ),
       );
 
@@ -39,7 +39,7 @@ void main() {
       expect((decoration.border! as Border).left.color, FmColors.green);
       expect(decoration.color, FmColors.canvas);
 
-      expect(find.byType(ItemRowDragGrip), findsOneWidget);
+      expect(find.byType(FmRowDragGrip), findsOneWidget);
     });
 
     testWidgets(
@@ -49,7 +49,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         _wrap(
-          const FmItemRow(
+          const FmListRow(
             name: 'Sourdough bread',
             qty: '1',
             note: 'Fresh',
@@ -75,13 +75,13 @@ void main() {
       final BoxDecoration decoration = animated.decoration! as BoxDecoration;
       expect((decoration.border! as Border).left.color.a, 0);
 
-      expect(find.byType(ItemRowDragGrip), findsNothing);
+      expect(find.byType(FmRowDragGrip), findsNothing);
     });
 
     testWidgets(
       'a row with no note or qty renders only the name and grip',
       (tester) async {
-        await tester.pumpWidget(_wrap(const FmItemRow(name: 'Salt')));
+        await tester.pumpWidget(_wrap(const FmListRow(name: 'Salt')));
 
         expect(find.text('Salt'), findsOneWidget);
       },
@@ -93,7 +93,7 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          FmItemRow(name: 'Bread', checked: false, onToggle: (v) => result = v),
+          FmListRow(name: 'Bread', checked: false, onToggle: (v) => result = v),
         ),
       );
 
@@ -106,7 +106,7 @@ void main() {
     testWidgets(
         'the checkbox has no tap handler, and thus does not toggle, '
         'when onToggle is not supplied', (tester) async {
-      await tester.pumpWidget(_wrap(const FmItemRow(name: 'Bread')));
+      await tester.pumpWidget(_wrap(const FmListRow(name: 'Bread')));
 
       final GestureDetector detector = tester.widget<GestureDetector>(
         find.byType(GestureDetector),
@@ -124,7 +124,7 @@ void main() {
 
         await tester.pumpWidget(
           _wrap(
-            FmItemRow(
+            FmListRow(
               name: 'Whole milk',
               onDragStart: (_) => started = true,
               onDragUpdate: (d) => updatedDy = d.localOffsetFromOrigin.dy,
@@ -155,7 +155,7 @@ void main() {
         var started = false;
         await tester.pumpWidget(
           _wrap(
-            FmItemRow(
+            FmListRow(
               name: 'Whole milk',
               onDragStart: (_) => started = true,
               onDragUpdate: (_) {},
@@ -181,7 +181,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           _wrap(
-            FmItemRow(
+            FmListRow(
               name: 'Whole milk',
               checked: true,
               onDragStart: (_) {},
@@ -202,7 +202,7 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        _wrap(const FmItemRow(name: 'Whole milk', lifted: true, liftDy: 12)),
+        _wrap(const FmListRow(name: 'Whole milk', lifted: true, liftDy: 12)),
       );
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
@@ -218,8 +218,8 @@ void main() {
       expect(transform.getTranslation().y, closeTo(12, 0.001));
       expect(transform.getMaxScaleOnAxis(), closeTo(1.03, 0.001));
 
-      final ItemRowDragGrip grip = tester.widget<ItemRowDragGrip>(
-        find.byType(ItemRowDragGrip),
+      final FmRowDragGrip grip = tester.widget<FmRowDragGrip>(
+        find.byType(FmRowDragGrip),
       );
       expect(grip.active, isTrue);
     });
@@ -230,7 +230,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           _wrap(
-            const FmItemRow(
+            const FmListRow(
               name: 'Whole milk',
               reorderActive: true,
               displacement: -70,
@@ -251,7 +251,7 @@ void main() {
 
     testWidgets('density scales the row padding', (tester) async {
       await tester.pumpWidget(
-        _wrap(const FmItemRow(name: 'Rice', density: FmDensity.small)),
+        _wrap(const FmListRow(name: 'Rice', density: FmDensity.small)),
       );
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
@@ -261,7 +261,7 @@ void main() {
       expect(padding.top, FmSpacing.itemRow[FmDensity.small]!.rowPadY);
 
       await tester.pumpWidget(
-        _wrap(const FmItemRow(name: 'Rice', density: FmDensity.large)),
+        _wrap(const FmListRow(name: 'Rice', density: FmDensity.large)),
       );
       final AnimatedContainer animatedLarge = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),

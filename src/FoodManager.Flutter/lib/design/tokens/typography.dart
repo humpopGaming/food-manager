@@ -60,4 +60,18 @@ class FmTypography {
     fontSize: 13,
     letterSpacing: 1.2,
   );
+
+  /// The category-management screen's row label (`FmListRow`,
+  /// `titleStyle: category`) — spec 010. Derived from the prototype's
+  /// category row in the same "derived, not `.prompt.md`-backed" status as
+  /// [categoryHeader]/`FmCategoryHeader` — flagged for owner confirmation.
+  /// Uppercasing is applied by `FmListRow` in Dart, same precedent as
+  /// `FmCategoryHeader`.
+  static TextStyle categoryRowName(FmDensity density) => TextStyle(
+        fontFamily: bodyFontFamily,
+        fontWeight: FontWeight.w700,
+        fontSize: FmSpacing.itemRow[density]!.nameSize,
+        letterSpacing: 1.2,
+        height: 1.3,
+      );
 }

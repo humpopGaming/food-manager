@@ -69,6 +69,22 @@
 // - Strikethrough uses the prototype's exact decoration (green
 //   underline-through, 2px thick), not the browser default black/inherit
 //   line `ItemRow.jsx` would render.
+//
+// Spec 010 (unify-list-row-component) additions:
+// - `FmListRow` (renamed here from `FmItemRow`) deliberately merges the
+//   design project's separate `lists/ItemRow` and `lists/CategoryRow`
+//   entries into one component. FR-010 of spec 010 mandates exactly one
+//   row component for every row on both the shopping-list and
+//   category-management screens (including the checked/purchased
+//   section) — keeping two components (one per screen) would leave the
+//   feature's own problem unsolved. `trailing`/`titleStyle`/`showCheckbox`
+//   are the orthogonal switches that let one row express both shapes.
+// - `struck` is a separate prop from `checked`: it is the shopping list's
+//   single-tap strike-through, an app-level item state with no
+//   counterpart anywhere in `ItemRow.d.ts`'s public contract (that
+//   contract only has `checked`). Recorded here rather than silently
+//   folded into `checked` because the two are visually and semantically
+//   independent (an item can be struck without being purchased).
 library;
 
 import 'package:flutter/widgets.dart';
@@ -80,8 +96,8 @@ import '../tokens/typography.dart';
 
 /// The shopping-list item row: checkbox, name, tabular qty, optional note,
 /// drag grip. Left border shows green when unchecked/active.
-class FmItemRow extends StatelessWidget {
-  const FmItemRow({
+class FmListRow extends StatelessWidget {
+  const FmListRow({
     required this.name,
     this.qty,
     this.note,
@@ -207,7 +223,7 @@ class FmItemRow extends StatelessWidget {
         ),
         if (!checked) ...[
           SizedBox(width: sz.gap + FmSpacing.gripLeadingInset),
-          ItemRowDragGrip(size: sz.gripSize, active: lifted),
+          FmRowDragGrip(size: sz.gripSize, active: lifted),
         ],
       ],
     );
@@ -350,8 +366,8 @@ class _CheckmarkPainter extends CustomPainter {
 /// Not exported from `design.dart` — this isn't an independent design
 /// component (see the file header), just named instead of underscore
 /// -private so widget tests can assert on it directly.
-class ItemRowDragGrip extends StatelessWidget {
-  const ItemRowDragGrip({required this.size, this.active = false, super.key});
+class FmRowDragGrip extends StatelessWidget {
+  const FmRowDragGrip({required this.size, this.active = false, super.key});
 
   final double size;
 

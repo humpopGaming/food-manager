@@ -57,3 +57,29 @@ class FmShadow {
     BoxShadow(color: Color(0xB8000000), blurRadius: 46, offset: Offset(0, 22)),
   ];
 }
+
+/// Drag-to-reorder engine tuning, spec 010 (`FmReorderableRowList`).
+///
+/// - `liftScale` ports the `1.03` literal that used to live duplicated in
+///   `item_row.dart` and both pages' `_dragProxyDecorator` — same value,
+///   now named once.
+/// - `autoScrollEdge`/`autoScrollMaxVelocity` have **no prototype source**:
+///   confirmed absent in `specs/008-design-system-component-library/
+///   extractions/ItemRow.md` §4 ("none observed: no `scrollTop`/`scrollBy`/
+///   `scrollIntoView`/`IntersectionObserver` anywhere in the file"). They
+///   are a mandated Android addition for spec 010's FR-011 (auto-scroll
+///   near the viewport edges), not a ported value — flagged for owner
+///   confirmation on-device (spec 010 tasks.md T048/T049).
+class FmDrag {
+  const FmDrag._();
+
+  /// Scale applied to the lifted (mid-drag) row.
+  static const double liftScale = 1.03;
+
+  /// Distance (dp) from the viewport's top/bottom edge within which a drag
+  /// triggers auto-scroll.
+  static const double autoScrollEdge = 56;
+
+  /// Auto-scroll speed (dp/s) at full edge proximity; ramps linearly from 0.
+  static const double autoScrollMaxVelocity = 720;
+}

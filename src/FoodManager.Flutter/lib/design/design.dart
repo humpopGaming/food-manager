@@ -17,4 +17,4 @@ export 'tokens/spacing.dart';
 export 'tokens/typography.dart';
 
 export 'list/category_header.dart';
-export 'list/item_row.dart' hide ItemRowDragGrip;
+export 'list/list_row.dart' hide FmRowDragGrip;
