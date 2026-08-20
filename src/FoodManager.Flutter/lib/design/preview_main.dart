@@ -4,22 +4,19 @@
 //   flutter run -t lib/design/preview_main.dart
 //
 // Delete this file once the Widgetbook viewer lands; it is scaffolding for
-// this checkpoint, not itself a spec deliverable — so the drag/reorder
-// orchestration below (which page-level state a real ShoppingListPage
-// would eventually own) lives here rather than in `lib/design/`, and isn't
-// unit-tested the way `lib/design/` widgets are (see item_row_test.dart
-// for the tested drag *behavior* this orchestration exercises).
+// this checkpoint, not itself a spec deliverable — so the page-level state
+// below (which a real ShoppingListPage/CategoryManagementPage owns) lives
+// here rather than in `lib/design/`, and isn't unit-tested the way
+// `lib/design/` widgets are (see list_row_test.dart/
+// reorderable_row_list_test.dart for the tested behavior this orchestration
+// exercises).
 //
-// This demonstrates same-category drag-to-reorder + categorized grouping,
-// ported from `Food Manager.dc.html`'s `rowDown`/`rowMove`/`rowUp`/
-// `_reorderWithinCat` and `groups`/`enrich()` — see item_row.dart's header
-// for the full translation notes. Simplifications made only for this demo
-// harness (not library behavior):
-// - Checked items stay inline in their category (not moved to the
-//   prototype's separate collapsed "checked items" section, which is a
-//   distinct, unimplemented feature).
-// - A category's header always shows if it has any items, checked
-//   included (the prototype hides a group with zero *active* items).
+// Spec 010 (unify-list-row-component) update: this now drives `FmListRow`
+// through the real `FmReorderableRowList` engine (not a hand-rolled drag
+// state machine), exercising all four real row configurations — unchecked
+// item, checked item, reorderable category, locked category — across two
+// tabs, matching the shopping-list and category-management screens'
+// respective row shapes.
 library;
 
 import 'package:flutter/material.dart';
@@ -41,20 +38,77 @@ class _PreviewApp extends StatelessWidget {
         brightness: Brightness.dark,
         scaffoldBackgroundColor: FmColors.canvas,
       ),
-      home: const _CategorizedListPreviewPage(),
+      home: const _PreviewShell(),
     );
   }
 }
 
+class _PreviewShell extends StatefulWidget {
+  const _PreviewShell();
+
+  @override
+  State<_PreviewShell> createState() => _PreviewShellState();
+}
+
+class _PreviewShellState extends State<_PreviewShell> {
+  FmDensity _density = FmDensity.large;
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: FmColors.canvas,
+        appBar: AppBar(
+          backgroundColor: FmColors.canvas,
+          title: const Text(
+            'FmListRow / FmReorderableRowList preview',
+            style: TextStyle(color: FmColors.textPrimary),
+          ),
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Shopping items'),
+              Tab(text: 'Categories'),
+            ],
+          ),
+          actions: [
+            PopupMenuButton<FmDensity>(
+              initialValue: _density,
+              onSelected: (d) => setState(() => _density = d),
+              itemBuilder: (context) => FmDensity.values
+                  .map((d) => PopupMenuItem(value: d, child: Text(d.name)))
+                  .toList(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Center(
+                  child: Text(
+                    'density: ${_density.name}',
+                    style: const TextStyle(color: FmColors.textSecondary),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        body: TabBarView(
+          children: [
+            _ItemsPreview(density: _density),
+            _CategoriesPreview(density: _density),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tab 1: shopping-list-shaped rows — unchecked item (grip) and checked item
+// (no grip, no drag) configurations, grouped under category headers exactly
+// like ShoppingListPage's flat row list.
+// ---------------------------------------------------------------------------
+
 class _DemoItem {
-  _DemoItem({
-    required this.id,
-    required this.name,
-    required this.category,
-    this.qty,
-    this.note,
-    this.checked = false,
-  });
+  _DemoItem({required this.id, required this.name, required this.category, this.qty, this.note, this.checked = false});
 
   final int id;
   final String name;
@@ -62,245 +116,155 @@ class _DemoItem {
   final String? qty;
   final String? note;
   bool checked;
-
-  _DemoItem copyWith({bool? checked}) => _DemoItem(
-        id: id,
-        name: name,
-        category: category,
-        qty: qty,
-        note: note,
-        checked: checked ?? this.checked,
-      );
 }
 
-class _DragState {
-  const _DragState({
-    required this.itemId,
-    required this.category,
-    required this.startIndex,
-    required this.rowH,
-    required this.targetIndex,
-    required this.dy,
-  });
+sealed class _PreviewRow {
+  const _PreviewRow();
+}
 
-  final int itemId;
+class _PreviewHeaderRow extends _PreviewRow {
+  const _PreviewHeaderRow(this.category);
   final String category;
-  final int startIndex;
-  final double rowH;
-  final int targetIndex;
-  final double dy;
-
-  _DragState copyWith({int? targetIndex, double? dy}) => _DragState(
-        itemId: itemId,
-        category: category,
-        startIndex: startIndex,
-        rowH: rowH,
-        targetIndex: targetIndex ?? this.targetIndex,
-        dy: dy ?? this.dy,
-      );
 }
 
-const List<String> _categoryOrder = ['Dairy', 'Bakery', 'Uncategorised'];
+class _PreviewItemRow extends _PreviewRow {
+  const _PreviewItemRow(this.item);
+  final _DemoItem item;
+}
 
-class _CategorizedListPreviewPage extends StatefulWidget {
-  const _CategorizedListPreviewPage();
+class _ItemsPreview extends StatefulWidget {
+  const _ItemsPreview({required this.density});
+  final FmDensity density;
 
   @override
-  State<_CategorizedListPreviewPage> createState() =>
-      _CategorizedListPreviewPageState();
+  State<_ItemsPreview> createState() => _ItemsPreviewState();
 }
 
-class _CategorizedListPreviewPageState
-    extends State<_CategorizedListPreviewPage> {
-  FmDensity _density = FmDensity.large;
-  _DragState? _drag;
-  final Map<int, GlobalKey> _rowKeys = {};
-
-  List<_DemoItem> _items = [
+class _ItemsPreviewState extends State<_ItemsPreview> {
+  final List<_DemoItem> _items = [
     _DemoItem(id: 1, name: 'Whole milk', category: 'Dairy', qty: '2 L'),
-    _DemoItem(
-      id: 2,
-      name: 'Free-range eggs',
-      category: 'Dairy',
-      qty: '12',
-      note: 'Dozen',
-    ),
+    _DemoItem(id: 2, name: 'Free-range eggs', category: 'Dairy', qty: '12', note: 'Dozen'),
     _DemoItem(id: 3, name: 'Sourdough', category: 'Bakery'),
     _DemoItem(
       id: 4,
       name: 'Item with a very long name that will need to ellipsize',
-      category: 'Uncategorised',
+      category: 'Bakery',
+      checked: true,
     ),
   ];
 
-  GlobalKey _keyFor(int itemId) =>
-      _rowKeys.putIfAbsent(itemId, () => GlobalKey());
+  static const List<String> _order = ['Dairy', 'Bakery'];
 
-  void _toggle(_DemoItem item, bool checked) {
-    setState(() {
-      _items = [
-        for (final i in _items)
-          if (i.id == item.id) i.copyWith(checked: checked) else i,
-      ];
-    });
-  }
-
-  void _dragStart(_DemoItem item, int startIndex, LongPressStartDetails _) {
-    final RenderBox box =
-        _keyFor(item.id).currentContext!.findRenderObject()! as RenderBox;
-    setState(() {
-      _drag = _DragState(
-        itemId: item.id,
-        category: item.category,
-        startIndex: startIndex,
-        targetIndex: startIndex,
-        rowH: box.size.height,
-        dy: 0,
-      );
-    });
-  }
-
-  void _dragUpdate(int activeCount, LongPressMoveUpdateDetails details) {
-    final _DragState? drag = _drag;
-    if (drag == null) return;
-    final double dy = details.localOffsetFromOrigin.dy;
-    int target = drag.startIndex + (dy / drag.rowH).round();
-    target = target.clamp(0, activeCount - 1);
-    setState(() => _drag = drag.copyWith(targetIndex: target, dy: dy));
-  }
-
-  void _dragEnd(LongPressEndDetails _) {
-    final _DragState? drag = _drag;
-    if (drag == null) return;
-    setState(() {
-      if (drag.targetIndex != drag.startIndex) {
-        _items = _reorderWithinCategory(
-          _items,
-          drag.category,
-          drag.startIndex,
-          drag.targetIndex,
-        );
+  List<_PreviewRow> _buildRows() {
+    final List<_PreviewRow> rows = [];
+    for (final category in _order) {
+      final List<_DemoItem> active = _items.where((i) => i.category == category && !i.checked).toList();
+      if (active.isEmpty) continue;
+      rows.add(_PreviewHeaderRow(category));
+      for (final item in active) {
+        rows.add(_PreviewItemRow(item));
       }
-      _drag = null;
-    });
+    }
+    final List<_DemoItem> checked = _items.where((i) => i.checked).toList();
+    if (checked.isNotEmpty) {
+      rows.add(const _PreviewHeaderRow('Checked'));
+      for (final item in checked) {
+        rows.add(_PreviewItemRow(item));
+      }
+    }
+    return rows;
   }
 
-  void _dragCancel() => setState(() => _drag = null);
-
-  static List<_DemoItem> _reorderWithinCategory(
-    List<_DemoItem> items,
-    String category,
-    int from,
-    int to,
-  ) {
-    final List<int> positions = [
-      for (var i = 0; i < items.length; i++)
-        if (items[i].category == category && !items[i].checked) i,
-    ];
-    if (from < 0 || from >= positions.length) return items;
-    final List<_DemoItem> active = [for (final p in positions) items[p]];
-    final _DemoItem moved = active.removeAt(from);
-    active.insert(to, moved);
-    final List<_DemoItem> out = List.of(items);
-    for (var k = 0; k < positions.length; k++) {
-      out[positions[k]] = active[k];
-    }
-    return out;
+  void _handleReorder(List<_PreviewRow> rows, int oldIndex, int newIndex) {
+    final _PreviewRow dragged = rows[oldIndex];
+    if (dragged is! _PreviewItemRow) return;
+    setState(() {
+      _items.remove(dragged.item);
+      // Simplified re-insertion for the demo: append at the end of its own
+      // category. Full cross-category logic lives in ShoppingListPage.
+      _items.add(dragged.item);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: FmColors.canvas,
-      appBar: AppBar(
-        backgroundColor: FmColors.canvas,
-        title: const Text(
-          'Categorized drag-to-reorder preview',
-          style: TextStyle(color: FmColors.textPrimary),
-        ),
-        actions: [
-          PopupMenuButton<FmDensity>(
-            initialValue: _density,
-            onSelected: (d) => setState(() => _density = d),
-            itemBuilder: (context) => FmDensity.values
-                .map((d) => PopupMenuItem(value: d, child: Text(d.name)))
-                .toList(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Center(
-                child: Text(
-                  'density: ${_density.name}',
-                  style: const TextStyle(color: FmColors.textSecondary),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: ListView(children: _buildGroups()),
+    final List<_PreviewRow> rows = _buildRows();
+    return FmReorderableRowList(
+      itemCount: rows.length,
+      canDrag: (i) => rows[i] is _PreviewItemRow && !(rows[i] as _PreviewItemRow).item.checked,
+      canDropAt: (i) => rows[i] is _PreviewItemRow || rows[i] is _PreviewHeaderRow,
+      onReorder: (o, n) => _handleReorder(rows, o, n),
+      itemBuilder: (context, index, drag) {
+        final _PreviewRow row = rows[index];
+        if (row is _PreviewHeaderRow) {
+          return FmCategoryHeader(key: ValueKey('header-${row.category}'), label: row.category);
+        }
+        final _DemoItem item = (row as _PreviewItemRow).item;
+        return FmListRow(
+          key: ValueKey('item-${item.id}'),
+          title: item.name,
+          qty: item.qty,
+          note: item.note,
+          showCheckbox: true,
+          checked: item.checked,
+          trailing: item.checked ? FmRowTrailing.none : FmRowTrailing.grip,
+          density: widget.density,
+          onToggle: (v) => setState(() => item.checked = v),
+          drag: drag,
+        );
+      },
     );
   }
+}
 
-  List<Widget> _buildGroups() {
-    final List<Widget> widgets = [];
-    for (final category in _categoryOrder) {
-      final List<_DemoItem> categoryItems =
-          _items.where((i) => i.category == category).toList();
-      if (categoryItems.isEmpty) continue;
+// ---------------------------------------------------------------------------
+// Tab 2: category-management-shaped rows — reorderable categories (grip) and
+// the locked "Uncategorised" row (padlock badge, never draggable, always
+// last), matching CategoryManagementPage.
+// ---------------------------------------------------------------------------
 
-      widgets.add(FmCategoryHeader(label: category));
+class _CategoriesPreview extends StatefulWidget {
+  const _CategoriesPreview({required this.density});
+  final FmDensity density;
 
-      final int activeCount = categoryItems.where((i) => !i.checked).length;
-      var activeIdx = 0;
-      for (final item in categoryItems) {
-        final bool isActive = !item.checked;
-        final int? idxInCat = isActive ? activeIdx : null;
-        if (isActive) activeIdx++;
+  @override
+  State<_CategoriesPreview> createState() => _CategoriesPreviewState();
+}
 
-        final bool lifted = _drag != null && _drag!.itemId == item.id;
-        final bool reorderActiveForCat =
-            _drag != null && _drag!.category == category;
-        double displacement = 0;
-        if (reorderActiveForCat && !lifted && idxInCat != null) {
-          final _DragState d = _drag!;
-          if (d.targetIndex > d.startIndex &&
-              idxInCat > d.startIndex &&
-              idxInCat <= d.targetIndex) {
-            displacement = -d.rowH;
-          } else if (d.targetIndex < d.startIndex &&
-              idxInCat >= d.targetIndex &&
-              idxInCat < d.startIndex) {
-            displacement = d.rowH;
-          }
-        }
+class _CategoriesPreviewState extends State<_CategoriesPreview> {
+  final List<String> _categories = ['Dairy', 'Bakery', 'Produce', 'Uncategorised'];
 
-        widgets.add(
-          FmListRow(
-            key: _keyFor(item.id),
-            title: item.name,
-            qty: item.qty,
-            note: item.note,
-            showCheckbox: true,
-            checked: item.checked,
-            trailing: item.checked ? FmRowTrailing.none : FmRowTrailing.grip,
-            density: _density,
-            onToggle: (v) => _toggle(item, v),
-            drag: FmRowDrag(
-              lifted: lifted,
-              liftDy: lifted ? _drag!.dy : 0,
-              reorderActive: reorderActiveForCat,
-              displacement: displacement,
-              onDragStart:
-                  isActive ? (d) => _dragStart(item, idxInCat!, d) : null,
-              onDragUpdate:
-                  isActive ? (d) => _dragUpdate(activeCount, d) : null,
-              onDragEnd: isActive ? _dragEnd : null,
-              onDragCancel: isActive ? _dragCancel : null,
-            ),
-          ),
+  bool _isLocked(String c) => c == 'Uncategorised';
+
+  void _handleReorder(int oldIndex, int newIndex) {
+    final String dragged = _categories[oldIndex];
+    if (_isLocked(dragged)) return;
+    setState(() {
+      _categories.removeAt(oldIndex);
+      final int lockedIndex = _categories.indexWhere(_isLocked);
+      final int clamped = lockedIndex == -1 ? newIndex : newIndex.clamp(0, lockedIndex);
+      _categories.insert(clamped, dragged);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FmReorderableRowList(
+      itemCount: _categories.length,
+      canDrag: (i) => !_isLocked(_categories[i]),
+      onReorder: _handleReorder,
+      itemBuilder: (context, index, drag) {
+        final String category = _categories[index];
+        final bool locked = _isLocked(category);
+        return FmListRow(
+          key: ValueKey('category-$category'),
+          title: category,
+          titleStyle: FmRowTitleStyle.category,
+          trailing: locked ? FmRowTrailing.locked : FmRowTrailing.grip,
+          density: widget.density,
+          drag: drag,
         );
-      }
-    }
-    return widgets;
+      },
+    );
   }
 }

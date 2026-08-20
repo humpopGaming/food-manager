@@ -416,6 +416,21 @@ class _CheckmarkPainter extends CustomPainter {
 /// Hit area is forced to `FmSpacing.tapTargetMinAndroid` (48dp) via
 /// `OverflowBox`, overflowing into surrounding row space at small density
 /// (FR-004, L-3) — the same treatment `_Checkbox` already has.
+///
+/// KNOWN LIMITATION (found while writing spec 010's shopping_list_page_
+/// reorder_test.dart T038, not fixed there — flagged for the owner): an
+/// `OverflowBox` reports its *own* layout size as whatever its parent's
+/// incoming constraint allows, so when it's wrapped in a `SizedBox(size)`
+/// smaller than 48dp (as done here and in `_Checkbox`), the OverflowBox's
+/// own size — and therefore its default `RenderBox.hitTest` entry point,
+/// which rejects any position outside its own `size` before ever calling
+/// `hitTestChildren` — ends up bounded by `size`, not by the 48dp passed
+/// to `min/maxWidth/Height`. The 48dp overflow is real for *painting* but
+/// not for *hit-testing*: taps land reliably up to `size/2` from centre,
+/// not the full 24dp this component's contract implies. A real fix needs
+/// an out-of-flow overlay (e.g. a Stack anchored above the whole list,
+/// positioned from each row's measured bounds) — a materially bigger
+/// change than this widget alone, out of scope here.
 class FmRowDragGrip extends StatelessWidget {
   const FmRowDragGrip({required this.size, this.active = false, super.key});
 
