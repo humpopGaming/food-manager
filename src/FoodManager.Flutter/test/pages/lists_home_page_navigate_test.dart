@@ -20,7 +20,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     // ShoppingListPage's app bar shows the opened list's name as its title.
-    expect(find.text('My List'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'My List'), findsOneWidget);
 
     // Tear down the whole tree so every page's dispose() runs (in
     // particular ShoppingListPage's periodic auto-delete-sweep Timer) before

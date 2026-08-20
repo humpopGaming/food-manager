@@ -57,7 +57,7 @@ void main() {
     await pumpSheet(tester, rename: (name) async => renamedTo = name);
 
     await tester.enterText(find.byType(TextField), 'Hardware Store');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.widgetWithText(TextButton, 'Done'));
     await tester.pumpAndSettle();
 
     expect(renamedTo, 'Hardware Store');
@@ -75,7 +75,7 @@ void main() {
     );
 
     await tester.enterText(find.byType(TextField), '');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.widgetWithText(TextButton, 'Done'));
     await tester.pumpAndSettle();
 
     expect(renameCalled, isTrue);
@@ -98,9 +98,9 @@ void main() {
     await tester.tap(find.text('Share list'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), "Alex's phone");
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
     expect(labelPassed, "Alex's phone");
@@ -115,9 +115,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(deleteCalled, isFalse);
-    expect(find.text('Are you sure?'), findsOneWidget);
+    expect(find.text('Delete this list?'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('fm-confirm-dialog-confirm')));
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
 
     expect(deleteCalled, isTrue);
@@ -129,7 +129,7 @@ void main() {
 
     await tester.tap(find.text('Delete list'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('fm-confirm-dialog-cancel')));
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
     await tester.pumpAndSettle();
 
     expect(deleteCalled, isFalse);
@@ -238,7 +238,7 @@ void main() {
     await tester.tap(find.text('Duplicate list'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('fm-list-actions-duplicate-back')));
+    await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
 
     expect(duplicateCalled, isFalse);

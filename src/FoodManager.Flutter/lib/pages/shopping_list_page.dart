@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../design/design.dart';
 import '../models/category.dart';
 import '../models/category_correction.dart';
 import '../models/shopping_item.dart';
@@ -25,9 +24,8 @@ sealed class _Row {
 }
 
 class _HeaderRow extends _Row {
-  const _HeaderRow(this.category, this.activeCount);
+  const _HeaderRow(this.category);
   final Category category;
-  final int activeCount;
 }
 
 class _ItemRow extends _Row {
@@ -60,8 +58,7 @@ class _FooterSpacerRow extends _Row {
 /// pushing from Lists Home (FR-003). Port of `Views/ShoppingListPage.xaml` +
 /// `ShoppingListViewModel`.
 class ShoppingListPage extends StatefulWidget {
-  const ShoppingListPage(
-      {required this.services, required this.list, super.key});
+  const ShoppingListPage({required this.services, required this.list, super.key});
 
   final AppServices services;
   final ShoppingList list;
@@ -70,7 +67,9 @@ class ShoppingListPage extends StatefulWidget {
   State<ShoppingListPage> createState() => _ShoppingListPageState();
 }
 
-class _ShoppingListPageState extends State<ShoppingListPage> {
+class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerProviderStateMixin {
+  final TextEditingController _addController = TextEditingController();
+
   late final ShoppingListRepository _shoppingListRepository =
       widget.services.shoppingListRepositoryFor(widget.list);
 
@@ -91,37 +90,37 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
   Timer? _autoDeleteTimer;
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
 
-  // Replaces the old ad hoc `_toastTimer`/`_toastMessage`/`_undoTimer`/
-  // `_pendingUndoItem`/`_undoCountdownController` fields — `FmToastHost`
-  // owns all timer/countdown-bar state now (spec 008,
-  // ToastNotifications.md). `_undoItem` is kept separately (not inside the
-  // toast controller) purely so `_undoDelete()` still knows which item to
-  // restore when the toast's Undo action fires.
-  final FmToastController _toastController = FmToastController();
-  ShoppingItem? _undoItem;
+  Timer? _toastTimer;
+  String? _toastMessage;
+
+  Timer? _undoTimer;
+  ShoppingItem? _pendingUndoItem;
+  late final AnimationController _undoCountdownController;
 
   final Map<String, Timer> _pendingSingleTaps = <String, Timer>{};
   static const Duration _doubleTapWindow = Duration(milliseconds: 260);
 
+  String? _draggingItemId;
+
   bool get _isListEmpty => _allItems.isEmpty;
-  List<ShoppingItem> get _checkedItems =>
-      _allItems.where((ShoppingItem i) => i.isPurchased).toList();
+  List<ShoppingItem> get _checkedItems => _allItems.where((ShoppingItem i) => i.isPurchased).toList();
   int get _checkedCount => _checkedItems.length;
-  bool get _allGrabbed =>
-      _allItems.isNotEmpty && _groupedItems().isEmpty && _checkedCount > 0;
-  double get _progress =>
-      _allItems.isEmpty ? 0 : _checkedCount / _allItems.length;
+  bool get _allGrabbed => _allItems.isNotEmpty && _groupedItems().isEmpty && _checkedCount > 0;
+  double get _progress => _allItems.isEmpty ? 0 : _checkedCount / _allItems.length;
 
   @override
   void initState() {
     super.initState();
+    // Created eagerly here (not as a `late final` field initializer) so it
+    // always exists by the time dispose() runs — a page that's disposed
+    // without ever deleting an item would otherwise lazily create (and
+    // immediately need to dispose) a ticker on an already-deactivating widget.
+    _undoCountdownController = AnimationController(vsync: this, duration: const Duration(seconds: 4));
     _load();
     // A shared list's real-time hub sync is a nice-to-have on top of the
     // local-first CRUD flow above, not a hard dependency — offline/unreachable
     // shouldn't surface as an unhandled async exception.
-    unawaited(widget.services
-        .connectHubFor(widget.list, _shoppingListRepository)
-        .catchError((_) {}));
+    unawaited(widget.services.connectHubFor(widget.list, _shoppingListRepository).catchError((_) {}));
     // Another member deleted this shared list remotely (contracts §5) — leave
     // Navigator with nothing further to show for it.
     widget.services.shoppingHubClient.onListDeleted = () {
@@ -142,11 +141,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
 
   @override
   void dispose() {
-    _toastController.dispose();
+    _toastTimer?.cancel();
+    _undoTimer?.cancel();
+    _undoCountdownController.dispose();
     _autoDeleteTimer?.cancel();
     for (final Timer timer in _pendingSingleTaps.values) {
       timer.cancel();
     }
+    _addController.dispose();
     widget.services.shoppingHubClient.onListDeleted = null;
     widget.services.shoppingHubClient.onReconciled = null;
     unawaited(widget.services.disconnectHub());
@@ -154,25 +156,19 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
   }
 
   Future<void> _load() async {
-    final List<Category> allCategories =
-        await widget.services.categoryRepository.getAll();
+    final List<Category> allCategories = await widget.services.categoryRepository.getAll();
     final List<ShoppingItem> items = await _shoppingListRepository.getAll();
-    final AutoDeleteMinutes autoDelete =
-        await widget.services.settingsService.getAutoDeleteMinutes();
+    final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
     await widget.services.settingsService.getListItemSize();
-    final String deviceId =
-        (await widget.services.householdRepository.read()).deviceId;
+    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
     final String? householdId = _householdId ?? widget.list.householdId;
 
-    final bool isSignedIn =
-        widget.services.googleSignInService.currentAccount != null;
+    final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
     bool isDesignatedVoiceList = false;
     if (isSignedIn && householdId != null) {
-      final String? idToken =
-          await widget.services.googleSignInService.idToken();
+      final String? idToken = await widget.services.googleSignInService.idToken();
       if (idToken != null) {
-        final VoiceLinkStatus status = await widget.services.householdRepository
-            .fetchVoiceLinkStatus(idToken);
+        final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
         isDesignatedVoiceList = status.designatedHouseholdId == householdId;
       }
     }
@@ -180,8 +176,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
       return;
     }
     setState(() {
-      _categories =
-          orderCategoriesForList(allCategories, widget.list.categoryOrder);
+      _categories = orderCategoriesForList(allCategories, widget.list.categoryOrder);
       _allItems = items;
       _autoDeleteMinutes = autoDelete;
       _isOwner = widget.list.isOwnedByDevice(deviceId);
@@ -198,8 +193,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     if (idToken == null || !mounted) {
       return;
     }
-    final String householdId = await widget.services.householdRepository
-        .designateVoiceList(idToken, widget.list.id);
+    final String householdId = await widget.services.householdRepository.designateVoiceList(idToken, widget.list.id);
     if (!mounted) {
       return;
     }
@@ -208,8 +202,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
       _isDesignatedVoiceList = true;
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text('"${widget.list.name}" is now your Alexa voice list.')),
+      SnackBar(content: Text('"${widget.list.name}" is now your Alexa voice list.')),
     );
   }
 
@@ -224,9 +217,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     }
     setState(() => _isDesignatedVoiceList = false);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text(
-              '"${widget.list.name}" is no longer your Alexa voice list.')),
+      SnackBar(content: Text('"${widget.list.name}" is no longer your Alexa voice list.')),
     );
   }
 
@@ -234,13 +225,25 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
   /// deleted list so it can offer an undo toast there (FR-018, Acceptance
   /// Scenario 2) — mirroring existing Item-deletion undo behavior.
   Future<void> _deleteList() async {
-    final bool confirmed = await showFmConfirmDialog(
-      context,
-      title: 'Are you sure?',
-      body: 'This list and its items will be deleted.',
-      confirmLabel: 'Delete',
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        title: const Text('Delete this list?', style: TextStyle(color: AppColors.textPrimary)),
+        content: const Text(
+          "This list and all its items will be permanently removed.",
+          style: TextStyle(color: AppColors.textMuted),
+        ),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
     );
-    if (!confirmed) {
+    if (confirmed != true) {
       return;
     }
     await widget.services.listRepository.delete(widget.list.id);
@@ -251,19 +254,13 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
   }
 
   void _startAutoDeleteSweep() {
-    _autoDeleteTimer ??=
-        Timer.periodic(const Duration(seconds: 20), (_) => _sweepAutoDelete());
+    _autoDeleteTimer ??= Timer.periodic(const Duration(seconds: 20), (_) => _sweepAutoDelete());
   }
 
   Future<void> _sweepAutoDelete() async {
-    final DateTime cutoff = DateTime.now()
-        .toUtc()
-        .subtract(Duration(minutes: _autoDeleteMinutes.minutes));
+    final DateTime cutoff = DateTime.now().toUtc().subtract(Duration(minutes: _autoDeleteMinutes.minutes));
     final List<ShoppingItem> toRemove = _allItems
-        .where((ShoppingItem i) =>
-            i.isPurchased &&
-            i.checkedAt != null &&
-            i.checkedAt!.isBefore(cutoff))
+        .where((ShoppingItem i) => i.isPurchased && i.checkedAt != null && i.checkedAt!.isBefore(cutoff))
         .toList();
     if (toRemove.isEmpty) {
       return;
@@ -275,19 +272,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
       return;
     }
     setState(() {
-      _allItems.removeWhere(
-          (ShoppingItem i) => toRemove.any((ShoppingItem r) => r.id == i.id));
+      _allItems.removeWhere((ShoppingItem i) => toRemove.any((ShoppingItem r) => r.id == i.id));
     });
   }
 
   List<MapEntry<Category, List<ShoppingItem>>> _groupedItems() {
-    final List<MapEntry<Category, List<ShoppingItem>>> result =
-        <MapEntry<Category, List<ShoppingItem>>>[];
+    final List<MapEntry<Category, List<ShoppingItem>>> result = <MapEntry<Category, List<ShoppingItem>>>[];
     for (final Category category in _categories) {
-      final List<ShoppingItem> items = _allItems
-          .where(
-              (ShoppingItem i) => !i.isPurchased && i.categoryId == category.id)
-          .toList();
+      final List<ShoppingItem> items =
+          _allItems.where((ShoppingItem i) => !i.isPurchased && i.categoryId == category.id).toList();
       if (items.isNotEmpty) {
         result.add(MapEntry<Category, List<ShoppingItem>>(category, items));
       }
@@ -295,27 +288,24 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     return result;
   }
 
-  /// Both call sites below (AI-sort result, duplicate-item rejection) render
-  /// as `FmToastKind.added` (sparkle icon, "AI" action) — preserving the
-  /// pre-migration ad hoc `_showToast`'s exact existing behavior, which
-  /// never distinguished the two. See `ToastNotifications.md` §9 (decision
-  /// 6) for the flagged-for-owner-review nuance.
   void _showToast(String message) {
-    _toastController.show(FmToastSpec.added(message));
+    _toastTimer?.cancel();
+    setState(() => _toastMessage = message);
+    _toastTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted) {
+        setState(() => _toastMessage = null);
+      }
+    });
   }
 
-  /// Wired to `FmAddItemBar.onSubmit`. `quantity` is the add bar's
-  /// quantity-stepper value (default `1`, matching the prototype's
-  /// `addItem()` — see `ShoppingListScreen.md` §4). A `quantity` of `0`
-  /// (the user decremented it to nothing) is treated as "no quantity",
-  /// same as the pre-migration edit-sheet-only flow's `null`.
-  Future<void> _commitAddItem(String raw, int quantity) async {
+  Future<void> _commitAddItem() async {
+    final String raw = _addController.text.trim();
+    _addController.clear();
     if (raw.isEmpty) {
       return;
     }
     final String name = raw[0].toUpperCase() + raw.substring(1);
-    final String categoryId = await widget.services.aiCategorizationService
-        .suggestCategory(name, _categories);
+    final String categoryId = await widget.services.aiCategorizationService.suggestCategory(name, _categories);
 
     try {
       final ShoppingItem added = await _shoppingListRepository.add(
@@ -323,7 +313,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
           id: '',
           name: name,
           categoryId: categoryId,
-          quantity: quantity > 0 ? quantity.toDouble() : null,
           createdAt: DateTime.now().toUtc(),
           updatedAt: DateTime.now().toUtc(),
         ),
@@ -332,10 +321,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
         return;
       }
       setState(() => _allItems.add(added));
-      final String categoryName = _categories
-          .firstWhere((Category c) => c.id == categoryId,
-              orElse: () => _categories.first)
-          .name;
+      final String categoryName =
+          _categories.firstWhere((Category c) => c.id == categoryId, orElse: () => _categories.first).name;
       _showToast('Sorted into $categoryName');
     } on DuplicateItemException {
       _showToast('"$name" is already on your list');
@@ -379,23 +366,36 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     await _shoppingListRepository.update(item);
   }
 
+  void _clearPendingUndo() {
+    _undoTimer?.cancel();
+    _undoTimer = null;
+    _pendingUndoItem = null;
+    _undoCountdownController.stop();
+    _undoCountdownController.value = 0;
+  }
+
   Future<void> _deleteItem(ShoppingItem item) async {
+    _clearPendingUndo();
     if (!_allItems.any((ShoppingItem i) => i.id == item.id)) {
       return;
     }
     setState(() {
       _allItems.removeWhere((ShoppingItem i) => i.id == item.id);
+      _pendingUndoItem = item;
     });
-    _undoItem = item;
-    _toastController.show(
-      FmToastSpec.undo(text: '"${item.name}" removed', onUndo: _undoDelete),
-    );
+    _undoCountdownController.value = 0;
+    _undoCountdownController.forward();
+    _undoTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) {
+        setState(_clearPendingUndo);
+      }
+    });
     await _shoppingListRepository.delete(item.id);
   }
 
   Future<void> _undoDelete() async {
-    final ShoppingItem? item = _undoItem;
-    _undoItem = null;
+    final ShoppingItem? item = _pendingUndoItem;
+    _clearPendingUndo();
     if (item == null) {
       return;
     }
@@ -430,8 +430,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     }
 
     if (above is _ItemRow) {
-      _applyReorder(dragged,
-          categoryId: above.item.categoryId, afterItemId: above.item.id);
+      _applyReorder(dragged, categoryId: above.item.categoryId, afterItemId: above.item.id);
       return;
     }
 
@@ -445,8 +444,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
           break;
         }
         if (row is _ItemRow) {
-          targetCategory = _categories
-              .firstWhere((Category c) => c.id == row.item.categoryId);
+          targetCategory = _categories.firstWhere((Category c) => c.id == row.item.categoryId);
           break;
         }
       }
@@ -459,8 +457,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
 
   /// Move `dragged` into `categoryId`, positioned right after `afterItemId`
   /// (or first in that category if null). Never changes another item's category.
-  Future<void> _applyReorder(ShoppingItem dragged,
-      {required String categoryId, String? afterItemId}) async {
+  Future<void> _applyReorder(ShoppingItem dragged, {required String categoryId, String? afterItemId}) async {
     final String originalCategoryId = dragged.categoryId;
     if (originalCategoryId == categoryId && dragged.id == afterItemId) {
       return;
@@ -469,10 +466,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
       _allItems.removeWhere((ShoppingItem i) => i.id == dragged.id);
       dragged.categoryId = categoryId;
       if (afterItemId != null) {
-        final int anchorIndex =
-            _allItems.indexWhere((ShoppingItem i) => i.id == afterItemId);
-        _allItems.insert(
-            anchorIndex < 0 ? _allItems.length : anchorIndex + 1, dragged);
+        final int anchorIndex = _allItems.indexWhere((ShoppingItem i) => i.id == afterItemId);
+        _allItems.insert(anchorIndex < 0 ? _allItems.length : anchorIndex + 1, dragged);
       } else {
         _allItems.insert(0, dragged);
       }
@@ -490,71 +485,54 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     await _shoppingListRepository.saveAll(_allItems);
   }
 
-  void _openCategoryManagement() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => CategoryManagementPage(
-            services: widget.services, list: widget.list),
-      ),
-    );
-  }
-
-  void _openSettingsPage() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-          builder: (_) => SettingsPage(services: widget.services)),
-    );
-  }
-
-  // Preserves exactly the option set the pre-migration `AppBar` exposed
-  // (manage categories; designate/unlink Alexa voice list when owner +
-  // signed in; delete list when owner; settings) — no new options added.
-  // `danger: true` on "Delete list" is a styling correction, not a new
-  // capability: it matches the prototype's `menuRowStyle(true)` red-danger
-  // convention (`deleteActiveListFromMenu`), which the pre-migration
-  // `PopupMenuItem` never applied. The prototype's share icon,
-  // collaborators icon, and "Leave list" option (for a list shared *to*
-  // this device) have no equivalent anywhere in this page today — not
-  // added here either, since building that is a separate, larger feature
-  // than swapping the nav bar's presentation. Flagged for the owner.
-  List<FmTopNavBarMenuOption> _menuOptions() {
-    return <FmTopNavBarMenuOption>[
-      FmTopNavBarMenuOption(
-          label: 'Manage categories', onSelect: _openCategoryManagement),
-      if (_isOwner && _isSignedIn)
-        FmTopNavBarMenuOption(
-          label: _isDesignatedVoiceList
-              ? 'Unlink Alexa voice list'
-              : 'Set as Alexa voice list',
-          onSelect: _isDesignatedVoiceList
-              ? () => unawaited(_unlinkVoiceList())
-              : () => unawaited(_designateVoiceList()),
-        ),
-      if (_isOwner)
-        FmTopNavBarMenuOption(
-            label: 'Delete list',
-            danger: true,
-            onSelect: () => unawaited(_deleteList())),
-      FmTopNavBarMenuOption(label: 'Settings', onSelect: _openSettingsPage),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.appBackground,
+      appBar: AppBar(
+        backgroundColor: AppColors.appBackground,
+        title: Text(widget.list.name),
+        actions: <Widget>[
+          PopupMenuButton<String>(
+            onSelected: (String value) {
+              if (value == 'manage-categories') {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
+                  ),
+                );
+              } else if (value == 'delete-list') {
+                unawaited(_deleteList());
+              } else if (value == 'designate-voice-list') {
+                unawaited(_designateVoiceList());
+              } else if (value == 'unlink-voice-list') {
+                unawaited(_unlinkVoiceList());
+              } else if (value == 'settings') {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
+                );
+              }
+            },
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              const PopupMenuItem<String>(value: 'manage-categories', child: Text('Manage categories')),
+              if (_isOwner && _isSignedIn)
+                PopupMenuItem<String>(
+                  value: _isDesignatedVoiceList ? 'unlink-voice-list' : 'designate-voice-list',
+                  child: Text(_isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list'),
+                ),
+              if (_isOwner)
+                const PopupMenuItem<String>(value: 'delete-list', child: Text('Delete list')),
+              const PopupMenuItem<String>(value: 'settings', child: Text('Settings')),
+            ],
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: <Widget>[
-            FmTopNavBar(
-              title: widget.list.name,
-              showBackButton: true,
-              onBack: () => Navigator.of(context).pop(),
-              menuOptions: _menuOptions(),
-            ),
             _progressBar(),
             Expanded(child: _body()),
-            FmToastHost(controller: _toastController),
+            _toastOrUndoBar(),
             _addItemBar(),
           ],
         ),
@@ -562,43 +540,67 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     );
   }
 
-  Widget _progressBar() => FmShoppingProgressBar(progress: _progress);
+  Widget _progressBar() {
+    return SizedBox(
+      height: 3,
+      child: Stack(
+        children: <Widget>[
+          Container(color: AppColors.borderStrong),
+          AnimatedFractionallySizedBox(
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOut,
+            widthFactor: _progress.clamp(0, 1),
+            child: Container(color: AppColors.primary),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _body() {
     return ValueListenableBuilder<ListItemSize>(
       valueListenable: widget.services.settingsService.itemSizeNotifier,
-      // `ListItemSize`/`FmDensity` are both `{small, medium, large}` in the
-      // same order (Settings > List item size drives both) — mapped by
-      // index rather than duplicating the density lever.
-      builder: (BuildContext context, ListItemSize itemSize, _) =>
-          _bodyForSize(FmDensity.values[itemSize.index]),
+      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(itemSize.spec),
     );
   }
 
-  Widget _bodyForSize(FmDensity density) {
+  Widget _bodyForSize(ItemSizeSpec spec) {
     if (_isLoading) {
-      return const Center(
-          child: CircularProgressIndicator(color: AppColors.primary));
+      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
 
     if (_isListEmpty) {
-      return const FmShoppingEmptyState();
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(32, 0, 32, 80),
+          child: RichText(
+            textAlign: TextAlign.center,
+            text: TextSpan(
+              style: TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: Colors.white),
+              children: <InlineSpan>[
+                TextSpan(text: 'Nothing to grab'),
+                TextSpan(text: '.', style: TextStyle(color: AppColors.primary)),
+              ],
+            ),
+          ),
+        ),
+      );
     }
 
     final List<_Row> rows = _buildRows();
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       itemCount: rows.length,
-      onReorderItem: (int oldIndex, int newIndex) =>
-          _handleReorder(rows, oldIndex, newIndex),
+      onReorderItem: (int oldIndex, int newIndex) => _handleReorder(rows, oldIndex, newIndex),
       onReorderStart: (int index) {
         final _Row row = rows[index];
         if (row is _ItemRow) {
           HapticFeedback.lightImpact();
+          setState(() => _draggingItemId = row.item.id);
         }
       },
-      itemBuilder: (BuildContext context, int index) =>
-          _buildRowWidget(rows[index], index, density),
+      onReorderEnd: (_) => setState(() => _draggingItemId = null),
+      itemBuilder: (BuildContext context, int index) => _buildRowWidget(rows[index], index, spec),
       proxyDecorator: _dragProxyDecorator,
     );
   }
@@ -606,11 +608,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
   /// Lifted-row look while a drag is in flight: 1.03 scale and a heavy drop
   /// shadow so the row visibly floats above its siblings (z-order is already
   /// handled by the reorderable list rendering the dragged tile in an
-  /// overlay). `FmItemRow` itself renders unlifted (`lifted: false`) even
-  /// for the row being dragged — this proxy is the only "picked up" visual,
-  /// same split the pre-migration page used.
-  Widget _dragProxyDecorator(
-      Widget child, int index, Animation<double> animation) {
+  /// overlay). Row background/border tint is applied separately in
+  /// [_itemRow] via [_draggingItemId] since that same widget instance is
+  /// reparented into this proxy while dragging.
+  Widget _dragProxyDecorator(Widget child, int index, Animation<double> animation) {
     return AnimatedBuilder(
       animation: animation,
       builder: (BuildContext context, Widget? _) {
@@ -636,9 +637,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
 
   List<_Row> _buildRows() {
     final List<_Row> rows = <_Row>[];
-    for (final MapEntry<Category, List<ShoppingItem>> group
-        in _groupedItems()) {
-      rows.add(_HeaderRow(group.key, group.value.length));
+    for (final MapEntry<Category, List<ShoppingItem>> group in _groupedItems()) {
+      rows.add(_HeaderRow(group.key));
       for (final ShoppingItem item in group.value) {
         rows.add(_ItemRow(item));
       }
@@ -659,73 +659,63 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     return rows;
   }
 
-  Widget _buildRowWidget(_Row row, int index, FmDensity density) {
+  Widget _buildRowWidget(_Row row, int index, ItemSizeSpec spec) {
     if (row is _HeaderRow) {
-      return FmCategoryHeader(
-        key: ValueKey<String>('header-${row.category.id}'),
-        label: row.category.name,
-        count: row.activeCount,
-      );
+      return _categoryHeader(row.category, key: ValueKey<String>('header-${row.category.id}'));
     }
     if (row is _ItemRow) {
-      return _itemRow(row.item, index, density,
-          key: ValueKey<String>('item-${row.item.id}'));
+      return _itemRow(row.item, index, spec, key: ValueKey<String>('item-${row.item.id}'));
     }
     if (row is _CheckedHeaderRow) {
-      return FmCheckedSectionHeader(
-        key: const ValueKey<String>('checked-header'),
-        count: _checkedCount,
-        expanded: _checkedSectionExpanded,
-        onTap: () =>
-            setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
-      );
+      return _checkedSectionHeader(key: const ValueKey<String>('checked-header'));
     }
     if (row is _CheckedNoticeRow) {
-      return const FmAutoDeleteNotice(key: ValueKey<String>('checked-notice'));
+      return const DecoratedBox(
+        key: ValueKey<String>('checked-notice'),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: AppColors.textFaint)),
+        ),
+      );
     }
     if (row is _CheckedItemRow) {
-      return _checkedItemRow(row.item, density,
-          key: ValueKey<String>('checked-item-${row.item.id}'));
+      return _checkedItemRow(row.item, spec, key: ValueKey<String>('checked-item-${row.item.id}'));
     }
     if (row is _EmptyNoticeRow) {
-      return const FmAllDoneNotice(key: ValueKey<String>('empty-notice'));
+      return const Padding(
+        key: ValueKey<String>('empty-notice'),
+        padding: EdgeInsets.fromLTRB(16, 20, 16, 20),
+        child: Center(
+          child: Text("Everything's grabbed.", style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
+        ),
+      );
     }
     return const SizedBox(key: ValueKey<String>('footer-spacer'), height: 16);
   }
 
-  /// Combined "2 L"-style quantity+unit string `FmItemRow.qty` expects, or
-  /// `null` when the item has neither.
-  String? _qtyLabel(ShoppingItem item) {
-    final String? qtyPart = item.quantity?.toInt().toString();
-    final String? unitPart = item.unit;
-    if (qtyPart == null && unitPart == null) {
-      return null;
-    }
-    return <String>[
-      if (qtyPart != null) qtyPart,
-      if (unitPart != null) unitPart,
-    ].join(' ');
+  Widget _categoryHeader(Category category, {required Key key}) {
+    return Container(
+      key: key,
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 11),
+      decoration: const BoxDecoration(
+        color: AppColors.appBackground,
+        border: Border(bottom: BorderSide(color: AppColors.primary, width: 3)),
+      ),
+      child: Text(
+        category.name.toUpperCase(),
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 1.2),
+      ),
+    );
   }
 
-  /// Unpurchased item row — visuals from `FmItemRow`, every existing
-  /// mechanic preserved exactly: swipe-to-check/delete is still the
-  /// outer `Dismissible` (unchanged), drag-reorder (incl. the
-  /// cross-category re-categorization `_handleReorder`/`_applyReorder`
-  /// already implement) is still driven by the real
-  /// `ReorderableListView` via `ReorderableDelayedDragStartListener`
-  /// wrapped around `FmItemRow`'s grip through `wrapGrip` (see
-  /// `item_row.dart`'s 2026-08-15 header), and single/double-tap is
-  /// still the page's own 260ms-debounced `_handleNameSingleTap`/
-  /// `_handleNameDoubleTap` wired straight through `onNameTap`/
-  /// `onNameDoubleTap`.
-  Widget _itemRow(ShoppingItem item, int index, FmDensity density,
-      {required Key key}) {
+  Widget _itemRow(ShoppingItem item, int index, ItemSizeSpec spec, {required Key key}) {
     return Dismissible(
       key: key,
-      background: _swipeBackground(
-          alignEnd: false, color: AppColors.primary, symbol: '✓'),
-      secondaryBackground: _swipeBackground(
-          alignEnd: true, color: AppColors.danger, symbol: '✕'),
+      background: _swipeBackground(alignEnd: false, color: AppColors.primary, symbol: '✓'),
+      secondaryBackground: _swipeBackground(alignEnd: true, color: AppColors.danger, symbol: '✕'),
       confirmDismiss: (DismissDirection direction) async {
         if (direction == DismissDirection.startToEnd) {
           await _togglePurchased(item);
@@ -734,60 +724,359 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
         return true; // Delete: swipe left removes the row.
       },
       onDismissed: (_) => _deleteItem(item),
-      child: FmItemRow(
-        name: item.name,
-        qty: _qtyLabel(item),
-        note: item.note,
-        density: density,
-        struck: item.isStruck,
-        onToggle: (_) => _togglePurchased(item),
-        onNameTap: () => _handleNameSingleTap(item),
-        onNameDoubleTap: () => _handleNameDoubleTap(item),
-        wrapGrip: (Widget grip) => item.isPurchased
-            ? grip
-            : ReorderableDelayedDragStartListener(index: index, child: grip),
+      child: AnimatedContainer(
+        duration: Duration.zero,
+        color: _draggingItemId == item.id ? AppColors.borderStrong : AppColors.appBackground,
+        foregroundDecoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              color: _draggingItemId == item.id ? AppColors.primary : Colors.transparent,
+              width: 3,
+            ),
+            bottom: BorderSide(
+              color: _draggingItemId == item.id ? Colors.transparent : AppColors.borderSubtle,
+              width: 1,
+            ),
+          ),
+        ),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Container(
+                width: 3,
+                color: item.isPurchased ? Colors.transparent : AppColors.primary,
+              ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(13, spec.verticalPadding, 16, spec.verticalPadding),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      _checkbox(item, spec),
+                      SizedBox(width: spec.gap),
+                      Expanded(child: _itemLabels(item, spec)),
+                      _dragHandle(item, index),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget _swipeBackground(
-      {required bool alignEnd, required Color color, required String symbol}) {
+  Widget _swipeBackground({required bool alignEnd, required Color color, required String symbol}) {
     return Container(
       color: color,
       alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Text(symbol,
-          style: const TextStyle(
-              color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+      child: Text(symbol, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
     );
   }
 
-  /// Checked item row — reuses `FmItemRow(checked: true)`, which already
-  /// hides the grip and struck-through-greens the name (`ItemRow.md` §2);
-  /// swipe-to-delete stays the same `Dismissible` as before.
-  Widget _checkedItemRow(ShoppingItem item, FmDensity density,
-      {required Key key}) {
-    return Dismissible(
-      key: key,
-      direction: DismissDirection.endToStart,
-      background: _swipeBackground(
-          alignEnd: true, color: AppColors.danger, symbol: '✕'),
-      onDismissed: (_) => _deleteItem(item),
-      child: FmItemRow(
-        name: item.name,
-        qty: _qtyLabel(item),
-        note: item.note,
-        density: density,
-        checked: true,
-        onToggle: (_) => _togglePurchased(item),
+  Widget _checkbox(ShoppingItem item, ItemSizeSpec spec) {
+    return GestureDetector(
+      onTap: () => _togglePurchased(item),
+      child: Container(
+        width: spec.checkboxSize,
+        height: spec.checkboxSize,
+        margin: const EdgeInsets.only(left: 6),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: item.isPurchased ? AppColors.primary : Colors.transparent,
+          border: Border.all(color: item.isPurchased ? AppColors.primary : AppColors.borderStrong, width: 2),
+        ),
+        child: item.isPurchased
+            ? Text('✓', style: TextStyle(color: AppColors.onAccentText, fontSize: spec.checkboxSize * 0.5))
+            : null,
       ),
     );
   }
 
-  Widget _addItemBar() {
-    return FmAddItemBar(
-      onSubmit: (String name, int quantity) =>
-          unawaited(_commitAddItem(name, quantity)),
+  Widget _itemLabels(ShoppingItem item, ItemSizeSpec spec) {
+    final bool struckLook = item.isStruck || item.isPurchased;
+    final Color textColor = item.isPurchased
+        ? AppColors.textMuted
+        : (item.isStruck ? AppColors.textStruck : AppColors.textPrimary);
+    final TextDecoration? decoration = struckLook ? TextDecoration.lineThrough : null;
+
+    return GestureDetector(
+      onTap: () => _handleNameSingleTap(item),
+      onDoubleTap: () => _handleNameDoubleTap(item),
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Text(
+                item.name,
+                style: TextStyle(
+                  fontSize: spec.nameFontSize,
+                  fontWeight: FontWeight.bold,
+                  color: textColor,
+                  decoration: decoration,
+                  decorationColor: AppColors.primary,
+                  decorationThickness: 2,
+                ),
+              ),
+              if (item.quantity != null) ...<Widget>[
+                const SizedBox(width: 8),
+                Text(
+                  '${item.quantity!.toInt()}',
+                  style: const TextStyle(fontFamily: monoFont, fontSize: 11, color: AppColors.textMuted),
+                ),
+              ],
+              if (item.unit != null) ...<Widget>[
+                const SizedBox(width: 4),
+                Text(item.unit!, style: const TextStyle(fontFamily: monoFont, fontSize: 11, color: AppColors.textMuted)),
+              ],
+            ],
+          ),
+          if (item.note != null) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(
+              item.note!,
+              style: TextStyle(
+                fontSize: spec.noteFontSize,
+                color: textColor,
+                decoration: decoration,
+                decorationColor: AppColors.primary,
+                decorationThickness: 2,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
+
+  Widget _dragHandle(ShoppingItem item, int index) {
+    if (item.isPurchased) {
+      return const SizedBox(width: 56);
+    }
+    return ReorderableDelayedDragStartListener(
+      index: index,
+      child: const SizedBox(
+        width: 56,
+        child: Center(child: Text('⠿', style: TextStyle(fontSize: 24, color: AppColors.textFaintest))),
+      ),
+    );
+  }
+
+  Widget _checkedSectionHeader({required Key key}) {
+    return GestureDetector(
+      key: key,
+      onTap: () => setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.appBackground,
+          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                '($_checkedCount) ${_checkedSectionExpanded ? 'Hide' : 'Show'} checked items',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textSecondary),
+              ),
+              const SizedBox(width: 6),
+              Text(_checkedSectionExpanded ? '˄' : '˅', style: const TextStyle(color: AppColors.textSecondary)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _checkedItemRow(ShoppingItem item, ItemSizeSpec spec, {required Key key}) {
+    return Dismissible(
+      key: key,
+      direction: DismissDirection.endToStart,
+      background: _swipeBackground(alignEnd: true, color: AppColors.danger, symbol: '✕'),
+      onDismissed: (_) => _deleteItem(item),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.appBackground,
+          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
+        ),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: spec.verticalPadding),
+        child: Row(
+          children: <Widget>[
+            GestureDetector(
+              onTap: () => _togglePurchased(item),
+              child: Container(
+                width: spec.checkboxSize,
+                height: spec.checkboxSize,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.primary, border: Border.all(color: AppColors.primary, width: 2)),
+                child: Text('✓', style: TextStyle(color: AppColors.onAccentText, fontSize: spec.checkboxSize * 0.5)),
+              ),
+            ),
+            SizedBox(width: spec.gap),
+            Expanded(
+              child: Text(
+                item.name,
+                style: TextStyle(fontSize: spec.nameFontSize, color: AppColors.textMuted, decoration: TextDecoration.lineThrough),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _toastOrUndoBar() {
+    if (_pendingUndoItem != null) {
+      return GestureDetector(
+        onTap: _undoDelete,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          color: AppColors.primary,
+          child: Stack(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        '"${_pendingUndoItem!.name}" removed',
+                        style: const TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const Text(
+                      'UNDO',
+                      style: TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SizedBox(
+                  height: 3,
+                  child: Stack(
+                    children: <Widget>[
+                      Container(color: AppColors.onAccentText.withValues(alpha: 0.18)),
+                      AnimatedBuilder(
+                        animation: _undoCountdownController,
+                        builder: (BuildContext context, Widget? _) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: (1 - _undoCountdownController.value).clamp(0, 1),
+                              child: Container(color: AppColors.onAccentText),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_toastMessage != null) {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        decoration: BoxDecoration(color: AppColors.surfaceCard, border: Border.all(color: AppColors.borderStrong)),
+        child: Row(
+          children: <Widget>[
+            const Text('✦', style: TextStyle(color: AppColors.primary)),
+            const SizedBox(width: 10),
+            Expanded(child: Text(_toastMessage!, style: const TextStyle(color: AppColors.textPrimary))),
+            const Text('AI', style: TextStyle(fontFamily: monoFont, fontWeight: FontWeight.bold, color: AppColors.primary)),
+          ],
+        ),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _addItemBar() {
+    final bool canAdd = _addController.text.trim().isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: const BoxDecoration(
+        color: AppColors.appBackground,
+        border: Border(top: BorderSide(color: AppColors.borderStrong, width: 1)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Expanded(
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(border: Border.all(color: AppColors.borderStrong), color: AppColors.surfaceCard),
+              child: TextField(
+                controller: _addController,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _commitAddItem(),
+                textInputAction: TextInputAction.done,
+                style: const TextStyle(color: Colors.white, fontSize: 15),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: 'Add an item…',
+                  hintStyle: TextStyle(color: AppColors.textFaint),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          GestureDetector(
+            onTap: canAdd ? _commitAddItem : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              curve: Curves.easeInOut,
+              width: 56,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: canAdd ? AppColors.primary : AppColors.addDisabled,
+                borderRadius: BorderRadius.circular(9999),
+              ),
+              child: const CustomPaint(size: Size(22, 22), painter: _PlusIconPainter()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Two-stroke plus glyph: 22x22, stroke #181a20, stroke-width 2.4, round caps/joins.
+class _PlusIconPainter extends CustomPainter {
+  const _PlusIconPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = AppColors.onAccentText
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final Offset center = Offset(size.width / 2, size.height / 2);
+    canvas.drawLine(Offset(center.dx, 0), Offset(center.dx, size.height), paint);
+    canvas.drawLine(Offset(0, center.dy), Offset(size.width, center.dy), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

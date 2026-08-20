@@ -14,7 +14,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'Hardware Store');
     await tester.pump();
-    await tester.tap(find.byKey(const Key('fm-add-list-bar-submit')));
+    await tester.tap(find.byIcon(Icons.add));
     await settleRealIO(tester);
 
     expect(find.text('My List'), findsOneWidget);

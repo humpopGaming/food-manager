@@ -24,30 +24,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('opening the sheet shows the required name field, not a code yet', (tester) async {
+  testWidgets('opening the sheet shows the required label field, not a code yet', (tester) async {
     await pumpSheet(tester, generateInvite: (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()));
 
     expect(find.text('GENERATE CODE FOR:'), findsOneWidget);
-    expect(find.byKey(const Key('fm-share-list-name-field')), findsOneWidget);
+    expect(find.byKey(const Key('inviteeLabelField')), findsOneWidget);
     expect(find.text('00000'), findsNothing);
   });
 
-  testWidgets('the Generate button is disabled until a name is entered', (tester) async {
+  testWidgets('the Generate button is disabled until a label is entered', (tester) async {
     await pumpSheet(tester, generateInvite: (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()));
 
-    await tester.tap(find.byKey(const Key('fm-share-list-generate')));
-    await tester.pumpAndSettle();
-    expect(find.text('00000'), findsNothing);
+    expect(tester.widget<IconButton>(find.byKey(const Key('generateButton'))).onPressed, isNull);
 
-    await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), "Alex's phone");
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
 
-    expect(find.text('00000'), findsOneWidget);
+    expect(tester.widget<IconButton>(find.byKey(const Key('generateButton'))).onPressed, isNotNull);
   });
 
-  testWidgets('empty name is rejected — Generate does not call generateInvite()', (tester) async {
+  testWidgets('empty label is rejected — Generate does not call generateInvite()', (tester) async {
     bool called = false;
     await pumpSheet(
       tester,
@@ -57,14 +53,14 @@ void main() {
       },
     );
 
-    await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
     expect(called, isFalse);
     expect(find.text('04821'), findsNothing);
   });
 
-  testWidgets('entering a name and tapping Generate calls generateInvite(name) and displays the returned code',
+  testWidgets('entering a label and tapping Generate calls generateInvite(label) and displays the returned code',
       (tester) async {
     String? labelPassed;
     final expiresAt = DateTime.now().add(const Duration(hours: 1));
@@ -77,64 +73,63 @@ void main() {
       },
     );
 
-    await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), "Alex's phone");
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
     expect(labelPassed, "Alex's phone");
     expect(find.text('04821'), findsOneWidget);
   });
 
-  testWidgets('shows an error message when generateInvite() fails, then retries', (tester) async {
+  testWidgets('shows an error message when generateInvite() fails, keeping the entered label for retry', (tester) async {
     int attempts = 0;
     await pumpSheet(
       tester,
       generateInvite: (String label) async {
         attempts++;
-        if (attempts == 1) {
-          throw Exception('network down');
-        }
-        return InviteResult(inviteCode: '04821', expiresAt: DateTime.now());
+        throw Exception('network down');
       },
     );
 
-    await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), "Alex's phone");
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('fm-share-list-retry')), findsOneWidget);
+    expect(find.textContaining('try again'), findsOneWidget);
     expect(attempts, 1);
 
-    await tester.tap(find.byKey(const Key('fm-share-list-retry')));
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
 
     expect(attempts, 2);
-    expect(find.text('04821'), findsOneWidget);
   });
 
-  testWidgets('tapping Copy text shows a "Copied" confirmation for a couple seconds, then reverts', (tester) async {
+  testWidgets('tapping Copy code shows a check-mark for a couple seconds, then reverts', (tester) async {
     await pumpSheet(
       tester,
       generateInvite: (String _) async => InviteResult(inviteCode: '04821', expiresAt: DateTime.now()),
     );
 
-    await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), "Alex's phone");
+    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('fm-share-list-generate')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Copy text'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('fm-share-list-copy')));
+    await tester.tap(find.byKey(const Key('generateButton')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Copied'), findsOneWidget);
+    final Finder copyOption = find.byKey(const Key('copyCodeOption'));
+    expect(find.descendant(of: copyOption, matching: find.byIcon(Icons.copy_outlined)), findsOneWidget);
+
+    await tester.tap(copyOption);
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: copyOption, matching: find.byIcon(Icons.check)), findsOneWidget);
+    expect(find.descendant(of: copyOption, matching: find.text('Copied')), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
 
-    expect(find.text('Copy text'), findsOneWidget);
+    expect(find.descendant(of: copyOption, matching: find.byIcon(Icons.copy_outlined)), findsOneWidget);
+    expect(find.descendant(of: copyOption, matching: find.text('Copy code')), findsOneWidget);
   });
 }

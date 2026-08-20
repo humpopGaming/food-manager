@@ -19,6 +19,6 @@ void main() {
       MaterialApp(home: ShoppingListPage(services: services, list: list)),
     );
 
-    expect(find.text('Hardware Store'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Hardware Store'), findsOneWidget);
   });
 }

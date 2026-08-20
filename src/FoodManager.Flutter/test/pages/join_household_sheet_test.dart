@@ -24,18 +24,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> enterCode(WidgetTester tester, String code) async {
-    // Entering a full 5-digit string into the first box exercises the
-    // FmJoinSharedListSheet's paste-fills-all-boxes handling.
-    await tester.enterText(find.byKey(const Key('fm-join-shared-list-field-0')), code);
-    await tester.pump();
-  }
-
-  Future<void> tapJoin(WidgetTester tester) async {
-    await tester.tap(find.byKey(const Key('fm-join-shared-list-button')));
-    await tester.pumpAndSettle();
-  }
-
   testWidgets('entering a code and tapping Join redeems it immediately (no destructive confirmation)', (tester) async {
     bool redeemCalled = false;
 
@@ -47,8 +35,9 @@ void main() {
       },
     );
 
-    await enterCode(tester, '04821');
-    await tapJoin(tester);
+    await tester.enterText(find.byType(TextField), '04821');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
+    await tester.pumpAndSettle();
 
     expect(redeemCalled, isTrue);
     expect(find.textContaining("joined the shared list"), findsOneWidget);
@@ -60,8 +49,9 @@ void main() {
       redeemInvite: (code) async => throw RedeemException(RedeemFailureReason.alreadyRedeemed),
     );
 
-    await enterCode(tester, '04821');
-    await tapJoin(tester);
+    await tester.enterText(find.byType(TextField), '04821');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('already been used'), findsOneWidget);
   });
@@ -72,8 +62,9 @@ void main() {
       redeemInvite: (code) async => throw RedeemException(RedeemFailureReason.expired),
     );
 
-    await enterCode(tester, '04821');
-    await tapJoin(tester);
+    await tester.enterText(find.byType(TextField), '04821');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('expired'), findsOneWidget);
   });
@@ -84,8 +75,9 @@ void main() {
       redeemInvite: (code) async => throw RedeemException(RedeemFailureReason.notFound),
     );
 
-    await enterCode(tester, '04821');
-    await tapJoin(tester);
+    await tester.enterText(find.byType(TextField), '04821');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
+    await tester.pumpAndSettle();
 
     expect(find.textContaining("couldn't find"), findsOneWidget);
   });
