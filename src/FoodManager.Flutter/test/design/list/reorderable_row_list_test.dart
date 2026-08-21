@@ -292,6 +292,49 @@ void main() {
       await tester.pump();
     });
 
+    // Review round 3: an upward drag's displacement preview and its final
+    // onReorder value must agree on the same "insert after target"
+    // convention the downward branch already uses — a prior version shifted
+    // `target` itself (opening the visual gap BEFORE target) while
+    // `_onDragEnd` computed "insert after target," landing the dragged row
+    // one slot further than the gap the user was shown. No existing test
+    // drove an upward drag through both checks together.
+    testWidgets(
+        'upward drag: displacement preview and final onReorder agree on '
+        '"insert after target"', (tester) async {
+      final List<(int, int)> calls = [];
+      final Map<int, FmRowDrag> captured = {};
+      await tester.pumpWidget(
+        _harness(
+          itemCount: 5,
+          onReorder: (o, n) => calls.add((o, n)),
+          captured: captured,
+        ),
+      );
+
+      final TestGesture gesture =
+          await tester.startGesture(tester.getCenter(find.text('row-3')));
+      await tester.pump(kLongPressTimeout + kPressTimeout);
+      // Drag row-3 up into row-1's band (60-120): target = 1.
+      await gesture.moveBy(const Offset(0, -150));
+      await tester.pump();
+
+      // The visual gap opens strictly after row-1 (row-1 itself is
+      // untouched; only row-2 shifts down to vacate the slot right below
+      // it), matching "drop lands right after the target row."
+      expect(captured[0]!.displacement, 0);
+      expect(captured[1]!.displacement, 0); // target itself: not displaced
+      expect(captured[2]!.displacement, _rowHeight);
+
+      await gesture.up();
+      await tester.pump();
+
+      // The drop must land in that same gap: after row-1, i.e. newIndex=2
+      // on the post-removal list — not one slot further.
+      expect(calls, [(3, 2)]);
+      await tester.pump();
+    });
+
     // C-10
     testWidgets(
         'C-10: drop resolution uses real geometry, not a uniform row '

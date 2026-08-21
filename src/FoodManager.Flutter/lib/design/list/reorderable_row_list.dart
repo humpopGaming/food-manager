@@ -402,7 +402,18 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
     if (target != null && _canDrag(index)) {
       if (target > origin && index > origin && index <= target) {
         displacement = -session.rowHeight;
-      } else if (target < origin && index >= target && index < origin) {
+      } else if (target < origin && index > target && index < origin) {
+        // Excludes `target` itself: `_onDragEnd` computes newIndex as
+        // "insert after target" for both directions (target > origin ?
+        // target : target + 1), so the visual gap must open right after
+        // the target row, not at it — matching the downward branch above,
+        // which likewise displaces only origin < index <= target, leaving
+        // target's own slot as the landing gap's far edge. Found in review
+        // round 3: the previous `index >= target` here shifted the target
+        // row itself, opening the gap BEFORE target while the drop-index
+        // formula assumed AFTER — a mismatch no test caught since no
+        // upward-drag test exercised both the displacement preview and the
+        // final onReorder value together.
         displacement = session.rowHeight;
       }
     }
