@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../design/design.dart';
 import '../models/category.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/list_repository.dart';
 import '../services/settings_service.dart';
-import '../theme.dart';
 import '../widgets/rename_category_sheet.dart';
+
+FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
 
 /// Manage categories for one [ShoppingList] — inline add, rename via bottom
 /// sheet, delete (guarded for the locked "Uncategorised" row), and
@@ -37,8 +39,6 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   final Map<String, Timer> _pendingSingleTaps = <String, Timer>{};
   static const Duration _doubleTapWindow = Duration(milliseconds: 260);
-
-  String? _draggingCategoryId;
 
   @override
   void initState() {
@@ -160,26 +160,34 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.appBackground,
+      backgroundColor: context.fmColors.canvas,
+      // Spec 010 FR-001/D9: a standard AppBar with an automatic back button
+      // (no explicit `leading`), matching the shopping-list screen's
+      // 'Manage categories' popup-menu entry that navigates here.
+      appBar: AppBar(title: const Text('Manage Categories')),
       body: SafeArea(
         child: Column(
           children: <Widget>[
+            // Spec 010 FR-002/D9: the hint is re-homed to a banner below the
+            // AppBar rather than serving as the screen's own header.
             Container(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-              decoration: const BoxDecoration(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              decoration: BoxDecoration(
+                color: context.fmColors.canvas,
                 border: Border(
-                    bottom:
-                        BorderSide(color: AppColors.borderSubtle, width: 1)),
+                  bottom: BorderSide(color: context.fmColors.borderSubtle, width: 1),
+                ),
               ),
-              child: const Align(
+              child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'DOUBLE-TAP TO EDIT',
                   style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.2,
-                      color: AppColors.textMuted),
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.2,
+                    color: context.fmColors.textMuted,
+                  ),
                 ),
               ),
             ),
@@ -196,73 +204,40 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     return ValueListenableBuilder<ListItemSize>(
       valueListenable: widget.services.settingsService.itemSizeNotifier,
       builder: (BuildContext context, ListItemSize itemSize, _) =>
-          _bodyForSize(itemSize.spec),
+          _bodyForSize(itemSize),
     );
   }
 
-  Widget _bodyForSize(ItemSizeSpec spec) {
+  Widget _bodyForSize(ListItemSize itemSize) {
     if (_isLoading) {
-      return const Center(
-          child: CircularProgressIndicator(color: AppColors.primary));
+      return Center(
+          child: CircularProgressIndicator(color: context.fmColors.green));
     }
     if (_categories.isEmpty) {
-      return const Center(
+      return Center(
           child: Text('No categories found.',
-              style: TextStyle(color: AppColors.textMuted)));
+              style: TextStyle(color: context.fmColors.textMuted)));
     }
-    return ReorderableListView.builder(
-      buildDefaultDragHandles: false,
+    return FmReorderableRowList(
       itemCount: _categories.length,
-      onReorderItem: _handleReorder,
-      onReorderStart: (int index) {
-        final Category category = _categories[index];
-        if (!_isLocked(category)) {
-          HapticFeedback.lightImpact();
-          setState(() => _draggingCategoryId = category.id);
-        }
-      },
-      onReorderEnd: (_) => setState(() => _draggingCategoryId = null),
-      itemBuilder: (BuildContext context, int index) => _categoryRow(
-          _categories[index], index, spec,
-          key: ValueKey<String>(_categories[index].id)),
-      proxyDecorator: _dragProxyDecorator,
+      canDrag: (int i) => !_isLocked(_categories[i]),
+      onDragStarted: (_) => HapticFeedback.lightImpact(),
+      onReorder: _handleReorder,
+      itemBuilder: (BuildContext context, int index, FmRowDrag drag) =>
+          _categoryRow(_categories[index], drag, _densityFor(itemSize),
+              key: ValueKey<String>(_categories[index].id)),
     );
   }
 
-  Widget _dragProxyDecorator(
-      Widget child, int index, Animation<double> animation) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (BuildContext context, Widget? _) {
-        final double t = Curves.easeOut.transform(animation.value);
-        return Transform.scale(
-          scale: 1 + (0.03 * t),
-          child: Container(
-            decoration: BoxDecoration(
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.72 * t),
-                    blurRadius: 46,
-                    offset: Offset(0, 22 * t)),
-              ],
-            ),
-            child: Material(color: Colors.transparent, child: child),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _categoryRow(Category category, int index, ItemSizeSpec spec,
+  Widget _categoryRow(Category category, FmRowDrag drag, FmDensity density,
       {required Key key}) {
     final bool locked = _isLocked(category);
-    final bool dragging = _draggingCategoryId == category.id;
 
     return Dismissible(
       key: key,
       direction: locked ? DismissDirection.none : DismissDirection.endToStart,
       background: Container(
-        color: AppColors.danger,
+        color: context.fmColors.red,
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: const Text('✕',
@@ -272,80 +247,15 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
                 fontWeight: FontWeight.bold)),
       ),
       onDismissed: (_) => _delete(category),
-      child: Container(
-        color: dragging ? AppColors.borderStrong : AppColors.appBackground,
-        foregroundDecoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-                color: dragging ? AppColors.primary : Colors.transparent,
-                width: 3),
-            bottom: BorderSide(
-                color: dragging ? Colors.transparent : AppColors.borderSubtle,
-                width: 1),
-          ),
-        ),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Container(
-                  width: 3,
-                  color: locked ? AppColors.textFaintest : AppColors.primary),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      13, spec.verticalPadding, 16, spec.verticalPadding),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: locked
-                              ? null
-                              : () => _handleNameSingleTap(category),
-                          onDoubleTap: locked
-                              ? null
-                              : () => _handleNameDoubleTap(category),
-                          child: Text(
-                            category.name.toUpperCase(),
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: spec.nameFontSize,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.2,
-                              color:
-                                  locked ? AppColors.textFaint : Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (locked) ...<Widget>[
-                        SizedBox(width: spec.gap),
-                        const _LockedBadge(),
-                      ],
-                      if (!locked) ...<Widget>[
-                        SizedBox(width: spec.gap),
-                        ReorderableDelayedDragStartListener(
-                          index: index,
-                          child: const SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: Center(
-                                child: Text('⠿',
-                                    style: TextStyle(
-                                        fontSize: 18,
-                                        color: AppColors.textFaintest))),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      child: FmListRow(
+        key: ValueKey<String>('row-${category.id}'),
+        title: category.name,
+        titleStyle: FmRowTitleStyle.category,
+        trailing: locked ? FmRowTrailing.locked : FmRowTrailing.grip,
+        density: density,
+        onTitleTap: locked ? null : () => _handleNameSingleTap(category),
+        onTitleDoubleTap: locked ? null : () => _handleNameDoubleTap(category),
+        drag: drag,
       ),
     );
   }
@@ -355,15 +265,15 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       decoration: BoxDecoration(
-          color: AppColors.surfaceCard,
-          border: Border.all(color: AppColors.borderStrong)),
+          color: context.fmColors.surfaceCard,
+          border: Border.all(color: context.fmColors.border)),
       child: Row(
         children: <Widget>[
-          const Text('✦', style: TextStyle(color: AppColors.primary)),
+          Text('✦', style: TextStyle(color: context.fmColors.green)),
           const SizedBox(width: 10),
           Expanded(
               child: Text(message,
-                  style: const TextStyle(color: AppColors.textPrimary))),
+                  style: TextStyle(color: context.fmColors.textPrimary))),
         ],
       ),
     );
@@ -373,10 +283,9 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     final bool canAdd = _addController.text.trim().isNotEmpty;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(
-        color: AppColors.appBackground,
-        border:
-            Border(top: BorderSide(color: AppColors.borderStrong, width: 1)),
+      decoration: BoxDecoration(
+        color: context.fmColors.canvas,
+        border: Border(top: BorderSide(color: context.fmColors.border, width: 1)),
       ),
       child: Row(
         children: <Widget>[
@@ -386,19 +295,19 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.borderStrong),
-                  color: AppColors.surfaceCard),
+                  border: Border.all(color: context.fmColors.border),
+                  color: context.fmColors.surfaceCard),
               child: TextField(
                 controller: _addController,
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _commitAdd(),
                 textInputAction: TextInputAction.done,
                 style: const TextStyle(color: Colors.white, fontSize: 15),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
                   hintText: 'Add a category…',
-                  hintStyle: TextStyle(color: AppColors.textFaint),
+                  hintStyle: TextStyle(color: context.fmColors.textFaint),
                 ),
               ),
             ),
@@ -413,11 +322,12 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: canAdd ? AppColors.primary : AppColors.addDisabled,
+                color: canAdd ? context.fmColors.green : context.fmColors.greenMuted,
                 borderRadius: BorderRadius.circular(9999),
               ),
-              child: const CustomPaint(
-                  size: Size(22, 22), painter: _PlusIconPainter()),
+              child: CustomPaint(
+                  size: const Size(22, 22),
+                  painter: _PlusIconPainter(color: context.fmColors.checkGlyph)),
             ),
           ),
         ],
@@ -429,12 +339,14 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 /// Two-stroke plus glyph matching the shopping-list add button: 22x22,
 /// stroke #181a20, stroke-width 2.4, round caps/joins.
 class _PlusIconPainter extends CustomPainter {
-  const _PlusIconPainter();
+  const _PlusIconPainter({required this.color});
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final Paint paint = Paint()
-      ..color = AppColors.onAccentText
+      ..color = color
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
@@ -445,69 +357,6 @@ class _PlusIconPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// Static status indicator shown in place of the grip on the locked
-/// "Uncategorised" row — a rectangular tag with a padlock glyph and label.
-class _LockedBadge extends StatelessWidget {
-  const _LockedBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
-        border: Border.all(color: AppColors.borderStrong),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: const <Widget>[
-          SizedBox(
-              width: 12,
-              height: 12,
-              child: CustomPaint(painter: _PadlockPainter())),
-          SizedBox(width: 5),
-          Text(
-            'LOCKED',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.8,
-              color: AppColors.textFaint,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 12x12 padlock outline (shackle arc + body rect), stroke #5a6270 width 2.
-class _PadlockPainter extends CustomPainter {
-  const _PadlockPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = AppColors.textFaint
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    const double bodyTop = 5.2;
-    final Rect body =
-        Rect.fromLTWH(1, bodyTop, size.width - 2, size.height - bodyTop - 0.6);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(body, const Radius.circular(1)), paint);
-
-    final Rect shackleRect = Rect.fromLTWH(2.6, 0.6, size.width - 5.2, 8);
-    canvas.drawArc(shackleRect, 3.4, 2.7, false, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _PlusIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

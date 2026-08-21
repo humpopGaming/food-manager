@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../design/design.dart';
 import '../models/category.dart';
 import '../models/category_correction.dart';
 import '../models/shopping_item.dart';
@@ -17,6 +18,8 @@ import '../theme.dart';
 import '../widgets/edit_item_sheet.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
+
+FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
 
 /// A single row in the flattened, reorderable shopping-list view.
 sealed class _Row {
@@ -105,8 +108,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   final Map<String, Timer> _pendingSingleTaps = <String, Timer>{};
   static const Duration _doubleTapWindow = Duration(milliseconds: 260);
-
-  String? _draggingItemId;
 
   bool get _isListEmpty => _allItems.isEmpty;
   List<ShoppingItem> get _checkedItems => _allItems.where((ShoppingItem i) => i.isPurchased).toList();
@@ -641,11 +642,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   Widget _body() {
     return ValueListenableBuilder<ListItemSize>(
       valueListenable: widget.services.settingsService.itemSizeNotifier,
-      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(itemSize.spec),
+      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(itemSize),
     );
   }
 
-  Widget _bodyForSize(ItemSizeSpec spec) {
+  Widget _bodyForSize(ListItemSize itemSize) {
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
@@ -669,50 +670,18 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     }
 
     final List<_Row> rows = _buildRows();
-    return ReorderableListView.builder(
-      buildDefaultDragHandles: false,
+    final FmDensity density = _densityFor(itemSize);
+    return FmReorderableRowList(
       itemCount: rows.length,
-      onReorderItem: (int oldIndex, int newIndex) => _handleReorder(rows, oldIndex, newIndex),
-      onReorderStart: (int index) {
-        final _Row row = rows[index];
-        if (row is _ItemRow) {
-          HapticFeedback.lightImpact();
-          setState(() => _draggingItemId = row.item.id);
-        }
-      },
-      onReorderEnd: (_) => setState(() => _draggingItemId = null),
-      itemBuilder: (BuildContext context, int index) => _buildRowWidget(rows[index], index, spec),
-      proxyDecorator: _dragProxyDecorator,
-    );
-  }
-
-  /// Lifted-row look while a drag is in flight: 1.03 scale and a heavy drop
-  /// shadow so the row visibly floats above its siblings (z-order is already
-  /// handled by the reorderable list rendering the dragged tile in an
-  /// overlay). Row background/border tint is applied separately in
-  /// [_itemRow] via [_draggingItemId] since that same widget instance is
-  /// reparented into this proxy while dragging.
-  Widget _dragProxyDecorator(Widget child, int index, Animation<double> animation) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (BuildContext context, Widget? _) {
-        final double t = Curves.easeOut.transform(animation.value);
-        return Transform.scale(
-          scale: 1 + (0.03 * t),
-          child: Container(
-            decoration: BoxDecoration(
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.72 * t),
-                  blurRadius: 46,
-                  offset: Offset(0, 22 * t),
-                ),
-              ],
-            ),
-            child: Material(color: Colors.transparent, child: child),
-          ),
-        );
-      },
+      canDrag: (int i) => rows[i] is _ItemRow,
+      canDropAt: (int i) => rows[i] is _ItemRow || rows[i] is _HeaderRow,
+      onDragStarted: (_) => HapticFeedback.lightImpact(),
+      // `_handleReorder`/`_applyReorder` are byte-for-byte unchanged from
+      // before this migration (spec 010 contract C-1/D5) — the engine emits
+      // (oldIndex, newIndex) in the exact convention these already expect.
+      onReorder: (int oldIndex, int newIndex) => _handleReorder(rows, oldIndex, newIndex),
+      itemBuilder: (BuildContext context, int index, FmRowDrag drag) =>
+          _buildRowWidget(rows[index], drag, density),
     );
   }
 
@@ -740,63 +709,73 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return rows;
   }
 
-  Widget _buildRowWidget(_Row row, int index, ItemSizeSpec spec) {
+  Widget _buildRowWidget(_Row row, FmRowDrag drag, FmDensity density) {
     if (row is _HeaderRow) {
-      return _categoryHeader(row.category, key: ValueKey<String>('header-${row.category.id}'));
+      // Non-draggable but very much in-flow: without `FmRowDisplacement`
+      // here, this header stayed frozen at its original screen position
+      // for the whole drag whenever it sat between a dragged item's origin
+      // and target, producing a blank gap (or a stranded one closing the
+      // origin category) and letting displaced items land on the wrong
+      // side of it in paint order. See reorderable_row_list.dart's
+      // `_dragFor`/`FmRowDisplacement` for the full fix.
+      return FmRowDisplacement(
+        key: ValueKey<String>('header-${row.category.id}'),
+        drag: drag,
+        child: FmCategoryHeader(label: row.category.name),
+      );
     }
     if (row is _ItemRow) {
-      return _itemRow(row.item, index, spec, key: ValueKey<String>('item-${row.item.id}'));
+      return _itemRow(row.item, drag, density, key: ValueKey<String>('item-${row.item.id}'));
     }
     if (row is _CheckedHeaderRow) {
-      return _checkedSectionHeader(key: const ValueKey<String>('checked-header'));
+      return FmRowDisplacement(
+        key: const ValueKey<String>('checked-header'),
+        drag: drag,
+        child: _checkedSectionHeader(),
+      );
     }
     if (row is _CheckedNoticeRow) {
-      return const DecoratedBox(
-        key: ValueKey<String>('checked-notice'),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
-        ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: AppColors.textFaint)),
+      return FmRowDisplacement(
+        key: const ValueKey<String>('checked-notice'),
+        drag: drag,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: context.fmColors.borderSubtle, width: 1)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: context.fmColors.textFaint)),
+          ),
         ),
       );
     }
     if (row is _CheckedItemRow) {
-      return _checkedItemRow(row.item, spec, key: ValueKey<String>('checked-item-${row.item.id}'));
+      return _checkedItemRow(row.item, density, key: ValueKey<String>('checked-item-${row.item.id}'));
     }
     if (row is _EmptyNoticeRow) {
-      return const Padding(
-        key: ValueKey<String>('empty-notice'),
-        padding: EdgeInsets.fromLTRB(16, 20, 16, 20),
-        child: Center(
-          child: Text("Everything's grabbed.", style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
+      return FmRowDisplacement(
+        key: const ValueKey<String>('empty-notice'),
+        drag: drag,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+          child: Center(
+            child: Text("Everything's grabbed.", style: TextStyle(fontSize: 14, color: context.fmColors.textMuted)),
+          ),
         ),
       );
     }
-    return const SizedBox(key: ValueKey<String>('footer-spacer'), height: 16);
-  }
-
-  Widget _categoryHeader(Category category, {required Key key}) {
-    return Container(
-      key: key,
-      padding: const EdgeInsets.fromLTRB(16, 13, 16, 11),
-      decoration: const BoxDecoration(
-        color: AppColors.appBackground,
-        border: Border(bottom: BorderSide(color: AppColors.primary, width: 3)),
-      ),
-      child: Text(
-        category.name.toUpperCase(),
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 1.2),
-      ),
+    return FmRowDisplacement(
+      key: const ValueKey<String>('footer-spacer'),
+      drag: drag,
+      child: const SizedBox(height: 16),
     );
   }
 
-  Widget _itemRow(ShoppingItem item, int index, ItemSizeSpec spec, {required Key key}) {
+  Widget _itemRow(ShoppingItem item, FmRowDrag drag, FmDensity density, {required Key key}) {
     return Dismissible(
       key: key,
-      background: _swipeBackground(alignEnd: false, color: AppColors.primary, symbol: '✓'),
-      secondaryBackground: _swipeBackground(alignEnd: true, color: AppColors.danger, symbol: '✕'),
+      background: _swipeBackground(alignEnd: false, color: context.fmColors.green, symbol: '✓'),
+      secondaryBackground: _swipeBackground(alignEnd: true, color: context.fmColors.red, symbol: '✕'),
       confirmDismiss: (DismissDirection direction) async {
         if (direction == DismissDirection.startToEnd) {
           await _togglePurchased(item);
@@ -805,48 +784,29 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         return true; // Delete: swipe left removes the row.
       },
       onDismissed: (_) => _deleteItem(item),
-      child: AnimatedContainer(
-        duration: Duration.zero,
-        color: _draggingItemId == item.id ? AppColors.borderStrong : AppColors.appBackground,
-        foregroundDecoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: _draggingItemId == item.id ? AppColors.primary : Colors.transparent,
-              width: 3,
-            ),
-            bottom: BorderSide(
-              color: _draggingItemId == item.id ? Colors.transparent : AppColors.borderSubtle,
-              width: 1,
-            ),
-          ),
-        ),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Container(
-                width: 3,
-                color: item.isPurchased ? Colors.transparent : AppColors.primary,
-              ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(13, spec.verticalPadding, 16, spec.verticalPadding),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      _checkbox(item, spec),
-                      SizedBox(width: spec.gap),
-                      Expanded(child: _itemLabels(item, spec)),
-                      _dragHandle(item, index),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      child: FmListRow(
+        title: item.name,
+        qty: _qtyLabel(item),
+        note: item.note,
+        showCheckbox: true,
+        checked: item.isPurchased,
+        struck: item.isStruck,
+        trailing: FmRowTrailing.grip,
+        density: density,
+        onToggle: (_) => _togglePurchased(item),
+        onTitleTap: () => _handleNameSingleTap(item),
+        onTitleDoubleTap: () => _handleNameDoubleTap(item),
+        drag: drag,
       ),
     );
+  }
+
+  String? _qtyLabel(ShoppingItem item) {
+    final String? quantity = item.quantity == null ? null : '${item.quantity!.toInt()}';
+    if (quantity == null && item.unit == null) {
+      return null;
+    }
+    return <String>[if (quantity != null) quantity, if (item.unit != null) item.unit!].join(' ');
   }
 
   Widget _swipeBackground({required bool alignEnd, required Color color, required String symbol}) {
@@ -858,105 +818,13 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _checkbox(ShoppingItem item, ItemSizeSpec spec) {
+  Widget _checkedSectionHeader() {
     return GestureDetector(
-      onTap: () => _togglePurchased(item),
-      child: Container(
-        width: spec.checkboxSize,
-        height: spec.checkboxSize,
-        margin: const EdgeInsets.only(left: 6),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: item.isPurchased ? AppColors.primary : Colors.transparent,
-          border: Border.all(color: item.isPurchased ? AppColors.primary : AppColors.borderStrong, width: 2),
-        ),
-        child: item.isPurchased
-            ? Text('✓', style: TextStyle(color: AppColors.onAccentText, fontSize: spec.checkboxSize * 0.5))
-            : null,
-      ),
-    );
-  }
-
-  Widget _itemLabels(ShoppingItem item, ItemSizeSpec spec) {
-    final bool struckLook = item.isStruck || item.isPurchased;
-    final Color textColor = item.isPurchased
-        ? AppColors.textMuted
-        : (item.isStruck ? AppColors.textStruck : AppColors.textPrimary);
-    final TextDecoration? decoration = struckLook ? TextDecoration.lineThrough : null;
-
-    return GestureDetector(
-      onTap: () => _handleNameSingleTap(item),
-      onDoubleTap: () => _handleNameDoubleTap(item),
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(
-                item.name,
-                style: TextStyle(
-                  fontSize: spec.nameFontSize,
-                  fontWeight: FontWeight.bold,
-                  color: textColor,
-                  decoration: decoration,
-                  decorationColor: AppColors.primary,
-                  decorationThickness: 2,
-                ),
-              ),
-              if (item.quantity != null) ...<Widget>[
-                const SizedBox(width: 8),
-                Text(
-                  '${item.quantity!.toInt()}',
-                  style: const TextStyle(fontFamily: monoFont, fontSize: 11, color: AppColors.textMuted),
-                ),
-              ],
-              if (item.unit != null) ...<Widget>[
-                const SizedBox(width: 4),
-                Text(item.unit!, style: const TextStyle(fontFamily: monoFont, fontSize: 11, color: AppColors.textMuted)),
-              ],
-            ],
-          ),
-          if (item.note != null) ...<Widget>[
-            const SizedBox(height: 2),
-            Text(
-              item.note!,
-              style: TextStyle(
-                fontSize: spec.noteFontSize,
-                color: textColor,
-                decoration: decoration,
-                decorationColor: AppColors.primary,
-                decorationThickness: 2,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _dragHandle(ShoppingItem item, int index) {
-    if (item.isPurchased) {
-      return const SizedBox(width: 56);
-    }
-    return ReorderableDelayedDragStartListener(
-      index: index,
-      child: const SizedBox(
-        width: 56,
-        child: Center(child: Text('⠿', style: TextStyle(fontSize: 24, color: AppColors.textFaintest))),
-      ),
-    );
-  }
-
-  Widget _checkedSectionHeader({required Key key}) {
-    return GestureDetector(
-      key: key,
       onTap: () => setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
       child: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.appBackground,
-          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
+        decoration: BoxDecoration(
+          color: context.fmColors.canvas,
+          border: Border(bottom: BorderSide(color: context.fmColors.borderSubtle, width: 1)),
         ),
         padding: const EdgeInsets.all(16),
         child: Center(
@@ -965,10 +833,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             children: <Widget>[
               Text(
                 '($_checkedCount) ${_checkedSectionExpanded ? 'Hide' : 'Show'} checked items',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textSecondary),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: context.fmColors.textSecondary),
               ),
               const SizedBox(width: 6),
-              Text(_checkedSectionExpanded ? '˄' : '˅', style: const TextStyle(color: AppColors.textSecondary)),
+              Text(_checkedSectionExpanded ? '˄' : '˅', style: TextStyle(color: context.fmColors.textSecondary)),
             ],
           ),
         ),
@@ -976,39 +844,28 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _checkedItemRow(ShoppingItem item, ItemSizeSpec spec, {required Key key}) {
+  /// Checked/purchased items are rendered through the same [FmListRow] path
+  /// as active items (spec 010 FR-010, clarification: the checked section
+  /// is retired in favor of the shared component) — `checked: true` hides
+  /// the grip and disables dragging regardless of `trailing`/`drag`, so
+  /// this row simply passes `FmRowDrag.disabled` and `trailing: none`.
+  Widget _checkedItemRow(ShoppingItem item, FmDensity density, {required Key key}) {
     return Dismissible(
       key: key,
       direction: DismissDirection.endToStart,
-      background: _swipeBackground(alignEnd: true, color: AppColors.danger, symbol: '✕'),
+      background: _swipeBackground(alignEnd: true, color: context.fmColors.red, symbol: '✕'),
       onDismissed: (_) => _deleteItem(item),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.appBackground,
-          border: Border(bottom: BorderSide(color: AppColors.borderSubtle, width: 1)),
-        ),
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: spec.verticalPadding),
-        child: Row(
-          children: <Widget>[
-            GestureDetector(
-              onTap: () => _togglePurchased(item),
-              child: Container(
-                width: spec.checkboxSize,
-                height: spec.checkboxSize,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: AppColors.primary, border: Border.all(color: AppColors.primary, width: 2)),
-                child: Text('✓', style: TextStyle(color: AppColors.onAccentText, fontSize: spec.checkboxSize * 0.5)),
-              ),
-            ),
-            SizedBox(width: spec.gap),
-            Expanded(
-              child: Text(
-                item.name,
-                style: TextStyle(fontSize: spec.nameFontSize, color: AppColors.textMuted, decoration: TextDecoration.lineThrough),
-              ),
-            ),
-          ],
-        ),
+      child: FmListRow(
+        title: item.name,
+        qty: _qtyLabel(item),
+        note: item.note,
+        showCheckbox: true,
+        checked: true,
+        struck: true,
+        trailing: FmRowTrailing.none,
+        density: density,
+        onToggle: (_) => _togglePurchased(item),
+        drag: FmRowDrag.disabled,
       ),
     );
   }
