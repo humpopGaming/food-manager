@@ -399,7 +399,23 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
     final int origin = session.originIndex;
     final int? target = session.targetIndex;
     double displacement = 0;
-    if (target != null && _canDrag(index)) {
+    // Deliberately NOT gated by `_canDrag(index)`: whether a row can itself
+    // START a drag is orthogonal to whether it should slide out of the way
+    // while a SIBLING is being dragged past it. Every in-flow row between
+    // origin and target — draggable or not (category headers, section
+    // notices, the footer spacer) — needs the same displacement so it stays
+    // in lockstep with the rows animating around it. Gating this on
+    // `_canDrag` left non-draggable rows frozen at their original screen
+    // position for the whole drag: visually a blank gap where a header
+    // should have slid away, or (worse, moving the other direction) an item
+    // sliding toward a frozen header's position and landing on the wrong
+    // side of it in paint order, since paint order follows tree/index order
+    // rather than "who is currently animating." See this fix's bug report
+    // and shopping_list_page.dart's `_buildRowWidget`/`FmRowDisplacement`
+    // for the other half: headers/notices must also actually consume this
+    // value with the same `FmMotion.displace` timing `FmListRow` uses, or
+    // gating it here alone would do nothing visually.
+    if (target != null) {
       if (target > origin && index > origin && index <= target) {
         displacement = -session.rowHeight;
       } else if (target < origin && index > target && index < origin) {
@@ -541,6 +557,49 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
         ),
         if (floatingProxy != null) floatingProxy,
       ],
+    );
+  }
+}
+
+/// Wraps a non-draggable in-flow row (a category header, section notice,
+/// footer spacer — anything in a page's flat row list that isn't itself
+/// reorderable) so it participates in the exact same displacement
+/// animation a draggable [FmListRow] sibling gets: the same `±rowHeight`
+/// translate, using the same [FmMotion.displace]/[FmMotion.displaceCurve]
+/// constants `FmListRow`'s own `AnimatedContainer` uses — never a second,
+/// invented timing.
+///
+/// This is the other half of the fix that removed `_canDrag` from
+/// [_FmReorderableRowListState._dragFor]'s displacement calculation (see
+/// that method's comment): the engine now hands every row a correct
+/// [FmRowDrag.displacement] regardless of whether it can drag, but a row
+/// still has to actually consume that value to move on screen. Rows built
+/// from [FmListRow] already do (it reads `drag.displacement`/
+/// `drag.reorderActive` itself); this widget gives the same behavior to
+/// every other row type a page builds directly.
+class FmRowDisplacement extends StatelessWidget {
+  const FmRowDisplacement({required this.drag, required this.child, super.key});
+
+  /// The drag state this row was handed by [FmReorderableRowList]'s
+  /// `itemBuilder`. [FmRowDrag.lifted] is intentionally not consulted here
+  /// — a row wrapped in this widget can never itself be the lifted row,
+  /// since [FmReorderableRowList.canDrag] gates which indices can start a
+  /// drag in the first place.
+  final FmRowDrag drag;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final double translateY = drag.reorderActive ? drag.displacement : 0;
+    final Duration duration =
+        drag.reorderActive ? FmMotion.displace : Duration.zero;
+    return AnimatedContainer(
+      duration: duration,
+      curve: FmMotion.displaceCurve,
+      transformAlignment: Alignment.center,
+      transform: Matrix4.identity()
+        ..translateByDouble(0.0, translateY, 0.0, 1.0),
+      child: child,
     );
   }
 }

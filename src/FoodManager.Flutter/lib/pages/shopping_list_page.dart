@@ -711,26 +711,41 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   Widget _buildRowWidget(_Row row, FmRowDrag drag, FmDensity density) {
     if (row is _HeaderRow) {
-      return FmCategoryHeader(
+      // Non-draggable but very much in-flow: without `FmRowDisplacement`
+      // here, this header stayed frozen at its original screen position
+      // for the whole drag whenever it sat between a dragged item's origin
+      // and target, producing a blank gap (or a stranded one closing the
+      // origin category) and letting displaced items land on the wrong
+      // side of it in paint order. See reorderable_row_list.dart's
+      // `_dragFor`/`FmRowDisplacement` for the full fix.
+      return FmRowDisplacement(
         key: ValueKey<String>('header-${row.category.id}'),
-        label: row.category.name,
+        drag: drag,
+        child: FmCategoryHeader(label: row.category.name),
       );
     }
     if (row is _ItemRow) {
       return _itemRow(row.item, drag, density, key: ValueKey<String>('item-${row.item.id}'));
     }
     if (row is _CheckedHeaderRow) {
-      return _checkedSectionHeader(key: const ValueKey<String>('checked-header'));
+      return FmRowDisplacement(
+        key: const ValueKey<String>('checked-header'),
+        drag: drag,
+        child: _checkedSectionHeader(),
+      );
     }
     if (row is _CheckedNoticeRow) {
-      return const DecoratedBox(
-        key: ValueKey<String>('checked-notice'),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: FmColors.borderSubtle, width: 1)),
-        ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: FmColors.textFaint)),
+      return FmRowDisplacement(
+        key: const ValueKey<String>('checked-notice'),
+        drag: drag,
+        child: const DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: FmColors.borderSubtle, width: 1)),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: FmColors.textFaint)),
+          ),
         ),
       );
     }
@@ -738,15 +753,22 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return _checkedItemRow(row.item, density, key: ValueKey<String>('checked-item-${row.item.id}'));
     }
     if (row is _EmptyNoticeRow) {
-      return const Padding(
-        key: ValueKey<String>('empty-notice'),
-        padding: EdgeInsets.fromLTRB(16, 20, 16, 20),
-        child: Center(
-          child: Text("Everything's grabbed.", style: TextStyle(fontSize: 14, color: FmColors.textMuted)),
+      return FmRowDisplacement(
+        key: const ValueKey<String>('empty-notice'),
+        drag: drag,
+        child: const Padding(
+          padding: EdgeInsets.fromLTRB(16, 20, 16, 20),
+          child: Center(
+            child: Text("Everything's grabbed.", style: TextStyle(fontSize: 14, color: FmColors.textMuted)),
+          ),
         ),
       );
     }
-    return const SizedBox(key: ValueKey<String>('footer-spacer'), height: 16);
+    return FmRowDisplacement(
+      key: const ValueKey<String>('footer-spacer'),
+      drag: drag,
+      child: const SizedBox(height: 16),
+    );
   }
 
   Widget _itemRow(ShoppingItem item, FmRowDrag drag, FmDensity density, {required Key key}) {
@@ -796,9 +818,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _checkedSectionHeader({required Key key}) {
+  Widget _checkedSectionHeader() {
     return GestureDetector(
-      key: key,
       onTap: () => setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
       child: Container(
         decoration: const BoxDecoration(

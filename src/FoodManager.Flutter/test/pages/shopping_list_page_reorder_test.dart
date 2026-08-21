@@ -222,6 +222,67 @@ void main() {
     });
   });
 
+  // Visual-regression fix: the category header between a drag's origin and
+  // target must slide out of the way in lockstep with the item rows around
+  // it, not stay frozen at its original screen position for the whole
+  // drag. See reorderable_row_list.dart's `_dragFor` and
+  // `FmRowDisplacement`'s doc comments for the underlying bug/fix — before
+  // this fix, `_canDrag` gated the displacement calculation, so the DAIRY
+  // header below (which can never itself start a drag) never got a
+  // nonzero displacement and stayed put, leaving a blank gap and letting
+  // Milk paint on the wrong side of it.
+  testWidgets(
+      'a category header strictly between a drag\'s origin and target '
+      'slides out of the way mid-drag, exactly like the item rows around '
+      'it', (tester) async {
+    late final AppServices services;
+    late final ShoppingList list;
+    await tester.runAsync(() async {
+      services = AppServices();
+      list = (await services.listRepository.getAllOrdered()).first;
+      final repo = services.shoppingListRepositoryFor(list);
+      await repo.add(_item('Apples', _produceId));
+      await repo.add(_item('Oranges', _produceId));
+      await repo.add(_item('Milk', _dairyId));
+    });
+    await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
+
+    expect(find.text('PRODUCE'), findsOneWidget);
+    expect(find.text('DAIRY'), findsOneWidget);
+    final double dairyHeaderTopBeforeDrag = tester.getTopLeft(find.text('DAIRY')).dy;
+
+    final TestGesture gesture = await tester.startGesture(tester.getCenter(find.text('Apples')));
+    await tester.pump(kLongPressTimeout + kPressTimeout);
+    // Drag Apples down past Oranges AND the DAIRY header, landing on Milk:
+    // rows strictly between origin (Apples) and target (Milk) — Oranges,
+    // the DAIRY header, and Milk itself — should all displace upward by
+    // one row height while the drag is in flight.
+    final double dy = _top(tester, 'Milk') - _top(tester, 'Apples') + 10;
+    await gesture.moveBy(Offset(0, dy));
+    await tester.pump();
+    // Let the FmMotion.displace/displaceCurve implicit animation finish
+    // catching up to the new displacement before reading pixel positions —
+    // AnimatedContainer's `transform` field updates instantly, but the
+    // actual on-screen position it paints animates over that duration.
+    await tester.pump(FmMotion.displace);
+
+    final double dairyHeaderTopMidDrag = tester.getTopLeft(find.text('DAIRY')).dy;
+    expect(
+      dairyHeaderTopMidDrag,
+      lessThan(dairyHeaderTopBeforeDrag),
+      reason: 'the DAIRY header must slide upward (toward the vacated '
+          'Apples slot) while it sits within the origin..target span, not '
+          'stay frozen at its pre-drag position',
+    );
+
+    await gesture.up();
+    await tester.pump();
+
+    // After the drop, the header settles back to a real in-flow position
+    // (not stuck at the mid-drag displaced offset).
+    expect(find.text('DAIRY'), findsOneWidget);
+  });
+
   // T029 (this test reads persisted repository/correction state after the
   // gesture via real I/O — settleRealIO — so it is deliberately the LAST
   // test in this file; see test_support.dart's doc comment and

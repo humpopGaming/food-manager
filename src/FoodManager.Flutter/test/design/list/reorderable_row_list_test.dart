@@ -6,6 +6,10 @@ import 'package:food_manager/design/design.dart';
 
 const double _rowHeight = 60;
 
+Widget _wrap(Widget child) {
+  return Directionality(textDirection: TextDirection.ltr, child: child);
+}
+
 /// Mounts [FmReorderableRowList] over [itemCount] fixed-height labelled
 /// rows (`row-<index>`, `heights[index]` tall, default [_rowHeight]).
 /// [onReorder] records every emitted call. [captured] (if supplied) is
@@ -261,11 +265,23 @@ void main() {
       expect(calls, isEmpty);
     });
 
-    // C-5
+    // C-5 (revised for the header-displacement fix: a row that fails
+    // `canDrag` — e.g. a category header, represented here by index 2 —
+    // still receives the same real displacement as a draggable row at the
+    // same position within the origin..target span. `canDrag` only ever
+    // gates whether a row can itself START a drag (see the C-2 test above,
+    // and `_dragFor`'s onDragStart/onDragUpdate/onDragEnd/onDragCancel,
+    // still null for index 2 below) — it must NOT gate displacement, or
+    // headers freeze in place mid-drag while items around them slide,
+    // producing a blank gap and paint-order occlusion. See
+    // reorderable_row_list.dart's `_dragFor` comment for the full bug
+    // report this fixes.
     testWidgets(
-        'C-5: rows strictly between origin and target that pass canDrag '
-        'receive displacement == ±draggedRowHeight; rows failing canDrag '
-        'receive 0', (tester) async {
+        'C-5: rows strictly between origin and target receive displacement '
+        '== ±draggedRowHeight regardless of canDrag — a non-draggable '
+        '"header" row (index 2) gets the identical value a draggable row '
+        'at the same position would, while still never itself starting a '
+        'drag', (tester) async {
       final Map<int, FmRowDrag> captured = {};
       await tester.pumpWidget(
         _harness(
@@ -284,12 +300,75 @@ void main() {
       await tester.pump();
 
       expect(captured[1]!.displacement, -_rowHeight);
-      expect(captured[2]!.displacement, 0); // fails canDrag
+      // Index 2 fails canDrag (our "header") but sits inside the
+      // origin..target span exactly like index 1/3 — same magnitude/sign.
+      expect(captured[2]!.displacement, -_rowHeight);
+      expect(captured[2]!.reorderActive, isTrue);
+      // It still can never start its own drag.
+      expect(captured[2]!.onDragStart, isNull);
+      expect(captured[2]!.onDragUpdate, isNull);
+      expect(captured[2]!.onDragEnd, isNull);
       expect(captured[3]!.displacement, -_rowHeight);
       expect(captured[4]!.displacement, 0); // outside the origin..target span
+      expect(captured[4]!.reorderActive, isTrue); // still tags along, no-op
 
       await gesture.up();
       await tester.pump();
+    });
+
+    // FmRowDisplacement: the other half of the header-displacement fix.
+    // `_dragFor` now hands every row a correct displacement regardless of
+    // `canDrag`, but a row still has to consume that value to actually move
+    // — `FmRowDisplacement` is what non-`FmListRow` rows (category headers,
+    // section notices, the footer spacer) wrap themselves in to do that,
+    // and it must use the exact same `FmMotion.displace`/`displaceCurve`
+    // constants `FmListRow`'s own `AnimatedContainer` uses, not a
+    // second/invented timing.
+    group('FmRowDisplacement', () {
+      testWidgets(
+          'idle (reorderActive: false) renders no translation and '
+          'Duration.zero, regardless of a stale displacement value',
+          (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            const FmRowDisplacement(
+              drag: FmRowDrag(displacement: -60),
+              child: SizedBox(height: 40, child: Text('header')),
+            ),
+          ),
+        );
+
+        final AnimatedContainer animated = tester.widget<AnimatedContainer>(
+          find.byType(AnimatedContainer),
+        );
+        expect(animated.duration, Duration.zero);
+        expect(animated.transform!.getTranslation().y, 0);
+      });
+
+      testWidgets(
+          'reorderActive translates by displacement using FmMotion.displace '
+          '/ displaceCurve — the identical constants FmListRow uses for its '
+          'own displaced-sibling animation', (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            const FmRowDisplacement(
+              drag: FmRowDrag(reorderActive: true, displacement: -70),
+              child: SizedBox(height: 40, child: Text('header')),
+            ),
+          ),
+        );
+
+        final AnimatedContainer animated = tester.widget<AnimatedContainer>(
+          find.byType(AnimatedContainer),
+        );
+        // Same constants asserted against in list_row_test.dart's L-9 test
+        // ('a displaced sibling ... translates by displacement using the
+        // 200ms displace transition') for FmListRow's own AnimatedContainer
+        // — the two row kinds must never drift onto separate timings.
+        expect(animated.duration, FmMotion.displace);
+        expect(animated.curve, FmMotion.displaceCurve);
+        expect(animated.transform!.getTranslation().y, closeTo(-70, 0.001));
+      });
     });
 
     // Review round 3: an upward drag's displacement preview and its final
