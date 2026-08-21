@@ -434,18 +434,126 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
     setState(_cancelDrag);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ListView.builder(
-      controller: _controller,
-      padding: widget.padding,
-      itemCount: widget.itemCount,
-      itemBuilder: (BuildContext context, int index) {
-        return KeyedSubtree(
-          key: _keyFor(index),
-          child: widget.itemBuilder(context, index, _dragFor(index)),
-        );
-      },
+  /// Stack-local key so the floating proxy (below) can convert the origin
+  /// row's global `RenderBox` position into this `Stack`'s own coordinate
+  /// space via `globalToLocal`.
+  final GlobalKey _stackKey = GlobalKey();
+
+  /// The genuine floating-above-everything visual for the lifted row (see
+  /// this file's header comment / the bug report this fixes): a second,
+  /// independent copy of the origin row's content, positioned every frame
+  /// from its live `RenderBox` + [_DragSession.liftDy], painted in a
+  /// [Stack] layer on top of the `ListView` so paint order can no longer
+  /// bury it under rows it passes over. The in-list slot for this same
+  /// index is made invisible (see `build`'s `Opacity`) so only one copy is
+  /// ever visible at a time — this widget is IgnorePointer'd since the
+  /// live gesture callbacks stay wired to the (invisible) in-list copy,
+  /// which keeps receiving the long-press/pan exactly as before.
+  ///
+  /// Returns null whenever there's no active session or the necessary
+  /// `RenderBox`es aren't laid out yet (e.g. the first frame after
+  /// `_onDragStart`, before this frame's build has run).
+  Widget? _buildFloatingProxy(BuildContext context) {
+    final _DragSession? session = _session;
+    if (session == null) {
+      return null;
+    }
+    final RenderBox? originBox = _renderBoxFor(session.originIndex);
+    final RenderObject? stackObject = _stackKey.currentContext?.findRenderObject();
+    if (originBox == null || stackObject is! RenderBox || !stackObject.attached) {
+      return null;
+    }
+
+    // `originBox.localToGlobal` reflects the origin row's live (possibly
+    // auto-scrolled) slot position — it never reflects the in-list
+    // `Transform`'s own `liftDy` (see this file's C-1-area test comment on
+    // why a `Transform`'s own matrix never affects its own render object's
+    // reported frame). Adding `liftDy` back on top here is exactly what
+    // cancels out any auto-scroll movement of that slot, leaving a result
+    // that tracks the finger smoothly regardless of scrolling underneath
+    // it — the same cancellation the old single-layer `Transform` relied
+    // on, just applied to this proxy's position instead.
+    final Offset originGlobalTopLeft = originBox.localToGlobal(Offset.zero);
+    final Offset floatingGlobal =
+        originGlobalTopLeft.translate(0, session.liftDy);
+    final Offset localTopLeft = stackObject.globalToLocal(floatingGlobal);
+
+    return Positioned(
+      left: localTopLeft.dx,
+      top: localTopLeft.dy,
+      width: originBox.size.width,
+      height: originBox.size.height,
+      child: IgnorePointer(
+        child: FmFloatingDragProxy(
+          child: widget.itemBuilder(
+            context,
+            session.originIndex,
+            const FmRowDrag(lifted: true, reorderActive: true),
+          ),
+        ),
+      ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? floatingProxy = _buildFloatingProxy(context);
+    return Stack(
+      key: _stackKey,
+      children: [
+        ListView.builder(
+          controller: _controller,
+          padding: widget.padding,
+          itemCount: widget.itemCount,
+          itemBuilder: (BuildContext context, int index) {
+            final _DragSession? session = _session;
+            final bool isLiftedSlot =
+                session != null && index == session.originIndex;
+            final Widget child = widget.itemBuilder(
+              context,
+              index,
+              _dragFor(index),
+            );
+            return KeyedSubtree(
+              key: _keyFor(index),
+              // Every row is *always* wrapped in an `Opacity` (never only
+              // conditionally) so toggling a row lifted/not-lifted only
+              // ever changes this `Opacity`'s `opacity` value, not the
+              // widget tree's shape at this slot. Wrapping it only when
+              // `isLiftedSlot` (i.e. varying the widget *type* built here
+              // between frames) makes Flutter's element reconciliation
+              // unmount and remount the `GestureDetector` this slot's
+              // long-press/pan is bound to whenever a drag starts or ends
+              // — which tears down the in-flight gesture recognizer mid
+              // -drag and silently drops every subsequent
+              // `onLongPressMoveUpdate`/`onLongPressEnd` for that pointer.
+              // (Found via the widget-test regression this fix's own
+              // added tests, plus every pre-existing move-then-assert
+              // test, triggered.) The lifted row's in-list slot otherwise
+              // keeps its full layout footprint/RenderBox/GlobalKey
+              // registration (so the geometry code above — and
+              // `_resolveTarget`'s hit-testing — stays completely intact)
+              // but paints nothing, so it never duplicates the floating
+              // proxy visually.
+              child: Opacity(opacity: isLiftedSlot ? 0 : 1, child: child),
+            );
+          },
+        ),
+        if (floatingProxy != null) floatingProxy,
+      ],
+    );
+  }
+}
+
+/// Marker widget wrapping the floating drag proxy — exists solely so tests
+/// can distinguish the floating copy of a lifted row's content from its
+/// (invisible) in-list counterpart, both of which otherwise render
+/// identical widget subtrees.
+class FmFloatingDragProxy extends StatelessWidget {
+  const FmFloatingDragProxy({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }

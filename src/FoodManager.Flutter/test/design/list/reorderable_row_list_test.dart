@@ -411,6 +411,135 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    // Visual-regression fix: the lifted row must genuinely float above
+    // rows it passes over, painted in its own layer on top of the
+    // `ListView` rather than translated in-place (where paint order, not
+    // elevation, decides who's on top). See reorderable_row_list.dart's
+    // `_buildFloatingProxy`/`FmFloatingDragProxy` and this file's header.
+    group('floating drag proxy (visual-regression fix)', () {
+      testWidgets(
+          'while dragging, the lifted row\'s in-list slot renders with '
+          'Opacity 0, and a separate FmFloatingDragProxy exists in the '
+          'tree — sibling rows are unaffected', (tester) async {
+        await tester.pumpWidget(
+          _harness(itemCount: 4, onReorder: (_, __) {}),
+        );
+
+        final TestGesture gesture =
+            await tester.startGesture(tester.getCenter(find.text('row-1')));
+        await tester.pump(kLongPressTimeout + kPressTimeout);
+        await gesture.moveBy(const Offset(0, 30));
+        await tester.pump();
+
+        // Exactly one floating proxy exists while dragging.
+        expect(find.byType(FmFloatingDragProxy), findsOneWidget);
+
+        // The dragged row's text now exists twice: once (invisible) in its
+        // original ListView slot, once inside the floating proxy.
+        expect(find.text('row-1'), findsNWidgets(2));
+
+        // The copy inside the floating proxy is fully opaque.
+        final Finder proxyRow1 = find.descendant(
+          of: find.byType(FmFloatingDragProxy),
+          matching: find.text('row-1'),
+        );
+        expect(proxyRow1, findsOneWidget);
+
+        // The other (in-list) copy of 'row-1' — found within the
+        // `ListView`, not the floating proxy — is wrapped in an Opacity of
+        // 0, scoped to that row alone — sibling rows keep full opacity.
+        final Finder inListRow1 = find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('row-1'),
+        );
+        expect(inListRow1, findsOneWidget);
+        final Opacity inListOpacity = tester.widget<Opacity>(
+          find.ancestor(
+            of: inListRow1,
+            matching: find.byType(Opacity),
+          ).first,
+        );
+        expect(inListOpacity.opacity, 0);
+
+        // A sibling row (row-2) is never wrapped in an Opacity of 0.
+        final Iterable<Opacity> row2Opacities = tester
+            .widgetList<Opacity>(
+              find.ancestor(
+                of: find.text('row-2'),
+                matching: find.byType(Opacity),
+              ),
+            )
+            .where((Opacity o) => o.opacity == 0);
+        expect(row2Opacities, isEmpty);
+
+        await gesture.up();
+        await tester.pump();
+      });
+
+      testWidgets(
+          'a Positioned ancestor of the floating proxy tracks the origin '
+          'row\'s live position as the drag moves', (tester) async {
+        await tester.pumpWidget(
+          _harness(itemCount: 4, onReorder: (_, __) {}),
+        );
+
+        final TestGesture gesture =
+            await tester.startGesture(tester.getCenter(find.text('row-1')));
+        await tester.pump(kLongPressTimeout + kPressTimeout);
+        await tester.pump();
+
+        Positioned positionedFor(Finder proxyFinder) => tester.widget<Positioned>(
+              find.ancestor(
+                of: proxyFinder,
+                matching: find.byType(Positioned),
+              ).first,
+            );
+
+        final Finder proxy = find.byType(FmFloatingDragProxy);
+        final double topBeforeMove = positionedFor(proxy).top!;
+
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump();
+
+        final double topAfterMove = positionedFor(proxy).top!;
+        expect(topAfterMove, closeTo(topBeforeMove + 40, 0.5));
+
+        await gesture.up();
+        await tester.pump();
+      });
+
+      testWidgets(
+          'after the drag ends, the floating proxy is gone and the '
+          'original row is fully opaque again', (tester) async {
+        await tester.pumpWidget(
+          _harness(itemCount: 4, onReorder: (_, __) {}),
+        );
+
+        final TestGesture gesture =
+            await tester.startGesture(tester.getCenter(find.text('row-1')));
+        await tester.pump(kLongPressTimeout + kPressTimeout);
+        await gesture.moveBy(const Offset(0, 30));
+        await tester.pump();
+
+        expect(find.byType(FmFloatingDragProxy), findsOneWidget);
+
+        await gesture.up();
+        await tester.pump();
+
+        expect(find.byType(FmFloatingDragProxy), findsNothing);
+        expect(find.text('row-1'), findsOneWidget);
+        final Iterable<Opacity> zeroOpacities = tester
+            .widgetList<Opacity>(
+              find.ancestor(
+                of: find.text('row-1'),
+                matching: find.byType(Opacity),
+              ),
+            )
+            .where((Opacity o) => o.opacity == 0);
+        expect(zeroOpacities, isEmpty);
+      });
+    });
+
     // C-6 / C-7: auto-scroll near the viewport edge.
     testWidgets(
         'C-6/C-7: dragging within the bottom edge band scrolls the list '

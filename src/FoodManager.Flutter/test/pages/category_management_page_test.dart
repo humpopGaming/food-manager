@@ -16,7 +16,12 @@ Future<ShoppingList> _seedList(WidgetTester tester, AppServices services) async 
   return list!;
 }
 
-double _top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
+// `.first`: while a row is mid-drag its text exists twice in the tree — an
+// invisible in-list slot plus the floating drag-proxy layer (spec 010
+// visual-regression fix) — see the identical comment in
+// shopping_list_page_reorder_test.dart's `_top`.
+double _top(WidgetTester tester, String text) =>
+    tester.getTopLeft(find.text(text).first).dy;
 
 void main() {
   setUp(createTempDocumentsDir);

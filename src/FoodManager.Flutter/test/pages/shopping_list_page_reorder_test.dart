@@ -27,7 +27,14 @@ ShoppingItem _item(String name, String categoryId, {bool purchased = false}) {
   );
 }
 
-double _top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
+// `.first`: while a row is mid-drag, its text now exists twice in the tree
+// — once in its (invisible, `Opacity(opacity: 0)`) in-list slot and once
+// in the floating drag-proxy layer (spec 010 visual-regression fix) — and
+// both render at the same position whenever no `moveBy` has happened yet
+// (the only time this helper is ever called on the row actually being
+// dragged), so picking either one gives an identical, correct answer.
+double _top(WidgetTester tester, String text) =>
+    tester.getTopLeft(find.text(text).first).dy;
 
 void main() {
   setUp(createTempDocumentsDir);
@@ -96,8 +103,11 @@ void main() {
 
     final TestGesture gesture = await tester.startGesture(tester.getCenter(find.text('Apples')));
     await tester.pump(kLongPressTimeout + kPressTimeout);
-    final double dy =
-        tester.getCenter(find.textContaining('Show checked items')).dy - tester.getCenter(find.text('Apples')).dy;
+    // `.first`: 'Apples' is now mid-drag (session already started by the
+    // `pump` above) — see `_top`'s comment on why the in-list/floating-proxy
+    // duplicate is harmless here (no `moveBy` has happened yet).
+    final double dy = tester.getCenter(find.textContaining('Show checked items')).dy -
+        tester.getCenter(find.text('Apples').first).dy;
     await gesture.moveBy(Offset(0, dy));
     await tester.pump();
     await gesture.up();
