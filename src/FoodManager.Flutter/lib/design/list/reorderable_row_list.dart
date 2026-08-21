@@ -260,9 +260,18 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
     if (target == null || target == origin) {
       return;
     }
-    // `newIndex` follows ReorderableListView's own convention: counted
-    // against the pre-removal list (contract C-1).
-    widget.onReorder(origin, target > origin ? target + 1 : target);
+    // `newIndex` is the direct post-removal insertion index the pages'
+    // `_handleReorder` methods expect (both build a `remaining`/post-removal
+    // list and insert directly at this index — the `onReorderItem` pre-
+    // adjusted convention this app's original ReorderableListView usage was
+    // already written against, not the deprecated `onReorder` raw
+    // convention). Dropping onto a row at original index `target` means
+    // "insert immediately after that row": if `target > origin`, the target
+    // row's own post-removal index is `target - 1` (everything after the
+    // removed origin shifts down by one), so inserting after it means
+    // `target`; if `target < origin`, the target row's post-removal index is
+    // unchanged (`target`), so inserting after it means `target + 1`.
+    widget.onReorder(origin, target > origin ? target : target + 1);
   }
 
   void _cancelDrag() {

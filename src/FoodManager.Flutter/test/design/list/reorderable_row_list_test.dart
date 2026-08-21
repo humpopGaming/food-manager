@@ -62,8 +62,11 @@ void main() {
     // list-row-components.md.
     testWidgets(
         'C-1: a completed drag from index 1 down past index 3 emits '
-        'onReorder(1, 4) — ReorderableListView pre-removal newIndex '
-        'semantics', (tester) async {
+        'onReorder(1, 3) — the post-removal insertion index the pages\' '
+        '_handleReorder methods expect (found during review round 2: the '
+        'original (1, 4) here encoded a swapped-ternary bug — see the fix '
+        'in reorderable_row_list.dart\'s _onDragEnd and the worked '
+        'derivation in that comment)', (tester) async {
       final List<(int, int)> calls = [];
       await tester.pumpWidget(
         _harness(itemCount: 6, onReorder: (o, n) => calls.add((o, n))),
@@ -78,7 +81,7 @@ void main() {
       await gesture.up();
       await tester.pump();
 
-      expect(calls, [(1, 4)]);
+      expect(calls, [(1, 3)]);
     });
 
     // Investigated for spec 010 review round 1, Finding 1: the review
@@ -161,7 +164,7 @@ void main() {
       await gesture.up();
       await tester.pump();
 
-      expect(calls, [(1, 5)]);
+      expect(calls, [(1, 4)]);
     });
 
     // C-4
@@ -316,7 +319,7 @@ void main() {
 
       // Uniform-rowH math (origin + dy/rowH) would target a different row
       // than the header-skewed real geometry does.
-      expect(calls, [(1, 4)]);
+      expect(calls, [(1, 3)]);
     });
 
     // C-8

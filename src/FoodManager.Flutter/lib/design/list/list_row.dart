@@ -186,9 +186,18 @@ class FmListRow extends StatelessWidget {
 
     final Color background =
         drag.lifted ? FmColors.border : FmColors.canvas;
+    // Locked rows (the "Uncategorised" category) keep a dim, non-active
+    // left-border accent — distinct from both the green "active/draggable"
+    // and transparent "checked" states — matching the pre-unification
+    // category page's `locked ? AppColors.textFaintest : AppColors.primary`
+    // left stripe (regression found in review round 2: this branch was
+    // missing, so locked rows silently got the same green accent as active
+    // rows).
     final Color leftBorderColor = drag.lifted
         ? FmColors.green
-        : (checked ? const Color(0x00000000) : FmColors.green);
+        : (trailing == FmRowTrailing.locked
+            ? FmColors.textFaint
+            : (checked ? const Color(0x00000000) : FmColors.green));
     final double translateY =
         drag.lifted ? drag.liftDy : (drag.reorderActive ? drag.displacement : 0);
     final double scale = drag.lifted ? FmDrag.liftScale : 1.0;
@@ -301,6 +310,13 @@ class FmListRow extends StatelessWidget {
     final Widget titleRegion = (draggable || hasTitleTap)
         ? GestureDetector(
             behavior: HitTestBehavior.opaque,
+            // `titleColumn` already carries an explicit `Semantics` node
+            // describing this region's label/button/tap/custom-actions —
+            // without this, GestureDetector's own default (unlabeled)
+            // auto-semantics node surfaces as a duplicate, unlabeled stop
+            // ahead of it for any row with onTitleTap/onTitleDoubleTap set
+            // (found in review round 2, verified via debugDumpSemanticsTree).
+            excludeFromSemantics: true,
             onTap: onTitleTap,
             onDoubleTap: onTitleDoubleTap,
             onLongPressStart: draggable ? drag.onDragStart : null,
