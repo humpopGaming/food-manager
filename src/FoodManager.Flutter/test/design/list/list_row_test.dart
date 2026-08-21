@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -454,6 +455,174 @@ void main() {
         expect(transform.getMaxScaleOnAxis(), closeTo(1.0, 0.001));
       },
     );
+
+    group('Semantics', () {
+      testWidgets(
+        'an unchecked checkbox exposes a button semantics node labelled '
+        '"Mark {title} as checked", with hasCheckedState/isChecked: false, '
+        'and still fires onToggle(true) via the semantics tap action',
+        (tester) async {
+          final SemanticsHandle handle = tester.ensureSemantics();
+          bool? toggled;
+
+          await tester.pumpWidget(
+            _wrap(
+              FmListRow(
+                title: 'Milk',
+                showCheckbox: true,
+                checked: false,
+                onToggle: (v) => toggled = v,
+              ),
+            ),
+          );
+
+          final Finder checkboxSemantics =
+              find.bySemanticsLabel('Mark Milk as checked');
+          expect(
+            tester.getSemantics(checkboxSemantics),
+            matchesSemantics(
+              label: 'Mark Milk as checked',
+              isButton: true,
+              hasCheckedState: true,
+              isChecked: false,
+              hasTapAction: true,
+            ),
+          );
+
+          tester.semantics.tap(find.semantics.byLabel('Mark Milk as checked'));
+          await tester.pump();
+          expect(toggled, isTrue);
+
+          handle.dispose();
+        },
+      );
+
+      testWidgets(
+        'a checked checkbox exposes isChecked: true and flips its label to '
+        '"Mark {title} as unchecked"',
+        (tester) async {
+          final SemanticsHandle handle = tester.ensureSemantics();
+
+          await tester.pumpWidget(
+            _wrap(
+              FmListRow(
+                title: 'Bread',
+                showCheckbox: true,
+                checked: true,
+                onToggle: (_) {},
+              ),
+            ),
+          );
+
+          expect(
+            tester.getSemantics(
+              find.bySemanticsLabel('Mark Bread as unchecked'),
+            ),
+            matchesSemantics(
+              label: 'Mark Bread as unchecked',
+              isButton: true,
+              hasCheckedState: true,
+              isChecked: true,
+              hasTapAction: true,
+            ),
+          );
+
+          handle.dispose();
+        },
+      );
+
+      testWidgets(
+        'the title region exposes a label plus a tap semantics action that '
+        'fires onTitleTap, and a custom "rename" action that fires '
+        'onTitleDoubleTap',
+        (tester) async {
+          final SemanticsHandle handle = tester.ensureSemantics();
+          var tapped = false;
+          var doubleTapped = false;
+
+          await tester.pumpWidget(
+            _wrap(
+              FmListRow(
+                title: 'Milk',
+                onTitleTap: () => tapped = true,
+                onTitleDoubleTap: () => doubleTapped = true,
+              ),
+            ),
+          );
+
+          final Finder titleSemantics = find.bySemanticsLabel('Milk');
+          expect(
+            tester.getSemantics(titleSemantics),
+            matchesSemantics(
+              label: 'Milk',
+              isButton: true,
+              hasTapAction: true,
+              customActions: <CustomSemanticsAction>[
+                const CustomSemanticsAction(label: 'Rename'),
+              ],
+            ),
+          );
+
+          tester.semantics.tap(find.semantics.byLabel('Milk'));
+          expect(tapped, isTrue);
+
+          // Fire the custom "Rename" action directly (double-tap has no
+          // native SemanticsAction — it's exposed as a custom action so
+          // TalkBack/VoiceOver users can reach it from the actions menu).
+          final int customActionId = CustomSemanticsAction.getIdentifier(
+            const CustomSemanticsAction(label: 'Rename'),
+          );
+          tester.semantics.performAction(
+            find.semantics.byLabel('Milk'),
+            SemanticsAction.customAction,
+            args: customActionId,
+          );
+          expect(doubleTapped, isTrue);
+
+          handle.dispose();
+        },
+      );
+
+      testWidgets(
+        'a struck (or checked) title annotates its semantics label with '
+        '"struck through"',
+        (tester) async {
+          final SemanticsHandle handle = tester.ensureSemantics();
+
+          await tester.pumpWidget(
+            _wrap(const FmListRow(title: 'Milk', struck: true)),
+          );
+
+          expect(find.bySemanticsLabel('Milk, struck through'), findsOneWidget);
+
+          handle.dispose();
+        },
+      );
+
+      testWidgets(
+        'a locked row annotates its title semantics label with "locked"',
+        (tester) async {
+          final SemanticsHandle handle = tester.ensureSemantics();
+
+          await tester.pumpWidget(
+            _wrap(
+              const FmListRow(
+                title: 'Uncategorised',
+                titleStyle: FmRowTitleStyle.category,
+                trailing: FmRowTrailing.locked,
+              ),
+            ),
+          );
+
+          expect(
+            find.bySemanticsLabel('UNCATEGORISED, locked'),
+            findsOneWidget,
+          );
+
+          handle.dispose();
+        },
+      );
+    });
 
     testWidgets('density scales the row padding', (tester) async {
       await tester.pumpWidget(

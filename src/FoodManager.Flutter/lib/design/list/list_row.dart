@@ -91,6 +91,7 @@
 //   independent (an item can be struck without being purchased).
 library;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../tokens/colors.dart';
@@ -208,61 +209,84 @@ class FmListRow extends StatelessWidget {
       trailingWidget = const FmRowLockedBadge();
     }
 
-    final Widget titleAndTrailing = Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    // Accessible label for the title region: the display title plus any
+    // state a sighted user infers visually (strike-through styling, the
+    // locked badge) that a screen-reader user would otherwise miss since
+    // this Column's own text semantics are replaced below (excludeSemantics)
+    // to avoid duplicate announcements alongside the custom label/actions.
+    final String titleSemanticsLabel = <String>[
+      displayTitle,
+      if (checked || struck) 'struck through',
+      if (trailing == FmRowTrailing.locked) 'locked',
+    ].join(', ');
+
+    final Widget titleColumn = Semantics(
+      label: titleSemanticsLabel,
+      button: hasTitleTap,
+      onTap: onTitleTap,
+      // Flutter's Semantics/SemanticsAction has no native "double tap"
+      // action — this is exposed as a custom action so TalkBack/VoiceOver
+      // users can reach rename/edit from the accessibility actions menu
+      // instead of only via the raw two-finger-tap gesture.
+      customSemanticsActions: onTitleDoubleTap != null
+          ? <CustomSemanticsAction, VoidCallback>{
+              const CustomSemanticsAction(label: 'Rename'): onTitleDoubleTap!,
+            }
+          : null,
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      displayTitle,
-                      style: titleTextStyle.copyWith(
-                        color:
-                            checked ? FmColors.textMuted : FmColors.textPrimary,
-                        decoration: (checked || struck)
-                            ? TextDecoration.lineThrough
-                            : TextDecoration.none,
-                        decorationColor: FmColors.green,
-                        decorationThickness: 2,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              Flexible(
+                child: Text(
+                  displayTitle,
+                  style: titleTextStyle.copyWith(
+                    color: checked ? FmColors.textMuted : FmColors.textPrimary,
+                    decoration: (checked || struck)
+                        ? TextDecoration.lineThrough
+                        : TextDecoration.none,
+                    decorationColor: FmColors.green,
+                    decorationThickness: 2,
                   ),
-                  if (qty != null && qty!.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      qty!,
-                      style: FmTypography.qty(density).copyWith(
-                        color:
-                            checked ? FmColors.textFaint : FmColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              if (note != null && note!.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    note!,
-                    style: FmTypography.itemNote(density).copyWith(
-                      color: checked
-                          ? FmColors.noteCheckedDim
-                          : FmColors.textMuted,
-                    ),
+              if (qty != null && qty!.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  qty!,
+                  style: FmTypography.qty(density).copyWith(
+                    color: checked ? FmColors.textFaint : FmColors.textMuted,
                   ),
                 ),
+              ],
             ],
           ),
-        ),
+          if (note != null && note!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                note!,
+                style: FmTypography.itemNote(density).copyWith(
+                  color:
+                      checked ? FmColors.noteCheckedDim : FmColors.textMuted,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    final Widget titleAndTrailing = Row(
+      children: [
+        Expanded(child: titleColumn),
         if (trailing != FmRowTrailing.none && (showGrip || trailing == FmRowTrailing.locked)) ...[
           SizedBox(width: sz.gap + FmSpacing.gripLeadingInset),
           trailingWidget,
@@ -314,11 +338,20 @@ class FmListRow extends StatelessWidget {
       child: Row(
         children: [
           if (showCheckbox) ...[
-            _Checkbox(
+            Semantics(
+              label: checked
+                  ? 'Mark $title as unchecked'
+                  : 'Mark $title as checked',
+              button: true,
               checked: checked,
-              boxSize: sz.checkboxSize,
-              iconSize: sz.checkIconSize,
-              onChanged: onToggle,
+              onTap: onToggle == null ? null : () => onToggle!(!checked),
+              excludeSemantics: true,
+              child: _Checkbox(
+                checked: checked,
+                boxSize: sz.checkboxSize,
+                iconSize: sz.checkIconSize,
+                onChanged: onToggle,
+              ),
             ),
             SizedBox(width: sz.gap),
           ],
