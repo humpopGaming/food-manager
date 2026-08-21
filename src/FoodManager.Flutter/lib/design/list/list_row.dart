@@ -47,8 +47,12 @@
 // - The live app expands the checkbox's tap target via CSS padding +
 //   negative margin (~box+20px, still under 48dp at every density). Per
 //   the spec's Android touch-target edge case, this widget instead
-//   guarantees a true `FmSpacing.tapTargetMinAndroid` (48dp) hit area via
-//   `OverflowBox`, regardless of visual checkbox size.
+//   guarantees a true `FmSpacing.tapTargetMinAndroid` (48dp) hit area by
+//   reserving a real 48dp layout footprint with the visual glyph centred
+//   inside it (an earlier `OverflowBox`-based version painted 48dp without
+//   it being hit-testable — `RenderBox.hitTest` bounds itself to a
+//   widget's own reported size before ever calling `hitTestChildren`,
+//   fixed during spec 010).
 // - The prototype excludes the checkbox from starting a drag via a
 //   `data-zone="checkbox"` DOM check (`zone !== 'checkbox'` in
 //   `rowDown`). Ported as a structural split instead: the long-press
@@ -365,19 +369,18 @@ class _Checkbox extends StatelessWidget {
       ),
     );
 
+    // A real 48dp layout footprint (not a same-size SizedBox wrapping an
+    // OverflowBox) so the 48dp target is actually hit-testable: RenderBox's
+    // default hitTest rejects any position outside its own reported size
+    // before ever reaching children, so an OverflowBox nested in a smaller
+    // SizedBox never received off-glyph taps despite "painting" larger.
     return SizedBox(
-      width: boxSize,
-      height: boxSize,
-      child: OverflowBox(
-        minWidth: FmSpacing.tapTargetMinAndroid,
-        minHeight: FmSpacing.tapTargetMinAndroid,
-        maxWidth: FmSpacing.tapTargetMinAndroid,
-        maxHeight: FmSpacing.tapTargetMinAndroid,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onChanged == null ? null : () => onChanged!(!checked),
-          child: Center(child: visual),
-        ),
+      width: FmSpacing.tapTargetMinAndroid,
+      height: FmSpacing.tapTargetMinAndroid,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onChanged == null ? null : () => onChanged!(!checked),
+        child: Center(child: visual),
       ),
     );
   }
@@ -413,24 +416,18 @@ class _CheckmarkPainter extends CustomPainter {
 /// component (see the file header), just named instead of underscore
 /// -private so widget tests can assert on it directly.
 ///
-/// Hit area is forced to `FmSpacing.tapTargetMinAndroid` (48dp) via
-/// `OverflowBox`, overflowing into surrounding row space at small density
-/// (FR-004, L-3) — the same treatment `_Checkbox` already has.
-///
-/// KNOWN LIMITATION (found while writing spec 010's shopping_list_page_
-/// reorder_test.dart T038, not fixed there — flagged for the owner): an
-/// `OverflowBox` reports its *own* layout size as whatever its parent's
-/// incoming constraint allows, so when it's wrapped in a `SizedBox(size)`
-/// smaller than 48dp (as done here and in `_Checkbox`), the OverflowBox's
-/// own size — and therefore its default `RenderBox.hitTest` entry point,
-/// which rejects any position outside its own `size` before ever calling
-/// `hitTestChildren` — ends up bounded by `size`, not by the 48dp passed
-/// to `min/maxWidth/Height`. The 48dp overflow is real for *painting* but
-/// not for *hit-testing*: taps land reliably up to `size/2` from centre,
-/// not the full 24dp this component's contract implies. A real fix needs
-/// an out-of-flow overlay (e.g. a Stack anchored above the whole list,
-/// positioned from each row's measured bounds) — a materially bigger
-/// change than this widget alone, out of scope here.
+/// Reserves a real `FmSpacing.tapTargetMinAndroid` (48dp) layout footprint
+/// — not just a same-size box wrapping an `OverflowBox` — with the smaller
+/// visual glyph centred inside, so the enclosing row's long-press drag
+/// detector (which sizes itself from this widget's layout footprint, see
+/// `FmListRow`'s `textAndGrip` region) actually gets a 48dp hit region
+/// rather than one bounded by the glyph's own visual size (FR-004, L-3).
+/// `_Checkbox` uses the same real-footprint pattern; an earlier
+/// `OverflowBox`-based version painted a 48dp area without it being
+/// hit-testable — `RenderBox.hitTest` rejects any position outside a
+/// widget's own reported size before ever calling `hitTestChildren`, so an
+/// `OverflowBox` nested in a smaller `SizedBox` never received off-glyph
+/// taps (see spec 010's `shopping_list_page_reorder_test.dart` T038).
 class FmRowDragGrip extends StatelessWidget {
   const FmRowDragGrip({required this.size, this.active = false, super.key});
 
@@ -443,19 +440,13 @@ class FmRowDragGrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: size,
-      height: size,
-      child: OverflowBox(
-        minWidth: FmSpacing.tapTargetMinAndroid,
-        minHeight: FmSpacing.tapTargetMinAndroid,
-        maxWidth: FmSpacing.tapTargetMinAndroid,
-        maxHeight: FmSpacing.tapTargetMinAndroid,
-        child: Center(
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: CustomPaint(painter: _SixDotPainter(active: active)),
-          ),
+      width: FmSpacing.tapTargetMinAndroid,
+      height: FmSpacing.tapTargetMinAndroid,
+      child: Center(
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: CustomPaint(painter: _SixDotPainter(active: active)),
         ),
       ),
     );

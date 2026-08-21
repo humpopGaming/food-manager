@@ -108,29 +108,17 @@ void main() {
     expect(find.text('Apples'), findsOneWidget);
   });
 
-  // T038 (FR-005/SC-002). NOTE — a real limitation was found while writing
-  // this test, recorded here rather than silently masked: `OverflowBox`
-  // reports its *own* size as whatever its parent's incoming constraint
-  // allows (`constraints.biggest`), so wrapping it in a `SizedBox(boxSize)`
-  // (as `_Checkbox`/`FmRowDragGrip` do) makes the OverflowBox itself — and
-  // therefore everything's hit-testing — bounded by `boxSize`, not by the
-  // 48dp passed to its `min/maxWidth/Height`. `RenderBox.hitTest`'s default
-  // entry point rejects any position outside a render object's own `size`
-  // before ever calling `hitTestChildren`, so the *painted* 48dp overflow
-  // is real but the *hit-testable* area empirically is not — confirmed by
-  // bisection (taps up to `boxSize/2` from centre toggle the item; taps
-  // beyond it do not, regardless of the 48dp OverflowBox constraints).
-  // FR-004/FR-005/SC-002's "guaranteed 48dp hit area, rows may stay under
-  // 48dp" combination is not achievable with this widget's current
-  // structure — genuinely fixing it needs an out-of-flow overlay (e.g. a
-  // Stack anchored above the whole list, sized from measured row bounds),
-  // which is a materially bigger change than "wrap in OverflowBox" (T010)
-  // and out of scope to attempt inside this task. Flagging for the owner;
-  // this test asserts the behaviour that *does* actually work today rather
-  // than the aspirational one.
+  // T038 (FR-005/SC-002). The checkbox's `GestureDetector` reserves a real
+  // 48dp layout footprint (see `_Checkbox` in list_row.dart) rather than a
+  // same-size box wrapped in an `OverflowBox` — that earlier approach
+  // painted a 48dp region without it being hit-testable, since
+  // `RenderBox.hitTest` bounds itself to a widget's own reported size
+  // before ever calling `hitTestChildren`. This test taps near the edge of
+  // the 48dp footprint, well outside the small visual glyph at
+  // `FmDensity.small`, to pin that the real fix works.
   testWidgets(
-      'tapping within the checkbox region at FmDensity.small still toggles '
-      'the item', (tester) async {
+      'tapping near the edge of the 48dp checkbox target at FmDensity.small '
+      'still toggles the item', (tester) async {
     late final AppServices services;
     late final ShoppingList list;
     await tester.runAsync(() async {
@@ -143,13 +131,16 @@ void main() {
 
     final Finder rowFinder = find.ancestor(of: find.text('Apples'), matching: find.byType(FmListRow));
     final Finder checkboxDetector = find.descendant(
-      of: find.descendant(of: rowFinder, matching: find.byType(OverflowBox)).first,
-      matching: find.byType(GestureDetector),
-    );
+      of: rowFinder,
+      matching: find.byWidgetPredicate((Widget w) => w is GestureDetector && w.onTap != null),
+    ).first;
     final Rect checkboxRect = tester.getRect(checkboxDetector);
     expect(checkboxRect.width, FmSpacing.tapTargetMinAndroid);
     expect(checkboxRect.height, FmSpacing.tapTargetMinAndroid);
-    await tester.tapAt(checkboxRect.center);
+
+    // Tap 2px inside the footprint's edge — well beyond the small visual
+    // glyph's own bounds, which the pre-fix widget could not register.
+    await tester.tapAt(checkboxRect.centerLeft + const Offset(2, 0));
     await tester.pump();
 
     // Checked off: leaves the active section, moves into the checked one.

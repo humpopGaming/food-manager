@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:food_manager/design/design.dart';
 import 'package:food_manager/design/list/list_row.dart' show FmRowDragGrip;
-import 'package:food_manager/design/list/reorderable_row_list.dart'
-    show FmRowDrag;
 
 Widget _wrap(Widget child) {
   return Directionality(textDirection: TextDirection.ltr, child: child);
@@ -170,37 +168,47 @@ void main() {
 
     // L-2
     testWidgets(
-        'the checkbox hit area is exactly tapTargetMinAndroid square via '
-        'OverflowBox, while the painted box stays checkboxSize, at small '
-        'density', (tester) async {
+        'the checkbox hit area is exactly tapTargetMinAndroid square and '
+        'actually hit-testable at that size, while the painted box stays '
+        'checkboxSize, at small density', (tester) async {
       await tester.pumpWidget(
         _wrap(
-          const FmListRow(
+          FmListRow(
             title: 'Milk',
             showCheckbox: true,
             density: FmDensity.small,
+            onToggle: (_) {},
           ),
         ),
       );
 
-      final OverflowBox overflow =
-          tester.widgetList<OverflowBox>(find.byType(OverflowBox)).first;
-      expect(overflow.minWidth, FmSpacing.tapTargetMinAndroid);
-      expect(overflow.minHeight, FmSpacing.tapTargetMinAndroid);
-      expect(overflow.maxWidth, FmSpacing.tapTargetMinAndroid);
-      expect(overflow.maxHeight, FmSpacing.tapTargetMinAndroid);
+      final Finder checkboxDetector = find.byWidgetPredicate(
+        (Widget w) => w is GestureDetector && w.onTap != null,
+      );
+      final Rect hitRect = tester.getRect(checkboxDetector);
+      expect(hitRect.width, FmSpacing.tapTargetMinAndroid);
+      expect(hitRect.height, FmSpacing.tapTargetMinAndroid);
 
-      final Size renderSize = tester.getSize(find.byType(OverflowBox).first);
+      // Tapping near the footprint's edge — well outside the small visual
+      // glyph — must still register (this is the actual hit-testable
+      // guarantee, not just a painted region).
+      await tester.tapAt(hitRect.centerLeft + const Offset(2, 0));
+      await tester.pump();
+
       final double checkboxSize =
           FmSpacing.itemRow[FmDensity.small]!.checkboxSize;
-      expect(renderSize.width, checkboxSize);
-      expect(renderSize.height, checkboxSize);
+      final Size decoratedSize = tester.getSize(
+        find.descendant(of: checkboxDetector, matching: find.byType(DecoratedBox)).first,
+      );
+      expect(decoratedSize.width, checkboxSize);
+      expect(decoratedSize.height, checkboxSize);
     });
 
     // L-3
     testWidgets(
-        'the grip hit area is tapTargetMinAndroid via OverflowBox while the '
-        'glyph stays gripSize, at small density', (tester) async {
+        'the grip hit area is tapTargetMinAndroid and actually hit-testable '
+        'at that size, while the glyph stays gripSize, at small density',
+        (tester) async {
       await tester.pumpWidget(
         _wrap(
           const FmListRow(
@@ -215,16 +223,14 @@ void main() {
           tester.widget<FmRowDragGrip>(find.byType(FmRowDragGrip));
       expect(grip.size, FmSpacing.itemRow[FmDensity.small]!.gripSize);
 
-      final OverflowBox gripOverflow = tester.widget<OverflowBox>(
-        find.descendant(
-          of: find.byType(FmRowDragGrip),
-          matching: find.byType(OverflowBox),
-        ),
-      );
-      expect(gripOverflow.minWidth, FmSpacing.tapTargetMinAndroid);
-      expect(gripOverflow.minHeight, FmSpacing.tapTargetMinAndroid);
-      expect(gripOverflow.maxWidth, FmSpacing.tapTargetMinAndroid);
-      expect(gripOverflow.maxHeight, FmSpacing.tapTargetMinAndroid);
+      final Rect gripRect = tester.getRect(find.byType(FmRowDragGrip));
+      expect(gripRect.width, FmSpacing.tapTargetMinAndroid);
+      expect(gripRect.height, FmSpacing.tapTargetMinAndroid);
+
+      final Size paintedSize =
+          tester.getSize(find.byType(CustomPaint).last);
+      expect(paintedSize.width, FmSpacing.itemRow[FmDensity.small]!.gripSize);
+      expect(paintedSize.height, FmSpacing.itemRow[FmDensity.small]!.gripSize);
     });
 
     // L-6

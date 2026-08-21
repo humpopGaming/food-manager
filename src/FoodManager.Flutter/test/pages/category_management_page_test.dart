@@ -40,8 +40,23 @@ void main() {
   });
 
   group('locked row', () {
+    // The drag grip's real 48dp hit-testable footprint (fixed post-analyze,
+    // see list_row.dart's `_Checkbox`/`FmRowDragGrip` header notes) makes
+    // each category row taller than before. With the default 800x600 test
+    // surface, the 10-category seed list's later rows (HOUSEHOLD,
+    // UNCATEGORIZED) fall outside `ListView.builder`'s cache extent and
+    // never get built. Use a tall surface so every seeded row is actually
+    // laid out, matching these tests' original assumption.
+    Future<void> useTallSurface(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 3000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
+
     testWidgets('the Uncategorised row renders FmRowLockedBadge and no grip',
         (tester) async {
+      await useTallSurface(tester);
       final AppServices services = AppServices();
       final ShoppingList list = await _seedList(tester, services);
       await pumpWithRealIO(
@@ -56,6 +71,7 @@ void main() {
 
     testWidgets('a long-press drag on the locked row does nothing',
         (tester) async {
+      await useTallSurface(tester);
       final AppServices services = AppServices();
       final ShoppingList list = await _seedList(tester, services);
       await pumpWithRealIO(
@@ -80,6 +96,7 @@ void main() {
     testWidgets(
         'dragging a category below Uncategorised clamps so Uncategorised '
         'always stays last', (tester) async {
+      await useTallSurface(tester);
       final AppServices services = AppServices();
       final ShoppingList list = await _seedList(tester, services);
       await pumpWithRealIO(
