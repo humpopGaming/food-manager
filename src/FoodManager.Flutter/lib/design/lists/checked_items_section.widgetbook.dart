@@ -41,8 +41,8 @@ class _CheckedSectionDemoState extends State<_CheckedSectionDemo> {
         ),
         if (_expanded) ...[
           const FmAutoDeleteNotice(),
-          const FmItemRow(name: 'Whole milk', qty: '2 L', checked: true),
-          const FmItemRow(name: 'Free range eggs', qty: '12', checked: true),
+          const FmListRow(title: 'Whole milk', qty: '2 L', showCheckbox: true, checked: true),
+          const FmListRow(title: 'Free range eggs', qty: '12', showCheckbox: true, checked: true),
         ],
       ],
     );

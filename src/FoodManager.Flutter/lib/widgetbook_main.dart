@@ -15,7 +15,6 @@ import 'design/lists/add_category_bar.widgetbook.dart' as add_category_bar;
 import 'design/lists/add_item_bar.widgetbook.dart' as add_item_bar;
 import 'design/lists/add_list_bar.widgetbook.dart' as add_list_bar;
 import 'design/lists/all_done_notice.widgetbook.dart' as all_done_notice;
-import 'design/lists/category_row.widgetbook.dart' as category_row;
 import 'design/lists/checked_items_section.widgetbook.dart'
     as checked_items_section;
 import 'design/lists/collaborators_sheet.widgetbook.dart'
@@ -26,7 +25,6 @@ import 'design/lists/edit_item_sheet.widgetbook.dart' as edit_item_sheet;
 import 'design/lists/join_shared_list_sheet.widgetbook.dart'
     as join_shared_list_sheet;
 import 'design/lists/list_actions_sheet.widgetbook.dart' as list_actions_sheet;
-import 'design/lists/list_row.widgetbook.dart' as list_row;
 import 'design/lists/lists_home_empty_state.widgetbook.dart'
     as lists_home_empty_state;
 import 'design/lists/share_list_sheet.widgetbook.dart' as share_list_sheet;
@@ -73,14 +71,12 @@ class FoodManagerWidgetbookApp extends StatelessWidget {
             add_item_bar.useCases,
             add_list_bar.useCases,
             all_done_notice.useCases,
-            category_row.useCases,
             checked_items_section.useCases,
             collaborators_sheet.useCases,
             edit_category_sheet.useCases,
             edit_item_sheet.useCases,
             join_shared_list_sheet.useCases,
             list_actions_sheet.useCases,
-            list_row.useCases,
             lists_home_empty_state.useCases,
             share_list_sheet.useCases,
             shopping_empty_state.useCases,

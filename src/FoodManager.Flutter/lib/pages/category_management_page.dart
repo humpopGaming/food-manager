@@ -160,7 +160,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: FmColors.canvas,
+      backgroundColor: context.fmColors.canvas,
       // Spec 010 FR-001/D9: a standard AppBar with an automatic back button
       // (no explicit `leading`), matching the shopping-list screen's
       // 'Manage categories' popup-menu entry that navigates here.
@@ -172,13 +172,13 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
             // AppBar rather than serving as the screen's own header.
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              decoration: const BoxDecoration(
-                color: FmColors.canvas,
+              decoration: BoxDecoration(
+                color: context.fmColors.canvas,
                 border: Border(
-                  bottom: BorderSide(color: FmColors.borderSubtle, width: 1),
+                  bottom: BorderSide(color: context.fmColors.borderSubtle, width: 1),
                 ),
               ),
-              child: const Align(
+              child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'DOUBLE-TAP TO EDIT',
@@ -186,7 +186,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.2,
-                    color: FmColors.textMuted,
+                    color: context.fmColors.textMuted,
                   ),
                 ),
               ),
@@ -210,13 +210,13 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   Widget _bodyForSize(ListItemSize itemSize) {
     if (_isLoading) {
-      return const Center(
-          child: CircularProgressIndicator(color: FmColors.green));
+      return Center(
+          child: CircularProgressIndicator(color: context.fmColors.green));
     }
     if (_categories.isEmpty) {
-      return const Center(
+      return Center(
           child: Text('No categories found.',
-              style: TextStyle(color: FmColors.textMuted)));
+              style: TextStyle(color: context.fmColors.textMuted)));
     }
     return FmReorderableRowList(
       itemCount: _categories.length,
@@ -237,7 +237,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       key: key,
       direction: locked ? DismissDirection.none : DismissDirection.endToStart,
       background: Container(
-        color: FmColors.red,
+        color: context.fmColors.red,
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: const Text('✕',
@@ -265,15 +265,15 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       decoration: BoxDecoration(
-          color: FmColors.surfaceCard,
-          border: Border.all(color: FmColors.border)),
+          color: context.fmColors.surfaceCard,
+          border: Border.all(color: context.fmColors.border)),
       child: Row(
         children: <Widget>[
-          const Text('✦', style: TextStyle(color: FmColors.green)),
+          Text('✦', style: TextStyle(color: context.fmColors.green)),
           const SizedBox(width: 10),
           Expanded(
               child: Text(message,
-                  style: const TextStyle(color: FmColors.textPrimary))),
+                  style: TextStyle(color: context.fmColors.textPrimary))),
         ],
       ),
     );
@@ -283,9 +283,9 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     final bool canAdd = _addController.text.trim().isNotEmpty;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(
-        color: FmColors.canvas,
-        border: Border(top: BorderSide(color: FmColors.border, width: 1)),
+      decoration: BoxDecoration(
+        color: context.fmColors.canvas,
+        border: Border(top: BorderSide(color: context.fmColors.border, width: 1)),
       ),
       child: Row(
         children: <Widget>[
@@ -295,19 +295,19 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
-                  border: Border.all(color: FmColors.border),
-                  color: FmColors.surfaceCard),
+                  border: Border.all(color: context.fmColors.border),
+                  color: context.fmColors.surfaceCard),
               child: TextField(
                 controller: _addController,
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _commitAdd(),
                 textInputAction: TextInputAction.done,
                 style: const TextStyle(color: Colors.white, fontSize: 15),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
                   hintText: 'Add a category…',
-                  hintStyle: TextStyle(color: FmColors.textFaint),
+                  hintStyle: TextStyle(color: context.fmColors.textFaint),
                 ),
               ),
             ),
@@ -322,11 +322,12 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: canAdd ? FmColors.green : FmColors.greenMuted,
+                color: canAdd ? context.fmColors.green : context.fmColors.greenMuted,
                 borderRadius: BorderRadius.circular(9999),
               ),
-              child: const CustomPaint(
-                  size: Size(22, 22), painter: _PlusIconPainter()),
+              child: CustomPaint(
+                  size: const Size(22, 22),
+                  painter: _PlusIconPainter(color: context.fmColors.checkGlyph)),
             ),
           ),
         ],
@@ -338,12 +339,14 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 /// Two-stroke plus glyph matching the shopping-list add button: 22x22,
 /// stroke #181a20, stroke-width 2.4, round caps/joins.
 class _PlusIconPainter extends CustomPainter {
-  const _PlusIconPainter();
+  const _PlusIconPainter({required this.color});
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final Paint paint = Paint()
-      ..color = FmColors.checkGlyph
+      ..color = color
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
@@ -354,5 +357,6 @@ class _PlusIconPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _PlusIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

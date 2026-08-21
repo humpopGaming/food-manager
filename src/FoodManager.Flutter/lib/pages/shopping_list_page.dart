@@ -738,13 +738,13 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return FmRowDisplacement(
         key: const ValueKey<String>('checked-notice'),
         drag: drag,
-        child: const DecoratedBox(
+        child: DecoratedBox(
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: FmColors.borderSubtle, width: 1)),
+            border: Border(bottom: BorderSide(color: context.fmColors.borderSubtle, width: 1)),
           ),
           child: Padding(
-            padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
-            child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: FmColors.textFaint)),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: context.fmColors.textFaint)),
           ),
         ),
       );
@@ -756,10 +756,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return FmRowDisplacement(
         key: const ValueKey<String>('empty-notice'),
         drag: drag,
-        child: const Padding(
-          padding: EdgeInsets.fromLTRB(16, 20, 16, 20),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
           child: Center(
-            child: Text("Everything's grabbed.", style: TextStyle(fontSize: 14, color: FmColors.textMuted)),
+            child: Text("Everything's grabbed.", style: TextStyle(fontSize: 14, color: context.fmColors.textMuted)),
           ),
         ),
       );
@@ -774,8 +774,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   Widget _itemRow(ShoppingItem item, FmRowDrag drag, FmDensity density, {required Key key}) {
     return Dismissible(
       key: key,
-      background: _swipeBackground(alignEnd: false, color: FmColors.green, symbol: '✓'),
-      secondaryBackground: _swipeBackground(alignEnd: true, color: FmColors.red, symbol: '✕'),
+      background: _swipeBackground(alignEnd: false, color: context.fmColors.green, symbol: '✓'),
+      secondaryBackground: _swipeBackground(alignEnd: true, color: context.fmColors.red, symbol: '✕'),
       confirmDismiss: (DismissDirection direction) async {
         if (direction == DismissDirection.startToEnd) {
           await _togglePurchased(item);
@@ -822,9 +822,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return GestureDetector(
       onTap: () => setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
       child: Container(
-        decoration: const BoxDecoration(
-          color: FmColors.canvas,
-          border: Border(bottom: BorderSide(color: FmColors.borderSubtle, width: 1)),
+        decoration: BoxDecoration(
+          color: context.fmColors.canvas,
+          border: Border(bottom: BorderSide(color: context.fmColors.borderSubtle, width: 1)),
         ),
         padding: const EdgeInsets.all(16),
         child: Center(
@@ -833,10 +833,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             children: <Widget>[
               Text(
                 '($_checkedCount) ${_checkedSectionExpanded ? 'Hide' : 'Show'} checked items',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FmColors.textSecondary),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: context.fmColors.textSecondary),
               ),
               const SizedBox(width: 6),
-              Text(_checkedSectionExpanded ? '˄' : '˅', style: const TextStyle(color: FmColors.textSecondary)),
+              Text(_checkedSectionExpanded ? '˄' : '˅', style: TextStyle(color: context.fmColors.textSecondary)),
             ],
           ),
         ),
@@ -853,7 +853,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return Dismissible(
       key: key,
       direction: DismissDirection.endToStart,
-      background: _swipeBackground(alignEnd: true, color: FmColors.red, symbol: '✕'),
+      background: _swipeBackground(alignEnd: true, color: context.fmColors.red, symbol: '✕'),
       onDismissed: (_) => _deleteItem(item),
       child: FmListRow(
         title: item.name,

@@ -34,10 +34,7 @@ class _PreviewApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: FmColors.canvas,
-      ),
+      theme: FmAppTheme.dark(),
       home: const _PreviewShell(),
     );
   }
@@ -58,12 +55,12 @@ class _PreviewShellState extends State<_PreviewShell> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: FmColors.canvas,
+        backgroundColor: context.fmColors.canvas,
         appBar: AppBar(
-          backgroundColor: FmColors.canvas,
-          title: const Text(
+          backgroundColor: context.fmColors.canvas,
+          title: Text(
             'FmListRow / FmReorderableRowList preview',
-            style: TextStyle(color: FmColors.textPrimary),
+            style: TextStyle(color: context.fmColors.textPrimary),
           ),
           bottom: const TabBar(
             tabs: [
@@ -83,7 +80,7 @@ class _PreviewShellState extends State<_PreviewShell> {
                 child: Center(
                   child: Text(
                     'density: ${_density.name}',
-                    style: const TextStyle(color: FmColors.textSecondary),
+                    style: TextStyle(color: context.fmColors.textSecondary),
                   ),
                 ),
               ),

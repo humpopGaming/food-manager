@@ -185,7 +185,7 @@ class FmListRow extends StatelessWidget {
     final bool hasTitleTap = onTitleTap != null || onTitleDoubleTap != null;
 
     final Color background =
-        drag.lifted ? FmColors.border : FmColors.canvas;
+        drag.lifted ? context.fmColors.border : context.fmColors.canvas;
     // Locked rows (the "Uncategorised" category) keep a dim, non-active
     // left-border accent — distinct from both the green "active/draggable"
     // and transparent "checked" states — matching the pre-unification
@@ -194,10 +194,10 @@ class FmListRow extends StatelessWidget {
     // missing, so locked rows silently got the same green accent as active
     // rows).
     final Color leftBorderColor = drag.lifted
-        ? FmColors.green
+        ? context.fmColors.green
         : (trailing == FmRowTrailing.locked
-            ? FmColors.textFaint
-            : (checked ? const Color(0x00000000) : FmColors.green));
+            ? context.fmColors.textFaint
+            : (checked ? const Color(0x00000000) : context.fmColors.green));
     final double translateY =
         drag.lifted ? drag.liftDy : (drag.reorderActive ? drag.displacement : 0);
     final double scale = drag.lifted ? FmDrag.liftScale : 1.0;
@@ -256,11 +256,11 @@ class FmListRow extends StatelessWidget {
                 child: Text(
                   displayTitle,
                   style: titleTextStyle.copyWith(
-                    color: checked ? FmColors.textMuted : FmColors.textPrimary,
+                    color: checked ? context.fmColors.textMuted : context.fmColors.textPrimary,
                     decoration: (checked || struck)
                         ? TextDecoration.lineThrough
                         : TextDecoration.none,
-                    decorationColor: FmColors.green,
+                    decorationColor: context.fmColors.green,
                     decorationThickness: 2,
                   ),
                   maxLines: 1,
@@ -272,7 +272,7 @@ class FmListRow extends StatelessWidget {
                 Text(
                   qty!,
                   style: FmTypography.qty(density).copyWith(
-                    color: checked ? FmColors.textFaint : FmColors.textMuted,
+                    color: checked ? context.fmColors.textFaint : context.fmColors.textMuted,
                   ),
                 ),
               ],
@@ -285,7 +285,7 @@ class FmListRow extends StatelessWidget {
                 note!,
                 style: FmTypography.itemNote(density).copyWith(
                   color:
-                      checked ? FmColors.noteCheckedDim : FmColors.textMuted,
+                      checked ? context.fmColors.noteCheckedDim : context.fmColors.textMuted,
                 ),
               ),
             ),
@@ -339,7 +339,7 @@ class FmListRow extends StatelessWidget {
         border: Border(
           left: BorderSide(color: leftBorderColor, width: FmBorderWidth.active),
           bottom: BorderSide(
-            color: FmColors.borderSubtle,
+            color: context.fmColors.borderSubtle,
             width: FmBorderWidth.divider,
           ),
         ),
@@ -395,9 +395,9 @@ class _Checkbox extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget visual = DecoratedBox(
       decoration: BoxDecoration(
-        color: checked ? FmColors.green : const Color(0x00000000),
+        color: checked ? context.fmColors.green : const Color(0x00000000),
         border: Border.all(
-          color: checked ? FmColors.green : FmColors.checkboxIdleBorder,
+          color: checked ? context.fmColors.green : context.fmColors.checkboxIdleBorder,
           width: FmBorderWidth.checkbox,
         ),
       ),
@@ -410,7 +410,10 @@ class _Checkbox extends StatelessWidget {
                   width: iconSize,
                   height: iconSize,
                   child: CustomPaint(
-                    painter: _CheckmarkPainter(renderedSize: iconSize),
+                    painter: _CheckmarkPainter(
+                      renderedSize: iconSize,
+                      color: context.fmColors.checkGlyph,
+                    ),
                   ),
                 ),
               )
@@ -436,14 +439,15 @@ class _Checkbox extends StatelessWidget {
 }
 
 class _CheckmarkPainter extends CustomPainter {
-  const _CheckmarkPainter({required this.renderedSize});
+  const _CheckmarkPainter({required this.renderedSize, required this.color});
 
   final double renderedSize;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = FmColors.checkGlyph
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = FmBorderWidth.checkGlyphStrokeAt24 * renderedSize / 24
       ..strokeCap = StrokeCap.round
@@ -458,7 +462,7 @@ class _CheckmarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CheckmarkPainter oldDelegate) =>
-      oldDelegate.renderedSize != renderedSize;
+      oldDelegate.renderedSize != renderedSize || oldDelegate.color != color;
 }
 
 /// Not exported from `design.dart` — this isn't an independent design
@@ -495,7 +499,11 @@ class FmRowDragGrip extends StatelessWidget {
         child: SizedBox(
           width: size,
           height: size,
-          child: CustomPaint(painter: _SixDotPainter(active: active)),
+          child: CustomPaint(
+            painter: _SixDotPainter(
+              color: active ? context.fmColors.green : context.fmColors.textDisabled,
+            ),
+          ),
         ),
       ),
     );
@@ -503,14 +511,14 @@ class FmRowDragGrip extends StatelessWidget {
 }
 
 class _SixDotPainter extends CustomPainter {
-  const _SixDotPainter({required this.active});
+  const _SixDotPainter({required this.color});
 
-  final bool active;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = active ? FmColors.green : FmColors.textDisabled
+      ..color = color
       ..style = PaintingStyle.fill;
     // circle cx/cy 9,15 x 6,12,18 in a 24x24 viewBox; r=1.6.
     final double r = size.shortestSide * (1.6 / 24);
@@ -529,14 +537,14 @@ class _SixDotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SixDotPainter oldDelegate) =>
-      oldDelegate.active != active;
+      oldDelegate.color != color;
 }
 
 /// Static status indicator shown in place of the grip on a locked row (the
 /// category-management screen's "Uncategorised" row) — a rectangular tag
 /// with a padlock glyph and label. Moved here from
 /// `category_management_page.dart` (spec 010) and restyled onto
-/// `FmColors.surfaceLocked`/`FmColors.border`/`FmColors.textFaint` (no
+/// `context.fmColors.surfaceLocked`/`context.fmColors.border`/`context.fmColors.textFaint` (no
 /// `AppColors`). Exported from `design.dart` (unlike the private-but-named
 /// [FmRowDragGrip]) since it is conceptually part of this row's public
 /// surface, even though it is only ever reached via [FmRowTrailing.locked].
@@ -548,22 +556,26 @@ class FmRowLockedBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: FmColors.surfaceLocked,
-        border: Border.all(color: FmColors.border),
+        color: context.fmColors.surfaceLocked,
+        border: Border.all(color: context.fmColors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
-        children: const <Widget>[
-          SizedBox(width: 12, height: 12, child: CustomPaint(painter: _PadlockPainter())),
-          SizedBox(width: 5),
+        children: <Widget>[
+          SizedBox(
+            width: 12,
+            height: 12,
+            child: CustomPaint(painter: _PadlockPainter(color: context.fmColors.textFaint)),
+          ),
+          const SizedBox(width: 5),
           Text(
             'LOCKED',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.bold,
               letterSpacing: 0.8,
-              color: FmColors.textFaint,
+              color: context.fmColors.textFaint,
             ),
           ),
         ],
@@ -572,16 +584,18 @@ class FmRowLockedBadge extends StatelessWidget {
   }
 }
 
-/// 12x12 padlock outline (shackle arc + body rect), stroke `FmColors.textFaint`
+/// 12x12 padlock outline (shackle arc + body rect), stroke `context.fmColors.textFaint`
 /// width 2 — ported as-is from `category_management_page.dart`'s
 /// `_PadlockPainter`.
 class _PadlockPainter extends CustomPainter {
-  const _PadlockPainter();
+  const _PadlockPainter({required this.color});
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final Paint paint = Paint()
-      ..color = FmColors.textFaint
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
@@ -596,5 +610,6 @@ class _PadlockPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _PadlockPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

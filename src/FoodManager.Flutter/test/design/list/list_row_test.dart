@@ -6,6 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
 import 'package:food_manager/design/list/list_row.dart' show FmRowDragGrip;
 
+// `_wrap` below provides no `Theme`, so `context.fmColors` inside FmListRow
+// always falls back to this same default (see `FmColorSchemeContext.fmColors`
+// in tokens/colors.dart) — assert against it directly rather than a removed
+// static `FmColors` class.
+const FmColorScheme _colors = FmColorScheme.dark();
+
 Widget _wrap(Widget child) {
   return Directionality(textDirection: TextDirection.ltr, child: child);
 }
@@ -32,18 +38,18 @@ void main() {
 
       final Text nameText = _findText(tester, 'Whole milk');
       expect(nameText.style!.decoration, TextDecoration.none);
-      expect(nameText.style!.color, FmColors.textPrimary);
+      expect(nameText.style!.color, _colors.textPrimary);
       expect(find.text('Not 2%'), findsOneWidget);
 
       final Text qtyText = _findText(tester, '2 L');
-      expect(qtyText.style!.color, FmColors.textMuted);
+      expect(qtyText.style!.color, _colors.textMuted);
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),
       );
       final BoxDecoration decoration = animated.decoration! as BoxDecoration;
-      expect((decoration.border! as Border).left.color, FmColors.green);
-      expect(decoration.color, FmColors.canvas);
+      expect((decoration.border! as Border).left.color, _colors.green);
+      expect(decoration.color, _colors.canvas);
 
       expect(find.byType(FmRowDragGrip), findsOneWidget);
     });
@@ -67,14 +73,14 @@ void main() {
 
       final Text nameText = _findText(tester, 'Sourdough bread');
       expect(nameText.style!.decoration, TextDecoration.lineThrough);
-      expect(nameText.style!.decorationColor, FmColors.green);
-      expect(nameText.style!.color, FmColors.textMuted);
+      expect(nameText.style!.decorationColor, _colors.green);
+      expect(nameText.style!.color, _colors.textMuted);
 
       final Text qtyText = _findText(tester, '1');
-      expect(qtyText.style!.color, FmColors.textFaint);
+      expect(qtyText.style!.color, _colors.textFaint);
 
       final Text noteText = _findText(tester, 'Fresh');
-      expect(noteText.style!.color, FmColors.noteCheckedDim);
+      expect(noteText.style!.color, _colors.noteCheckedDim);
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),
@@ -244,7 +250,7 @@ void main() {
 
       final Text nameText = _findText(tester, 'Milk');
       expect(nameText.style!.decoration, TextDecoration.lineThrough);
-      expect(nameText.style!.color, FmColors.textPrimary);
+      expect(nameText.style!.color, _colors.textPrimary);
     });
 
     // L-12
@@ -415,9 +421,9 @@ void main() {
         find.byType(AnimatedContainer),
       );
       final BoxDecoration decoration = animated.decoration! as BoxDecoration;
-      expect(decoration.color, FmColors.border);
+      expect(decoration.color, _colors.border);
       expect(decoration.boxShadow, isNotNull);
-      expect((decoration.border! as Border).left.color, FmColors.green);
+      expect((decoration.border! as Border).left.color, _colors.green);
       expect(animated.duration, Duration.zero);
 
       final Matrix4 transform = animated.transform!;
