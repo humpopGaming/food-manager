@@ -81,6 +81,89 @@ void main() {
       expect(calls, [(1, 4)]);
     });
 
+    // Investigated for spec 010 review round 1, Finding 1: the review
+    // hypothesized that the lifted origin row's own RenderBox is translated
+    // every frame to track the pointer (via `translateY == liftDy` on
+    // `FmListRow`'s `AnimatedContainer.transform`), so `_resolveTarget`'s
+    // ascending scan would hit the origin's own self-tracking bounds before
+    // reaching a real row further down, permanently pinning the target at
+    // the origin on downward drags.
+    //
+    // This does NOT reproduce. Verified directly (temporary `print`
+    // instrumentation in `_resolveTarget`, since removed) against the real
+    // `FmListRow`/`Dismissible` production wrapping: a lifted row's
+    // `RenderBox.localToGlobal(Offset.zero)` stays fixed at its original
+    // layout slot for the whole drag and never reflects `liftDy`. This is a
+    // structural guarantee of Flutter's render tree, not an accident of
+    // this code: `RenderObject.getTransformTo`/`localToGlobal` composes
+    // only *ancestor* `applyPaintTransform` calls on the path from a box up
+    // to the root — a `Transform`'s own matrix is applied to how its
+    // children are positioned/painted, never to the `Transform` render
+    // object's own reported frame within its parent. Since `AnimatedContainer`
+    // (and, in production, `Dismissible`) is itself the render object bound
+    // to each row's `GlobalKey`, its own `transform` can never move its own
+    // `localToGlobal` result — so there is no self-tracking box to collide
+    // with. This test (using a dedicated harness that applies
+    // `Transform.translate(liftDy)` to the lifted row, matching production)
+    // passes unmodified: drag several small per-frame moves downward past
+    // multiple rows and confirm the target still advances past the origin.
+    // Kept as a regression/coverage addition — the existing suite's shared
+    // `_harness` never wires any transform for the lifted row at all, so it
+    // couldn't have caught a real version of this bug either way.
+    testWidgets(
+        'downward drag driven by many small per-frame updates resolves '
+        'past the origin row, not stuck at it', (tester) async {
+      final List<(int, int)> calls = [];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 800,
+              height: 400,
+              child: FmReorderableRowList(
+                itemCount: 8,
+                onReorder: (o, n) => calls.add((o, n)),
+                itemBuilder: (BuildContext context, int index, FmRowDrag drag) {
+                  final double translateY = drag.lifted ? drag.liftDy : 0;
+                  return Transform.translate(
+                    offset: Offset(0, translateY),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onLongPressStart: drag.onDragStart,
+                      onLongPressMoveUpdate: drag.onDragUpdate,
+                      onLongPressEnd: drag.onDragEnd,
+                      onLongPressCancel: drag.onDragCancel,
+                      child: SizedBox(
+                        height: _rowHeight,
+                        width: double.infinity,
+                        child: Center(child: Text('row-$index')),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final TestGesture gesture =
+          await tester.startGesture(tester.getCenter(find.text('row-1')));
+      await tester.pump(kLongPressTimeout + kPressTimeout);
+      // row-1 center is at y=90. 10 small moves of 15px each (150px total)
+      // land the pointer at y=240, inside row-4's band [240, 300) —
+      // three rows past the origin.
+      for (int i = 0; i < 10; i++) {
+        await gesture.moveBy(const Offset(0, 15));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pump();
+
+      expect(calls, [(1, 5)]);
+    });
+
     // C-4
     testWidgets('C-4: release at the origin index emits no onReorder',
         (tester) async {

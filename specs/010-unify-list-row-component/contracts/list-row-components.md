@@ -53,8 +53,8 @@ enum FmRowTrailing { grip, locked, none }
 | # | Given | Then |
 |---|---|---|
 | L-1 | `showCheckbox: false` | no checkbox is rendered and the title occupies the leading edge |
-| L-2 | `showCheckbox: true` | the checkbox's hit area is exactly `FmSpacing.tapTargetMinAndroid` square via `OverflowBox`, while its painted box stays `FmSpacing.itemRow[density].checkboxSize` |
-| L-3 | `trailing: grip` | `FmRowDragGrip` renders at `sz.gripSize` inside an `OverflowBox` forcing a `FmSpacing.tapTargetMinAndroid` hit area |
+| L-2 | `showCheckbox: true` | the checkbox reserves a real `FmSpacing.tapTargetMinAndroid` square layout footprint (a `SizedBox`, not an `OverflowBox`), with the smaller `FmSpacing.itemRow[density].checkboxSize` visual glyph centred inside via `Center` — this makes the full 48dp area hit-testable, since `RenderBox.hitTest` bounds itself to a widget's own reported size before ever calling `hitTestChildren`, so an `OverflowBox` nested in a smaller `SizedBox` paints a larger area without any of it being hit-testable |
+| L-3 | `trailing: grip` | `FmRowDragGrip` renders at `sz.gripSize` inside the same real `FmSpacing.tapTargetMinAndroid` footprint (a `SizedBox` + `Center`, not an `OverflowBox`), for the same hit-testability reason as L-2 |
 | L-4 | `trailing: locked` | `FmRowLockedBadge` renders; **no** grip; drag callbacks are ignored |
 | L-5 | `checked: true` | name struck through in `FmColors.green` (2 px), qty/note dimmed, left border transparent, **grip suppressed and drag disabled regardless of `trailing`/`drag`** |
 | L-6 | `struck: true, checked: false` | name struck through, colours stay the unchecked palette |
