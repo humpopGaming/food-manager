@@ -1,0 +1,202 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/category.dart';
+import 'package:food_manager/services/category_matcher.dart';
+
+/// A trivially-normalized 2D-in-384-slots-style vector for tests: real
+/// vectors are 384-dim and L2-normalized, but the matcher only ever sums
+/// componentwise, so short hand-built vectors (already unit length) exercise
+/// every rule exactly the same way.
+List<double> _v(double x, double y) => <double>[x, y];
+
+Neighbor _n(String categoryId, List<double> embedding, NeighborSource source) =>
+    Neighbor(categoryId: categoryId, embedding: embedding, source: source);
+
+void main() {
+  group('matchCategory', () {
+    test('empty item embedding returns Uncategorized', () {
+      final CategoryMatch match = matchCategory(
+        itemEmbedding: <double>[],
+        pool: <Neighbor>[_n('dairy', _v(1, 0), NeighborSource.categoryName)],
+      );
+      expect(match.categoryId, kUncategorizedId);
+      expect(match.score, 0);
+      expect(match.topSimilarity, 0);
+    });
+
+    test('empty pool returns Uncategorized', () {
+      final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[]);
+      expect(match.categoryId, kUncategorizedId);
+    });
+
+    test('neighbours with sim <= 0 are pruned', () {
+      // Orthogonal (sim 0) and opposite (sim -1) neighbours must never win.
+      final CategoryMatch match = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[
+          _n('orthogonal', _v(0, 1), NeighborSource.categoryName),
+          _n('opposite', _v(-1, 0), NeighborSource.categoryName),
+        ],
+      );
+      expect(match.categoryId, kUncategorizedId);
+    });
+
+    test('only the top k=5 neighbours contribute, across the whole pool', () {
+      // Six neighbours in the same category with descending similarity;
+      // with k=5 the 6th (weakest) contribution must not affect the score.
+      final List<Neighbor> pool = <Neighbor>[
+        _n('a', _v(1.0, 0.0), NeighborSource.categoryName),
+        _n('a', _v(0.99, 0.01), NeighborSource.categoryName),
+        _n('a', _v(0.98, 0.02), NeighborSource.categoryName),
+        _n('a', _v(0.97, 0.03), NeighborSource.categoryName),
+        _n('a', _v(0.96, 0.04), NeighborSource.categoryName),
+        _n('a', _v(0.50, 0.50), NeighborSource.categoryName), // 6th — excluded by k=5
+      ];
+      final CategoryMatch withSixth = matchCategory(itemEmbedding: _v(1, 0), pool: pool, k: 5);
+      final CategoryMatch withoutSixth =
+          matchCategory(itemEmbedding: _v(1, 0), pool: pool.sublist(0, 5), k: 5);
+      expect(withSixth.score, closeTo(withoutSixth.score, 1e-9));
+    });
+
+    test('score accumulates sim * weight over the selected neighbours', () {
+      // Two neighbours of the same category, both same weight (categoryName=0.5):
+      // score should be sum of (sim * 0.5) for each.
+      final CategoryMatch match = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[
+          _n('a', _v(1, 0), NeighborSource.categoryName), // sim 1.0
+          _n('a', _v(0.6, 0.8), NeighborSource.categoryName), // sim 0.6
+        ],
+      );
+      expect(match.categoryId, 'a');
+      expect(match.score, closeTo(1.0 * 0.5 + 0.6 * 0.5, 1e-9));
+    });
+
+    test('weight ordering: correction (1.0) beats seed (0.7) beats categoryName (0.5) at equal sim', () {
+      final CategoryMatch match = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[
+          _n('nameCat', _v(1, 0), NeighborSource.categoryName),
+          _n('seedCat', _v(1, 0), NeighborSource.seed),
+          _n('correctionCat', _v(1, 0), NeighborSource.correction),
+        ],
+      );
+      expect(match.categoryId, 'correctionCat');
+    });
+
+    test('threshold gates on the winners best raw cosine, not the weighted sum', () {
+      // Five weak (0.4-cosine) categoryName neighbours for "weak" sum to
+      // 5 * 0.4 * 0.5 = 1.0 in weighted score, comfortably above 0.35 — but
+      // each individual sim (0.4) *is* above 0.35, so this should still win
+      // (sanity: gate uses raw sim of best neighbour, which is 0.4 >= 0.35).
+      final CategoryMatch above = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: List<Neighbor>.generate(5, (_) => _n('weak', _v(0.4, _sqrt1m(0.4)), NeighborSource.categoryName)),
+      );
+      expect(above.categoryId, 'weak');
+
+      // A single strong (0.9) neighbour on its own beats threshold with a
+      // small weighted score (0.9*0.5=0.45); a lower-threshold sanity check
+      // that gating truly reads raw sim, not accumulated score, by using a
+      // below-threshold neighbour whose accumulated weighted score would
+      // still exceed 0.35 only if incorrectly gated on weighted-sum: use 5
+      // neighbours at raw sim 0.34 (< 0.35 threshold) each — weighted sum
+      // would be 5*0.34*0.5=0.85 > 0.35, but raw sim 0.34 < 0.35 so the
+      // category must be rejected as Uncategorized.
+      final CategoryMatch below = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: List<Neighbor>.generate(5, (_) => _n('weak', _v(0.34, _sqrt1m(0.34)), NeighborSource.categoryName)),
+      );
+      expect(below.categoryId, kUncategorizedId);
+    });
+
+    test('sub-0.35 winner falls back to Uncategorized', () {
+      final CategoryMatch match = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[_n('a', _v(0.2, _sqrt1m(0.2)), NeighborSource.categoryName)],
+      );
+      expect(match.categoryId, kUncategorizedId);
+      expect(match.score, 0);
+      expect(match.topSimilarity, 0);
+    });
+
+    test('result is deterministic under pool reordering', () {
+      final List<Neighbor> pool = <Neighbor>[
+        _n('a', _v(0.9, _sqrt1m(0.9)), NeighborSource.correction),
+        _n('b', _v(0.95, _sqrt1m(0.95)), NeighborSource.seed),
+        _n('c', _v(0.5, _sqrt1m(0.5)), NeighborSource.categoryName),
+      ];
+      final CategoryMatch forward = matchCategory(itemEmbedding: _v(1, 0), pool: pool);
+      final CategoryMatch reversed = matchCategory(itemEmbedding: _v(1, 0), pool: pool.reversed.toList());
+      expect(forward.categoryId, reversed.categoryId);
+      expect(forward.score, closeTo(reversed.score, 1e-9));
+    });
+
+    test('tie-break: highest raw sim among winner contributors, then categoryId ascending', () {
+      // Two categories, equal accumulated score (both single neighbour,
+      // same weight source), but different raw sim -> higher sim wins.
+      final CategoryMatch bySim = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[
+          _n('zzz', _v(0.9, _sqrt1m(0.9)), NeighborSource.categoryName),
+          _n('aaa', _v(0.5, _sqrt1m(0.5)), NeighborSource.categoryName),
+        ],
+        k: 1,
+      );
+      expect(bySim.categoryId, 'zzz');
+
+      // Exactly equal raw sim and equal score -> categoryId ascending.
+      final CategoryMatch byId = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[
+          _n('zzz', _v(0.9, _sqrt1m(0.9)), NeighborSource.categoryName),
+          _n('aaa', _v(0.9, _sqrt1m(0.9)), NeighborSource.categoryName),
+        ],
+      );
+      expect(byId.categoryId, 'aaa');
+    });
+
+    test('short/mismatched-length vectors do not throw', () {
+      expect(
+        () => matchCategory(
+          itemEmbedding: <double>[1, 0, 0],
+          pool: <Neighbor>[_n('a', <double>[1, 0], NeighborSource.categoryName)],
+        ),
+        returnsNormally,
+      );
+    });
+
+    test('k and threshold parameters are honoured explicitly', () {
+      final CategoryMatch match = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[_n('a', _v(0.5, _sqrt1m(0.5)), NeighborSource.categoryName)],
+        threshold: 0.9,
+      );
+      expect(match.categoryId, kUncategorizedId); // 0.5 < custom threshold 0.9
+    });
+  });
+
+  group('Neighbor weight', () {
+    test('weight is derived from source, never settable directly', () {
+      expect(_n('a', _v(1, 0), NeighborSource.correction).weight, kCorrectionWeight);
+      expect(_n('a', _v(1, 0), NeighborSource.seed).weight, kSeedWeight);
+      expect(_n('a', _v(1, 0), NeighborSource.categoryName).weight, kCategoryNameWeight);
+      expect(kCorrectionWeight, greaterThan(kSeedWeight));
+      expect(kSeedWeight, greaterThan(kCategoryNameWeight));
+    });
+  });
+}
+
+double _sqrt1m(double x) {
+  // sqrt(1 - x^2), so (x, _sqrt1m(x)) is unit length — makes cosine sim of
+  // itemEmbedding=(1,0) against (x, sqrt(1-x^2)) exactly x.
+  final double v = 1 - x * x;
+  return v <= 0 ? 0 : _sqrtApprox(v);
+}
+
+double _sqrtApprox(double v) {
+  double guess = v;
+  for (int i = 0; i < 30; i++) {
+    guess = 0.5 * (guess + v / guess);
+  }
+  return guess;
+}
