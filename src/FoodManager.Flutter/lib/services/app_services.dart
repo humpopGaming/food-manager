@@ -23,24 +23,32 @@ import 'shopping_list_repository.dart';
 /// constructor injection) without pulling in a state-management package for
 /// what is otherwise just a handful of long-lived services.
 class AppServices {
-  /// [googleSignInService]/[householdRepository] are overridable purely for
-  /// tests (e.g. injecting a fake Google identity or a test HTTP server for
-  /// the Alexa account-linking endpoints, spec 007) — every real call site
-  /// (`main.dart`) uses the no-arg constructor and gets the real services.
-  AppServices({GoogleSignInService? googleSignInService, HouseholdRepository? householdRepositoryOverride})
-      : listRepository = ListRepository(),
+  /// [googleSignInService]/[householdRepository]/[embedder] are overridable
+  /// purely for tests (e.g. injecting a fake Google identity, a test HTTP
+  /// server for the Alexa account-linking endpoints (spec 007), or a fake
+  /// Embedder so a widget test exercising drag/drop or list CRUD doesn't pay
+  /// the real ONNX isolate's cold-load cost for a correction-recording path
+  /// it isn't testing) — every real call site (`main.dart`) uses the no-arg
+  /// constructor and gets the real services.
+  AppServices({
+    GoogleSignInService? googleSignInService,
+    HouseholdRepository? householdRepositoryOverride,
+    Embedder? embedder,
+  })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
-        correctionService = CorrectionService(),
-        _embedder = Embedder(),
+        _embedder = embedder ?? Embedder(),
         outboxRepository = OutboxRepository(),
         googleSignInService = googleSignInService ?? GoogleSignInService() {
+    // _embedder must be constructed before correctionService, and
+    // AiCategorizationService after both (research.md §9).
+    correctionService = CorrectionService(_embedder);
     categoryRepository = CategoryRepository(listRepository);
     householdRepository = householdRepositoryOverride ??
         HouseholdRepository(
           listRepository: listRepository,
           categoryRepository: categoryRepository,
         );
-    aiCategorizationService = AiCategorizationService(_embedder);
+    aiCategorizationService = AiCategorizationService(_embedder, correctionService: correctionService);
     errorReportingService = ErrorReportingService(
       outboxRepository: outboxRepository,
       eventsClient: EventsClient(baseUrl: apiBaseUrl),
@@ -80,7 +88,7 @@ class AppServices {
   final ListRepository listRepository;
   late final CategoryRepository categoryRepository;
   final SettingsService settingsService;
-  final CorrectionService correctionService;
+  late final CorrectionService correctionService;
   final Embedder _embedder;
   late final AiCategorizationService aiCategorizationService;
   final OutboxRepository outboxRepository;
