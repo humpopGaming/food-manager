@@ -1,0 +1,1946 @@
+{
+  "version": 1,
+  "labels": [
+    "dairy",
+    "fruit and vegetables",
+    "bakery",
+    "meat",
+    "fish and seafood",
+    "tinned and jarred food",
+    "frozen food",
+    "soft drinks and juice",
+    "alcohol",
+    "snacks and sweets",
+    "household cleaning",
+    "toiletries and personal care",
+    "baby products",
+    "pet food",
+    "pasta rice and dry goods",
+    "sauces and condiments",
+    "herbs and spices",
+    "breakfast cereal",
+    "baking ingredients"
+  ],
+  "items": [
+    {
+      "name": "cheddar",
+      "label": "dairy"
+    },
+    {
+      "name": "milk",
+      "label": "dairy"
+    },
+    {
+      "name": "semi skimmed milk",
+      "label": "dairy"
+    },
+    {
+      "name": "whole milk",
+      "label": "dairy"
+    },
+    {
+      "name": "skimmed milk",
+      "label": "dairy"
+    },
+    {
+      "name": "oat milk",
+      "label": "dairy"
+    },
+    {
+      "name": "almond milk",
+      "label": "dairy"
+    },
+    {
+      "name": "soy milk",
+      "label": "dairy"
+    },
+    {
+      "name": "butter",
+      "label": "dairy"
+    },
+    {
+      "name": "unsalted butter",
+      "label": "dairy"
+    },
+    {
+      "name": "margarine",
+      "label": "dairy"
+    },
+    {
+      "name": "double cream",
+      "label": "dairy"
+    },
+    {
+      "name": "single cream",
+      "label": "dairy"
+    },
+    {
+      "name": "sour cream",
+      "label": "dairy"
+    },
+    {
+      "name": "whipping cream",
+      "label": "dairy"
+    },
+    {
+      "name": "greek yogurt",
+      "label": "dairy"
+    },
+    {
+      "name": "natural yogurt",
+      "label": "dairy"
+    },
+    {
+      "name": "fruit yogurt",
+      "label": "dairy"
+    },
+    {
+      "name": "yogurt drink",
+      "label": "dairy"
+    },
+    {
+      "name": "mozzarella",
+      "label": "dairy"
+    },
+    {
+      "name": "parmesan",
+      "label": "dairy"
+    },
+    {
+      "name": "feta cheese",
+      "label": "dairy"
+    },
+    {
+      "name": "cream cheese",
+      "label": "dairy"
+    },
+    {
+      "name": "cottage cheese",
+      "label": "dairy"
+    },
+    {
+      "name": "goats cheese",
+      "label": "dairy"
+    },
+    {
+      "name": "grated cheese",
+      "label": "dairy"
+    },
+    {
+      "name": "halloumi",
+      "label": "dairy"
+    },
+    {
+      "name": "eggs",
+      "label": "dairy"
+    },
+    {
+      "name": "free range eggs",
+      "label": "dairy"
+    },
+    {
+      "name": "egg whites",
+      "label": "dairy"
+    },
+    {
+      "name": "spinach",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "broccoli",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "cauliflower",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "carrots",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "potatoes",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "sweet potatoes",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "onions",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "red onions",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "garlic",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "ginger",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "peppers",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "red peppers",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "cucumber",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "courgette",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "aubergine",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "mushrooms",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "tomatoes",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "cherry tomatoes",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "lettuce",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "rocket",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "kale",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "celery",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "leeks",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "cabbage",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "sweetcorn on the cob",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "green beans",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "peas in pod",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "avocado",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "bananas",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "apples",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "pears",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "oranges",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "satsumas",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "lemons",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "limes",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "grapes",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "strawberries",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "blueberries",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "raspberries",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "blackberries",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "pineapple",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "mango",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "melon",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "watermelon",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "kiwi fruit",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "plums",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "peaches",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "cherries",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "pomegranate",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "beetroot",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "parsnips",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "radishes",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "white bread",
+      "label": "bakery"
+    },
+    {
+      "name": "brown bread",
+      "label": "bakery"
+    },
+    {
+      "name": "wholemeal bread",
+      "label": "bakery"
+    },
+    {
+      "name": "sourdough",
+      "label": "bakery"
+    },
+    {
+      "name": "baguette",
+      "label": "bakery"
+    },
+    {
+      "name": "bread rolls",
+      "label": "bakery"
+    },
+    {
+      "name": "bagels",
+      "label": "bakery"
+    },
+    {
+      "name": "pitta bread",
+      "label": "bakery"
+    },
+    {
+      "name": "naan bread",
+      "label": "bakery"
+    },
+    {
+      "name": "tortilla wraps",
+      "label": "bakery"
+    },
+    {
+      "name": "croissants",
+      "label": "bakery"
+    },
+    {
+      "name": "pain au chocolat",
+      "label": "bakery"
+    },
+    {
+      "name": "muffins",
+      "label": "bakery"
+    },
+    {
+      "name": "cupcakes",
+      "label": "bakery"
+    },
+    {
+      "name": "doughnuts",
+      "label": "bakery"
+    },
+    {
+      "name": "scones",
+      "label": "bakery"
+    },
+    {
+      "name": "crumpets",
+      "label": "bakery"
+    },
+    {
+      "name": "english muffins",
+      "label": "bakery"
+    },
+    {
+      "name": "brioche",
+      "label": "bakery"
+    },
+    {
+      "name": "birthday cake",
+      "label": "bakery"
+    },
+    {
+      "name": "sponge cake",
+      "label": "bakery"
+    },
+    {
+      "name": "cookies",
+      "label": "bakery"
+    },
+    {
+      "name": "shortbread",
+      "label": "bakery"
+    },
+    {
+      "name": "breadsticks",
+      "label": "bakery"
+    },
+    {
+      "name": "garlic bread",
+      "label": "bakery"
+    },
+    {
+      "name": "chicken breast",
+      "label": "meat"
+    },
+    {
+      "name": "chicken thighs",
+      "label": "meat"
+    },
+    {
+      "name": "whole chicken",
+      "label": "meat"
+    },
+    {
+      "name": "chicken drumsticks",
+      "label": "meat"
+    },
+    {
+      "name": "chicken wings",
+      "label": "meat"
+    },
+    {
+      "name": "turkey breast",
+      "label": "meat"
+    },
+    {
+      "name": "minced beef",
+      "label": "meat"
+    },
+    {
+      "name": "beef mince",
+      "label": "meat"
+    },
+    {
+      "name": "beef steak",
+      "label": "meat"
+    },
+    {
+      "name": "sirloin steak",
+      "label": "meat"
+    },
+    {
+      "name": "rump steak",
+      "label": "meat"
+    },
+    {
+      "name": "beef joint",
+      "label": "meat"
+    },
+    {
+      "name": "roast beef",
+      "label": "meat"
+    },
+    {
+      "name": "pork chops",
+      "label": "meat"
+    },
+    {
+      "name": "pork belly",
+      "label": "meat"
+    },
+    {
+      "name": "pork loin",
+      "label": "meat"
+    },
+    {
+      "name": "minced pork",
+      "label": "meat"
+    },
+    {
+      "name": "gammon",
+      "label": "meat"
+    },
+    {
+      "name": "bacon",
+      "label": "meat"
+    },
+    {
+      "name": "streaky bacon",
+      "label": "meat"
+    },
+    {
+      "name": "sausages",
+      "label": "meat"
+    },
+    {
+      "name": "pork sausages",
+      "label": "meat"
+    },
+    {
+      "name": "chorizo",
+      "label": "meat"
+    },
+    {
+      "name": "salami",
+      "label": "meat"
+    },
+    {
+      "name": "ham",
+      "label": "meat"
+    },
+    {
+      "name": "sliced ham",
+      "label": "meat"
+    },
+    {
+      "name": "pepperoni",
+      "label": "meat"
+    },
+    {
+      "name": "lamb chops",
+      "label": "meat"
+    },
+    {
+      "name": "leg of lamb",
+      "label": "meat"
+    },
+    {
+      "name": "minced lamb",
+      "label": "meat"
+    },
+    {
+      "name": "duck breast",
+      "label": "meat"
+    },
+    {
+      "name": "venison",
+      "label": "meat"
+    },
+    {
+      "name": "meatballs",
+      "label": "meat"
+    },
+    {
+      "name": "burgers",
+      "label": "meat"
+    },
+    {
+      "name": "salmon fillet",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "smoked salmon",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "tuna steak",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "cod fillet",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "haddock",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "smoked haddock",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "mackerel",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "trout",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "sea bass",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "plaice",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "prawns",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "king prawns",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "shrimp",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "crab meat",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "mussels",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "scallops",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "squid",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "calamari",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "oysters",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "lobster",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "anchovies",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "sardines fresh",
+      "label": "fish and seafood"
+    },
+    {
+      "name": "tinned tomatoes",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "chopped tomatoes",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "passata",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tomato puree",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "baked beans",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned tuna",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned salmon",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned sardines",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned sweetcorn",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned peas",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned carrots",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned potatoes",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "chickpeas",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "kidney beans",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "black beans",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "butter beans",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "cannellini beans",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "lentils tinned",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "coconut milk tinned",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned soup",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned fruit",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned peaches",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "tinned pineapple",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "olives jar",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "sun dried tomatoes jar",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "roasted peppers jar",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "pickled onions",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "gherkins",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "jam",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "marmalade",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "frozen peas",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen sweetcorn",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen mixed vegetables",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen chips",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen roast potatoes",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen pizza",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen garlic bread",
+      "label": "frozen food"
+    },
+    {
+      "name": "ice cream",
+      "label": "frozen food"
+    },
+    {
+      "name": "ice lollies",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen berries",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen mango",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen prawns",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen fish fillets",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen chicken nuggets",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen burgers",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen sausage rolls",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen samosas",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen spring rolls",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen yorkshire puddings",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen waffles",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen pastry",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen puff pastry",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen shortcrust pastry",
+      "label": "frozen food"
+    },
+    {
+      "name": "orange juice",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "apple juice",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "cranberry juice",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "grapefruit juice",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "pineapple juice",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "tomato juice",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "smoothie",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "cola",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "diet cola",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "lemonade",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "sparkling water",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "still water",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "tonic water",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "squash",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "cordial",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "energy drink",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "sports drink",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "iced tea",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "ginger beer",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "ginger ale",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "coconut water",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "milkshake",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "coffee beans",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "instant coffee",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "ground coffee",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "red wine",
+      "label": "alcohol"
+    },
+    {
+      "name": "white wine",
+      "label": "alcohol"
+    },
+    {
+      "name": "rose wine",
+      "label": "alcohol"
+    },
+    {
+      "name": "prosecco",
+      "label": "alcohol"
+    },
+    {
+      "name": "champagne",
+      "label": "alcohol"
+    },
+    {
+      "name": "beer",
+      "label": "alcohol"
+    },
+    {
+      "name": "lager",
+      "label": "alcohol"
+    },
+    {
+      "name": "ale",
+      "label": "alcohol"
+    },
+    {
+      "name": "cider",
+      "label": "alcohol"
+    },
+    {
+      "name": "stout",
+      "label": "alcohol"
+    },
+    {
+      "name": "gin",
+      "label": "alcohol"
+    },
+    {
+      "name": "vodka",
+      "label": "alcohol"
+    },
+    {
+      "name": "whisky",
+      "label": "alcohol"
+    },
+    {
+      "name": "rum",
+      "label": "alcohol"
+    },
+    {
+      "name": "tequila",
+      "label": "alcohol"
+    },
+    {
+      "name": "brandy",
+      "label": "alcohol"
+    },
+    {
+      "name": "port",
+      "label": "alcohol"
+    },
+    {
+      "name": "crisps",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "tortilla chips",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "popcorn",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "pretzels",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "nuts mixed",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "peanuts",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "cashew nuts",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "almonds",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "pistachios",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "trail mix",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "raisins",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "dried apricots",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "chocolate bar",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "milk chocolate",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "dark chocolate",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "chocolate buttons",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "sweets",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "gummy sweets",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "chewing gum",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "mints",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "cereal bars",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "granola bars",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "rice cakes",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "breadsticks snack",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "biscuits",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "digestive biscuits",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "chocolate digestives",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "wafer biscuits",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "washing up liquid",
+      "label": "household cleaning"
+    },
+    {
+      "name": "dish soap",
+      "label": "household cleaning"
+    },
+    {
+      "name": "dishwasher tablets",
+      "label": "household cleaning"
+    },
+    {
+      "name": "laundry detergent",
+      "label": "household cleaning"
+    },
+    {
+      "name": "fabric softener",
+      "label": "household cleaning"
+    },
+    {
+      "name": "stain remover",
+      "label": "household cleaning"
+    },
+    {
+      "name": "bleach",
+      "label": "household cleaning"
+    },
+    {
+      "name": "surface cleaner",
+      "label": "household cleaning"
+    },
+    {
+      "name": "kitchen cleaner spray",
+      "label": "household cleaning"
+    },
+    {
+      "name": "bathroom cleaner",
+      "label": "household cleaning"
+    },
+    {
+      "name": "toilet cleaner",
+      "label": "household cleaning"
+    },
+    {
+      "name": "glass cleaner",
+      "label": "household cleaning"
+    },
+    {
+      "name": "floor cleaner",
+      "label": "household cleaning"
+    },
+    {
+      "name": "oven cleaner",
+      "label": "household cleaning"
+    },
+    {
+      "name": "paper towels",
+      "label": "household cleaning"
+    },
+    {
+      "name": "kitchen roll",
+      "label": "household cleaning"
+    },
+    {
+      "name": "toilet paper",
+      "label": "household cleaning"
+    },
+    {
+      "name": "tissues",
+      "label": "household cleaning"
+    },
+    {
+      "name": "cleaning wipes",
+      "label": "household cleaning"
+    },
+    {
+      "name": "sponges",
+      "label": "household cleaning"
+    },
+    {
+      "name": "scourer",
+      "label": "household cleaning"
+    },
+    {
+      "name": "bin bags",
+      "label": "household cleaning"
+    },
+    {
+      "name": "rubber gloves",
+      "label": "household cleaning"
+    },
+    {
+      "name": "air freshener",
+      "label": "household cleaning"
+    },
+    {
+      "name": "candles",
+      "label": "household cleaning"
+    },
+    {
+      "name": "matches",
+      "label": "household cleaning"
+    },
+    {
+      "name": "batteries",
+      "label": "household cleaning"
+    },
+    {
+      "name": "light bulbs",
+      "label": "household cleaning"
+    },
+    {
+      "name": "cling film",
+      "label": "household cleaning"
+    },
+    {
+      "name": "aluminium foil",
+      "label": "household cleaning"
+    },
+    {
+      "name": "baking parchment",
+      "label": "household cleaning"
+    },
+    {
+      "name": "shampoo",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "conditioner",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "shower gel",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "soap bar",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "hand wash",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "hand cream",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "body lotion",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "deodorant",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "antiperspirant",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "toothpaste",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "toothbrush",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "mouthwash",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "dental floss",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "razors",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "shaving foam",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "sanitary pads",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "tampons",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "cotton wool",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "cotton buds",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "plasters",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "hand sanitiser",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "hair spray",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "hair gel",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "makeup remover",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "face wash",
+      "label": "toiletries and personal care"
+    },
+    {
+      "name": "baby formula",
+      "label": "baby products"
+    },
+    {
+      "name": "baby food pouches",
+      "label": "baby products"
+    },
+    {
+      "name": "baby food jars",
+      "label": "baby products"
+    },
+    {
+      "name": "nappies",
+      "label": "baby products"
+    },
+    {
+      "name": "baby wipes",
+      "label": "baby products"
+    },
+    {
+      "name": "baby shampoo",
+      "label": "baby products"
+    },
+    {
+      "name": "baby lotion",
+      "label": "baby products"
+    },
+    {
+      "name": "nappy cream",
+      "label": "baby products"
+    },
+    {
+      "name": "baby bottles",
+      "label": "baby products"
+    },
+    {
+      "name": "dummies",
+      "label": "baby products"
+    },
+    {
+      "name": "baby cereal",
+      "label": "baby products"
+    },
+    {
+      "name": "dog food",
+      "label": "pet food"
+    },
+    {
+      "name": "dry dog food",
+      "label": "pet food"
+    },
+    {
+      "name": "wet dog food",
+      "label": "pet food"
+    },
+    {
+      "name": "cat food",
+      "label": "pet food"
+    },
+    {
+      "name": "dry cat food",
+      "label": "pet food"
+    },
+    {
+      "name": "wet cat food",
+      "label": "pet food"
+    },
+    {
+      "name": "cat litter",
+      "label": "pet food"
+    },
+    {
+      "name": "dog treats",
+      "label": "pet food"
+    },
+    {
+      "name": "cat treats",
+      "label": "pet food"
+    },
+    {
+      "name": "bird seed",
+      "label": "pet food"
+    },
+    {
+      "name": "fish food",
+      "label": "pet food"
+    },
+    {
+      "name": "rabbit food",
+      "label": "pet food"
+    },
+    {
+      "name": "spaghetti",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "penne pasta",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "fusilli pasta",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "lasagne sheets",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "macaroni",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "egg noodles",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "rice noodles",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "basmati rice",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "long grain rice",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "brown rice",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "risotto rice",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "jasmine rice",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "couscous",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "quinoa",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "bulgur wheat",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "dried lentils",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "dried chickpeas",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "split peas",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "polenta",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "oats",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "porridge oats",
+      "label": "pasta rice and dry goods"
+    },
+    {
+      "name": "ketchup",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "mayonnaise",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "mustard",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "brown sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "soy sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "worcestershire sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "hot sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "chilli sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "sriracha",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "bbq sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "salad cream",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "salad dressing",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "vinaigrette",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "pasta sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "pesto",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "curry sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "tikka masala sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "gravy",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "mint sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "horseradish sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "tartare sauce",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "hummus",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "guacamole",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "salsa",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "tzatziki",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "cooking oil",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "olive oil",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "vegetable oil",
+      "label": "sauces and condiments"
+    },
+    {
+      "name": "basil",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "fresh basil",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "dried basil",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "oregano",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "thyme",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "rosemary",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "parsley",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "coriander fresh",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "mint fresh",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "dill",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "bay leaves",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "chives",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "sage",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "tarragon",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "cumin",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "paprika",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "smoked paprika",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "turmeric",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "cinnamon",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "nutmeg",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "cloves",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "cardamom",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "chilli powder",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "chilli flakes",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "black pepper",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "salt",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "sea salt",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "garlic powder",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "onion powder",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "curry powder",
+      "label": "herbs and spices"
+    },
+    {
+      "name": "cornflakes",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "bran flakes",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "muesli",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "granola",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "weetabix",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "shredded wheat",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "rice krispies",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "chocolate cereal",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "frosted flakes",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "porridge sachets",
+      "label": "breakfast cereal"
+    },
+    {
+      "name": "plain flour",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "self raising flour",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "bread flour",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "wholemeal flour",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "caster sugar",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "granulated sugar",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "icing sugar",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "brown sugar",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "demerara sugar",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "baking powder",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "bicarbonate of soda",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "yeast",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "dried yeast",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "vanilla extract",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "food colouring",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "cocoa powder",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "baking chocolate",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "chocolate chips",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "desiccated coconut",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "ground almonds",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "sprinkles",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "marzipan",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "condensed milk",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "evaporated milk",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "golden syrup",
+      "label": "baking ingredients"
+    },
+    {
+      "name": "treacle",
+      "label": "baking ingredients"
+    }
+  ]
+}
