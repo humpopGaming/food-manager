@@ -143,6 +143,54 @@
       "label": "dairy"
     },
     {
+      "name": "gouda",
+      "label": "dairy"
+    },
+    {
+      "name": "edam",
+      "label": "dairy"
+    },
+    {
+      "name": "babybel",
+      "label": "dairy"
+    },
+    {
+      "name": "quark",
+      "label": "dairy"
+    },
+    {
+      "name": "kefir",
+      "label": "dairy"
+    },
+    {
+      "name": "brie",
+      "label": "dairy"
+    },
+    {
+      "name": "camembert",
+      "label": "dairy"
+    },
+    {
+      "name": "ricotta",
+      "label": "dairy"
+    },
+    {
+      "name": "mascarpone",
+      "label": "dairy"
+    },
+    {
+      "name": "stilton",
+      "label": "dairy"
+    },
+    {
+      "name": "red leicester",
+      "label": "dairy"
+    },
+    {
+      "name": "clotted cream",
+      "label": "dairy"
+    },
+    {
       "name": "spinach",
       "label": "fruit and vegetables"
     },
@@ -351,6 +399,30 @@
       "label": "fruit and vegetables"
     },
     {
+      "name": "asparagus",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "shallots",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "rhubarb",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "jalapenos",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "romaine lettuce",
+      "label": "fruit and vegetables"
+    },
+    {
+      "name": "mandarins",
+      "label": "fruit and vegetables"
+    },
+    {
       "name": "white bread",
       "label": "bakery"
     },
@@ -448,6 +520,42 @@
     },
     {
       "name": "garlic bread",
+      "label": "bakery"
+    },
+    {
+      "name": "ciabatta",
+      "label": "bakery"
+    },
+    {
+      "name": "focaccia",
+      "label": "bakery"
+    },
+    {
+      "name": "panettone",
+      "label": "bakery"
+    },
+    {
+      "name": "eclairs",
+      "label": "bakery"
+    },
+    {
+      "name": "pretzel",
+      "label": "bakery"
+    },
+    {
+      "name": "teacakes",
+      "label": "bakery"
+    },
+    {
+      "name": "danish pastry",
+      "label": "bakery"
+    },
+    {
+      "name": "cinnamon rolls",
+      "label": "bakery"
+    },
+    {
+      "name": "stollen",
       "label": "bakery"
     },
     {
@@ -571,22 +679,6 @@
       "label": "meat"
     },
     {
-      "name": "duck breast",
-      "label": "meat"
-    },
-    {
-      "name": "venison",
-      "label": "meat"
-    },
-    {
-      "name": "meatballs",
-      "label": "meat"
-    },
-    {
-      "name": "burgers",
-      "label": "meat"
-    },
-    {
       "name": "salmon fillet",
       "label": "fish and seafood"
     },
@@ -660,18 +752,6 @@
     },
     {
       "name": "oysters",
-      "label": "fish and seafood"
-    },
-    {
-      "name": "lobster",
-      "label": "fish and seafood"
-    },
-    {
-      "name": "anchovies",
-      "label": "fish and seafood"
-    },
-    {
-      "name": "sardines fresh",
       "label": "fish and seafood"
     },
     {
@@ -795,6 +875,22 @@
       "label": "tinned and jarred food"
     },
     {
+      "name": "capers",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "artichoke hearts",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "marmite",
+      "label": "tinned and jarred food"
+    },
+    {
+      "name": "piccalilli",
+      "label": "tinned and jarred food"
+    },
+    {
       "name": "frozen peas",
       "label": "frozen food"
     },
@@ -884,6 +980,14 @@
     },
     {
       "name": "frozen shortcrust pastry",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen onion rings",
+      "label": "frozen food"
+    },
+    {
+      "name": "frozen edamame",
       "label": "frozen food"
     },
     {
@@ -984,6 +1088,22 @@
     },
     {
       "name": "ground coffee",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "kombucha",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "root beer",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "elderflower cordial",
+      "label": "soft drinks and juice"
+    },
+    {
+      "name": "rooibos tea",
       "label": "soft drinks and juice"
     },
     {
@@ -1167,6 +1287,18 @@
       "label": "snacks and sweets"
     },
     {
+      "name": "pork scratchings",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "beef jerky",
+      "label": "snacks and sweets"
+    },
+    {
+      "name": "rice crackers",
+      "label": "snacks and sweets"
+    },
+    {
       "name": "washing up liquid",
       "label": "household cleaning"
     },
@@ -1291,6 +1423,22 @@
       "label": "household cleaning"
     },
     {
+      "name": "kitchen towels",
+      "label": "household cleaning"
+    },
+    {
+      "name": "washing up gloves",
+      "label": "household cleaning"
+    },
+    {
+      "name": "fabric conditioner",
+      "label": "household cleaning"
+    },
+    {
+      "name": "multi surface spray",
+      "label": "household cleaning"
+    },
+    {
       "name": "shampoo",
       "label": "toiletries and personal care"
     },
@@ -1376,18 +1524,6 @@
     },
     {
       "name": "hair spray",
-      "label": "toiletries and personal care"
-    },
-    {
-      "name": "hair gel",
-      "label": "toiletries and personal care"
-    },
-    {
-      "name": "makeup remover",
-      "label": "toiletries and personal care"
-    },
-    {
-      "name": "face wash",
       "label": "toiletries and personal care"
     },
     {
@@ -1555,18 +1691,6 @@
       "label": "pasta rice and dry goods"
     },
     {
-      "name": "polenta",
-      "label": "pasta rice and dry goods"
-    },
-    {
-      "name": "oats",
-      "label": "pasta rice and dry goods"
-    },
-    {
-      "name": "porridge oats",
-      "label": "pasta rice and dry goods"
-    },
-    {
       "name": "ketchup",
       "label": "sauces and condiments"
     },
@@ -1660,22 +1784,6 @@
     },
     {
       "name": "salsa",
-      "label": "sauces and condiments"
-    },
-    {
-      "name": "tzatziki",
-      "label": "sauces and condiments"
-    },
-    {
-      "name": "cooking oil",
-      "label": "sauces and condiments"
-    },
-    {
-      "name": "olive oil",
-      "label": "sauces and condiments"
-    },
-    {
-      "name": "vegetable oil",
       "label": "sauces and condiments"
     },
     {
@@ -1780,22 +1888,6 @@
     },
     {
       "name": "salt",
-      "label": "herbs and spices"
-    },
-    {
-      "name": "sea salt",
-      "label": "herbs and spices"
-    },
-    {
-      "name": "garlic powder",
-      "label": "herbs and spices"
-    },
-    {
-      "name": "onion powder",
-      "label": "herbs and spices"
-    },
-    {
-      "name": "curry powder",
       "label": "herbs and spices"
     },
     {
@@ -1928,18 +2020,6 @@
     },
     {
       "name": "condensed milk",
-      "label": "baking ingredients"
-    },
-    {
-      "name": "evaporated milk",
-      "label": "baking ingredients"
-    },
-    {
-      "name": "golden syrup",
-      "label": "baking ingredients"
-    },
-    {
-      "name": "treacle",
       "label": "baking ingredients"
     }
   ]
