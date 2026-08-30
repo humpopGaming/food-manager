@@ -7,12 +7,20 @@ import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/shopping_list_page.dart';
 import 'package:food_manager/services/app_services.dart';
+import 'package:food_manager/services/embedder.dart';
 import 'package:food_manager/services/settings_service.dart';
 
 import '../test_support.dart';
 
 const String _produceId = '00000000-0000-0000-0000-000000000000';
 const String _dairyId = '00000000-0001-0001-0001-000000000000';
+
+/// Always reports "no embedding available" — see the constructor call site
+/// for why this test doesn't use the real ONNX Embedder.
+class _NullEmbedder implements Embedder {
+  @override
+  Future<List<double>> embed(String text) async => <double>[];
+}
 
 ShoppingItem _item(String name, String categoryId, {bool purchased = false}) {
   final DateTime now = DateTime.now().toUtc();
@@ -293,7 +301,17 @@ void main() {
     late final AppServices services;
     late final ShoppingList list;
     await tester.runAsync(() async {
-      services = AppServices();
+      // A fake Embedder here, not the real ONNX one: this test drags an
+      // item between category sections and checks the resulting
+      // categoryId/CategoryCorrection, none of which depends on AI
+      // suggestion quality. CorrectionService.record() still calls
+      // embed() internally to enrich the correction log, and is designed
+      // to tolerate an empty vector (persists with a null embedding) — but
+      // the real Embedder's isolate spawn + ONNX model load is a multi-
+      // second cost this test shouldn't pay, and settleRealIO's fixed
+      // real-time budget can't reliably absorb it once many other widget
+      // tests have already run in this same process.
+      services = AppServices(embedder: _NullEmbedder());
       list = (await services.listRepository.getAllOrdered()).first;
       final repo = services.shoppingListRepositoryFor(list);
       await repo.add(_item('Apples', _produceId));
