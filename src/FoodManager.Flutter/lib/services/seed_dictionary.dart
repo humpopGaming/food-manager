@@ -75,7 +75,14 @@ class SeedDictionary {
         return empty();
       }
 
-      final List<String> labels = rawLabels.cast<String>();
+      // Eagerly validate/materialize into a concrete List<String> here, inside
+      // this try/catch. `rawLabels.cast<String>()` alone would produce a lazy
+      // view whose CastError on a non-String entry only throws on first
+      // access — which can happen later in ai_categorization_service.dart's
+      // _recomputeLabelResolution(), a call site with no try/catch. Doing the
+      // check eagerly keeps the "fails closed, never throws into the
+      // add-item path" guarantee intact.
+      final List<String> labels = List<String>.from(rawLabels);
       final List<Float32List>? labelMatrix = _decodeMatrix(labelEmbeddingsB64, labels.length, dim);
       if (labelMatrix == null) {
         debugPrint('SeedDictionary: labelEmbeddings byte-length mismatch, degrading to empty');

@@ -129,6 +129,17 @@ void main() {
       expect(dict.isEmpty, isTrue);
     });
 
+    test('non-string entry in labels returns empty and never throws, even on later access', () async {
+      final Map<String, dynamic> json = jsonDecode(_validAsset()) as Map<String, dynamic>;
+      json['labels'] = <dynamic>['dairy', 42]; // second label is a number, not a String
+      final SeedDictionary dict = await SeedDictionary.load(FakeAssetBundle(jsonEncode(json)));
+      expect(dict.isEmpty, isTrue);
+      // Regression guard: the failure must surface during load() itself (and
+      // be caught there), not be deferred to first access of labels[i] later
+      // in ai_categorization_service.dart's _recomputeLabelResolution().
+      expect(() => dict.labels.forEach((_) {}), returnsNormally);
+    });
+
     test('load never throws, even on totally garbage input', () async {
       expect(
         () async => SeedDictionary.load(FakeAssetBundle('null')),

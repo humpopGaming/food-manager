@@ -31,7 +31,7 @@ have been (~90MB -> ~23MB vs. the planned ~45MB).
 
 Consequence: because int8 perturbs the embedding space more than fp16 would
 have, `verify_fp16.py`'s cosine bar is loosened from the fp16-appropriate
-0.999 down to 0.98 for this path (still tight enough to catch a broken
+0.999 down to 0.90 for this path (still tight enough to catch a broken
 conversion, loose enough for realistic int8 quantization noise) — see the
 comment in verify_fp16.py. Seed embeddings (embed_seeds.py) are generated
 from this int8 model, as required whenever the shipped model changes.

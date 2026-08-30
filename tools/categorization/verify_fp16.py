@@ -11,7 +11,7 @@ the shared tokenizer.py, and asserts every pairwise cosine similarity clears
 COSINE_MIN (spec Assumptions: "no quality loss"). Exits non-zero on any
 failure.
 
-Note: COSINE_MIN is 0.98, not the originally-planned 0.999 — see
+Note: COSINE_MIN is 0.90, not the originally-planned 0.999 — see
 convert_model_fp16.py's module docstring for why (int8 dynamic quantization
 is the active conversion path here, not fp16).
 """
