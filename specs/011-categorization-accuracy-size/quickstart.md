@@ -169,8 +169,24 @@ after the ~0.8 MB seed asset is added back.
   `src/FoodManager.Flutter/android/key.properties` does not exist in this worktree
   (it's gitignored and machine-local for signing), so the release build cannot run
   here. Per the task brief's documented fallback, SC-003 evidence in this pass is
-  the `model.onnx` byte-size delta directly (fp32 baseline above vs. the fp16 size
-  recorded after T009). This is a known gap for the human reviewer: the AAB-based
-  size gate (T040) should be re-run on a machine with signing configured before
-  release, though the model-size delta alone (~45 MB) already clears the 35 MB
+  the `model.onnx` byte-size delta directly (fp32 baseline above vs. the converted
+  size recorded after T009). This is a known gap for the human reviewer: the
+  AAB-based size gate (T040) should be re-run on a machine with signing configured
+  before release, though the model-size delta alone already clears the 35 MB
   SC-003 bar with wide margin.
+
+## Final measurements (T009-T029, recorded 2026-08-30)
+
+- `model.onnx` after conversion: **int8 dynamic quantization** (not fp16 — the
+  planned fp32→fp16 path produces a graph ONNX Runtime refuses to load on this
+  MiniLM export; see `tools/categorization/convert_model_fp16.py`'s module
+  docstring and `research.md` §6's documented fallback), **22,903,734 bytes**
+  (≈21.8 MiB / 22.9 MB) — a ~67.5 MB reduction, well clear of the 35 MB bar.
+- T013 parity gate: cosine > 0.999999 across all 8 fixture strings, on-device
+  (`FoodManager_API35`).
+- T029 accuracy gate: **90.6%** (48/53) on-device, after enriching
+  `seed_grocery_items.json` (>= 80% required).
+- T014/T041 latency gate: **13-14 ms median** on-device, both with the seed-only
+  pool and the full corrections+seed+category-name pool (<= 300 ms required).
+- T039 SC-002 determinism: a real recorded correction for "oat milk" was
+  suggested 10/10 times, on-device.
