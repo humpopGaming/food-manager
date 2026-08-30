@@ -136,4 +136,46 @@ void main() {
     final List<CategoryCorrection> all = await service.getAll();
     expect(all, hasLength(2));
   });
+
+  test('record() does not update the visible correction list when the write fails', () async {
+    // Point the documents directory at a path whose parent does not exist,
+    // so File.writeAsString throws (no such directory) instead of succeeding.
+    final String missingDir = '${tempDir.path}${Platform.pathSeparator}does_not_exist';
+    PathProviderPlatform.instance = _FakePathProviderPlatform(missingDir);
+
+    final CorrectionService service = CorrectionService(FakeEmbedder(<String, List<double>>{
+      'milk': <double>[1, 0, 0],
+    }));
+
+    await expectLater(
+      service.record(CategoryCorrection(
+        itemName: 'milk',
+        originalCategoryId: 'a',
+        correctedCategoryId: 'b',
+        timestamp: DateTime.utc(2026, 8, 21),
+      )),
+      throwsA(isA<FileSystemException>()),
+    );
+
+    final List<CategoryCorrection> all = await service.getAll();
+    expect(all, isEmpty);
+  });
+
+  test('mutating the list returned by getAll() does not affect a later getAll() call', () async {
+    final CorrectionService service = CorrectionService(FakeEmbedder(<String, List<double>>{
+      'milk': <double>[1, 0, 0],
+    }));
+    await service.record(CategoryCorrection(
+      itemName: 'milk',
+      originalCategoryId: 'a',
+      correctedCategoryId: 'b',
+      timestamp: DateTime.utc(2026, 8, 21),
+    ));
+
+    final List<CategoryCorrection> first = await service.getAll();
+    expect(() => first.add(first.first), throwsUnsupportedError);
+
+    final List<CategoryCorrection> second = await service.getAll();
+    expect(second, hasLength(1));
+  });
 }

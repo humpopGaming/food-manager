@@ -25,30 +25,37 @@ class CorrectionService {
   Future<void> record(CategoryCorrection correction) async {
     final CategoryCorrection toStore = correction.embedding != null ? correction : await _withEmbedding(correction);
 
-    final List<CategoryCorrection> all = await getAll();
-    all.add(toStore);
-    _cache = all;
+    final List<CategoryCorrection> current = await getAll();
+    final List<CategoryCorrection> all = List<CategoryCorrection>.of(current)..add(toStore);
 
     final File file = await _file();
     await file.writeAsString(
       const JsonEncoder.withIndent('  ').convert(all.map((CategoryCorrection c) => c.toJson()).toList()),
     );
+
+    // Only reflect the correction in the cache once the write has actually
+    // succeeded — if writeAsString throws above, _cache must stay untouched
+    // so an unpersisted correction doesn't silently vanish on next launch
+    // while behaving as if it were saved for the rest of this session.
+    _cache = all;
   }
 
   Future<List<CategoryCorrection>> getAll() async {
     final List<CategoryCorrection>? cached = _cache;
     if (cached != null) {
-      return cached;
+      // Defensive copy: callers must not be able to corrupt internal state
+      // by mutating (sort/add/removeWhere) the list they get back.
+      return List<CategoryCorrection>.unmodifiable(cached);
     }
 
     final File file = await _file();
     if (!file.existsSync()) {
       _cache = <CategoryCorrection>[];
-      return _cache!;
+      return List<CategoryCorrection>.unmodifiable(_cache!);
     }
     final List<dynamic> raw = jsonDecode(await file.readAsString()) as List<dynamic>;
     _cache = raw.map((dynamic e) => CategoryCorrection.fromJson(e as Map<String, dynamic>)).toList();
-    return _cache!;
+    return List<CategoryCorrection>.unmodifiable(_cache!);
   }
 
   Future<CategoryCorrection> _withEmbedding(CategoryCorrection correction) async {
