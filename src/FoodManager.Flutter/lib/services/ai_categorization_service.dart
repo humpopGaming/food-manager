@@ -3,20 +3,42 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../models/category.dart';
+import '../models/category_correction.dart';
+import 'category_matcher.dart';
+import 'correction_service.dart';
 import 'embedder.dart';
+import 'seed_dictionary.dart';
 
-/// Suggests a category for a new shopping item by comparing its embedding
-/// against cached embeddings of each category's name. Dart port of
-/// `EmbeddingCategorizationService` from the original app: L2-normalized
-/// vectors, cosine similarity, threshold 0.35, Uncategorized as the fallback.
+/// Suggests a category for a new shopping item by running a weighted k-NN
+/// vote (`matchCategory`) over a pool assembled from three sources of
+/// descending trust (research.md §1/§2):
+///
+///  - the user's own past corrections (weight 1.0)
+///  - a curated seed grocery dictionary, mapped onto the user's categories
+///    (weight 0.7)
+///  - the category's own name (weight 0.5) — today's behaviour, retained as
+///    a permanent floor
+///
+/// Public signature is unchanged from the pre-feature version — only the
+/// internals are replaced (`contracts/category-matcher.md`).
 class AiCategorizationService {
-  AiCategorizationService(this._embedder);
-
-  static const double _confidenceThreshold = 0.35;
+  AiCategorizationService(
+    this._embedder, {
+    required CorrectionService correctionService,
+    Future<SeedDictionary> Function()? seedDictionaryLoader,
+  })  : _correctionService = correctionService,
+        _seedDictionaryLoader = seedDictionaryLoader ?? SeedDictionary.load;
 
   final Embedder _embedder;
-  Map<String, List<double>> _categoryEmbeddings = <String, List<double>>{};
-  Set<String> _cachedCategoryIds = <String>{};
+  final CorrectionService _correctionService;
+  final Future<SeedDictionary> Function() _seedDictionaryLoader;
+
+  Map<String, List<double>> _categoryNameEmbeddings = <String, List<double>>{};
+  Set<String> _cachedCategoryKey = <String>{};
+  Map<String, String> _labelToCategoryId = <String, String>{};
+
+  SeedDictionary? _seedDictionary;
+  Future<SeedDictionary>? _seedDictionaryFuture;
 
   Future<String> suggestCategory(String itemName, List<Category> categories) async {
     if (itemName.trim().isEmpty) {
@@ -25,48 +47,128 @@ class AiCategorizationService {
 
     await _ensureCategoryEmbeddings(categories);
 
-    final List<double> itemEmbedding = await _embedder.embed(itemName.trim());
-    debugPrint('DragDebug embed "$itemName" -> length ${itemEmbedding.length}');
-    if (itemEmbedding.isEmpty) {
-      debugPrint('DragDebug itemEmbedding empty, returning Uncategorized');
+    final List<double> rawEmbedding = await _embedder.embed(itemName.trim());
+    if (rawEmbedding.isEmpty) {
       return kUncategorizedId;
     }
-    final List<double> normalized = _normalize(itemEmbedding);
+    final List<double> itemEmbedding = _normalize(rawEmbedding);
 
-    String bestId = kUncategorizedId;
-    double bestScore = _confidenceThreshold;
+    final List<Neighbor> pool = await _buildPool(categories);
 
-    for (final MapEntry<String, List<double>> entry in _categoryEmbeddings.entries) {
-      final double score = _dot(normalized, entry.value);
-      debugPrint('DragDebug categorize "$itemName" vs ${entry.key}: $score');
-      if (score > bestScore) {
-        bestScore = score;
-        bestId = entry.key;
+    final CategoryMatch match = matchCategory(itemEmbedding: itemEmbedding, pool: pool);
+    debugPrint(
+      'DragDebug categorize "$itemName" -> ${match.categoryId} '
+      '(score=${match.score.toStringAsFixed(3)}, sim=${match.topSimilarity.toStringAsFixed(3)}, pool=${pool.length})',
+    );
+    return match.categoryId;
+  }
+
+  Future<List<Neighbor>> _buildPool(List<Category> categories) async {
+    final Set<String> validCategoryIds =
+        categories.where((Category c) => c.id != kUncategorizedId).map((Category c) => c.id).toSet();
+
+    final List<Neighbor> pool = <Neighbor>[];
+
+    // Category names — always present, permanent floor (weight 0.5).
+    for (final MapEntry<String, List<double>> entry in _categoryNameEmbeddings.entries) {
+      pool.add(Neighbor(categoryId: entry.key, embedding: entry.value, source: NeighborSource.categoryName));
+    }
+
+    // Corrections — weight 1.0. Only those with a valid embedding whose
+    // correctedCategoryId still exists among the passed-in categories
+    // (orphaned corrections are dropped — spec Edge Cases).
+    final List<CategoryCorrection> corrections = await _correctionService.getAll();
+    for (final CategoryCorrection correction in corrections) {
+      final List<double>? embedding = correction.embedding;
+      if (embedding == null || embedding.isEmpty) {
+        continue;
+      }
+      if (!validCategoryIds.contains(correction.correctedCategoryId)) {
+        continue;
+      }
+      pool.add(
+        Neighbor(categoryId: correction.correctedCategoryId, embedding: embedding, source: NeighborSource.correction),
+      );
+    }
+
+    // Seed items — weight 0.7. One neighbour per seed item whose label
+    // resolved to a user category at cosine >= threshold (research.md §3).
+    final SeedDictionary seedDictionary = await _ensureSeedDictionary();
+    if (!seedDictionary.isEmpty && _labelToCategoryId.isNotEmpty) {
+      for (final SeedEntry entry in seedDictionary.entries) {
+        final String? categoryId = _labelToCategoryId[entry.label];
+        if (categoryId == null) {
+          continue;
+        }
+        pool.add(Neighbor(categoryId: categoryId, embedding: entry.embedding, source: NeighborSource.seed));
       }
     }
-    debugPrint('DragDebug categorize "$itemName" chose $bestId (threshold $_confidenceThreshold)');
-    return bestId;
+
+    return pool;
+  }
+
+  Future<SeedDictionary> _ensureSeedDictionary() async {
+    final SeedDictionary? loaded = _seedDictionary;
+    if (loaded != null) {
+      return loaded;
+    }
+    final SeedDictionary dictionary = await (_seedDictionaryFuture ??= _seedDictionaryLoader());
+    _seedDictionary = dictionary;
+    return dictionary;
   }
 
   Future<void> _ensureCategoryEmbeddings(List<Category> categories) async {
     final List<Category> scoreable = categories.where((Category c) => c.id != kUncategorizedId).toList();
-    final Set<String> incomingIds = scoreable.map((Category c) => c.id).toSet();
-    if (incomingIds.length == _cachedCategoryIds.length && incomingIds.containsAll(_cachedCategoryIds)) {
+    // Cache key includes the name, not just the id, so a rename invalidates
+    // the cache (research.md §3 — the bug this fixes: the old id-only cache
+    // key left a stale embedding cached forever after a rename).
+    final Set<String> incomingKey = scoreable.map((Category c) => '${c.id} ${c.name}').toSet();
+    if (incomingKey.length == _cachedCategoryKey.length && incomingKey.containsAll(_cachedCategoryKey)) {
       return;
     }
 
     final Map<String, List<double>> newEmbeddings = <String, List<double>>{};
     for (final Category category in scoreable) {
       final List<double> embedding = await _embedder.embed(category.name.replaceAll('&', 'and'));
-      debugPrint('DragDebug embed category "${category.name}" -> length ${embedding.length}');
       if (embedding.isEmpty) {
-        debugPrint('DragDebug category embedding empty for "${category.name}", aborting cache build');
         return; // Model unavailable — skip caching, matches original service.
       }
       newEmbeddings[category.id] = _normalize(embedding);
     }
-    _categoryEmbeddings = newEmbeddings;
-    _cachedCategoryIds = incomingIds;
+    _categoryNameEmbeddings = newEmbeddings;
+    _cachedCategoryKey = incomingKey;
+
+    // Recompute the label->category resolution alongside the name cache,
+    // since it depends on the same category-name embeddings.
+    await _recomputeLabelResolution();
+  }
+
+  Future<void> _recomputeLabelResolution() async {
+    final SeedDictionary seedDictionary = await _ensureSeedDictionary();
+    if (seedDictionary.isEmpty) {
+      _labelToCategoryId = <String, String>{};
+      return;
+    }
+
+    final Map<String, String> resolution = <String, String>{};
+    for (int labelIndex = 0; labelIndex < seedDictionary.labels.length; labelIndex++) {
+      final String label = seedDictionary.labels[labelIndex];
+      final List<double> labelEmbedding = seedDictionary.labelEmbeddings[labelIndex];
+
+      String? bestCategoryId;
+      double bestSim = kConfidenceThreshold;
+      for (final MapEntry<String, List<double>> entry in _categoryNameEmbeddings.entries) {
+        final double sim = _dot(labelEmbedding, entry.value);
+        if (sim >= bestSim) {
+          bestSim = sim;
+          bestCategoryId = entry.key;
+        }
+      }
+      if (bestCategoryId != null) {
+        resolution[label] = bestCategoryId;
+      }
+    }
+    _labelToCategoryId = resolution;
   }
 
   static List<double> _normalize(List<double> v) {

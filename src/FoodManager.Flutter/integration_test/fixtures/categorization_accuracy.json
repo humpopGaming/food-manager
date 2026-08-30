@@ -1,0 +1,66 @@
+{
+  "categories": ["Produce", "Dairy", "Bakery", "Meat & Fish", "Tinned & Jarred", "Frozen", "Drinks", "Snacks", "Household"],
+  "cases": [
+    { "item": "asparagus", "expected": "Produce" },
+    { "item": "romaine lettuce", "expected": "Produce" },
+    { "item": "jalapenos", "expected": "Produce" },
+    { "item": "rhubarb", "expected": "Produce" },
+    { "item": "mandarins", "expected": "Produce" },
+    { "item": "shallots", "expected": "Produce" },
+
+    { "item": "gouda", "expected": "Dairy" },
+    { "item": "quark", "expected": "Dairy" },
+    { "item": "clotted cream", "expected": "Dairy" },
+    { "item": "babybel", "expected": "Dairy" },
+    { "item": "kefir", "expected": "Dairy" },
+    { "item": "edam", "expected": "Dairy" },
+
+    { "item": "ciabatta", "expected": "Bakery" },
+    { "item": "focaccia", "expected": "Bakery" },
+    { "item": "panettone", "expected": "Bakery" },
+    { "item": "eclairs", "expected": "Bakery" },
+    { "item": "teacakes", "expected": "Bakery" },
+    { "item": "pretzel rolls", "expected": "Bakery" },
+
+    { "item": "turkey mince", "expected": "Meat & Fish" },
+    { "item": "veal", "expected": "Meat & Fish" },
+    { "item": "lamb shanks", "expected": "Meat & Fish" },
+    { "item": "black pudding", "expected": "Meat & Fish" },
+    { "item": "tilapia", "expected": "Meat & Fish" },
+    { "item": "clams", "expected": "Meat & Fish" },
+    { "item": "octopus", "expected": "Meat & Fish" },
+
+    { "item": "tinned mushroom soup", "expected": "Tinned & Jarred" },
+    { "item": "capers", "expected": "Tinned & Jarred" },
+    { "item": "artichoke hearts", "expected": "Tinned & Jarred" },
+    { "item": "tinned mandarins", "expected": "Tinned & Jarred" },
+    { "item": "marmite", "expected": "Tinned & Jarred" },
+    { "item": "piccalilli", "expected": "Tinned & Jarred" },
+
+    { "item": "frozen edamame", "expected": "Frozen" },
+    { "item": "frozen dumplings", "expected": "Frozen" },
+    { "item": "frozen onion rings", "expected": "Frozen" },
+    { "item": "frozen fish pie", "expected": "Frozen" },
+    { "item": "frozen hash browns", "expected": "Frozen" },
+
+    { "item": "kombucha", "expected": "Drinks" },
+    { "item": "root beer", "expected": "Drinks" },
+    { "item": "elderflower cordial", "expected": "Drinks" },
+    { "item": "rooibos tea", "expected": "Drinks" },
+    { "item": "protein shake", "expected": "Drinks" },
+    { "item": "non alcoholic gin", "expected": "Drinks" },
+
+    { "item": "pork scratchings", "expected": "Snacks" },
+    { "item": "beef jerky", "expected": "Snacks" },
+    { "item": "rice crackers", "expected": "Snacks" },
+    { "item": "turkish delight", "expected": "Snacks" },
+    { "item": "fudge", "expected": "Snacks" },
+
+    { "item": "kitchen towels", "expected": "Household" },
+    { "item": "washing up gloves", "expected": "Household" },
+    { "item": "fabric conditioner", "expected": "Household" },
+    { "item": "multi surface spray", "expected": "Household" },
+    { "item": "recycling bags", "expected": "Household" },
+    { "item": "dishwasher salt", "expected": "Household" }
+  ]
+}
