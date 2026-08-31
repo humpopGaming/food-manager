@@ -67,6 +67,25 @@ class _FakeHousehold extends HouseholdRepository {
 
   String? lastCodeVerifier;
 
+  int designateCalls = 0;
+  int unlinkCalls = 0;
+  String? lastDesignateToken;
+  bool failMutation = false;
+
+  @override
+  Future<String> designateVoiceList(String googleIdToken, String listId) async {
+    designateCalls++;
+    lastDesignateToken = googleIdToken;
+    if (failMutation) throw HouseholdRequestException(statusCode: 503, body: 'down');
+    return 'h-$listId';
+  }
+
+  @override
+  Future<void> unlinkVoiceList(String googleIdToken) async {
+    unlinkCalls++;
+    if (failMutation) throw HouseholdRequestException(statusCode: 503, body: 'down');
+  }
+
   @override
   Future<LinkStatusResult> linkStatus({String? nonce, String? code, String? codeVerifier, String? googleIdToken}) async {
     linkStatusCalls++;
@@ -146,6 +165,46 @@ void main() {
 
     expect(b.svc.status.value!.alexaLinked, isTrue);
     expect(b.svc.status.value!.isStale, isTrue);
+  });
+
+  group('Workstream E — service owns designate/stop-using orchestration', () {
+    test('beginConnect sets flowPhase to intro (no page reach-in)', () {
+      final b = build();
+      b.svc.beginConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'l1', originatingListName: 'L1');
+      expect(b.svc.flowPhase.value, ConnectFlowPhase.intro);
+    });
+
+    test('designateVoiceList: guard → repo → refresh → analytics on success', () async {
+      final b = build();
+      await b.google.signIn();
+      b.house.statusToReturn = _linked(listId: 'h-l1');
+      final id = await b.svc.designateVoiceList('l1', from: AnalyticsFrom.listDrawer);
+      expect(id, 'h-l1');
+      expect(b.house.designateCalls, 1);
+      expect(b.house.lastDesignateToken, isNotEmpty);
+      expect(b.svc.status.value!.alexaLinked, isTrue);
+      expect(b.sink.events, contains('alexa_voice_list_changed'));
+    });
+
+    test('designateVoiceList: throws AlexaNotSignedInException when no identity, does not call the repo', () async {
+      final b = build();
+      await expectLater(
+        b.svc.designateVoiceList('l1', from: AnalyticsFrom.listDrawer),
+        throwsA(isA<AlexaNotSignedInException>()),
+      );
+      expect(b.house.designateCalls, 0);
+    });
+
+    test('stopUsingVoiceList: rethrows a repo failure (page shows the error, busy flag released)', () async {
+      final b = build();
+      await b.google.signIn();
+      b.house.failMutation = true;
+      await expectLater(
+        b.svc.stopUsingVoiceList(from: AnalyticsFrom.settings),
+        throwsA(isA<HouseholdRequestException>()),
+      );
+      expect(b.house.unlinkCalls, 1);
+    });
   });
 
   test('resume-poll: never polls when no attempt is pending', () async {

@@ -144,22 +144,35 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
 
   Future<void> _startConnect() async {
     await widget.analytics.connectIntroContinued();
-    final LaunchOutcome outcome = await widget.connectionService.startConnect(
-      entryPoint: widget.entryPoint,
-      originatingListId: widget.originatingListId,
-      originatingListName: widget.originatingListName,
-    );
+    LaunchOutcome outcome;
+    try {
+      outcome = await widget.connectionService.startConnect(
+        entryPoint: widget.entryPoint,
+        originatingListId: widget.originatingListId,
+        originatingListName: widget.originatingListName,
+      );
+    } catch (e) {
+      // mintSecrets / buildAuthorizeUrl / launchAuthorize threw — never leave the spinner stuck
+      // at inProgress with no Retry/Help (Workstream D). didntFinish already offers both.
+      debugPrint('[AlexaConnectFlow] startConnect: $e');
+      widget.connectionService.flowPhase.value = ConnectFlowPhase.didntFinish;
+      return;
+    }
+    if (outcome == LaunchOutcome.launched || !mounted) return;
     // The primary hand-off couldn't start (FR-017/FR-018) — enter the hidden fallback wizard,
     // never a dead end (SC-004).
-    if (outcome != LaunchOutcome.launched && mounted) {
-      await Navigator.of(context).push<Object?>(
-        MaterialPageRoute<Object?>(
-          builder: (_) => AlexaFallbackWizardPage(
-            connectionService: widget.connectionService,
-            entryPoint: widget.entryPoint,
-          ),
+    final Object? result = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
+        builder: (_) => AlexaFallbackWizardPage(
+          connectionService: widget.connectionService,
+          entryPoint: widget.entryPoint,
         ),
-      );
+      ),
+    );
+    // Backed out of the fallback wizard without connecting — resolve the phase instead of
+    // leaving an infinite spinner (Workstream D).
+    if (mounted && result != true && widget.connectionService.flowPhase.value == ConnectFlowPhase.inProgress) {
+      widget.connectionService.flowPhase.value = ConnectFlowPhase.didntFinish;
     }
   }
 

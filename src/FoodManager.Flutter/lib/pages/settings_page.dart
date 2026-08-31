@@ -6,7 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../models/google_account.dart';
 import '../models/shopping_list.dart';
-import '../services/alexa_connection_service.dart' show ConnectFlowPhase;
+import '../services/alexa_connection_service.dart' show AlexaNotSignedInException;
 import '../services/analytics_service.dart' show AnalyticsFrom;
 import '../services/app_services.dart';
 import '../services/household_repository.dart';
@@ -25,6 +25,9 @@ import 'join_household_sheet.dart';
 /// attached.
 String _friendlyAuthErrorMessage(Object error) {
   debugPrint('[Settings/Alexa] $error');
+  if (error is AlexaNotSignedInException) {
+    return 'Sign in with Google first to use Alexa.';
+  }
   if (error is SocketException || error is HandshakeException) {
     return "Can't reach the Food Manager server. Check your connection and that the server is running, then try again.";
   }
@@ -118,10 +121,31 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  /// Runs an Alexa/Account mutation with the busy flag held, and — crucially — always releases it
+  /// in `finally` and surfaces failures with a Retry (Workstream D). Without this, any failure
+  /// (offline, 401, 409) left `_alexaBusy` stuck true forever, turning every Alexa/Account row
+  /// into a silent no-op.
+  Future<void> _runAlexaAction(Future<void> Function() action) async {
+    setState(() => _alexaBusy = true);
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(_friendlyAuthErrorMessage(e)),
+          action: SnackBarAction(label: 'Retry', onPressed: () => _runAlexaAction(action)),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _alexaBusy = false);
+    }
+  }
+
   /// A bare sign-out is refused while Alexa is connected (FR-030) — the user is offered
   /// "Disconnect Alexa & sign out" instead. The account is retained server-side (FR-031).
   Future<void> _signOut() async {
-    if (_alexa?.alexaLinked ?? false) {
+    final bool connected = _alexa?.alexaLinked ?? false;
+    if (connected) {
       final bool? ok = await _confirm(
         'Disconnect Alexa & sign out?',
         "You'll be disconnected from Alexa and signed out on this device. Your lists stay on this device.",
@@ -130,27 +154,21 @@ class _SettingsPageState extends State<SettingsPage> {
       if (ok != true) {
         return;
       }
-      setState(() => _alexaBusy = true);
-      final String? idToken = await widget.services.googleSignInService.idToken();
-      await widget.services.householdRepository.signOut(disconnectAlexa: true, googleIdToken: idToken);
-      await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
-    } else {
-      setState(() => _alexaBusy = true);
-      final String? idToken = await widget.services.googleSignInService.idToken();
-      await widget.services.householdRepository.signOut(googleIdToken: idToken);
     }
-    await widget.services.googleSignInService.signOut();
-    await widget.services.alexaConnectionService.refresh();
-    if (mounted) {
-      setState(() {
-        _googleAccount = null;
-        _alexaBusy = false;
-      });
-    }
+    await _runAlexaAction(() async {
+      final String? idToken = await widget.services.googleSignInService.idToken();
+      await widget.services.householdRepository.signOut(disconnectAlexa: connected, googleIdToken: idToken);
+      if (connected) {
+        await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
+      }
+      await widget.services.googleSignInService.signOut();
+      await widget.services.alexaConnectionService.refresh();
+      if (mounted) setState(() => _googleAccount = null);
+    });
   }
 
   Future<void> _connectFromSettings() async {
-    widget.services.alexaConnectionService.flowPhase.value = ConnectFlowPhase.intro;
+    widget.services.alexaConnectionService.beginConnect(entryPoint: ConnectEntryPoint.settings);
     await Navigator.of(context).push<Object?>(
       MaterialPageRoute<Object?>(
         builder: (_) => AlexaConnectFlowPage(
@@ -199,14 +217,9 @@ class _SettingsPageState extends State<SettingsPage> {
     if (chosen == null || !mounted) {
       return;
     }
-    setState(() => _alexaBusy = true);
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    await widget.services.householdRepository.designateVoiceList(idToken ?? '', chosen.id);
-    await widget.services.alexaConnectionService.refresh();
-    await widget.services.analyticsService.voiceListChanged(AnalyticsFrom.settings);
-    if (mounted) {
-      setState(() => _alexaBusy = false);
-    }
+    await _runAlexaAction(
+      () => widget.services.alexaConnectionService.designateVoiceList(chosen.id, from: AnalyticsFrom.settings),
+    );
   }
 
   Future<void> _disconnectAlexa() async {
@@ -218,19 +231,29 @@ class _SettingsPageState extends State<SettingsPage> {
     if (ok != true) {
       return;
     }
-    setState(() => _alexaBusy = true);
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    await widget.services.householdRepository.disconnectAlexa(idToken ?? '');
-    await widget.services.alexaConnectionService.refresh();
-    await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
-    if (mounted) {
-      setState(() => _alexaBusy = false);
-    }
+    await _runAlexaAction(() async {
+      final String? idToken = await widget.services.googleSignInService.idToken();
+      await widget.services.householdRepository.disconnectAlexa(idToken ?? '');
+      await widget.services.alexaConnectionService.refresh();
+      await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
+    });
   }
 
   Future<void> _setAnalyticsEnabled(bool value) async {
     setState(() => _analyticsEnabled = value);
-    await widget.services.analyticsService.setEnabled(value);
+    try {
+      await widget.services.analyticsService.setEnabled(value);
+    } catch (e) {
+      // setCollectionEnabled throws when Firebase is inert (no google-services.json). Don't leave
+      // the toggle showing a state that didn't take (Workstream D).
+      debugPrint('[Settings/Privacy] $e');
+      if (mounted) {
+        setState(() => _analyticsEnabled = !value);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Couldn't change the analytics setting. Try again.")),
+        );
+      }
+    }
   }
 
   Future<bool?> _confirm(String title, String body, {required String confirmLabel}) => showDialog<bool>(

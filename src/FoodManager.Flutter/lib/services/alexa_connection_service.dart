@@ -9,6 +9,15 @@ import 'session_token_store.dart';
 /// Where the connect journey is right now, for the connect-flow pages to render (they bind only).
 enum ConnectFlowPhase { idle, intro, inProgress, success, didntFinish, reconciliation }
 
+/// Thrown by [AlexaConnectionService.designateVoiceList] / [stopUsingVoiceList] when the device
+/// has no Google identity — the calling page surfaces a "sign in first" message instead of
+/// sending `''` as the id token and getting a confusing 401 (Workstream D/E).
+class AlexaNotSignedInException implements Exception {
+  const AlexaNotSignedInException();
+  @override
+  String toString() => 'AlexaNotSignedInException';
+}
+
 /// The per-list drawer's Alexa state (FR-024, data-model.md). Exactly four, exhaustive and
 /// mutually exclusive by construction — there is no fifth branch and no "unknown", which is what
 /// makes SC-002 (zero contradictions across views) structural rather than a matter of careful
@@ -392,6 +401,43 @@ class AlexaConnectionService {
       usedFallback: true,
     );
     return true;
+  }
+
+  /// Enters the guided connect journey from [entryPoint] (constitution II: pages bind only and no
+  /// longer poke `flowPhase.value` directly — Workstream E). The page then navigates to
+  /// [AlexaConnectFlowPage]; its Continue button calls [startConnect].
+  void beginConnect({
+    required ConnectEntryPoint entryPoint,
+    String? originatingListId,
+    String? originatingListName,
+  }) {
+    _lastEntryPoint = entryPoint;
+    _lastOriginatingListId = originatingListId;
+    _lastOriginatingListName = originatingListName;
+    flowPhase.value = ConnectFlowPhase.intro;
+  }
+
+  /// Owns the designate-this-list orchestration that was triplicated across the list pages and
+  /// Settings (Workstream E): id-token guard → repo call → refresh → analytics. Throws
+  /// [AlexaNotSignedInException] when there is no Google identity, and rethrows repo failures — the
+  /// calling page shows the snackbar. Returns the (possibly newly created) household id.
+  Future<String> designateVoiceList(String listId, {required AnalyticsFrom from}) async {
+    final String idToken = await _idTokenOrEmpty();
+    if (idToken.isEmpty) throw const AlexaNotSignedInException();
+    final String householdId = await _household.designateVoiceList(idToken, listId);
+    await refresh();
+    await _analytics.voiceListChanged(from);
+    return householdId;
+  }
+
+  /// Owns the stop-using-a-voice-list orchestration (Workstream E). Same contract as
+  /// [designateVoiceList].
+  Future<void> stopUsingVoiceList({required AnalyticsFrom from}) async {
+    final String idToken = await _idTokenOrEmpty();
+    if (idToken.isEmpty) throw const AlexaNotSignedInException();
+    await _household.unlinkVoiceList(idToken);
+    await refresh();
+    await _analytics.voiceListChanged(from);
   }
 
   /// Deep-links to the public skill-store listing from the fallback wizard (research.md §6).

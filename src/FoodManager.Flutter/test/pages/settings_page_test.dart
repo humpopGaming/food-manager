@@ -27,8 +27,9 @@ class _FakeGoogleAuthClient implements GoogleAuthClient {
 }
 
 class _FakeHouseholdRepository extends HouseholdRepository {
-  _FakeHouseholdRepository({this.status});
+  _FakeHouseholdRepository({this.status, this.failDisconnect = false});
   VoiceLinkStatus? status;
+  bool failDisconnect;
   bool disconnectCalled = false;
   bool signOutCalled = false;
   bool signOutWithDisconnect = false;
@@ -53,6 +54,7 @@ class _FakeHouseholdRepository extends HouseholdRepository {
   @override
   Future<void> disconnectAlexa(String googleIdToken) async {
     disconnectCalled = true;
+    if (failDisconnect) throw HouseholdRequestException(statusCode: 503, body: 'down');
     status = VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null,
         designatedListName: null, alexaLinked: false, signedIn: true);
   }
@@ -86,10 +88,15 @@ void main() {
         appName: 'Food Manager', packageName: 'com.foodmanager.app', version: '0.1.0', buildNumber: '1', buildSignature: '');
   });
 
-  AppServices makeServices({VoiceLinkStatus? status, GoogleAccount? account, _RecordingSink? sink}) {
+  AppServices makeServices({
+    VoiceLinkStatus? status,
+    GoogleAccount? account,
+    _RecordingSink? sink,
+    _FakeHouseholdRepository? household,
+  }) {
     return AppServices(
       googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient(initialAccount: account)),
-      householdRepositoryOverride: _FakeHouseholdRepository(status: status),
+      householdRepositoryOverride: household ?? _FakeHouseholdRepository(status: status),
       analyticsService: AnalyticsService(settingsService: SettingsService(), sink: sink ?? _RecordingSink(), enabled: true),
     );
   }
@@ -172,6 +179,30 @@ void main() {
 
     expect(household.disconnectCalled, isTrue);
     expect(find.text('Signed in as'), findsOneWidget); // still signed in (FR-029)
+  });
+
+  testWidgets('Workstream D: a failed Disconnect releases the busy flag, shows an error with Retry, and stays actionable', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'), failDisconnect: true);
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+
+    expect(household.disconnectCalled, isTrue);
+    expect(find.text('Retry'), findsOneWidget); // SnackBar retry affordance
+    // Busy flag released → the row responds again (would hang forever without try/finally).
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Disconnect Alexa?'), findsOneWidget);
   });
 
   testWidgets('a bare Sign out while connected is refused and offers "Disconnect Alexa & sign out"', (tester) async {

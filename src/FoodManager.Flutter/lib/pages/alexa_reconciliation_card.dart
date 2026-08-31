@@ -7,15 +7,40 @@ import '../theme.dart';
 /// Shown when the account the Alexa link completed as differs from the one the app was signed in
 /// as (FR-033) — never a silent switch, never a silent mismatch (SC-005). Names both accounts and
 /// offers two consistent resolutions.
-class AlexaReconciliationCard extends StatelessWidget {
+class AlexaReconciliationCard extends StatefulWidget {
   const AlexaReconciliationCard({required this.connectionService, super.key});
 
   final AlexaConnectionService connectionService;
 
   @override
+  State<AlexaReconciliationCard> createState() => _AlexaReconciliationCardState();
+}
+
+class _AlexaReconciliationCardState extends State<AlexaReconciliationCard> {
+  bool _busy = false;
+
+  Future<void> _resolve(ReconciliationChoice choice) async {
+    // Disabled + awaited so a double-tap can't launch two connect attempts (Workstream D).
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.connectionService.resolveReconciliation(choice);
+    } catch (e) {
+      debugPrint('[AlexaReconciliation] $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Couldn't finish that. Try again.")),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final String previous = connectionService.lastPreviousGoogleSubject ?? 'your previous account';
-    final String current = connectionService.status.value?.email ?? 'the new account';
+    final String previous = widget.connectionService.lastPreviousGoogleSubject ?? 'your previous account';
+    final String current = widget.connectionService.status.value?.email ?? 'the new account';
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -32,13 +57,13 @@ class AlexaReconciliationCard extends StatelessWidget {
           const SizedBox(height: 24),
           FilledButton(
             key: const Key('reconcile-adopt'),
-            onPressed: () => connectionService.resolveReconciliation(ReconciliationChoice.adoptNew),
+            onPressed: _busy ? null : () => _resolve(ReconciliationChoice.adoptNew),
             child: Text('Use $current on this device'),
           ),
           const SizedBox(height: 8),
           OutlinedButton(
             key: const Key('reconcile-relink'),
-            onPressed: () => connectionService.resolveReconciliation(ReconciliationChoice.relinkCurrent),
+            onPressed: _busy ? null : () => _resolve(ReconciliationChoice.relinkCurrent),
             child: Text('Re-link as $previous'),
           ),
         ],

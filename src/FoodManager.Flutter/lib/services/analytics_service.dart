@@ -77,7 +77,14 @@ class AnalyticsService {
   Future<void> setEnabled(bool value) async {
     _enabled = value;
     await _settings.setAnalyticsEnabled(value);
-    await _sink.setCollectionEnabled(value);
+    // Best-effort SDK mirror: setAnalyticsCollectionEnabled throws when Firebase is inert (no
+    // google-services.json). The persisted consent above is the source of truth and the consent
+    // gate in _log already honours _enabled, so a throw here must not propagate (Workstream D).
+    try {
+      await _sink.setCollectionEnabled(value);
+    } catch (_) {
+      /* analytics is never on the critical path */
+    }
   }
 
   Future<void> _log(String name, [Map<String, Object?> params = const <String, Object?>{}]) async {

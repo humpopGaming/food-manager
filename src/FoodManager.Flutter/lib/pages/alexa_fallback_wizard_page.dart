@@ -30,27 +30,43 @@ class _AlexaFallbackWizardPageState extends State<AlexaFallbackWizardPage> {
   bool _busy = false;
   String? _error;
 
+  // Every wizard step wraps its call in try/catch/finally: an unhandled throw here (a launcher
+  // platform exception, an offline poll) would permanently disable every button and strand the
+  // user in the fallback — the FR-018/SC-004 dead-end this feature must never have (Workstream D).
+
   Future<void> _signIn() async {
     setState(() {
       _busy = true;
       _error = null;
     });
-    final bool ok = await widget.connectionService.fallbackSignIn();
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      if (ok) {
-        _step = _Step.enableSkill;
-      } else {
-        _error = "Couldn't sign in with Google. Try again.";
-      }
-    });
+    try {
+      final bool ok = await widget.connectionService.fallbackSignIn();
+      if (!mounted) return;
+      setState(() {
+        if (ok) {
+          _step = _Step.enableSkill;
+        } else {
+          _error = "Couldn't sign in with Google. Try again.";
+        }
+      });
+    } catch (e) {
+      debugPrint('[AlexaFallback] sign-in: $e');
+      if (mounted) setState(() => _error = "Couldn't sign in with Google. Try again.");
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _openSkillStore() async {
     setState(() => _busy = true);
-    await widget.connectionService.launchSkillStore();
-    if (mounted) setState(() => _busy = false);
+    try {
+      await widget.connectionService.launchSkillStore();
+    } catch (e) {
+      debugPrint('[AlexaFallback] open skill store: $e');
+      if (mounted) setState(() => _error = "Couldn't open the skill store. Try again.");
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _confirm() async {
@@ -59,7 +75,12 @@ class _AlexaFallbackWizardPageState extends State<AlexaFallbackWizardPage> {
       _step = _Step.confirming;
       _error = null;
     });
-    final bool linked = await widget.connectionService.confirmViaIdentity(entryPoint: widget.entryPoint);
+    bool linked = false;
+    try {
+      linked = await widget.connectionService.confirmViaIdentity(entryPoint: widget.entryPoint);
+    } catch (e) {
+      debugPrint('[AlexaFallback] confirm: $e');
+    }
     if (!mounted) return;
     if (linked) {
       Navigator.of(context).pop(true);

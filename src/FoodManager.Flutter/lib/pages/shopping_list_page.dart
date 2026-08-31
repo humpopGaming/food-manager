@@ -9,7 +9,7 @@ import '../models/category_correction.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart'
-    show ConnectFlowPhase, DrawerAlexaState, drawerAlexaState;
+    show AlexaNotSignedInException, DrawerAlexaState, drawerAlexaState;
 import '../services/analytics_service.dart' show AnalyticsFrom;
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
@@ -204,7 +204,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   DrawerAlexaState get _drawerAlexaState => drawerAlexaState(_alexaStatus, _listKey, isOwner: _isOwner);
 
   Future<void> _connectToAlexa() async {
-    widget.services.alexaConnectionService.flowPhase.value = ConnectFlowPhase.intro;
+    widget.services.alexaConnectionService.beginConnect(
+      entryPoint: ConnectEntryPoint.list,
+      originatingListId: widget.list.householdId ?? widget.list.id,
+      originatingListName: widget.list.name,
+    );
     await Navigator.of(context).push<Object?>(
       MaterialPageRoute<Object?>(
         builder: (_) => AlexaConnectFlowPage(
@@ -220,31 +224,38 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   }
 
   Future<void> _designateVoiceList() async {
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    final String householdId =
-        await widget.services.householdRepository.designateVoiceList(idToken ?? '', widget.list.id);
-    await widget.services.alexaConnectionService.refresh();
-    await widget.services.analyticsService.voiceListChanged(AnalyticsFrom.listDrawer);
-    if (!mounted) {
-      return;
+    try {
+      final String householdId = await widget.services.alexaConnectionService
+          .designateVoiceList(widget.list.id, from: AnalyticsFrom.listDrawer);
+      if (!mounted) return;
+      setState(() => _householdId = householdId);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${widget.list.name}" is now your Alexa voice list.')),
+      );
+    } catch (e) {
+      _showAlexaError(e);
     }
-    setState(() => _householdId = householdId);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${widget.list.name}" is now your Alexa voice list.')),
-    );
   }
 
   Future<void> _unlinkVoiceList() async {
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    await widget.services.householdRepository.unlinkVoiceList(idToken ?? '');
-    await widget.services.alexaConnectionService.refresh();
-    await widget.services.analyticsService.voiceListChanged(AnalyticsFrom.listDrawer);
-    if (!mounted) {
-      return;
+    try {
+      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsFrom.listDrawer);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${widget.list.name}" is no longer your Alexa voice list.')),
+      );
+    } catch (e) {
+      _showAlexaError(e);
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${widget.list.name}" is no longer your Alexa voice list.')),
-    );
+  }
+
+  void _showAlexaError(Object e) {
+    debugPrint('[ShoppingListPage/Alexa] $e');
+    if (!mounted) return;
+    final String msg = e is AlexaNotSignedInException
+        ? 'Sign in with Google first to use Alexa.'
+        : "Couldn't reach Alexa. Check your connection and try again.";
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   /// Confirms, deletes this list, then pops back to Lists Home carrying the
