@@ -46,7 +46,7 @@ class AlexaTroubleshootingPage extends StatelessWidget {
                   Text(title,
                       style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
-                  Text(body, style: const TextStyle(color: AppColors.textMuted, height: 1.5)),
+                  Text(body, style: const TextStyle(color: AppColors.textSecondary, height: 1.5)),
                 ],
               ),
             ),

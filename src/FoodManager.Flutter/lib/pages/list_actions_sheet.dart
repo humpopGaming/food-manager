@@ -194,7 +194,7 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
         children: <Widget>[
           const Expanded(
             child: Text("Couldn't refresh Alexa status",
-                style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
           ),
           TextButton(
             onPressed: () => _pop('retryAlexaStatus'),
@@ -208,7 +208,7 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
 
   Widget _alexaCaption(String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-        child: Text(text, style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+        child: Text(text, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
       );
 
   @override

@@ -462,15 +462,14 @@ class _SettingsPageState extends State<SettingsPage> {
           'items, email or name.',
       child: _Card(
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                const Text('Share anonymous usage data',
-                    style: TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w500)),
-                Switch(value: _analyticsEnabled, onChanged: _setAnalyticsEnabled),
-              ],
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              value: _analyticsEnabled,
+              onChanged: _setAnalyticsEnabled,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              title: const Text('Share anonymous usage data',
+                  style: TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w500)),
             ),
           ),
         ],

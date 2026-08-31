@@ -547,10 +547,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         title: Text(widget.list.name),
         actions: <Widget>[
           if (_alexaStatus?.isStale ?? false)
-            const IconButton(
-              icon: Icon(Icons.sync_problem, color: AppColors.textMuted, size: 20),
-              tooltip: "Couldn't refresh Alexa status",
-              onPressed: null,
+            IconButton(
+              icon: const Icon(Icons.sync_problem, color: AppColors.textSecondary, size: 20),
+              tooltip: "Couldn't refresh Alexa status — tap to retry",
+              onPressed: () => widget.services.alexaConnectionService.refresh(),
             ),
           PopupMenuButton<String>(
             onSelected: (String value) {

@@ -96,7 +96,7 @@ class _AlexaFallbackWizardPageState extends State<AlexaFallbackWizardPage> {
           const Text(
             "The Alexa app isn't available for the one-tap flow, so we'll connect a different way. "
             'Sign in first so we can confirm the link afterwards.',
-            style: TextStyle(color: AppColors.textMuted),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 24),
           FilledButton(
@@ -118,7 +118,7 @@ class _AlexaFallbackWizardPageState extends State<AlexaFallbackWizardPage> {
           const Text(
             'Open the skill store, enable "Food Manager", and sign in with the same Google account. '
             'Then come back here.',
-            style: TextStyle(color: AppColors.textMuted),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 24),
           FilledButton(
@@ -134,11 +134,15 @@ class _AlexaFallbackWizardPageState extends State<AlexaFallbackWizardPage> {
           ),
         ];
       case _Step.confirming:
-        return const <Widget>[
-          SizedBox(height: 40),
-          Center(child: CircularProgressIndicator()),
-          SizedBox(height: 24),
-          Text('Checking your connection…', textAlign: TextAlign.center, style: TextStyle(color: AppColors.textMuted)),
+        return <Widget>[
+          const SizedBox(height: 40),
+          const Center(child: CircularProgressIndicator()),
+          const SizedBox(height: 24),
+          Semantics(
+            liveRegion: true,
+            child: const Text('Checking your connection…',
+                textAlign: TextAlign.center, style: TextStyle(color: AppColors.textSecondary)),
+          ),
         ];
     }
   }

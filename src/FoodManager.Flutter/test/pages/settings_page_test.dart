@@ -58,7 +58,7 @@ class _FakeHouseholdRepository extends HouseholdRepository {
   }
 
   @override
-  Future<void> signOut({bool disconnectAlexa = false}) async {
+  Future<void> signOut({bool disconnectAlexa = false, String? googleIdToken}) async {
     signOutCalled = true;
     signOutWithDisconnect = disconnectAlexa;
     status = null;
@@ -244,6 +244,27 @@ void main() {
 
     expect(sink.collectionEnabled, isFalse);
     expect(services.analyticsService.enabled, isFalse);
+    expect(await settings.getAnalyticsEnabled(), isFalse);
+  });
+
+  testWidgets('A3: tapping the privacy label (not just the switch) toggles it', (tester) async {
+    final sink = _RecordingSink();
+    final settings = SettingsService();
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
+      analyticsService: AnalyticsService(settingsService: settings, sink: sink, enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    await tester.ensureVisible(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    // Tap the row on the label, well away from the trailing Switch — the label must be part of
+    // the target (A3).
+    await tester.tapAt(tester.getCenter(find.text('Share anonymous usage data')));
+    await tester.pumpAndSettle();
+
     expect(await settings.getAnalyticsEnabled(), isFalse);
   });
 }

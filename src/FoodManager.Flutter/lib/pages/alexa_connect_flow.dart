@@ -67,7 +67,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         const Text(
           'You will be taken to the Alexa app to enable the skill and sign in with Google. '
           'When you come back, this list becomes your Alexa voice list.',
-          style: TextStyle(color: AppColors.textMuted),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 24),
         FilledButton(
@@ -77,12 +77,15 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         ),
       ]);
 
-  Widget _inProgress() => _pad(const <Widget>[
-        SizedBox(height: 40),
-        Center(child: CircularProgressIndicator()),
-        SizedBox(height: 24),
-        Text('Finishing in the Alexa app…',
-            textAlign: TextAlign.center, style: TextStyle(color: AppColors.textMuted)),
+  Widget _inProgress() => _pad(<Widget>[
+        const SizedBox(height: 40),
+        const Center(child: CircularProgressIndicator()),
+        const SizedBox(height: 24),
+        Semantics(
+          liveRegion: true,
+          child: const Text('Finishing in the Alexa app…',
+              textAlign: TextAlign.center, style: TextStyle(color: AppColors.textSecondary)),
+        ),
       ]);
 
   Widget _success() => _pad(<Widget>[
@@ -97,7 +100,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
               : widget.connectionService.status.value?.designatedListName != null
                   ? 'Alexa is now using "${widget.connectionService.status.value!.designatedListName}".'
                   : "You're connected. Choose which list Alexa should use.",
-          style: const TextStyle(color: AppColors.textMuted),
+          style: const TextStyle(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 24),
         FilledButton(
@@ -115,7 +118,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         const SizedBox(height: 8),
         const Text(
           'Nothing was connected or changed. You can try again, or see some tips for connecting.',
-          style: TextStyle(color: AppColors.textMuted),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 24),
         FilledButton(key: const Key('connect-flow-retry'), onPressed: _startConnect, child: const Text('Try again')),

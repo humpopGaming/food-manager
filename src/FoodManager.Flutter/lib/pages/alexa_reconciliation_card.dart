@@ -27,7 +27,7 @@ class AlexaReconciliationCard extends StatelessWidget {
           Text(
             'You were signed in as $previous, but Alexa was linked as $current. '
             'Which account should this device use?',
-            style: const TextStyle(color: AppColors.textMuted),
+            style: const TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 24),
           FilledButton(
