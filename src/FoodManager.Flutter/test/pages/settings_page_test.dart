@@ -28,9 +28,10 @@ class _FakeGoogleAuthClient implements GoogleAuthClient {
 }
 
 class _FakeHouseholdRepository extends HouseholdRepository {
-  _FakeHouseholdRepository({this.status, this.failDisconnect = false});
+  _FakeHouseholdRepository({this.status, this.failDisconnect = false, this.refuseBareSignOut = false});
   VoiceLinkStatus? status;
   bool failDisconnect;
+  bool refuseBareSignOut;
   bool disconnectCalled = false;
   bool signOutCalled = false;
   bool signOutWithDisconnect = false;
@@ -62,6 +63,9 @@ class _FakeHouseholdRepository extends HouseholdRepository {
 
   @override
   Future<void> signOut({bool disconnectAlexa = false, String? googleIdToken}) async {
+    if (refuseBareSignOut && !disconnectAlexa) {
+      throw HouseholdRequestException(statusCode: 409, body: '{"error":"alexa_connected"}');
+    }
     signOutCalled = true;
     signOutWithDisconnect = disconnectAlexa;
     status = null;
@@ -268,6 +272,67 @@ void main() {
 
     expect(household.signOutCalled, isTrue);
     expect(household.signOutWithDisconnect, isFalse);
+  });
+
+  testWidgets('F3: after Disconnect Alexa & sign out, the page shows signed-out (not still "Connected")', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'));
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect Alexa & sign out'));
+    await tester.pumpAndSettle();
+    // The sign-out handler is a fire-and-forget onTap with several await hops; pump once more so
+    // the post-markSignedOut rebuild is applied before asserting.
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    // Scroll the (now shorter) list back to the top so the ALEXA / ACCOUNT sections rebuild.
+    await tester.scrollUntilVisible(find.text('Connect to Alexa'), -300.0,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Connected'), findsNothing);
+    expect(find.text('Connect to Alexa'), findsOneWidget);
+    expect(find.text('Sign in with Google'), findsOneWidget);
+  });
+
+  testWidgets('F6: a bare Sign out refused with 409 routes to the combined Disconnect Alexa & sign out', (tester) async {
+    final household = _FakeHouseholdRepository(
+      status: VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null,
+          designatedListName: null, alexaLinked: false, signedIn: true),
+      refuseBareSignOut: true,
+    );
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Disconnect Alexa & sign out?'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect Alexa & sign out'));
+    await tester.pumpAndSettle();
+
+    expect(household.signOutCalled, isTrue);
+    expect(household.signOutWithDisconnect, isTrue);
   });
 
   testWidgets('Privacy section: "Share anonymous usage data" toggle defaults on; turning it off persists', (tester) async {

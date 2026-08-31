@@ -144,27 +144,46 @@ class _SettingsPageState extends State<SettingsPage> {
   /// A bare sign-out is refused while Alexa is connected (FR-030) — the user is offered
   /// "Disconnect Alexa & sign out" instead. The account is retained server-side (FR-031).
   Future<void> _signOut() async {
-    final bool connected = _alexa?.alexaLinked ?? false;
-    if (connected) {
-      final bool? ok = await _confirm(
-        'Disconnect Alexa & sign out?',
-        "You'll be disconnected from Alexa and signed out on this device. Your lists stay on this device.",
-        confirmLabel: 'Disconnect Alexa & sign out',
-      );
-      if (ok != true) {
-        return;
-      }
+    if (_alexa?.alexaLinked ?? false) {
+      await _confirmAndSignOutWithAlexa();
+      return;
     }
     await _runAlexaAction(() async {
-      final String? idToken = await widget.services.googleSignInService.idToken();
-      await widget.services.householdRepository.signOut(disconnectAlexa: connected, googleIdToken: idToken);
-      if (connected) {
-        await widget.services.analyticsService.disconnected(AnalyticsEntryPoint.settings);
+      try {
+        await _performSignOut(disconnectAlexa: false);
+      } on HouseholdRequestException catch (e) {
+        // The account actually still has an active Alexa link (local status stale/missing) — the
+        // server refuses a bare sign-out with 409. Offer the combined action rather than a bare
+        // Retry that would loop on the identical 409 forever (F6).
+        if (e.statusCode != 409) rethrow;
+        if (mounted) await _confirmAndSignOutWithAlexa();
       }
-      await widget.services.googleSignInService.signOut();
-      await widget.services.alexaConnectionService.refresh();
-      if (mounted) setState(() => _googleAccount = null);
     });
+  }
+
+  Future<void> _confirmAndSignOutWithAlexa() async {
+    final bool? ok = await _confirm(
+      'Disconnect Alexa & sign out?',
+      "You'll be disconnected from Alexa and signed out on this device. Your lists stay on this device.",
+      confirmLabel: 'Disconnect Alexa & sign out',
+    );
+    if (ok != true) {
+      return;
+    }
+    await _runAlexaAction(() => _performSignOut(disconnectAlexa: true));
+  }
+
+  Future<void> _performSignOut({required bool disconnectAlexa}) async {
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    await widget.services.householdRepository.signOut(disconnectAlexa: disconnectAlexa, googleIdToken: idToken);
+    if (disconnectAlexa) {
+      await widget.services.analyticsService.disconnected(AnalyticsEntryPoint.settings);
+    }
+    await widget.services.googleSignInService.signOut();
+    // markSignedOut (not refresh): refresh() would hit /users/me with no token, 401, and leave the
+    // stale connected status marked stale — every Alexa-aware view would keep showing "connected" (F3).
+    widget.services.alexaConnectionService.markSignedOut();
+    if (mounted) setState(() => _googleAccount = null);
   }
 
   Future<void> _connectFromSettings() async {
