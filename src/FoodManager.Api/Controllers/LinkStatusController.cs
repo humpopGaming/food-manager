@@ -112,13 +112,30 @@ public class LinkStatusController : ControllerBase
         return Ok(new LinkStatusSimpleResponse("created"));
     }
 
-    [HttpGet("/link-status")]
-    public async Task<IActionResult> GetStatus(
-        [FromQuery] string? nonce,
-        [FromQuery] string? code,
-        [FromQuery] string? code_verifier,
-        [FromQuery] string? googleIdToken)
+    /// <summary>The status/poll body. The PKCE verifier and the Google ID token are secrets and
+    /// must travel in the request body, never the query string (RFC 7636 §4.5; F5) — a leaked
+    /// access-log line carrying <c>nonce</c> + <c>codeVerifier</c> together would be enough to
+    /// complete the exchange.</summary>
+    public sealed class PollRequest
     {
+        public string? Nonce { get; set; }
+        public string? Code { get; set; }
+        public string? CodeVerifier { get; set; }
+        public string? GoogleIdToken { get; set; }
+    }
+
+    /// <summary>Reads the outcome of a connect attempt — redirect-exchange / resume-poll (by
+    /// <c>nonce</c> + <c>codeVerifier</c>) or by-identity (<c>googleIdToken</c> only). Separate route
+    /// from the attempt-creation <c>POST /link-status</c>; both take a JSON body so no secret is ever
+    /// captured in a request log, <c>Referer</c>, or browser history (contracts/link-status-api.md, F5).</summary>
+    [HttpPost("/link-status/poll")]
+    public async Task<IActionResult> Poll([FromBody] PollRequest request)
+    {
+        var nonce = request.Nonce;
+        var code = request.Code;
+        var code_verifier = request.CodeVerifier;
+        var googleIdToken = request.GoogleIdToken;
+
         if (!string.IsNullOrWhiteSpace(googleIdToken) && string.IsNullOrWhiteSpace(nonce))
             return await ByIdentityAsync(googleIdToken);
 

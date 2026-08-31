@@ -64,20 +64,21 @@ defeating the entire point of App-to-App).
 **Consequence**: The App Link is best-effort by design. §3's resume-poll — not the redirect — is
 the guarantee.
 
-## §3 Correlation and identity-as-a-byproduct: the `state` nonce and `GET /link-status`
+## §3 Correlation and identity-as-a-byproduct: the `state` nonce and `POST /link-status/poll`
 
 **Decision**: The app generates a one-time nonce at the *start* of every attempt, passes it as
 OAuth `state`, and the server durably associates the nonce with whatever `UserAccount` +
 `AlexaOAuthToken` the flow produces. The app then reads the outcome from a new
-`GET /link-status`, which serves **two modes over one endpoint**:
+`POST /link-status/poll` (a JSON body, not query params — the PKCE verifier must never reach an
+access log, RFC 7636 §4.5 / F5), which serves **two modes over one endpoint**:
 
-1. **Redirect-exchange** — `GET /link-status?nonce={n}&code={c}` immediately after the App Link
+1. **Redirect-exchange** — body `{ nonce, code, codeVerifier }` immediately after the App Link
    fires. The server completes the PKCE code exchange, resolves the account, and returns status
    plus a freshly minted **app session token**.
-2. **Resume-poll** — `GET /link-status?nonce={n}` with no `code`, called on every app foreground
+2. **Resume-poll** — body `{ nonce, codeVerifier }` with no `code`, called on every app foreground
    while an attempt is pending. Returns `pending` until the server has seen the completion
    (which arrives independently via Amazon's `POST /oauth/token` call), then the same payload as
-   mode 1. A third form, `GET /link-status` authenticated by `googleIdToken`, serves the fallback
+   mode 1. A third form, body `{ googleIdToken }`, serves the fallback
    wizard (§6), which has an identity but no nonce.
 
 **Rationale**: This is what makes "completing an Alexa link always signs you in" true without an
@@ -150,7 +151,7 @@ Alexa app) or returns a failure — **never** shown proactively. Wizard order is
 1. In-app Google sign-in (`GoogleSignInService.signIn()` — the only place it remains user-visible),
    giving the app an identity to poll by. Emits `alexa_fallback_signin_done`.
 2. Deep link to the public skill listing: `https://skills-store.amazon.co.uk/deeplink/dp/{ASIN}`.
-3. User taps "I've enabled it" → app calls `GET /link-status` authenticated by `googleIdToken`.
+3. User taps "I've enabled it" → app calls `POST /link-status/poll` authenticated by `googleIdToken` (in the body).
 4. Link present → same designation rules as the primary flow. Absent → troubleshooting screen.
 
 **Rationale**: Without a nonce there is nothing to correlate on, so identity must exist *before*

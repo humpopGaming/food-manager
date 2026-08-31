@@ -230,22 +230,23 @@ class HouseholdRepository {
 
   /// Reads the outcome of a connect attempt — redirect-exchange when [code]/[codeVerifier] are
   /// present, resume-poll otherwise, or by-identity when only [googleIdToken] is given
-  /// (contracts/link-status-api.md).
+  /// (contracts/link-status-api.md `POST /link-status/poll`). The PKCE verifier and the Google ID
+  /// token travel in the JSON body, never the query string, so they are never captured in an
+  /// access log / `Referer` / browser history (RFC 7636 §4.5, F5).
   Future<LinkStatusResult> linkStatus({
     String? nonce,
     String? code,
     String? codeVerifier,
     String? googleIdToken,
   }) async {
-    final Map<String, String> query = <String, String>{
+    final Map<String, dynamic> body = <String, dynamic>{
       if (nonce != null) 'nonce': nonce,
       if (code != null) 'code': code,
-      if (codeVerifier != null) 'code_verifier': codeVerifier,
+      if (codeVerifier != null) 'codeVerifier': codeVerifier,
       if (googleIdToken != null) 'googleIdToken': googleIdToken,
     };
-    final Uri uri = Uri.parse('$_baseUrl/link-status').replace(queryParameters: query);
     try {
-      final Map<String, dynamic> j = await _send('GET', uri.toString());
+      final Map<String, dynamic> j = await _send('POST', '$_baseUrl/link-status/poll', body: body);
       final String status = (j['status'] as String?) ?? 'linked';
       return LinkStatusResult(
         status: status,

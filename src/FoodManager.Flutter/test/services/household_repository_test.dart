@@ -331,6 +331,38 @@ void main() {
 
     await server.close(force: true);
   });
+
+  test('linkStatus POSTs secrets in the body, never the query string (F5)', () async {
+    String? method;
+    String? path;
+    String? query;
+    Map<String, dynamic>? received;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      method = request.method;
+      path = request.uri.path;
+      query = request.uri.query;
+      received = body;
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{'status': 'pending'}));
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+    await withRealHttp(() => repo.linkStatus(nonce: 'n1', code: 'c', codeVerifier: 'the-verifier', googleIdToken: 'id-tok'));
+
+    expect(method, 'POST');
+    expect(path, '/link-status/poll');
+    expect(query, isEmpty);
+    expect(received, <String, dynamic>{
+      'nonce': 'n1',
+      'code': 'c',
+      'codeVerifier': 'the-verifier',
+      'googleIdToken': 'id-tok',
+    });
+
+    await server.close(force: true);
+  });
 }
 
 class _MapSecureStore implements SecureKeyValueStore {

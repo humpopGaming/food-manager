@@ -5,15 +5,28 @@ Deliberately separate from `OAuthController` (which serves Amazon's OAuth contra
 evolve casually) — same audience-separation reasoning spec 007 used to split `OAuthController`
 from `UserAccountsController`.
 
-## `GET /link-status`
+## Routes
 
-**One endpoint, three call modes.** Mode is selected by which parameters are present. All three
-return the same success payload.
+| Route | Purpose |
+|---|---|
+| `POST /link-status` | Register a connect attempt (`nonce` + `codeChallenge` + `deviceId` + originating context) — see `app-to-app-linking.md`. |
+| `POST /link-status/poll` | Read the outcome of a connect attempt (the three modes below). |
 
-| Mode | Parameters | Called when |
+Both take a **JSON body**. The status check is `POST` (not `GET`) with `codeVerifier` and
+`googleIdToken` in the body, never the query string: RFC 7636 §4.5 requires the PKCE verifier in
+the request body so it is never captured in access logs, a `Referer` header, or browser history.
+Since F1 made the verifier mandatory on every nonce call, a single leaked `GET` log line would
+carry `nonce` (the OAuth `state`) + `codeVerifier` together — enough to complete the exchange (F5).
+
+## `POST /link-status/poll`
+
+**One endpoint, three call modes.** Mode is selected by which body fields are present. All three
+return the same success payload. Body: `{ nonce?, code?, codeVerifier?, googleIdToken? }`.
+
+| Mode | Body fields | Called when |
 |---|---|---|
-| Redirect-exchange | `nonce`, `code_verifier` (`code` optional, not validated) | The Android App Link fired and handed the app `code`+`state` |
-| Resume-poll | `nonce`, `code_verifier` | Every app foreground while an attempt is pending (research.md §3) |
+| Redirect-exchange | `nonce`, `codeVerifier` (`code` optional, not validated) | The Android App Link fired and handed the app `code`+`state` |
+| Resume-poll | `nonce`, `codeVerifier` | Every app foreground while an attempt is pending (research.md §3) |
 | By-identity | `googleIdToken` (no nonce) | The fallback wizard, which has an identity but never had a nonce (research.md §6) |
 
 ### Behaviour — redirect-exchange
@@ -21,9 +34,9 @@ return the same success payload.
 1. Look up `ConnectAttempt` by `nonce`. Not found → `404 { status: "unknown" }`.
 2. `ExpiresAt` passed → `410 { status: "expired" }`. **No connection is ever produced from an
    expired nonce** (FR-016).
-3. Verify `S256(code_verifier) == ConnectAttempt.CodeChallenge`, before consuming the attempt or
-   returning `pending`. A missing or mismatched `code_verifier` → `400 { error: "invalid_grant" }`.
-   This is a security event. `code_verifier` is **required on every nonce-based call** (both modes):
+3. Verify `S256(codeVerifier) == ConnectAttempt.CodeChallenge`, before consuming the attempt or
+   returning `pending`. A missing or mismatched `codeVerifier` → `400 { error: "invalid_grant" }`.
+   This is a security event. `codeVerifier` is **required on every nonce-based call** (both modes):
    the nonce travels as the OAuth `state` and in redirect URLs / access logs, so it is not secret
    enough to be the sole factor. Only the originating device persists the verifier, so this does
    not weaken the resume-poll guarantee (SC-003). `code` is not validated against the attempt (the
@@ -43,7 +56,7 @@ return the same success payload.
 
 ### Behaviour — resume-poll
 
-Identical to the above — including the mandatory `code_verifier` check (F1) — except that it does
+Identical to the above — including the mandatory `codeVerifier` check (F1) — except that it does
 not fail when the attempt is unbound: it returns `pending` so the app keeps polling. The client
 sends the verifier it persisted at `startConnect`. This is the mode that makes SC-003 true when the
 redirect never arrives.
@@ -88,7 +101,7 @@ by the "already linked from the Alexa app directly" edge case.
 | `200` | `{ "status": "pending" }` | Attempt is live and unbound. Keep polling (up to 1 h). |
 | `404` | `{ "status": "unknown" }` | No such nonce. |
 | `410` | `{ "status": "expired" }` | Past 15 minutes and never bound (FR-016). |
-| `400` | `{ "error": "invalid_grant" }` | `code_verifier` missing or not matching the attempt's PKCE challenge. |
+| `400` | `{ "error": "invalid_grant" }` | `codeVerifier` missing or not matching the attempt's PKCE challenge. |
 | `401` | RFC 7807 problem | By-identity mode with an invalid/expired `googleIdToken`. |
 
 Non-OAuth failures use the codebase's usual RFC 7807 problem shape; only the PKCE/grant failure

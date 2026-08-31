@@ -89,9 +89,11 @@ server learns of completion from Amazon's own server-to-server call, independent
 ## Security notes
 
 - The `code_verifier` never leaves the device until the exchange; the challenge is what transits
-  Amazon and Google. It is required on **every** `GET /link-status` call — redirect-exchange and
-  resume-poll alike (F1) — so possession of the nonce alone can never complete a link.
-- `code` is not validated by `/link-status` (the attempt never stored it); the `code_verifier`
+  Amazon and Google. It is required on **every** `POST /link-status/poll` call — redirect-exchange
+  and resume-poll alike (F1) — so possession of the nonce alone can never complete a link. The
+  verifier is sent in the JSON body, never the query string, so it is never captured in an access
+  log / `Referer` / browser history (RFC 7636 §4.5, F5).
+- `code` is not validated by `/link-status/poll` (the attempt never stored it); the `code_verifier`
   ⇄ `code_challenge` PKCE check is the sole grant check.
 - The App Link host is verified by Digital Asset Links, so another installed app cannot claim the
   redirect. PKCE is the defence-in-depth for the pre-verification / unverified-build window.

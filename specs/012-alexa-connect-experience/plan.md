@@ -156,7 +156,7 @@ specs/012-alexa-connect-experience/
 ├── data-model.md                  # Phase 1 — ConnectAttempt, AppSessionToken, extended VoiceLinkStatus
 ├── quickstart.md                  # Phase 1 — dev/emulator setup, DebugView, skill config
 ├── contracts/
-│   ├── link-status-api.md         # GET /link-status (redirect-exchange | resume-poll | by-identity)
+│   ├── link-status-api.md         # POST /link-status/poll (redirect-exchange | resume-poll | by-identity)
 │   ├── app-to-app-linking.md      # Authorize URL, PKCE, App Link redirect, assetlinks.json
 │   ├── session-token-auth.md      # Bearer auth on /users/me*, extended GET /users/me payload
 │   └── analytics-events.md        # The 15 connect-journey events + parameter enums
@@ -173,7 +173,7 @@ src/FoodManager.Shared/Models/
 
 src/FoodManager.Api/
 ├── Controllers/
-│   ├── LinkStatusController.cs       # NEW — GET /link-status (3 modes), GET /alexa/linked (App Link landing page)
+│   ├── LinkStatusController.cs       # NEW — POST /link-status (attempt), POST /link-status/poll (3 modes), GET /alexa/linked (App Link landing page)
 │   ├── OAuthController.cs            # CHANGED — carries the app nonce through Amazon->Google->Amazon; on token issuance, resolves the ConnectAttempt and binds UserAccountId; PKCE verification
 │   ├── UserAccountsController.cs     # CHANGED — accepts Authorization: Bearer app session token alongside googleIdToken; GET /users/me gains connected/voiceListId
 │   └── AlexaController.cs            # UNCHANGED (spec 007 voice behaviour is out of scope)

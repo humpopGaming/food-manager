@@ -70,6 +70,9 @@ public class LinkStatusControllerTests
         DesignatedHouseholdId = designated
     };
 
+    private Task<IActionResult> Poll(string? nonce, string? code = null, string? codeVerifier = null, string? googleIdToken = null) =>
+        _sut.Poll(new LinkStatusController.PollRequest { Nonce = nonce, Code = code, CodeVerifier = codeVerifier, GoogleIdToken = googleIdToken });
+
     private static LinkStatusResponse Linked(IActionResult result) => Assert.IsType<LinkStatusResponse>(Assert.IsType<OkObjectResult>(result).Value);
     private static LinkStatusSimpleResponse Simple(IActionResult result) => Assert.IsType<LinkStatusSimpleResponse>(Assert.IsType<OkObjectResult>(result).Value);
 
@@ -86,7 +89,7 @@ public class LinkStatusControllerTests
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
         _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync(new Household { Id = listId, Name = "Groceries", OwnerDeviceId = "device-1" });
 
-        var result = await _sut.GetStatus("n1", "the-code", Verifier, null);
+        var result = await Poll("n1", "the-code", Verifier, null);
 
         var body = Linked(result);
         Assert.Equal("linked", body.Status);
@@ -103,7 +106,7 @@ public class LinkStatusControllerTests
     {
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", userAccountId: null));
 
-        var result = await _sut.GetStatus("n1", null, Verifier, null);
+        var result = await Poll("n1", null, Verifier, null);
 
         Assert.Equal("pending", Simple(result).Status);
     }
@@ -115,7 +118,7 @@ public class LinkStatusControllerTests
         // a write-capable session token for the victim's account.
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", Guid.NewGuid()));
 
-        var result = await _sut.GetStatus("n1", null, null, null);
+        var result = await Poll("n1", null, null, null);
 
         var bad = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal("invalid_grant", Assert.IsType<LinkStatusGrantErrorResponse>(bad.Value).Error);
@@ -128,7 +131,7 @@ public class LinkStatusControllerTests
     {
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", Guid.NewGuid()));
 
-        var result = await _sut.GetStatus("n1", null, "not-the-verifier", null);
+        var result = await Poll("n1", null, "not-the-verifier", null);
 
         var bad = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal("invalid_grant", Assert.IsType<LinkStatusGrantErrorResponse>(bad.Value).Error);
@@ -143,7 +146,7 @@ public class LinkStatusControllerTests
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId)));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
 
-        var result = await _sut.GetStatus("n1", null, Verifier, null);
+        var result = await Poll("n1", null, Verifier, null);
 
         var body = Linked(result);
         Assert.Equal("linked", body.Status);
@@ -161,7 +164,7 @@ public class LinkStatusControllerTests
         _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
         _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
 
-        var result = await _sut.GetStatus(null, null, null, "id-tok");
+        var result = await Poll(null, null, null, "id-tok");
 
         var body = Linked(result);
         Assert.Equal("linked", body.Status);
@@ -176,7 +179,7 @@ public class LinkStatusControllerTests
         _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
         _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(false);
 
-        var result = await _sut.GetStatus(null, null, null, "id-tok");
+        var result = await Poll(null, null, null, "id-tok");
 
         Assert.Equal("not_linked", Assert.IsType<LinkStatusResponse>(Assert.IsType<OkObjectResult>(result).Value).Status);
     }
@@ -186,7 +189,7 @@ public class LinkStatusControllerTests
     {
         _google.Setup(g => g.ValidateIdTokenAsync("bad")).ThrowsAsync(new InvalidOperationException("nope"));
 
-        var result = await _sut.GetStatus(null, null, null, "bad");
+        var result = await Poll(null, null, null, "bad");
 
         var problem = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
@@ -199,7 +202,7 @@ public class LinkStatusControllerTests
     {
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync((ConnectAttempt?)null);
 
-        var result = await _sut.GetStatus("n1", null, null, null);
+        var result = await Poll("n1", null, null, null);
 
         var nf = Assert.IsType<NotFoundObjectResult>(result);
         Assert.Equal("unknown", Assert.IsType<LinkStatusSimpleResponse>(nf.Value).Status);
@@ -211,7 +214,7 @@ public class LinkStatusControllerTests
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(
             Attempt("n1", userAccountId: null, expiresAt: DateTimeOffset.UtcNow.AddSeconds(-1)));
 
-        var result = await _sut.GetStatus("n1", "code", Verifier, null);
+        var result = await Poll("n1", "code", Verifier, null);
 
         var gone = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status410Gone, gone.StatusCode);
@@ -224,7 +227,7 @@ public class LinkStatusControllerTests
     {
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", Guid.NewGuid()));
 
-        var result = await _sut.GetStatus("n1", "code", "the-wrong-verifier", null);
+        var result = await Poll("n1", "code", "the-wrong-verifier", null);
 
         var bad = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal("invalid_grant", Assert.IsType<LinkStatusGrantErrorResponse>(bad.Value).Error);
@@ -239,7 +242,7 @@ public class LinkStatusControllerTests
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.AlreadyConsumed, Attempt("n1", accountId, consumedAt: DateTimeOffset.UtcNow)));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
 
-        var result = await _sut.GetStatus("n1", null, Verifier, null);
+        var result = await Poll("n1", null, Verifier, null);
 
         var body = Linked(result);
         Assert.Equal("linked", body.Status);
@@ -260,7 +263,7 @@ public class LinkStatusControllerTests
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
         _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync(new Household { Id = listId, Name = "Groceries", OwnerDeviceId = "someone-else" });
 
-        var result = await _sut.GetStatus("n1", "code", Verifier, null);
+        var result = await Poll("n1", "code", Verifier, null);
 
         var body = Linked(result);
         Assert.Equal("not_owner", body.DesignationSkipped);
@@ -277,7 +280,7 @@ public class LinkStatusControllerTests
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId)));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
 
-        var result = await _sut.GetStatus("n1", null, Verifier, null);
+        var result = await Poll("n1", null, Verifier, null);
 
         Assert.Equal("prompt", Linked(result).VoiceListSet);
     }
@@ -295,7 +298,7 @@ public class LinkStatusControllerTests
         _households.Setup(h => h.GetByIdAsync(localListId)).ReturnsAsync((Household?)null);
         _households.Setup(h => h.CreateAsync("My List", "device-1")).ReturnsAsync(new Household { Id = createdHouseholdId, Name = "My List", OwnerDeviceId = "device-1" });
 
-        var result = await _sut.GetStatus("n1", "code", Verifier, null);
+        var result = await Poll("n1", "code", Verifier, null);
 
         var body = Linked(result);
         Assert.Equal("auto", body.VoiceListSet);
@@ -312,7 +315,7 @@ public class LinkStatusControllerTests
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, initiatingSubject: "sub-OLD")));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId, subject: "sub-1"));
 
-        var result = await _sut.GetStatus("n1", null, Verifier, null);
+        var result = await Poll("n1", null, Verifier, null);
 
         var body = Linked(result);
         Assert.True(body.IdentityChanged);
@@ -340,6 +343,41 @@ public class LinkStatusControllerTests
 
         var problem = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+    }
+
+    // ── F5: secrets must not be accepted from the query string ───────────────
+
+    [Fact]
+    public void Poll_BindsFromBodyOnly_AndIsNotReachableByGet()
+    {
+        var method = typeof(LinkStatusController).GetMethod(nameof(LinkStatusController.Poll))!;
+
+        // Routed as POST /link-status/poll — never GET, so nothing lands in the access log.
+        Assert.Null(method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpGetAttribute), false).Cast<Microsoft.AspNetCore.Mvc.HttpGetAttribute>().FirstOrDefault());
+        var post = Assert.Single(method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpPostAttribute), false).Cast<Microsoft.AspNetCore.Mvc.HttpPostAttribute>());
+        Assert.Equal("/link-status/poll", post.Template);
+
+        // The single parameter is [FromBody] — the framework will not populate it from the query
+        // string, so `code_verifier`/`googleIdToken` in the URL are ignored entirely.
+        var param = Assert.Single(method.GetParameters());
+        Assert.NotNull(param.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.FromBodyAttribute), false).FirstOrDefault());
+        Assert.DoesNotContain(typeof(LinkStatusController).GetMethods()
+            .SelectMany(m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpGetAttribute), false)
+                .Cast<Microsoft.AspNetCore.Mvc.HttpGetAttribute>()),
+            a => a.Template == "/link-status");
+    }
+
+    [Fact]
+    public async Task Poll_IgnoresEverythingExceptTheBody_QueryOnlyCallCannotAuthenticate()
+    {
+        // A caller that put the verifier in the query string (and nothing in the body) reaches the
+        // action with an empty request → treated as missing verifier → 400 invalid_grant.
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", Guid.NewGuid()));
+
+        var result = await _sut.Poll(new LinkStatusController.PollRequest { Nonce = "n1" });
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal("invalid_grant", Assert.IsType<LinkStatusGrantErrorResponse>(bad.Value).Error);
     }
 
     // ── GET /alexa/linked landing ────────────────────────────────────────────
