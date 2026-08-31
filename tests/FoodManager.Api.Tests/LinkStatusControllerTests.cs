@@ -285,25 +285,51 @@ public class LinkStatusControllerTests
         Assert.Equal("prompt", Linked(result).VoiceListSet);
     }
 
+    // PART 3 blocker. The old behaviour created a household here and designated it — but a
+    // ConnectAttempt carries no Items or Categories, so the household was created EMPTY, and the
+    // client was never told its id, so the local list never recorded a householdId either. The
+    // result: Alexa's voice-adds landed in an invisible empty list while the drawer rendered the
+    // user's own list as "Alexa is using <name>" (a different list). The server now declines to
+    // guess and hands designation back to the client's seeding path.
     [Fact]
-    public async Task Designation_LocalOnlyOriginatingList_PromotedToServerAuthoritative()
+    public async Task Designation_LocalOnlyOriginatingList_DefersToClientSeedingPath()
     {
         var accountId = Guid.NewGuid();
         var localListId = Guid.NewGuid();
-        var createdHouseholdId = Guid.NewGuid();
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, localListId, "My List"));
         _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, localListId, "My List")));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
         _households.Setup(h => h.GetByIdAsync(localListId)).ReturnsAsync((Household?)null);
-        _households.Setup(h => h.CreateAsync("My List", "device-1")).ReturnsAsync(new Household { Id = createdHouseholdId, Name = "My List", OwnerDeviceId = "device-1" });
 
         var result = await Poll("n1", "code", Verifier, null);
 
         var body = Linked(result);
-        Assert.Equal("auto", body.VoiceListSet);
-        _households.Verify(h => h.CreateAsync("My List", "device-1"), Times.Once);
-        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(accountId, createdHouseholdId), Times.Once);
+        Assert.Equal("linked", body.Status);
+        Assert.Equal("pending_local", body.VoiceListSet);
+        Assert.Null(body.DesignationSkipped);
+        // No empty household, no membership, no designation to an id the client never learns.
+        _households.Verify(h => h.CreateAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _memberships.Verify(m => m.CreateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Designation_AlreadySharedOriginatingList_StillAutoDesignatesServerSide()
+    {
+        var accountId = Guid.NewGuid();
+        var householdId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, householdId, "Groceries"));
+        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, householdId, "Groceries")));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _households.Setup(h => h.GetByIdAsync(householdId))
+            .ReturnsAsync(new Household { Id = householdId, Name = "Groceries", OwnerDeviceId = "device-1" });
+
+        var result = await Poll("n1", "code", Verifier, null);
+
+        Assert.Equal("auto", Linked(result).VoiceListSet);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(accountId, householdId), Times.Once);
     }
 
     [Fact]

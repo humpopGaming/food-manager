@@ -1038,6 +1038,9 @@ void main() {
       expect(b.svc.needsVoiceListPrompt, isFalse);
       expect(b.sink.count('alexa_voice_list_set'), 1);
       expect(b.sink.count('alexa_connect_completed'), 1);
+      // The originating list is now the designated one, so its own drawer says "using this list"
+      // rather than naming it as some *other* list Alexa is using.
+      expect(drawerAlexaState(b.svc.status.value, 'h-local-1'), DrawerAlexaState.thisList);
     });
 
     test('a failed local designation still completes the connect, prompting for a voice list', () async {

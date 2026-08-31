@@ -54,6 +54,15 @@ return the same success payload. Body: `{ nonce?, code?, codeVerifier?, googleId
    link but do **not** designate, and set `designationSkipped: "not_owner"` (FR-010). If there is
    no originating list, `voiceListSet: "prompt"` (FR-009).
 
+   If `OriginatingListId` names a list the server has never seen — a **local-only** list — the
+   server designates nothing and reports `voiceListSet: "pending_local"`. It deliberately does not
+   create the household itself: a `ConnectAttempt` carries no Items or Categories, so the household
+   would be created empty and the client would never learn its id, leaving the list unpromoted and
+   Alexa writing into a list the user cannot see. The client instead completes designation through
+   `POST /users/me/voice-list` (contracts/user-voice-list-api.md), which seeds the new household
+   from the list's Items/Categories and returns the household id the client records on the local
+   list. FR-008 still holds — the client applies this automatically, with no prompt.
+
 ### Behaviour — resume-poll
 
 Identical to the above — including the mandatory `codeVerifier` check (F1) — except that it does
@@ -92,7 +101,7 @@ by the "already linked from the Alexa app directly" edge case.
 - `identityChanged` is `true` when the completing account's Google subject differs from
   `ConnectAttempt.InitiatingGoogleSubject`. It is the server's contribution to FR-033; the client
   still compares locally, so reconciliation cannot be skipped by a server bug.
-- `voiceListSet` ∈ `auto | prompt | null`; `designationSkipped` ∈ `not_owner | null`.
+- `voiceListSet` ∈ `auto | prompt | pending_local | null`; `designationSkipped` ∈ `not_owner | null`.
 
 ### Other responses
 

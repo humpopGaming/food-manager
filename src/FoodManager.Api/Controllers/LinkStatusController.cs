@@ -260,14 +260,20 @@ public class LinkStatusController : ControllerBase
                 var household = await _households.GetByIdAsync(listId);
                 if (household is null)
                 {
-                    // Local-only originating list — promoted to server-authoritative as part of
-                    // designation, exactly as spec 007's designate path does (FR-026).
-                    var created = await _households.CreateAsync(
-                        string.IsNullOrWhiteSpace(connectAttempt.OriginatingListName) ? "Shopping List" : connectAttempt.OriginatingListName,
-                        connectAttempt.OriginatingDeviceId);
-                    await _memberships.CreateAsync(created.Id, connectAttempt.OriginatingDeviceId, string.Empty);
-                    await _userAccounts.SetDesignatedHouseholdAsync(account.Id, created.Id);
-                    voiceListSet = "auto";
+                    // Local-only originating list. The server MUST NOT create the household here:
+                    // a ConnectAttempt carries no Items or Categories, so anything it created would
+                    // be an empty household, and the client would never learn its id — leaving the
+                    // local list unpromoted, its items un-uploaded, and Alexa writing into a list
+                    // the user cannot see (while the drawer showed their own list as "Alexa is
+                    // using <name>", i.e. a different list).
+                    //
+                    // Instead: report that designation is still owed for a local list. The client
+                    // completes it through POST /users/me/voice-list — the same path
+                    // UserAccountsController.DesignateVoiceList serves — which seeds the new
+                    // household from the list's Items/Categories via IHouseholdShoppingDataFactory
+                    // and returns the household id the client records on the local list
+                    // (ListRepository.setHouseholdId). One seeding path, not two.
+                    voiceListSet = "pending_local";
                 }
                 else if (household.OwnerDeviceId == connectAttempt.OriginatingDeviceId)
                 {
