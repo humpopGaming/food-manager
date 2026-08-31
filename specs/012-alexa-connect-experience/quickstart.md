@@ -5,7 +5,7 @@ What a developer needs configured before any of this runs, and how to verify eac
 ## 1. Firebase / GA4
 
 1. In the maintainer's **existing** Google Cloud project, add a Firebase app for the Android
-   package (`com.foodmanager.app`).
+   package (`com.humpopgaming.foodmanager`).
 2. Download `google-services.json` → `src/FoodManager.Flutter/android/app/google-services.json`.
    It contains no secret and **is** committed (release builds need it).
 3. `android/build.gradle`: add the `com.google.gms:google-services` classpath.
@@ -14,7 +14,7 @@ What a developer needs configured before any of this runs, and how to verify eac
 5. `main.dart`: `await Firebase.initializeApp()` before `runApp`, and register
    `FirebaseAnalyticsObserver` in `MaterialApp.navigatorObservers` for automatic `screen_view`.
 
-**Verify**: `adb shell setprop debug.firebase.analytics.app com.foodmanager.app`, run the app, open
+**Verify**: `adb shell setprop debug.firebase.analytics.app com.humpopgaming.foodmanager`, run the app, open
 GA4 → DebugView. Screen views appear within seconds. Turn off the Settings → Privacy toggle and
 confirm the stream stops.
 
@@ -38,7 +38,7 @@ In the Alexa developer console, on the Food Manager skill:
 2. Get the **release** signing cert fingerprint:
    `keytool -list -v -keystore <keystore from android/key.properties>` → SHA-256.
 3. Put it in `src/FoodManager.Api/wwwroot/.well-known/assetlinks.json` and deploy the API.
-4. **Verify**: `adb shell pm get-app-links com.foodmanager.app` → the domain should show
+4. **Verify**: `adb shell pm get-app-links com.humpopgaming.foodmanager` → the domain should show
    `verified`. On a debug build it will not (wrong fingerprint) — expected. Test the redirect path
    on a release build; test the **resume-poll** path everywhere, since that is the guarantee.
 

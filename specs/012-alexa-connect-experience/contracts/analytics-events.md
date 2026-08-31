@@ -80,6 +80,6 @@ completed or abandoned (SC-008).
 ## Verification
 
 GA4 **DebugView** for low-volume development verification:
-`adb shell setprop debug.firebase.analytics.app com.foodmanager.app`. Events appear within seconds.
+`adb shell setprop debug.firebase.analytics.app com.humpopgaming.foodmanager`. Events appear within seconds.
 The SC-007 evidence is: (a) the closed-enum schema above, and (b) a captured DebugView sample
 showing no PII in any parameter.
