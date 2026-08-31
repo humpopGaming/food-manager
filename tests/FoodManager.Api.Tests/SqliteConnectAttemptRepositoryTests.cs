@@ -114,6 +114,21 @@ public class SqliteConnectAttemptRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task TryConsumeAsync_BoundAttempt_StillConsumesAfterFifteenMinuteWindow()
+    {
+        // F2: bound within seconds, user reopens the app past the 15-min unbound window but well
+        // within the 1-h resume window — the established server-side link must still be consumable.
+        var attempt = await _sut.CreateAsync("n-late", "chal", null, null, "device-1", null, TimeSpan.FromMilliseconds(300));
+        Assert.True(await _sut.TryBindUserAccountAsync(attempt.Nonce, Guid.NewGuid()));
+        await Task.Delay(500);
+
+        var result = await _sut.TryConsumeAsync(attempt.Nonce);
+
+        Assert.Equal(ConnectAttemptConsumeOutcome.Consumed, result.Outcome);
+        Assert.NotNull(result.Attempt!.ConsumedAt);
+    }
+
+    [Fact]
     public async Task TryConsumeAsync_UnknownNonce_ReturnsNotFound()
     {
         var result = await _sut.TryConsumeAsync("no-such-nonce");

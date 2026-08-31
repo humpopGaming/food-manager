@@ -65,9 +65,14 @@ public class SqliteConnectAttemptRepository : IConnectAttemptRepository
         await EnsureInitialisedAsync();
 
         var now = DateTimeOffset.UtcNow;
+        // No `ExpiresAt > now` predicate here: once an attempt is bound (UserAccountId set) the
+        // server-side link is fully established, and the user has the full 1-hour resume window to
+        // pick it up (FR-013, SC-003) — the 15-minute ExpiresAt only governs the *unbound* window
+        // (FR-016), which the controller already enforces before calling this. Re-applying expiry
+        // here made a link that bound seconds in become un-consumable 15 min later (F2).
         var rowsAffected = await _db.ExecuteAsync(
-            "UPDATE ConnectAttempt SET ConsumedAt = ? WHERE Nonce = ? AND ConsumedAt IS NULL AND ExpiresAt > ? AND UserAccountId IS NOT NULL",
-            now, nonce, now);
+            "UPDATE ConnectAttempt SET ConsumedAt = ? WHERE Nonce = ? AND ConsumedAt IS NULL AND UserAccountId IS NOT NULL",
+            now, nonce);
 
         var current = await _db.Table<ConnectAttempt>().Where(a => a.Nonce == nonce).FirstOrDefaultAsync();
 
