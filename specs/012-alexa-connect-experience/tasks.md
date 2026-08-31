@@ -147,22 +147,22 @@ ACCOUNT section shows sign-in state.
 
 ### Tests for User Story 2 ⚠️ WRITE FIRST, MUST FAIL
 
-- [ ] T052 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for the connected Alexa section: "Connected · \<email\>", the designated list name with a Change control, and a Disconnect control (FR-027)
-- [ ] T053 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for connecting from Settings: the same flow as US1 runs with **no originating list**, and on success the user is prompted to choose a voice list (FR-009)
-- [ ] T054 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for Change: picking a different owned list re-points the designation **with no re-linking** and Settings reflects it (FR-025)
-- [ ] T055 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for Disconnect: confirmation is required, then the link is invalidated, the designation cleared, and **the user remains signed in** (FR-029, SC-006)
-- [ ] T056 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for the sign-out block: a bare "Sign out" while connected is refused and offers "Disconnect Alexa & sign out" instead (FR-030)
-- [ ] T057 [P] [US2] Write failing xUnit tests in `tests/FoodManager.Api.Tests/UserAccountsControllerTests.cs` for `POST /users/me/sign-out`: `409 alexa_connected` while linked without the flag; with `?disconnectAlexa=true` it revokes the link, clears the designation and revokes **only this device's** session token; the `UserAccount` and preferences are retained (FR-031, contracts/session-token-auth.md)
+- [X] T052 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for the connected Alexa section: "Connected · \<email\>", the designated list name with a Change control, and a Disconnect control (FR-027)
+- [X] T053 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for connecting from Settings: the same flow as US1 runs with **no originating list**, and on success the user is prompted to choose a voice list (FR-009)
+- [X] T054 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for Change: picking a different owned list re-points the designation **with no re-linking** and Settings reflects it (FR-025)
+- [X] T055 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for Disconnect: confirmation is required, then the link is invalidated, the designation cleared, and **the user remains signed in** (FR-029, SC-006)
+- [X] T056 [P] [US2] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for the sign-out block: a bare "Sign out" while connected is refused and offers "Disconnect Alexa & sign out" instead (FR-030)
+- [X] T057 [P] [US2] Write failing xUnit tests in `tests/FoodManager.Api.Tests/UserAccountsControllerTests.cs` for `POST /users/me/sign-out`: `409 alexa_connected` while linked without the flag; with `?disconnectAlexa=true` it revokes the link, clears the designation and revokes **only this device's** session token; the `UserAccount` and preferences are retained (FR-031, contracts/session-token-auth.md)
 
 ### Implementation for User Story 2
 
-- [ ] T058 [US2] Implement `POST /users/me/sign-out` with the `alexa_connected` guard and the combined-disconnect flag in `src/FoodManager.Api/Controllers/UserAccountsController.cs` (makes T057 pass)
-- [ ] T059 [US2] Add the sign-out / combined-disconnect calls to `src/FoodManager.Flutter/lib/services/household_repository.dart` and the local token wipe to `session_token_store.dart`
-- [ ] T060 [US2] Rework the Alexa section of `src/FoodManager.Flutter/lib/pages/settings_page.dart` to bind to `AlexaConnectionService` — connected email, voice list + Change, Disconnect (makes T052, T054, T055 pass)
-- [ ] T061 [US2] Add the separate ACCOUNT section (signed-in state + Sign out) with the blocked-bare-sign-out behaviour to `src/FoodManager.Flutter/lib/pages/settings_page.dart` (makes T056 pass)
-- [ ] T062 [US2] Add the Settings connect entry point and the post-connect "choose a voice list" prompt in `src/FoodManager.Flutter/lib/pages/settings_page.dart` (makes T053 pass)
+- [X] T058 [US2] Implement `POST /users/me/sign-out` with the `alexa_connected` guard and the combined-disconnect flag in `src/FoodManager.Api/Controllers/UserAccountsController.cs` (makes T057 pass)
+- [X] T059 [US2] Add the sign-out / combined-disconnect calls to `src/FoodManager.Flutter/lib/services/household_repository.dart` and the local token wipe to `session_token_store.dart`
+- [X] T060 [US2] Rework the Alexa section of `src/FoodManager.Flutter/lib/pages/settings_page.dart` to bind to `AlexaConnectionService` — connected email, voice list + Change, Disconnect (makes T052, T054, T055 pass)
+- [X] T061 [US2] Add the separate ACCOUNT section (signed-in state + Sign out) with the blocked-bare-sign-out behaviour to `src/FoodManager.Flutter/lib/pages/settings_page.dart` (makes T056 pass)
+- [X] T062 [US2] Add the Settings connect entry point and the post-connect "choose a voice list" prompt in `src/FoodManager.Flutter/lib/pages/settings_page.dart` (makes T053 pass)
 - [ ] T063 [US2] Update `src/FoodManager.Flutter/lib/design/settings/voice_assistant_detail.dart` (and its Widgetbook use-case) so its status/toggle state is driven by `VoiceLinkStatus` rather than a caller-invented boolean
-- [ ] T064 [US2] Emit `alexa_disconnected{from}` and `alexa_voice_list_changed{from}` with `from: settings`
+- [X] T064 [US2] Emit `alexa_disconnected{from}` and `alexa_voice_list_changed{from}` with `from: settings`
 
 **Checkpoint**: Settings fully manages the integration; disconnect and sign-out semantics hold.
 

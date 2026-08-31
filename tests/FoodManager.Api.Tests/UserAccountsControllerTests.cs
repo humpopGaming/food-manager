@@ -338,6 +338,57 @@ public class UserAccountsControllerTests
         Assert.Equal(householdId, response.DesignatedListId);
     }
 
+    // ── POST /users/me/sign-out ────────────────────────────────────────────────
+
+    [Fact]
+    public async Task SignOut_WhileAlexaConnected_WithoutFlag_Returns409()
+    {
+        var accountId = Guid.NewGuid();
+        _mockSessionTokens.Setup(s => s.ResolveAccountAsync("bearer")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(new UserAccount { Id = accountId });
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        UseBearer("bearer");
+
+        var result = await _controller.SignOut();
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result);
+        Assert.Equal("alexa_connected", Assert.IsType<SignOutConflictResponse>(conflict.Value).Error);
+        _mockSessionTokens.Verify(s => s.RevokeAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SignOut_NotConnected_RevokesOnlyThisDeviceToken_KeepsAccount()
+    {
+        var accountId = Guid.NewGuid();
+        _mockSessionTokens.Setup(s => s.ResolveAccountAsync("bearer")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(new UserAccount { Id = accountId });
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(false);
+        UseBearer("bearer");
+
+        var result = await _controller.SignOut();
+
+        Assert.IsType<NoContentResult>(result);
+        _mockSessionTokens.Verify(s => s.RevokeAsync("bearer"), Times.Once);
+        _mockAlexaTokens.Verify(t => t.RevokeAllForAccountAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SignOut_WithDisconnectAlexaFlag_RevokesLinkClearsDesignationAndToken()
+    {
+        var accountId = Guid.NewGuid();
+        _mockSessionTokens.Setup(s => s.ResolveAccountAsync("bearer")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(new UserAccount { Id = accountId });
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        UseBearer("bearer");
+
+        var result = await _controller.SignOut(disconnectAlexa: true);
+
+        Assert.IsType<NoContentResult>(result);
+        _mockAlexaTokens.Verify(t => t.RevokeAllForAccountAsync(accountId), Times.Once);
+        _mockUserAccounts.Verify(u => u.ClearDesignatedHouseholdAsync(accountId), Times.Once);
+        _mockSessionTokens.Verify(s => s.RevokeAsync("bearer"), Times.Once);
+    }
+
     // ── DELETE /users/me/alexa-link ─────────────────────────────────────────────
 
     [Fact]

@@ -5,10 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../models/google_account.dart';
+import '../models/shopping_list.dart';
+import '../services/alexa_connection_service.dart' show ConnectFlowPhase;
+import '../services/analytics_service.dart' show AnalyticsFrom;
 import '../services/app_services.dart';
 import '../services/household_repository.dart';
+import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../theme.dart';
+import 'alexa_connect_flow.dart';
 import 'join_household_sheet.dart';
 
 /// Turns a raw exception from the Google sign-in / `FoodManager.Api` calls
@@ -51,19 +56,35 @@ class _SettingsPageState extends State<SettingsPage> {
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
   ListItemSize _listItemSize = ListItemSize.medium;
   GoogleAccount? _googleAccount;
-  VoiceLinkStatus? _voiceLinkStatus;
+  bool _analyticsEnabled = true;
   bool _alexaBusy = false;
+
+  /// The single source of truth (spec 012, research.md §7) — Settings binds to the notifier
+  /// exactly like every list drawer, so it can never render a different answer (SC-002).
+  VoiceLinkStatus? get _alexa => widget.services.alexaConnectionService.status.value;
 
   @override
   void initState() {
     super.initState();
+    widget.services.alexaConnectionService.status.addListener(_onAlexaChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.services.alexaConnectionService.status.removeListener(_onAlexaChanged);
+    super.dispose();
+  }
+
+  void _onAlexaChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
     final PackageInfo info = await PackageInfo.fromPlatform();
     final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
     final ListItemSize itemSize = await widget.services.settingsService.getListItemSize();
+    final bool analyticsEnabled = await widget.services.settingsService.getAnalyticsEnabled();
     if (!mounted) {
       return;
     }
@@ -71,83 +92,159 @@ class _SettingsPageState extends State<SettingsPage> {
       _version = info.version;
       _autoDeleteMinutes = autoDelete;
       _listItemSize = itemSize;
+      _analyticsEnabled = analyticsEnabled;
+      _googleAccount = widget.services.googleSignInService.currentAccount;
     });
-    await _loadAlexaStatus();
-  }
-
-  /// Refreshes the Alexa voice-link status for whichever Google account is
-  /// currently signed in. Reflects the sign-in itself in [_googleAccount]
-  /// unconditionally — a failure fetching the (optional) voice-link status
-  /// from `FoodManager.Api` must not hide a Google sign-in that already
-  /// succeeded.
-  Future<void> _loadAlexaStatus() async {
-    final GoogleAccount? account = widget.services.googleSignInService.currentAccount;
-    if (!mounted) {
-      return;
-    }
-    setState(() => _googleAccount = account);
-    if (account == null) {
-      return;
-    }
-    VoiceLinkStatus? status;
-    try {
-      final String? idToken = await widget.services.googleSignInService.idToken();
-      if (idToken != null) {
-        status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_friendlyAuthErrorMessage(e))));
-      }
-      return;
-    }
-    if (!mounted) {
-      return;
-    }
-    setState(() => _voiceLinkStatus = status);
+    await widget.services.alexaConnectionService.refresh();
   }
 
   Future<void> _signIn() async {
     setState(() => _alexaBusy = true);
     try {
       await widget.services.googleSignInService.signIn();
-      await _loadAlexaStatus();
+      await widget.services.alexaConnectionService.refresh();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_friendlyAuthErrorMessage(e))));
       }
     } finally {
       if (mounted) {
-        setState(() => _alexaBusy = false);
+        setState(() {
+          _googleAccount = widget.services.googleSignInService.currentAccount;
+          _alexaBusy = false;
+        });
       }
     }
   }
 
+  /// A bare sign-out is refused while Alexa is connected (FR-030) — the user is offered
+  /// "Disconnect Alexa & sign out" instead. The account is retained server-side (FR-031).
   Future<void> _signOut() async {
-    setState(() => _alexaBusy = true);
-    await widget.services.googleSignInService.signOut();
-    if (!mounted) {
-      return;
+    if (_alexa?.alexaLinked ?? false) {
+      final bool? ok = await _confirm(
+        'Disconnect Alexa & sign out?',
+        "You'll be disconnected from Alexa and signed out on this device. Your lists stay on this device.",
+        confirmLabel: 'Disconnect Alexa & sign out',
+      );
+      if (ok != true) {
+        return;
+      }
+      setState(() => _alexaBusy = true);
+      await widget.services.householdRepository.signOut(disconnectAlexa: true);
+      await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
+    } else {
+      setState(() => _alexaBusy = true);
+      await widget.services.householdRepository.signOut();
     }
-    setState(() {
-      _googleAccount = null;
-      _voiceLinkStatus = null;
-      _alexaBusy = false;
-    });
+    await widget.services.googleSignInService.signOut();
+    await widget.services.alexaConnectionService.refresh();
+    if (mounted) {
+      setState(() {
+        _googleAccount = null;
+        _alexaBusy = false;
+      });
+    }
   }
 
-  Future<void> _disconnectAlexa() async {
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    if (idToken == null) {
+  Future<void> _connectFromSettings() async {
+    widget.services.alexaConnectionService.flowPhase.value = ConnectFlowPhase.intro;
+    await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
+        builder: (_) => AlexaConnectFlowPage(
+          connectionService: widget.services.alexaConnectionService,
+          analytics: widget.services.analyticsService,
+          entryPoint: ConnectEntryPoint.settings,
+        ),
+      ),
+    );
+    await widget.services.alexaConnectionService.refresh();
+    // Connected from Settings → there is no originating list, so prompt for one (FR-009).
+    if (mounted && (_alexa?.alexaLinked ?? false) && (_alexa?.designatedListId == null)) {
+      await _changeVoiceList();
+    }
+  }
+
+  Future<void> _changeVoiceList() async {
+    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
+    final List<ShoppingList> owned = (await widget.services.listRepository.getAllOrdered())
+        .where((ShoppingList l) => l.isOwnedByDevice(deviceId))
+        .toList();
+    if (!mounted || owned.isEmpty) {
+      return;
+    }
+    final ShoppingList? chosen = await showModalBottomSheet<ShoppingList>(
+      context: context,
+      backgroundColor: AppColors.surfaceCard,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Choose a list for Alexa',
+                  style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+            ),
+            for (final ShoppingList l in owned)
+              ListTile(
+                title: Text(l.name, style: const TextStyle(color: AppColors.textPrimary)),
+                onTap: () => Navigator.of(context).pop(l),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) {
       return;
     }
     setState(() => _alexaBusy = true);
-    await widget.services.householdRepository.disconnectAlexa(idToken);
-    await _loadAlexaStatus();
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    await widget.services.householdRepository.designateVoiceList(idToken ?? '', chosen.id);
+    await widget.services.alexaConnectionService.refresh();
+    await widget.services.analyticsService.voiceListChanged(AnalyticsFrom.settings);
     if (mounted) {
       setState(() => _alexaBusy = false);
     }
   }
+
+  Future<void> _disconnectAlexa() async {
+    final bool? ok = await _confirm(
+      'Disconnect Alexa?',
+      "Alexa will stop using your list. You'll stay signed in and your lists are unaffected.",
+      confirmLabel: 'Disconnect',
+    );
+    if (ok != true) {
+      return;
+    }
+    setState(() => _alexaBusy = true);
+    final String? idToken = await widget.services.googleSignInService.idToken();
+    await widget.services.householdRepository.disconnectAlexa(idToken ?? '');
+    await widget.services.alexaConnectionService.refresh();
+    await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
+    if (mounted) {
+      setState(() => _alexaBusy = false);
+    }
+  }
+
+  Future<void> _setAnalyticsEnabled(bool value) async {
+    setState(() => _analyticsEnabled = value);
+    await widget.services.analyticsService.setEnabled(value);
+  }
+
+  Future<bool?> _confirm(String title, String body, {required String confirmLabel}) => showDialog<bool>(
+        context: context,
+        builder: (BuildContext dialogContext) => AlertDialog(
+          backgroundColor: AppColors.surfaceCard,
+          title: Text(title, style: const TextStyle(color: AppColors.textPrimary)),
+          content: Text(body, style: const TextStyle(color: AppColors.textMuted)),
+          actions: <Widget>[
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(confirmLabel, style: const TextStyle(color: AppColors.danger)),
+            ),
+          ],
+        ),
+      );
 
   Future<void> _selectAutoDelete(AutoDeleteMinutes value) async {
     setState(() => _autoDeleteMinutes = value);
@@ -190,6 +287,10 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 28),
             _alexaSection(),
+            const SizedBox(height: 28),
+            _accountSection(),
+            const SizedBox(height: 28),
+            _privacySection(),
             const SizedBox(height: 28),
             _section(
               eyebrow: 'ABOUT',
@@ -249,55 +350,118 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// Google sign-in + Alexa voice-list status (spec 007). Signing in itself
-  /// doesn't choose a voice list — that's done per-list from a list's own
-  /// actions sheet (FR-002); this section shows whichever list is currently
-  /// designated, if any, and lets the user disconnect Alexa (FR-008).
+  /// Alexa connection status + management (spec 012, FR-027). Mirrors the same
+  /// `VoiceLinkStatus` every list drawer renders from. Connecting, changing the
+  /// voice list, and disconnecting all live here; disconnecting keeps the user
+  /// signed in (FR-029).
   Widget _alexaSection() {
-    final GoogleAccount? account = _googleAccount;
+    final VoiceLinkStatus? alexa = _alexa;
+    final bool connected = alexa?.alexaLinked ?? false;
     return _section(
       eyebrow: 'ALEXA',
-      description: account == null
-          ? 'Sign in with Google to link an Amazon Alexa account to one of your lists.'
-          : null,
+      description: connected ? null : 'Connect Alexa so you can add to a list by voice.',
       child: _Card(
         children: <Widget>[
-          if (account == null)
+          if (!connected)
             _SelectableRow(
-              label: 'Sign in with Google',
+              label: 'Connect to Alexa',
               selected: false,
               showTopBorder: false,
-              onTap: _alexaBusy ? () {} : _signIn,
+              onTap: _alexaBusy ? () {} : _connectFromSettings,
             )
           else ...<Widget>[
-            _Row(label: 'Signed in as', trailing: Text(account.email, style: const TextStyle(color: AppColors.textMuted, fontSize: 13))),
-            if (_voiceLinkStatus?.designatedListName != null)
+            _Row(
+              label: 'Connected',
+              trailing: Text(alexa?.email ?? '', style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+            ),
+            if (alexa?.designatedListName != null)
               _Row(
                 label: 'Voice list',
-                trailing: Text(_voiceLinkStatus!.designatedListName!, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(alexa!.designatedListName!, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                    TextButton(onPressed: _alexaBusy ? null : _changeVoiceList, child: const Text('Change')),
+                  ],
+                ),
               )
             else
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-                child: Text(
-                  "Open a list's menu and choose \"Set as Alexa voice list\" to enable voice control.",
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                ),
-              ),
-            if (_voiceLinkStatus?.alexaLinked ?? false)
               _SelectableRow(
-                label: 'Disconnect Alexa',
+                label: 'Choose a voice list',
                 selected: false,
                 showTopBorder: true,
-                onTap: _alexaBusy ? () {} : _disconnectAlexa,
+                onTap: _alexaBusy ? () {} : _changeVoiceList,
               ),
+            _SelectableRow(
+              label: 'Disconnect Alexa',
+              selected: false,
+              showTopBorder: true,
+              onTap: _alexaBusy ? () {} : _disconnectAlexa,
+            ),
+          ],
+          if (alexa?.isStale ?? false)
+            _SelectableRow(
+              label: "Couldn't refresh — Retry",
+              selected: false,
+              showTopBorder: true,
+              onTap: _alexaBusy ? () {} : () => widget.services.alexaConnectionService.refresh(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// "Signed in" is a capability of the one account, shown separately from the Alexa link
+  /// (FR-001). A bare Sign out while connected is blocked (FR-030) — see [_signOut].
+  Widget _accountSection() {
+    final bool signedIn = (_alexa?.signedIn ?? false) || _googleAccount != null;
+    final String? email = _alexa?.email ?? _googleAccount?.email;
+    return _section(
+      eyebrow: 'ACCOUNT',
+      child: _Card(
+        children: <Widget>[
+          if (signedIn) ...<Widget>[
+            _Row(
+              label: 'Signed in as',
+              trailing: Text(email ?? '', style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+            ),
             _SelectableRow(
               label: 'Sign out',
               selected: false,
               showTopBorder: true,
               onTap: _alexaBusy ? () {} : _signOut,
             ),
-          ],
+          ] else
+            _SelectableRow(
+              label: 'Sign in with Google',
+              selected: false,
+              showTopBorder: false,
+              onTap: _alexaBusy ? () {} : _signIn,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Anonymous usage analytics disclosure + control (spec 012, FR-039). Defaults on.
+  Widget _privacySection() {
+    return _section(
+      eyebrow: 'PRIVACY',
+      description: 'Anonymous usage data helps improve the app. It never includes your lists, '
+          'items, email or name.',
+      child: _Card(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                const Text('Share anonymous usage data',
+                    style: TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w500)),
+                Switch(value: _analyticsEnabled, onChanged: _setAnalyticsEnabled),
+              ],
+            ),
+          ),
         ],
       ),
     );

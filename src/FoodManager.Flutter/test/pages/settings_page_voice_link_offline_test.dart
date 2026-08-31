@@ -54,11 +54,10 @@ void main() {
     );
   });
 
-  // Regression coverage (FR-012): SettingsPage._loadAlexaStatus already
-  // wraps fetchVoiceLinkStatus in try/catch with a friendly snackbar — this
-  // feature makes no change here, and this test locks that in.
+  // spec 012 (FR-028): an offline Alexa-status refresh degrades gracefully — the page still
+  // renders, the known Google account still shows, and nothing hangs.
   testWidgets(
-    'a failed voice-link status check shows a friendly error and does not hang the page',
+    'an offline Alexa-status refresh does not hang the page and keeps the account visible',
     (tester) async {
       final AppServices services = AppServices(
         googleSignInService: GoogleSignInService(
@@ -70,9 +69,9 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining("Can't reach the Food Manager server"), findsOneWidget);
-      // The rest of the page still rendered — not stuck loading.
+      expect(find.text('Settings'), findsOneWidget);
       expect(find.text('alice@example.com'), findsOneWidget);
+      expect(find.text('Connect to Alexa'), findsOneWidget);
     },
   );
 }

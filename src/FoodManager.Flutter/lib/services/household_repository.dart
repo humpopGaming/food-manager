@@ -268,6 +268,20 @@ class HouseholdRepository {
     }
   }
 
+  /// Signs the calling device out (spec 012, contracts/session-token-auth.md `POST
+  /// /users/me/sign-out`). Throws [HouseholdRequestException] with status 409 while the account
+  /// still has an active Alexa link and [disconnectAlexa] is false — the caller surfaces the
+  /// combined "Disconnect Alexa & sign out" instead. On success the local session token is wiped;
+  /// the server retains the account so re-signing-in restores it (FR-031).
+  Future<void> signOut({bool disconnectAlexa = false}) async {
+    final Uri uri = Uri.parse('$_baseUrl/users/me/sign-out').replace(
+      queryParameters: disconnectAlexa ? <String, String>{'disconnectAlexa': 'true'} : null,
+    );
+    await _send('POST', uri.toString(),
+        body: <String, dynamic>{}, bearerToken: await _sessionTokenStore?.readSessionToken());
+    await _sessionTokenStore?.clearSessionToken();
+  }
+
   /// Disconnects the signed-in user's Alexa link (FR-008). Idempotent.
   Future<void> disconnectAlexa(String googleIdToken) async {
     await _send('DELETE', '$_baseUrl/users/me/alexa-link',

@@ -21,6 +21,11 @@ public sealed class DisconnectAlexaRequest
     public string? GoogleIdToken { get; set; }
 }
 
+/// <summary>Returned by <c>POST /users/me/sign-out</c> when the account still has an active Alexa
+/// link and <c>?disconnectAlexa=true</c> was not passed (FR-030). Named (not anonymous) so
+/// controller tests can assert on it across the assembly boundary.</summary>
+public sealed record SignOutConflictResponse(string Error = "alexa_connected");
+
 public sealed record UserStatusResponse(
     string Email,
     string Name,
@@ -151,6 +156,37 @@ public class UserAccountsController : ControllerBase
         if (unauthorized is not null) return unauthorized;
 
         await _userAccounts.ClearDesignatedHouseholdAsync(account!.Id);
+        return NoContent();
+    }
+
+    /// <summary>Revokes the calling device's session token (only that row). Refused with
+    /// <c>409 alexa_connected</c> while the account has an active Alexa link unless
+    /// <paramref name="disconnectAlexa"/> is true, in which case the link is revoked and the
+    /// voice-list designation cleared in the same operation — the combined "Disconnect Alexa &amp;
+    /// sign out" (FR-030). The <see cref="FoodManager.Shared.Models.UserAccount"/> and its
+    /// preferences are retained (FR-031).</summary>
+    [HttpPost("/users/me/sign-out")]
+    public async Task<IActionResult> SignOut(
+        [FromQuery] bool disconnectAlexa = false,
+        [FromBody] DisconnectAlexaRequest? request = null)
+    {
+        var (account, unauthorized) = await ResolveAccountAsync(request?.GoogleIdToken);
+        if (unauthorized is not null) return unauthorized;
+
+        var hasAlexaLink = await _alexaTokens.HasActiveTokenAsync(account!.Id);
+        if (hasAlexaLink && !disconnectAlexa)
+            return Conflict(new SignOutConflictResponse());
+
+        if (hasAlexaLink && disconnectAlexa)
+        {
+            await _alexaTokens.RevokeAllForAccountAsync(account.Id);
+            await _userAccounts.ClearDesignatedHouseholdAsync(account.Id);
+        }
+
+        var bearer = TryGetBearerToken();
+        if (bearer is not null && _sessionTokens is not null)
+            await _sessionTokens.RevokeAsync(bearer);
+
         return NoContent();
     }
 
