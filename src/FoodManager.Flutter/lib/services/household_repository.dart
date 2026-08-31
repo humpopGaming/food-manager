@@ -273,29 +273,44 @@ class HouseholdRepository {
   /// still has an active Alexa link and [disconnectAlexa] is false — the caller surfaces the
   /// combined "Disconnect Alexa & sign out" instead. On success the local session token is wiped;
   /// the server retains the account so re-signing-in restores it (FR-031).
-  Future<void> signOut({bool disconnectAlexa = false}) async {
+  Future<void> signOut({bool disconnectAlexa = false, String? googleIdToken}) async {
     final Uri uri = Uri.parse('$_baseUrl/users/me/sign-out').replace(
       queryParameters: disconnectAlexa ? <String, String>{'disconnectAlexa': 'true'} : null,
     );
-    await _send('POST', uri.toString(),
-        body: <String, dynamic>{}, bearerToken: await _sessionTokenStore?.readSessionToken());
+    await _sendWithSessionFallback('POST', uri.toString(),
+        body: <String, dynamic>{'googleIdToken': googleIdToken});
     await _sessionTokenStore?.clearSessionToken();
   }
 
   /// Disconnects the signed-in user's Alexa link (FR-008). Idempotent.
   Future<void> disconnectAlexa(String googleIdToken) async {
-    await _send('DELETE', '$_baseUrl/users/me/alexa-link',
-        body: <String, dynamic>{'googleIdToken': googleIdToken},
-        bearerToken: await _sessionTokenStore?.readSessionToken());
+    await _sendWithSessionFallback('DELETE', '$_baseUrl/users/me/alexa-link',
+        body: <String, dynamic>{'googleIdToken': googleIdToken});
   }
 
   /// Unlinks whichever list is currently the Alexa voice list, without disconnecting the Alexa
   /// OAuth link itself (that's [disconnectAlexa]) — goes back to "linked, no list yet" (FR-016)
   /// rather than forcing a full reconnect. Idempotent.
   Future<void> unlinkVoiceList(String googleIdToken) async {
-    await _send('DELETE', '$_baseUrl/users/me/voice-list',
-        body: <String, dynamic>{'googleIdToken': googleIdToken},
-        bearerToken: await _sessionTokenStore?.readSessionToken());
+    await _sendWithSessionFallback('DELETE', '$_baseUrl/users/me/voice-list',
+        body: <String, dynamic>{'googleIdToken': googleIdToken});
+  }
+
+  /// Sends with the stored session token (bearer), and on a `401` — the token was revoked
+  /// server-side — clears it and retries once unauthenticated so the `googleIdToken` in the body
+  /// resolves the account instead. Without this a revoked token permanently bricks disconnect /
+  /// unlink / sign-out on that device (F4); mirrors [fetchVoiceLinkStatus]'s existing handling.
+  Future<Map<String, dynamic>> _sendWithSessionFallback(String method, String url, {Map<String, dynamic>? body}) async {
+    final String? bearer = await _sessionTokenStore?.readSessionToken();
+    try {
+      return await _send(method, url, body: body, bearerToken: bearer);
+    } on HouseholdRequestException catch (e) {
+      if (e.statusCode == 401 && bearer != null) {
+        await _sessionTokenStore?.clearSessionToken();
+        return await _send(method, url, body: body);
+      }
+      rethrow;
+    }
   }
 
   Map<String, dynamic> _itemDto(ShoppingItem item, Map<String, String> categoryNames) => <String, dynamic>{

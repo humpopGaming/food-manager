@@ -131,11 +131,13 @@ class _SettingsPageState extends State<SettingsPage> {
         return;
       }
       setState(() => _alexaBusy = true);
-      await widget.services.householdRepository.signOut(disconnectAlexa: true);
+      final String? idToken = await widget.services.googleSignInService.idToken();
+      await widget.services.householdRepository.signOut(disconnectAlexa: true, googleIdToken: idToken);
       await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
     } else {
       setState(() => _alexaBusy = true);
-      await widget.services.householdRepository.signOut();
+      final String? idToken = await widget.services.googleSignInService.idToken();
+      await widget.services.householdRepository.signOut(googleIdToken: idToken);
     }
     await widget.services.googleSignInService.signOut();
     await widget.services.alexaConnectionService.refresh();

@@ -286,6 +286,37 @@ void main() {
     await server.close(force: true);
   });
 
+  // ── F4: revoked session token must not brick disconnect/unlink/sign-out ────
+
+  Future<void> assertClearsTokenAndRetries(
+    Future<void> Function(HouseholdRepository repo) call,
+  ) async {
+    final List<String?> auths = <String?>[];
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      auths.add(request.headers.value(HttpHeaders.authorizationHeader));
+      request.response.statusCode = auths.length == 1 ? 401 : 204;
+      await request.response.close();
+    });
+    final store = SessionTokenStore(store: _MapSecureStore()..values['alexa_session_token'] = 'stale');
+    final HouseholdRepository repo =
+        HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}', sessionTokenStore: store);
+
+    await withRealHttp(() => call(repo));
+
+    expect(auths, <String?>['Bearer stale', null]);
+    expect(await store.readSessionToken(), isNull);
+    await server.close(force: true);
+  }
+
+  test('disconnectAlexa clears a revoked session token and retries unauthenticated', () =>
+      assertClearsTokenAndRetries((HouseholdRepository repo) => repo.disconnectAlexa('id-token')));
+
+  test('unlinkVoiceList clears a revoked session token and retries unauthenticated', () =>
+      assertClearsTokenAndRetries((HouseholdRepository repo) => repo.unlinkVoiceList('id-token')));
+
+  test('signOut clears a revoked session token and retries unauthenticated', () =>
+      assertClearsTokenAndRetries((HouseholdRepository repo) => repo.signOut(googleIdToken: 'id-token')));
+
   test('linkStatus maps a 410 to expired', () async {
     final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 410;
