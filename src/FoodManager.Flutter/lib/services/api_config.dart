@@ -22,3 +22,38 @@ const String apiBaseUrl = String.fromEnvironment(
 /// (see `GoogleIdentityService.ValidateIdTokenAsync`).
 const String googleWebClientId =
     '578183123245-f4uiqhrrqf5a26k2rauk64tevnhqlkk4.apps.googleusercontent.com';
+
+/// Amazon App-to-App Account Linking build constants (spec 012,
+/// contracts/app-to-app-linking.md). None of these are secrets — no client
+/// secret ever ships in the app, and the app never calls Amazon's token
+/// endpoint directly. Override per build/environment with `--dart-define`.
+///
+/// `alexaSkillClientId` is the skill's LWA client id;
+/// `alexaSkillStage` is `development` before certification (maintainer's own
+/// Amazon account only) and `live` after (TODO(T007 maintainer): flip to
+/// `live` once the skill is certified for App-to-App with arbitrary accounts);
+/// `alexaRedirectUri` must exactly match the redirect URL registered in the
+/// skill's account-linking configuration and the App Link `<intent-filter>` in
+/// AndroidManifest.xml; `alexaSkillAsin` is the public skill-store listing id
+/// used by the fallback wizard's deep link.
+const String alexaSkillClientId = String.fromEnvironment(
+  'ALEXA_SKILL_CLIENT_ID',
+  defaultValue:
+      'amzn1.application-oa2-client.0000000000000000000000000000000000',
+);
+
+const String alexaSkillStage = String.fromEnvironment(
+  'ALEXA_SKILL_STAGE',
+  defaultValue: 'development',
+);
+
+const String alexaRedirectUri = String.fromEnvironment(
+  'ALEXA_REDIRECT_URI',
+  defaultValue:
+      'https://app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net/alexa/linked',
+);
+
+const String alexaSkillAsin = String.fromEnvironment(
+  'ALEXA_SKILL_ASIN',
+  defaultValue: 'B00000000000',
+);

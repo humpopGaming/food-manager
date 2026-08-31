@@ -168,6 +168,22 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("MauiPolicy");
 app.UseStaticFiles();
+
+// Serve /.well-known/* (Android App Link verification, spec 012) — the default
+// UseStaticFiles above skips dot-prefixed paths. assetlinks.json must be reachable
+// as application/json with no redirect.
+var wellKnownDir = Path.Combine(app.Environment.ContentRootPath, "wwwroot", ".well-known");
+if (Directory.Exists(wellKnownDir))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(wellKnownDir),
+        RequestPath = "/.well-known",
+        ServeUnknownFileTypes = true,
+        DefaultContentType = "application/json",
+        RedirectToAppendTrailingSlash = false
+    });
+}
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ShoppingHub>("/hubs/shopping");

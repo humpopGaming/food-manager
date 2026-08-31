@@ -25,7 +25,22 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Alexa App-to-App account-linking redirect (spec 012, contracts/app-to-app-linking.md).
+                 autoVerify against FoodManager.Api's /.well-known/assetlinks.json; on an unverified
+                 (debug) build the browser landing page + resume-poll pick the link up instead. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https"
+                      android:host="app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net"
+                      android:path="/alexa/linked" />
+            </intent-filter>
         </activity>
+        <!-- GA4 privacy posture (spec 012, contracts/analytics-events.md): no advertising id,
+             no ad-personalisation signals. -->
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
