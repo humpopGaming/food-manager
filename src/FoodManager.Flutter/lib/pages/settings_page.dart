@@ -1,47 +1,21 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../models/google_account.dart';
 import '../models/shopping_list.dart';
-import '../services/alexa_connection_service.dart' show AlexaNotSignedInException;
+import '../services/alexa_connection_service.dart' show friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../theme.dart';
-import 'alexa_connect_flow.dart';
+import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
 import 'join_household_sheet.dart';
 
-/// Turns a raw exception from the Google sign-in / `FoodManager.Api` calls
-/// into a message a user can act on, without exposing exception internals
-/// (socket errors, stack traces) in the UI. The original error is always
-/// logged via [debugPrint] first — visible in `flutter run`/`adb logcat` —
-/// so debugging doesn't require reproducing the failure with a debugger
-/// attached.
-String _friendlyAuthErrorMessage(Object error) {
-  debugPrint('[Settings/Alexa] $error');
-  if (error is AlexaNotSignedInException) {
-    return 'Sign in with Google first to use Alexa.';
-  }
-  if (error is SocketException || error is HandshakeException) {
-    return "Can't reach the Food Manager server. Check your connection and that the server is running, then try again.";
-  }
-  if (error is TimeoutException) {
-    return 'The Food Manager server took too long to respond. Try again.';
-  }
-  if (error is HouseholdRequestException) {
-    if (error.statusCode == 401 || error.statusCode == 403) {
-      return 'Your Google sign-in was not accepted by the server. Try signing in again.';
-    }
-    return 'The Food Manager server returned an error (${error.statusCode}). Try again later.';
-  }
-  return 'Something went wrong with Google sign-in. Try again.';
-}
 
 /// About/version + the two settings that are actually reachable in the
 /// original app: checked-items auto-delete, and list item size. Port of
@@ -109,7 +83,7 @@ class _SettingsPageState extends State<SettingsPage> {
       await widget.services.alexaConnectionService.refresh();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_friendlyAuthErrorMessage(e))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyAlexaError(e))));
       }
     } finally {
       if (mounted) {
@@ -132,7 +106,7 @@ class _SettingsPageState extends State<SettingsPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(_friendlyAuthErrorMessage(e)),
+          content: Text(friendlyAlexaError(e)),
           action: SnackBarAction(label: 'Retry', onPressed: () => _runAlexaAction(action)),
         ));
       }
@@ -186,23 +160,17 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) setState(() => _googleAccount = null);
   }
 
-  Future<void> _connectFromSettings() async {
-    widget.services.alexaConnectionService.beginConnect(entryPoint: ConnectEntryPoint.settings);
-    await Navigator.of(context).push<Object?>(
-      MaterialPageRoute<Object?>(
-        builder: (_) => AlexaConnectFlowPage(
-          connectionService: widget.services.alexaConnectionService,
-          analytics: widget.services.analyticsService,
-          entryPoint: ConnectEntryPoint.settings,
-        ),
-      ),
-    );
-    await widget.services.alexaConnectionService.refresh();
-    // Connected from Settings → there is no originating list, so prompt for one (FR-009).
-    if (mounted && (_alexa?.alexaLinked ?? false) && (_alexa?.designatedHouseholdId == null)) {
-      await _changeVoiceList();
-    }
-  }
+  // Connected from Settings → there is no originating list, so the flow always ends needing one
+  // (FR-009). The shared launcher decides that from the service's own status rather than this
+  // page's snapshot of it, which is what kept the three entry points consistent (SC-002).
+  Future<void> _connectFromSettings() => launchAlexaConnectFlow(
+        context,
+        services: widget.services,
+        entryPoint: ConnectEntryPoint.settings,
+        onNeedsVoiceList: () async {
+          if (mounted) await _changeVoiceList();
+        },
+      );
 
   Future<void> _changeVoiceList() async {
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;

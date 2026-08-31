@@ -344,7 +344,14 @@ public class LinkStatusControllerTests
         var conflict = Assert.IsType<ConflictObjectResult>(result);
         var body = Assert.IsType<LinkStatusIdentityMismatchResponse>(conflict.Value);
         Assert.Equal("identity_mismatch", body.Error);
+        // Echoes back only what the caller itself supplied when it created the attempt.
         Assert.Equal("sub-OLD", body.PreviousGoogleSubject);
+        // ...and nothing about the *other* account. The caller proved possession of the nonce and
+        // the PKCE verifier, which says nothing about being entitled to a third party's email or
+        // name; the reconciliation card says "a different account" instead. Gating the email on an
+        // initiating-identity match would be vacuous here — this response exists precisely because
+        // they do not match.
+        Assert.Null(body.Email);
         // No token minted, attempt never consumed.
         _sessions.Verify(s => s.IssueAsync(It.IsAny<Guid>()), Times.Never);
         _attempts.Verify(a => a.TryConsumeAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -133,6 +134,35 @@ class AlexaNotSignedInException implements Exception {
   String toString() => 'AlexaNotSignedInException';
 }
 
+/// Turns a raw exception from an Alexa/`FoodManager.Api` call into a message a user can act on,
+/// without exposing exception internals (socket errors, stack traces) in the UI. The original
+/// error is always logged via [debugPrint] first — visible in `flutter run` / `adb logcat` — so
+/// debugging doesn't require reproducing the failure with a debugger attached.
+///
+/// Lives here, beside [AlexaNotSignedInException], because it is that exception's counterpart:
+/// three pages had drifted into three different renderings of the same failures (Settings knew
+/// about timeouts and status codes; the two list pages collapsed everything into one message).
+/// [where] only tags the log line.
+String friendlyAlexaError(Object error, {String where = 'Alexa'}) {
+  debugPrint('[$where] $error');
+  if (error is AlexaNotSignedInException) {
+    return 'Sign in with Google first to use Alexa.';
+  }
+  if (error is SocketException || error is HandshakeException) {
+    return "Can't reach the Food Manager server. Check your connection and try again.";
+  }
+  if (error is TimeoutException) {
+    return 'The Food Manager server took too long to respond. Try again.';
+  }
+  if (error is HouseholdRequestException) {
+    if (error.statusCode == 401 || error.statusCode == 403) {
+      return 'Your Google sign-in was not accepted by the server. Try signing in again.';
+    }
+    return 'The Food Manager server returned an error (${error.statusCode}). Try again later.';
+  }
+  return 'Something went wrong. Try again.';
+}
+
 /// The per-list drawer's Alexa state (FR-024, data-model.md). Exactly four, exhaustive and
 /// mutually exclusive by construction — there is no fifth branch and no "unknown", which is what
 /// makes SC-002 (zero contradictions across views) structural rather than a matter of careful
@@ -234,9 +264,11 @@ class AlexaConnectionService {
   bool lastIdentityChanged = false;
   String? lastPreviousGoogleSubject;
 
-  /// The identity the link actually completed as, when the server hard-rejected token issuance for
-  /// an identity mismatch (F012-3). Non-null ⇒ no session token was minted for that account.
-  String? lastCompletingEmail;
+  /// True when the server hard-rejected token issuance for an identity mismatch (F012-3), as
+  /// opposed to a soft mismatch where a session token for the completing identity *was* minted.
+  /// The two are resolved differently by [resolveReconciliation]. Not derived from the peer's
+  /// email any more — the 409 no longer discloses one.
+  bool lastMismatchWasHardRejection = false;
 
   /// True after a successful connect that left no voice list designated — the caller (a list
   /// drawer, or Settings) prompts for one. Never set when designation was skipped because the user
@@ -653,7 +685,6 @@ class AlexaConnectionService {
     lastDesignationSkipped = result.designationSkipped;
     lastIdentityChanged = result.identityChanged;
     lastPreviousGoogleSubject = result.previousGoogleSubject;
-    lastCompletingEmail = null;
 
     await _fireOnce('link_confirmed', () => _analytics.linkConfirmed(via));
     await refresh();
@@ -716,7 +747,7 @@ class AlexaConnectionService {
     lastIdentityChanged = true;
     lastPreviousGoogleSubject =
         result.previousGoogleSubject ?? pending?.initiatingGoogleSubject ?? _initiatingIdentity;
-    lastCompletingEmail = result.completingEmail;
+    lastMismatchWasHardRejection = result.status == 'identity_mismatch';
     _setState(ConnectFlowState.needsReconciliation);
     await _fireOnce('reconciliation_shown', () => _analytics.reconciliationShown());
   }
@@ -757,10 +788,10 @@ class AlexaConnectionService {
   /// flow with `login_hint` = the identity the user *started* as.
   Future<void> resolveReconciliation(ReconciliationChoice choice) async {
     await _analytics.reconciliationResolved(choice);
-    final bool hardRejected = lastCompletingEmail != null;
+    final bool hardRejected = lastMismatchWasHardRejection;
     final String? previousIdentity = lastPreviousGoogleSubject;
     lastIdentityChanged = false;
-    lastCompletingEmail = null;
+    lastMismatchWasHardRejection = false;
 
     if (choice == ReconciliationChoice.adoptNew) {
       if (hardRejected) {
@@ -850,7 +881,7 @@ class AlexaConnectionService {
     _journeyFinalized = false;
     _usedFallback = false;
     needsVoiceListPrompt = false;
-    lastCompletingEmail = null;
+    lastMismatchWasHardRejection = false;
     lastIdentityChanged = false;
     lastDesignationSkipped = null;
   }

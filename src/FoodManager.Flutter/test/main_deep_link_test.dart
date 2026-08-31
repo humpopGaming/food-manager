@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/main.dart';
 import 'package:food_manager/services/alexa_connection_service.dart';

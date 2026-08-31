@@ -810,13 +810,13 @@ void main() {
       final nonce = b.house.createdAttempts.single['nonce'] as String;
       b.house.linkStatusQueue.add(LinkStatusResult(
         status: 'identity_mismatch', identityChanged: true,
-        previousGoogleSubject: 'alice@example.com', completingEmail: 'bob@example.com',
+        previousGoogleSubject: 'alice@example.com',
       ));
 
       await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
 
       expect(b.svc.flow.value.state, ConnectFlowState.needsReconciliation);
-      expect(b.svc.lastCompletingEmail, 'bob@example.com');
+      expect(b.svc.lastMismatchWasHardRejection, isTrue);
       expect(await b.store.readSessionToken(), isNull);
       expect(await b.store.readPendingAttempt(), isNull);
     });
@@ -829,7 +829,7 @@ void main() {
       await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1', originatingListName: 'Groceries');
       final nonce = b.house.createdAttempts.single['nonce'] as String;
       b.house.linkStatusQueue.add(LinkStatusResult(
-        status: 'identity_mismatch', identityChanged: true, completingEmail: 'bob@example.com',
+        status: 'identity_mismatch', identityChanged: true,
       ));
       await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
       b.house.statusToReturn = VoiceLinkStatus(email: 'bob@example.com', name: 'Bob',
@@ -902,7 +902,7 @@ void main() {
         linkService: AlexaLinkService(launcher: _NoopLauncher(), random: Random(7)),
       );
       house2.linkStatusQueue.add(LinkStatusResult(
-        status: 'identity_mismatch', identityChanged: true, completingEmail: 'bob@example.com',
+        status: 'identity_mismatch', identityChanged: true,
       ));
       await svc2.onAppResumed();
       expect(svc2.flow.value.state, ConnectFlowState.needsReconciliation);

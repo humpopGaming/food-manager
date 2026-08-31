@@ -5,14 +5,14 @@ import 'package:flutter/services.dart';
 
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart'
-    show AlexaConnectionService, AlexaNotSignedInException, DrawerAlexaState, drawerAlexaState;
+    show AlexaConnectionService, DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/list_repository.dart' show DuplicateListMode;
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../theme.dart';
-import 'alexa_connect_flow.dart';
+import 'alexa_connect_launcher.dart';
 import 'list_actions_sheet.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
@@ -139,29 +139,16 @@ class _ListsHomePageState extends State<ListsHomePage> {
     await _load();
   }
 
-  Future<void> _connectToAlexa(ShoppingList list) async {
-    widget.services.alexaConnectionService.beginConnect(
-      entryPoint: ConnectEntryPoint.list,
-      originatingListId: list.householdId ?? list.id,
-      originatingListName: list.name,
-    );
-    await Navigator.of(context).push<Object?>(
-      MaterialPageRoute<Object?>(
-        builder: (_) => AlexaConnectFlowPage(
-          connectionService: widget.services.alexaConnectionService,
-          analytics: widget.services.analyticsService,
-          entryPoint: ConnectEntryPoint.list,
-          originatingListId: list.householdId ?? list.id,
-          originatingListName: list.name,
-        ),
-      ),
-    );
-    await widget.services.alexaConnectionService.refresh();
-    // By-identity fallback links without designating (F-LOW3) — prompt for this list.
-    if (mounted && widget.services.alexaConnectionService.needsVoiceListPrompt) {
-      await _designateVoiceList(list);
-    }
-  }
+  Future<void> _connectToAlexa(ShoppingList list) => launchAlexaConnectFlow(
+        context,
+        services: widget.services,
+        entryPoint: ConnectEntryPoint.list,
+        originatingListId: list.householdId ?? list.id,
+        originatingListName: list.name,
+        onNeedsVoiceList: () async {
+          if (mounted) await _designateVoiceList(list);
+        },
+      );
 
   Future<void> _designateVoiceList(ShoppingList list) async {
     try {
@@ -189,11 +176,8 @@ class _ListsHomePageState extends State<ListsHomePage> {
   }
 
   void _showAlexaError(Object e) {
-    debugPrint('[ListsHomePage/Alexa] $e');
+    final String msg = friendlyAlexaError(e, where: 'ListsHomePage/Alexa');
     if (!mounted) return;
-    final String msg = e is AlexaNotSignedInException
-        ? 'Sign in with Google first to use Alexa.'
-        : "Couldn't reach Alexa. Check your connection and try again.";
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 

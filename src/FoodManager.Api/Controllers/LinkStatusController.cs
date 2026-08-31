@@ -21,10 +21,9 @@ public sealed record LinkStatusResponse
     public string? SessionToken { get; init; }
 
     public Guid? DesignatedHouseholdId { get; init; }
-    public Guid? DesignatedListId { get; init; }
     public string? DesignatedListName { get; init; }
 
-    /// <summary><c>auto</c> | <c>prompt</c> | null.</summary>
+    /// <summary><c>auto</c> | <c>prompt</c> | <c>pending_local</c> | null.</summary>
     public string? VoiceListSet { get; init; }
 
     /// <summary><c>not_owner</c> | null.</summary>
@@ -43,8 +42,14 @@ public sealed record LinkStatusGrantErrorResponse(string Error);
 
 /// <summary>Returned <c>409</c> when the account that completed the linking flow differs from the
 /// account the attempt was initiated as (F012-3). No session token is minted; the client turns
-/// this into the reconciliation card.</summary>
-public sealed record LinkStatusIdentityMismatchResponse(string Error, string? Email, string? Name, string? PreviousGoogleSubject);
+/// this into the reconciliation card.
+///
+/// <para>Deliberately discloses <em>nothing</em> about the completing account. Reaching this
+/// response only proves possession of the nonce and the PKCE verifier, which is not entitlement to
+/// a third party's email or name; the card reads "a different account". <c>PreviousGoogleSubject</c>
+/// is safe because it is the caller's own initiating identity, echoed back from the attempt it
+/// created.</para></summary>
+public sealed record LinkStatusIdentityMismatchResponse(string Error, string? Email, string? PreviousGoogleSubject);
 
 /// <summary>The app-facing endpoint that turns a completed Alexa link into
 /// <em>identity + session + designation</em> (spec 012, contracts/link-status-api.md).
@@ -190,7 +195,8 @@ public class LinkStatusController : ControllerBase
                 && !string.Equals(initiatingSub, boundAcc.Email, StringComparison.OrdinalIgnoreCase))
             {
                 _logger.LogWarning("link-status: completing identity differs from the initiating identity — token issuance rejected (F012-3).");
-                return Conflict(new LinkStatusIdentityMismatchResponse("identity_mismatch", boundAcc.Email, boundAcc.Name, initiatingSub));
+                // Email/Name of `boundAcc` are deliberately NOT returned — see the record's remarks.
+                return Conflict(new LinkStatusIdentityMismatchResponse("identity_mismatch", null, initiatingSub));
             }
         }
 
@@ -314,7 +320,6 @@ public class LinkStatusController : ControllerBase
             SignedIn = true,
             SessionToken = sessionToken,
             DesignatedHouseholdId = account.DesignatedHouseholdId,
-            DesignatedListId = account.DesignatedHouseholdId,
             DesignatedListName = designatedListName,
             VoiceListSet = voiceListSet,
             DesignationSkipped = designationSkipped,

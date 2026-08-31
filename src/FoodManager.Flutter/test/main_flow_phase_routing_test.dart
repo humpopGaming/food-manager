@@ -71,7 +71,7 @@ void main() {
     await svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
     house.queue.add(LinkStatusResult(
       status: 'identity_mismatch', identityChanged: true,
-      previousGoogleSubject: 'alice@example.com', completingEmail: 'bob@example.com',
+      previousGoogleSubject: 'alice@example.com',
     ));
     await svc.onAppResumed();
   }

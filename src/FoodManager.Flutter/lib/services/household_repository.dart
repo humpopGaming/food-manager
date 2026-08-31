@@ -27,7 +27,6 @@ class VoiceLinkStatus {
     required this.designatedListName,
     required this.alexaLinked,
     this.signedIn = false,
-    this.lastFetchedAt,
     this.isStale = false,
   });
 
@@ -45,20 +44,17 @@ class VoiceLinkStatus {
   /// capabilities of one account (FR-001).
   final bool signedIn;
 
-  final DateTime? lastFetchedAt;
-
   /// True when the most recent refresh failed; the UI shows last-known state plus a
   /// "couldn't refresh" affordance and keeps non-Alexa actions live (FR-028, spec 009 posture).
   final bool isStale;
 
-  VoiceLinkStatus copyWith({bool? isStale, DateTime? lastFetchedAt}) => VoiceLinkStatus(
+  VoiceLinkStatus copyWith({bool? isStale}) => VoiceLinkStatus(
         email: email,
         name: name,
         designatedHouseholdId: designatedHouseholdId,
         designatedListName: designatedListName,
         alexaLinked: alexaLinked,
         signedIn: signedIn,
-        lastFetchedAt: lastFetchedAt ?? this.lastFetchedAt,
         isStale: isStale ?? this.isStale,
       );
 
@@ -69,7 +65,6 @@ class VoiceLinkStatus {
         designatedListName: j['designatedListName'] as String?,
         alexaLinked: (j['alexaLinked'] as bool?) ?? false,
         signedIn: (j['signedIn'] as bool?) ?? false,
-        lastFetchedAt: DateTime.now(),
       );
 }
 
@@ -83,7 +78,6 @@ class LinkStatusResult {
     this.designationSkipped,
     this.identityChanged = false,
     this.previousGoogleSubject,
-    this.completingEmail,
     this.via,
   });
 
@@ -100,9 +94,6 @@ class LinkStatusResult {
   final bool identityChanged;
   final String? previousGoogleSubject;
 
-  /// The email the link actually completed as, when it differs from the initiating identity
-  /// (F012-3 `identity_mismatch`) — the app has no session/refresh for this account yet.
-  final String? completingEmail;
   final String? via;
 
   bool get isLinked => status == 'linked';
@@ -270,14 +261,15 @@ class HouseholdRepository {
     } on HouseholdRequestException catch (e) {
       if (e.statusCode == 409) {
         // F012-3: the completing account differs from the initiating one — the server refused to
-        // mint a session token. Surface the details so the client shows the reconciliation card.
+        // mint a session token. The body carries only `previousGoogleSubject` (this device's own
+        // initiating identity, echoed back); it deliberately discloses nothing about the account
+        // that completed the link, so there is nothing else to read.
         try {
           final Map<String, dynamic> j = jsonDecode(e.body) as Map<String, dynamic>;
           return LinkStatusResult(
             status: 'identity_mismatch',
             identityChanged: true,
             previousGoogleSubject: j['previousGoogleSubject'] as String?,
-            completingEmail: j['email'] as String?,
           );
         } catch (_) {
           return LinkStatusResult(status: 'identity_mismatch', identityChanged: true);

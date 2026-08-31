@@ -175,20 +175,19 @@ if (app.Environment.IsDevelopment())
 app.UseCors("MauiPolicy");
 app.UseStaticFiles();
 
-// Serve /.well-known/* (Android App Link verification, spec 012) — the default
-// UseStaticFiles above skips dot-prefixed paths. assetlinks.json must be reachable
-// as application/json with no redirect.
-var wellKnownDir = Path.Combine(app.Environment.ContentRootPath, "wwwroot", ".well-known");
-if (Directory.Exists(wellKnownDir))
+// Serve /.well-known/assetlinks.json (Android App Link verification, spec 012) — the default
+// UseStaticFiles above skips dot-prefixed paths. It must be reachable as application/json with
+// no redirect.
+//
+// Scoped to exactly that one file rather than the directory: the previous
+// `ServeUnknownFileTypes = true` + `DefaultContentType = "application/json"` combination published
+// *every* file that ever lands in wwwroot/.well-known — including extensionless or unrecognised
+// ones a future change might drop there — and served each as JSON. An allow-list is the right
+// default for a directory whose whole purpose is public well-known metadata.
+var assetLinksPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot", ".well-known", "assetlinks.json");
+if (File.Exists(assetLinksPath))
 {
-    app.UseStaticFiles(new StaticFileOptions
-    {
-        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(wellKnownDir),
-        RequestPath = "/.well-known",
-        ServeUnknownFileTypes = true,
-        DefaultContentType = "application/json",
-        RedirectToAppendTrailingSlash = false
-    });
+    app.MapGet("/.well-known/assetlinks.json", () => Results.File(assetLinksPath, "application/json"));
 }
 app.UseAuthorization();
 app.MapControllers();

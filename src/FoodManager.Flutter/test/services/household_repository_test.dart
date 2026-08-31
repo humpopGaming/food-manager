@@ -212,7 +212,6 @@ void main() {
 
     expect(status.signedIn, isTrue);
     expect(status.designatedHouseholdId, 'household-1');
-    expect(status.lastFetchedAt, isNotNull);
     expect(status.isStale, isFalse);
 
     await server.close(force: true);

@@ -32,7 +32,6 @@ public sealed record UserStatusResponse(
     Guid? DesignatedHouseholdId,
     string? DesignatedListName,
     bool AlexaLinked,
-    Guid? DesignatedListId = null,
     bool SignedIn = false);
 
 /// <summary>App-facing endpoints (contracts/user-voice-list-api.md), authenticated per-request by
@@ -132,7 +131,6 @@ public class UserAccountsController : ControllerBase
 
         return Ok(new UserStatusResponse(
             account.Email, account.Name, account.DesignatedHouseholdId, designatedListName, alexaLinked,
-            DesignatedListId: account.DesignatedHouseholdId,
             SignedIn: _authenticatedViaSessionToken));
     }
 

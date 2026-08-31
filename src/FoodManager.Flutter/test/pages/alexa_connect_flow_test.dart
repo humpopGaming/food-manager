@@ -148,7 +148,7 @@ void main() {
     await tester.pumpWidget(harness());
     await svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
     house.queue.add(LinkStatusResult(
-        status: 'identity_mismatch', identityChanged: true, completingEmail: 'bob@example.com'));
+        status: 'identity_mismatch', identityChanged: true));
     await svc.onAppResumed();
     await tester.pump();
 

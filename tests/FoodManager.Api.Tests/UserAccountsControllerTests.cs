@@ -323,7 +323,7 @@ public class UserAccountsControllerTests
     }
 
     [Fact]
-    public async Task GetStatus_ExtendedPayload_HasDesignatedListId()
+    public async Task GetStatus_ExtendedPayload_HasDesignatedHouseholdId()
     {
         SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
         var householdId = Guid.NewGuid();
@@ -335,7 +335,8 @@ public class UserAccountsControllerTests
         var result = await _controller.GetStatus("good-token");
 
         var response = Assert.IsType<UserStatusResponse>(Assert.IsType<OkObjectResult>(result).Value);
-        Assert.Equal(householdId, response.DesignatedListId);
+        Assert.Equal(householdId, response.DesignatedHouseholdId);
+        Assert.Equal("My List", response.DesignatedListName);
     }
 
     // ── POST /users/me/sign-out ────────────────────────────────────────────────

@@ -40,9 +40,13 @@ class _AlexaReconciliationCardState extends State<AlexaReconciliationCard> {
   @override
   Widget build(BuildContext context) {
     final String previous = widget.connectionService.lastPreviousGoogleSubject ?? 'your previous account';
-    final String current = widget.connectionService.lastCompletingEmail
-        ?? widget.connectionService.status.value?.email
-        ?? 'the new account';
+    // Only ever the identity this device legitimately holds (its own refreshed status). After a
+    // server hard-rejection there is none — the 409 deliberately discloses nothing about the
+    // account that completed the link — so the card names it generically rather than leaking a
+    // stranger's email to whoever holds the nonce.
+    final String? known = widget.connectionService.status.value?.email;
+    final bool hasEmail = known != null && known.isNotEmpty;
+    final String current = hasEmail ? known : 'a different account';
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -60,7 +64,7 @@ class _AlexaReconciliationCardState extends State<AlexaReconciliationCard> {
           FilledButton(
             key: const Key('reconcile-adopt'),
             onPressed: _busy ? null : () => _resolve(ReconciliationChoice.adoptNew),
-            child: Text('Use $current on this device'),
+            child: Text(hasEmail ? 'Use $current on this device' : 'Use the new account on this device'),
           ),
           const SizedBox(height: 8),
           OutlinedButton(
