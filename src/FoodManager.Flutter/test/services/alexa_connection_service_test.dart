@@ -821,9 +821,13 @@ void main() {
       expect(await b.store.readPendingAttempt(), isNull);
     });
 
-    // Round-5 blocker: adoptNew after a hard 409 fell through to the relink branch, restarting the
-    // flow with a defaulted entry point and a lost originating list. "Adopt" must adopt.
-    test('F012-3: adoptNew after a hard 409 adopts the returned identity — it does NOT relink', () async {
+    // After a hard 409 the server minted NO session token and never refreshed with the completing
+    // account, so "adopt" cannot be satisfied by refresh()/_setState(succeeded) — that reports the
+    // initiating account (or a 401) while every other Alexa view shows "not connected" (SC-002).
+    // adoptNew must instead re-run the connect flow so the user actually re-authenticates as the
+    // completing account. The 409 discloses nothing about that account, so the restart carries no
+    // login_hint and no initiating identity.
+    test('F012-3: adoptNew after a hard 409 restarts the connect flow — it does NOT report success', () async {
       final b = build();
       b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
       await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1', originatingListName: 'Groceries');
@@ -832,15 +836,19 @@ void main() {
         status: 'identity_mismatch', identityChanged: true,
       ));
       await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
-      b.house.statusToReturn = VoiceLinkStatus(email: 'bob@example.com', name: 'Bob',
-          designatedHouseholdId: 'h1', designatedListName: 'Groceries', alexaLinked: true, signedIn: true);
 
       await b.svc.resolveReconciliation(ReconciliationChoice.adoptNew);
 
-      expect(b.house.createdAttempts, hasLength(1), reason: 'adoptNew must not restart the connect flow');
-      expect(b.svc.flow.value.state, ConnectFlowState.succeeded);
-      expect(b.svc.status.value!.email, 'bob@example.com');
+      expect(b.svc.flow.value.state, ConnectFlowState.awaitingReturn,
+          reason: 'a fresh connect attempt, not succeeded');
+      expect(b.svc.flow.value.state, isNot(ConnectFlowState.succeeded));
+      expect(b.house.createdAttempts, hasLength(2), reason: 'adoptNew after a hard 409 restarts the flow');
+      expect(b.house.createdAttempts.last['listId'], 'h1', reason: 'the originating list survives the restart');
+      expect(b.house.createdAttempts.last['initiatingGoogleSubject'], isNull,
+          reason: 'no login_hint — the 409 discloses nothing about the completing account');
+      expect(await b.store.readSessionToken(), isNull);
       expect(b.sink.count('alexa_reconciliation_resolved'), 1);
+      expect(b.sink.count('alexa_connect_completed'), 0);
     });
 
     test('adoptNew after a soft mismatch keeps the minted session and completes', () async {

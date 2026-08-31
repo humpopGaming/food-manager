@@ -91,6 +91,45 @@ void main() {
     return (svc, house, sink, store);
   }
 
+  Future<(AlexaConnectionService, _FakeHousehold, _Sink, SessionTokenStore)> raiseHardReconciliation() async {
+    final house = _FakeHousehold();
+    final sink = _Sink();
+    final store = SessionTokenStore(store: _MapSecure());
+    final svc = AlexaConnectionService(
+      householdRepository: house,
+      sessionTokenStore: store,
+      analytics: AnalyticsService(settingsService: SettingsService(), sink: sink, enabled: true),
+      googleSignInService: GoogleSignInService(client: _FakeGoogle()),
+      linkService: AlexaLinkService(launcher: _NoopLauncher(), random: Random(1)),
+    );
+    // The device is signed in and refreshed as alice — so status.value.email holds the *initiating*
+    // identity, the exact condition that made the card mislabel it as the "linked as" account.
+    house.status = VoiceLinkStatus(
+        email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null, designatedListName: null,
+        alexaLinked: false, signedIn: true);
+    await svc.refresh();
+    await svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+    final nonce = house.createdNonces.single;
+    // Server hard 409: identity_mismatch, no session token, discloses nothing about the peer.
+    house.queue.add(LinkStatusResult(status: 'identity_mismatch', identityChanged: true));
+    await svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
+    expect(svc.flow.value.state, ConnectFlowState.needsReconciliation);
+    expect(svc.lastMismatchWasHardRejection, isTrue);
+    return (svc, house, sink, store);
+  }
+
+  testWidgets('hard 409: card does NOT name the initiating account as the linked-as one', (tester) async {
+    final (svc, _, _, _) = await raiseHardReconciliation();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AlexaReconciliationCard(connectionService: svc))));
+
+    // The body must not claim Alexa was "linked as alice@example.com" (the user's own account).
+    expect(find.textContaining('linked as alice@example.com'), findsNothing);
+    expect(find.textContaining('linked as a different account'), findsOneWidget);
+    // Generic adopt-button wording — never "Use alice@example.com on this device".
+    expect(find.text('Use the new account on this device'), findsOneWidget);
+    expect(find.textContaining('Use alice@example.com on this device'), findsNothing);
+  });
+
   testWidgets('names both accounts and offers both branches', (tester) async {
     final (svc, _, _, _) = await raiseReconciliation();
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: AlexaReconciliationCard(connectionService: svc))));

@@ -44,7 +44,12 @@ class _AlexaReconciliationCardState extends State<AlexaReconciliationCard> {
     // server hard-rejection there is none — the 409 deliberately discloses nothing about the
     // account that completed the link — so the card names it generically rather than leaking a
     // stranger's email to whoever holds the nonce.
-    final String? known = widget.connectionService.status.value?.email;
+    // After a hard 409 the service never refreshed with the completing account, so
+    // `status.value?.email` still holds the *initiating* identity — showing it here would label the
+    // user's own account as the one Alexa linked as. Stay generic in that case.
+    final String? known = widget.connectionService.lastMismatchWasHardRejection
+        ? null
+        : widget.connectionService.status.value?.email;
     final bool hasEmail = known != null && known.isNotEmpty;
     final String current = hasEmail ? known : 'a different account';
     return Padding(

@@ -394,6 +394,7 @@ class AlexaConnectionService {
     String? originatingListId,
     String? originatingListName,
     String? identityOverride,
+    bool forceNoIdentityHint = false,
   }) async {
     _entryPoint = entryPoint;
     _originatingListId = originatingListId;
@@ -414,9 +415,14 @@ class AlexaConnectionService {
     }
 
     // `identityOverride` is the reconciliation relink path: restart as the account the user
-    // *started* as, not as the one the mismatched link completed as.
-    final String? email = identityOverride ??
-        (status.value?.signedIn == true ? status.value?.email : _googleSignIn?.currentAccount?.email);
+    // *started* as, not as the one the mismatched link completed as. `forceNoIdentityHint` is the
+    // hard-409 adopt path: re-authenticate as the completing account, whose identity the 409
+    // deliberately withheld — so restart with no `login_hint` and no initiating identity at all
+    // (binding one here would raise a fresh, spurious mismatch when that same account completes).
+    final String? email = forceNoIdentityHint
+        ? null
+        : identityOverride ??
+            (status.value?.signedIn == true ? status.value?.email : _googleSignIn?.currentAccount?.email);
     _initiatingIdentity = email;
 
     final PendingConnectAttempt pending = PendingConnectAttempt(
@@ -777,12 +783,16 @@ class AlexaConnectionService {
 
   /// Resolves the reconciliation card (US5).
   ///
-  /// [ReconciliationChoice.adoptNew] **adopts** in both mismatch shapes: after a soft mismatch the
-  /// session token minted for the returned identity is already stored and simply kept; after the
-  /// server's hard `409 identity_mismatch` no token was minted, so any token still held for the
-  /// *previous* identity is discarded — the device then acts as the adopted account through its
-  /// Google identity and re-authenticates on its next server call. Either way it never silently
-  /// restarts the connect flow, which used to lose the entry point and the originating list.
+  /// [ReconciliationChoice.adoptNew] diverges by mismatch shape:
+  ///  - **soft mismatch** — a session token was minted for the completing identity and is already
+  ///    stored; it is simply kept and the journey completes as `succeeded`.
+  ///  - **hard `409 identity_mismatch`** — the server minted no token and never ran a refresh as the
+  ///    completing account, so there is nothing to "keep": declaring success here would show
+  ///    "Connected" on this page while every other Alexa view stays "not connected" (SC-002), and
+  ///    the user's choice would silently do nothing. Instead the stale token (if any, held for the
+  ///    *initiating* identity) is discarded and the connect flow is restarted — carrying the same
+  ///    entry point and originating list — so the user genuinely re-authenticates as the completing
+  ///    account. The 409 withholds that account's identity, so the restart carries no `login_hint`.
   ///
   /// [ReconciliationChoice.relinkCurrent] discards the returned identity's session and restarts the
   /// flow with `login_hint` = the identity the user *started* as.
@@ -795,8 +805,19 @@ class AlexaConnectionService {
 
     if (choice == ReconciliationChoice.adoptNew) {
       if (hardRejected) {
-        // The stored session (if any) belongs to the identity the user is walking away from.
+        // No token was minted for the completing account; the stored one (if any) belongs to the
+        // identity the user is walking away from. Re-run the connect flow so they actually
+        // re-authenticate as the completing account — declaring success here would leave the
+        // connect page alone in claiming "Connected" (SC-002).
         await _store.clearSessionToken();
+        status.value = null;
+        await _startConnect(
+          entryPoint: _entryPoint,
+          originatingListId: _originatingListId,
+          originatingListName: _originatingListName,
+          forceNoIdentityHint: true,
+        );
+        return;
       }
       await refresh();
       needsVoiceListPrompt =
