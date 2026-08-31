@@ -185,6 +185,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
 
@@ -212,6 +214,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
 

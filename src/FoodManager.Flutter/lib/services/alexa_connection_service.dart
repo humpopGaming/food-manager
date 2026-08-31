@@ -82,6 +82,10 @@ class AlexaConnectionService {
   bool get hasPendingAttempt => _pendingCache != null;
   PendingConnectAttempt? _pendingCache;
 
+  /// True once the hidden fallback wizard has been entered for the current journey — carried onto
+  /// the resulting `alexa_connect_completed` as `used_fallback` (FR — analytics).
+  bool _usedFallback = false;
+
   /// Refreshes [status]. On a network failure the last-known value is retained and marked
   /// [VoiceLinkStatus.isStale]; it **never** flips to "not connected" (FR-028, spec 009 posture).
   Future<void> refresh() async {
@@ -106,6 +110,7 @@ class AlexaConnectionService {
     String? originatingListId,
     String? originatingListName,
   }) async {
+    _usedFallback = false;
     flowPhase.value = ConnectFlowPhase.inProgress;
     await _analytics.connectStarted(
       entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings,
@@ -147,6 +152,7 @@ class AlexaConnectionService {
     if (outcome == LaunchOutcome.launched) {
       await _analytics.a2aLaunched();
     } else {
+      _usedFallback = true;
       await _analytics.fallbackShown(
         outcome == LaunchOutcome.noAlexaApp ? FallbackReason.noAlexaApp : FallbackReason.launchFailed,
       );
@@ -245,7 +251,61 @@ class AlexaConnectionService {
     }
 
     flowPhase.value = ConnectFlowPhase.success;
-    await _analytics.connectCompleted(entryPoint, usedFallback: false);
+    await _analytics.connectCompleted(entryPoint, usedFallback: _usedFallback);
+  }
+
+  /// The fallback wizard's "I've enabled it" check (research.md §6): poll `/link-status` **by
+  /// identity** (the wizard has a Google identity but never had a nonce) and, when the link is
+  /// present, apply the same designation rules as the primary flow (FR-020). Returns whether the
+  /// link is now present.
+  Future<bool> confirmViaIdentity({required ConnectEntryPoint entryPoint}) async {
+    final String idToken = await _idTokenOrEmpty();
+    if (idToken.isEmpty) return false;
+
+    LinkStatusResult result;
+    try {
+      result = await _household.linkStatus(googleIdToken: idToken);
+    } catch (_) {
+      return false;
+    }
+    if (!result.isLinked) {
+      await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.notLinked);
+      return false;
+    }
+
+    if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
+      await _store.writeSessionToken(result.sessionToken!);
+    }
+    lastDesignationSkipped = result.designationSkipped;
+    lastIdentityChanged = result.identityChanged;
+    lastPreviousGoogleSubject = result.previousGoogleSubject;
+    _usedFallback = true;
+
+    await _analytics.linkConfirmed(LinkConfirmedVia.identityPoll);
+    if (result.voiceListSet == 'auto') {
+      await _analytics.voiceListSet(VoiceListMode.auto);
+    }
+    await refresh();
+
+    flowPhase.value = ConnectFlowPhase.success;
+    await _analytics.connectCompleted(
+      entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings,
+      usedFallback: true,
+    );
+    return true;
+  }
+
+  /// Deep-links to the public skill-store listing from the fallback wizard (research.md §6).
+  Future<LaunchOutcome> launchSkillStore() => _link.launchSkillStore();
+
+  /// Signs in with Google inside the fallback wizard (the only place in-app sign-in remains
+  /// user-visible) so the app has an identity to poll by (research.md §6).
+  Future<bool> fallbackSignIn() async {
+    if (_googleSignIn == null) return false;
+    final account = await _googleSignIn.signIn();
+    if (account == null) return false;
+    await _analytics.fallbackSigninDone();
+    return true;
   }
 
   ConnectStageParam _stageParam(ConnectStage stage) => switch (stage) {

@@ -208,17 +208,17 @@ server. Force a still-failed state → troubleshooting screen appears.
 
 ### Tests for User Story 4 ⚠️ WRITE FIRST, MUST FAIL
 
-- [ ] T076 [P] [US4] Write failing tests in `src/FoodManager.Flutter/test/pages/alexa_fallback_wizard_test.dart` asserting the wizard is entered **only** after a failed/unavailable primary attempt and is never reachable on the normal path (FR-018, US4 scenario 5)
-- [ ] T077 [P] [US4] Write failing tests in `src/FoodManager.Flutter/test/pages/alexa_fallback_wizard_test.dart` asserting the step order is **sign in with Google first**, then the skill-store deep link (FR-019, research.md §6)
-- [ ] T078 [P] [US4] Write failing tests asserting "I've enabled it" polls `/link-status` **by identity** and, when the link is present, applies the same designation rules as the primary flow (FR-020) in `src/FoodManager.Flutter/test/pages/alexa_fallback_wizard_test.dart`
-- [ ] T079 [P] [US4] Write failing widget tests in `src/FoodManager.Flutter/test/pages/alexa_troubleshooting_test.dart` asserting the troubleshooting screen covers the exact skill name, same-Amazon-account-as-your-Echo, supported region and contact support (FR-021), and is reachable from Settings whether connected or not (FR-022)
+- [X] T076 [P] [US4] Write failing tests in `src/FoodManager.Flutter/test/pages/alexa_fallback_wizard_test.dart` asserting the wizard is entered **only** after a failed/unavailable primary attempt and is never reachable on the normal path (FR-018, US4 scenario 5)
+- [X] T077 [P] [US4] Write failing tests in `src/FoodManager.Flutter/test/pages/alexa_fallback_wizard_test.dart` asserting the step order is **sign in with Google first**, then the skill-store deep link (FR-019, research.md §6)
+- [X] T078 [P] [US4] Write failing tests asserting "I've enabled it" polls `/link-status` **by identity** and, when the link is present, applies the same designation rules as the primary flow (FR-020) in `src/FoodManager.Flutter/test/pages/alexa_fallback_wizard_test.dart`
+- [X] T079 [P] [US4] Write failing widget tests in `src/FoodManager.Flutter/test/pages/alexa_troubleshooting_test.dart` asserting the troubleshooting screen covers the exact skill name, same-Amazon-account-as-your-Echo, supported region and contact support (FR-021), and is reachable from Settings whether connected or not (FR-022)
 
 ### Implementation for User Story 4
 
-- [ ] T080 [US4] Implement `src/FoodManager.Flutter/lib/pages/alexa_fallback_wizard_page.dart` — sign-in-first wizard with the skill-store deep link `https://skills-store.amazon.co.uk/deeplink/dp/{ASIN}` (makes T076, T077 pass)
-- [ ] T081 [US4] Add the by-identity poll to `src/FoodManager.Flutter/lib/services/alexa_connection_service.dart` and route the wizard's confirmation through it (makes T078 pass)
-- [ ] T082 [US4] Implement `src/FoodManager.Flutter/lib/pages/alexa_troubleshooting_page.dart` and add its Settings → Help entry point in `settings_page.dart` (makes T079 pass)
-- [ ] T083 [US4] Emit `alexa_fallback_shown{reason}` and `alexa_fallback_signin_done`, and set `used_fallback: true` on the resulting `alexa_connect_completed`
+- [X] T080 [US4] Implement `src/FoodManager.Flutter/lib/pages/alexa_fallback_wizard_page.dart` — sign-in-first wizard with the skill-store deep link `https://skills-store.amazon.co.uk/deeplink/dp/{ASIN}` (makes T076, T077 pass)
+- [X] T081 [US4] Add the by-identity poll to `src/FoodManager.Flutter/lib/services/alexa_connection_service.dart` and route the wizard's confirmation through it (makes T078 pass)
+- [X] T082 [US4] Implement `src/FoodManager.Flutter/lib/pages/alexa_troubleshooting_page.dart` and add its Settings → Help entry point in `settings_page.dart` (makes T079 pass)
+- [X] T083 [US4] Emit `alexa_fallback_shown{reason}` and `alexa_fallback_signin_done`, and set `used_fallback: true` on the resulting `alexa_connect_completed`
 
 **Checkpoint**: No device dead-ends (SC-004).
 

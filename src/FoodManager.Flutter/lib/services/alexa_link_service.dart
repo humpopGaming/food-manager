@@ -47,12 +47,14 @@ class AlexaLinkService {
     String clientId = alexaSkillClientId,
     String skillStage = alexaSkillStage,
     String redirectUri = alexaRedirectUri,
+    String skillAsin = alexaSkillAsin,
   })  : _launcher = launcher ?? const _RealUrlLauncher(),
         _random = random ?? Random.secure(),
         _authorizeBase = authorizeBase,
         _clientId = clientId,
         _skillStage = skillStage,
-        _redirectUri = redirectUri;
+        _redirectUri = redirectUri,
+        _skillAsin = skillAsin;
 
   final UrlLauncher _launcher;
   final Random _random;
@@ -60,6 +62,12 @@ class AlexaLinkService {
   final String _clientId;
   final String _skillStage;
   final String _redirectUri;
+  final String _skillAsin;
+
+  /// The public skill-store listing (fallback wizard, research.md §6).
+  Uri get skillStoreUrl => Uri.parse('https://skills-store.amazon.co.uk/deeplink/dp/$_skillAsin');
+
+  Future<LaunchOutcome> launchSkillStore() => launchAuthorize(skillStoreUrl);
 
   /// 256-bit base64url nonce + a 43-char base64url PKCE verifier and its S256 challenge.
   ConnectAttemptSecrets mintSecrets() {

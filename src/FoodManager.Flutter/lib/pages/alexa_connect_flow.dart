@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../services/alexa_connection_service.dart';
+import '../services/alexa_link_service.dart' show LaunchOutcome;
 import '../services/analytics_service.dart';
 import '../services/session_token_store.dart';
 import '../theme.dart';
+import 'alexa_fallback_wizard_page.dart';
+import 'alexa_troubleshooting_page.dart';
 
 /// The guided connect journey (US1). Pages bind only — all linking logic lives in
 /// [AlexaConnectionService] (constitution Principle II). Four states:
@@ -116,17 +119,33 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         const SizedBox(height: 8),
         TextButton(
           key: const Key('connect-flow-help'),
-          onPressed: () => Navigator.of(context).maybePop('help'),
+          onPressed: _openHelp,
           child: const Text('Get help connecting'),
         ),
       ]);
 
   Future<void> _startConnect() async {
     await widget.analytics.connectIntroContinued();
-    await widget.connectionService.startConnect(
+    final LaunchOutcome outcome = await widget.connectionService.startConnect(
       entryPoint: widget.entryPoint,
       originatingListId: widget.originatingListId,
       originatingListName: widget.originatingListName,
     );
+    // The primary hand-off couldn't start (FR-017/FR-018) — enter the hidden fallback wizard,
+    // never a dead end (SC-004).
+    if (outcome != LaunchOutcome.launched && mounted) {
+      await Navigator.of(context).push<Object?>(
+        MaterialPageRoute<Object?>(
+          builder: (_) => AlexaFallbackWizardPage(
+            connectionService: widget.connectionService,
+            entryPoint: widget.entryPoint,
+          ),
+        ),
+      );
+    }
   }
+
+  Future<void> _openHelp() => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
+      );
 }

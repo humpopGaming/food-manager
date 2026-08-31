@@ -14,6 +14,7 @@ import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../theme.dart';
 import 'alexa_connect_flow.dart';
+import 'alexa_troubleshooting_page.dart';
 import 'join_household_sheet.dart';
 
 /// Turns a raw exception from the Google sign-in / `FoodManager.Api` calls
@@ -406,6 +407,14 @@ class _SettingsPageState extends State<SettingsPage> {
               showTopBorder: true,
               onTap: _alexaBusy ? () {} : () => widget.services.alexaConnectionService.refresh(),
             ),
+          _SelectableRow(
+            label: 'Connecting Alexa — help',
+            selected: false,
+            showTopBorder: true,
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
+            ),
+          ),
         ],
       ),
     );
