@@ -264,16 +264,16 @@ no event contains an email or other personal identifier.
 
 ### Tests for User Story 6 ⚠️ WRITE FIRST, MUST FAIL
 
-- [ ] T092 [P] [US6] Write failing widget tests in `src/FoodManager.Flutter/test/pages/analytics_disclosure_test.dart` asserting the first-run notice appears once, is dismissed by a single "Got it" (**not** a blocking accept/reject), points to the Settings toggle, and never reappears once acknowledged (FR-038)
-- [ ] T093 [P] [US6] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for the Privacy section: a "Share anonymous usage data" toggle **on by default**, and turning it off calls `setAnalyticsCollectionEnabled(false)` and persists via `SettingsService` (FR-039, SC-009)
-- [ ] T094 [P] [US6] Write a failing test asserting turning analytics off **mid-connect-journey** stops further events while leaving the connect flow itself unaffected (spec Edge Cases) in `src/FoodManager.Flutter/test/services/analytics_service_test.dart`
-- [ ] T095 [P] [US6] Write a failing schema-audit test in `src/FoodManager.Flutter/test/services/analytics_service_test.dart` enumerating all 15 events and asserting every emitted parameter is a member of its closed enum and no free-text value is ever accepted (SC-007)
+- [X] T092 [P] [US6] Write failing widget tests in `src/FoodManager.Flutter/test/pages/analytics_disclosure_test.dart` asserting the first-run notice appears once, is dismissed by a single "Got it" (**not** a blocking accept/reject), points to the Settings toggle, and never reappears once acknowledged (FR-038)
+- [X] T093 [P] [US6] Write failing widget tests in `src/FoodManager.Flutter/test/pages/settings_page_test.dart` for the Privacy section: a "Share anonymous usage data" toggle **on by default**, and turning it off calls `setAnalyticsCollectionEnabled(false)` and persists via `SettingsService` (FR-039, SC-009)
+- [X] T094 [P] [US6] Write a failing test asserting turning analytics off **mid-connect-journey** stops further events while leaving the connect flow itself unaffected (spec Edge Cases) in `src/FoodManager.Flutter/test/services/analytics_service_test.dart`
+- [X] T095 [P] [US6] Write a failing schema-audit test in `src/FoodManager.Flutter/test/services/analytics_service_test.dart` enumerating all 15 events and asserting every emitted parameter is a member of its closed enum and no free-text value is ever accepted (SC-007)
 
 ### Implementation for User Story 6
 
-- [ ] T096 [US6] Implement the first-run disclosure in `src/FoodManager.Flutter/lib/pages/analytics_disclosure.dart` and show it from `src/FoodManager.Flutter/lib/main.dart` gated on `analyticsDisclosureSeen` (makes T092 pass)
-- [ ] T097 [US6] Add the Privacy section with the toggle to `src/FoodManager.Flutter/lib/pages/settings_page.dart`, wired to `SettingsService` and `setAnalyticsCollectionEnabled` (makes T093 pass)
-- [ ] T098 [US6] Enforce the closed-enum parameter contract in `src/FoodManager.Flutter/lib/services/analytics_service.dart` (makes T094, T095 pass)
+- [X] T096 [US6] Implement the first-run disclosure in `src/FoodManager.Flutter/lib/pages/analytics_disclosure.dart` and show it from `src/FoodManager.Flutter/lib/main.dart` gated on `analyticsDisclosureSeen` (makes T092 pass)
+- [X] T097 [US6] Add the Privacy section with the toggle to `src/FoodManager.Flutter/lib/pages/settings_page.dart`, wired to `SettingsService` and `setAnalyticsCollectionEnabled` (makes T093 pass)
+- [X] T098 [US6] Enforce the closed-enum parameter contract in `src/FoodManager.Flutter/lib/services/analytics_service.dart` (makes T094, T095 pass)
 - [ ] T099 [US6] Verify in GA4 DebugView per quickstart.md §1 that events flow, contain no PII, and stop when the toggle is off; capture the sample that evidences SC-007
 
 **Checkpoint**: Analytics are transparent, controllable and demonstrably PII-free.

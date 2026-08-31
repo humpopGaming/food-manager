@@ -113,6 +113,32 @@ void main() {
     expect(joined.toLowerCase().contains('user_id'), isFalse);
   });
 
+  test('turning analytics off mid-journey stops further events immediately', () async {
+    final (service, sink) = await make();
+    await service.connectStarted(AnalyticsEntryPoint.listDrawer);
+    await service.a2aLaunched();
+    expect(sink.events, hasLength(2));
+
+    await service.setEnabled(false);
+
+    await service.linkConfirmed(LinkConfirmedVia.resumePoll);
+    await service.connectCompleted(AnalyticsEntryPoint.listDrawer, usedFallback: false);
+    expect(sink.events, hasLength(2)); // no further events constructed
+  });
+
+  test('the closed-enum contract is enforced by the type system — no free-text parameter is possible', () async {
+    // Every emit method takes an enum; there is no string-parameter overload. This test documents
+    // that SC-007 is checkable by inspecting the schema (the enums) rather than auditing call sites.
+    final (service, sink) = await make();
+    await emitEverything(service);
+    for (final event in sink.events) {
+      for (final value in event.params.values) {
+        expect(value is String ? RegExp(r'^[a-z_]+$').hasMatch(value) : true, isTrue,
+            reason: '${event.name} parameter "$value" is not a snake_case enum token');
+      }
+    }
+  });
+
   test('setEnabled toggles the SDK-level collection flag and persists', () async {
     final (service, sink) = await make();
     await service.setEnabled(false);

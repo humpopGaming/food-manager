@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'pages/analytics_disclosure.dart';
 import 'pages/lists_home_page.dart';
 import 'services/app_services.dart';
 import 'services/list_migration.dart';
@@ -66,7 +67,16 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     // First read of the single source of truth (research.md §7).
     unawaited(widget.services.alexaConnectionService.refresh());
+    // First-run analytics disclosure (FR-038) — shown once, non-blocking.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final BuildContext? ctx = _navigatorKey.currentContext;
+      if (ctx != null) {
+        unawaited(maybeShowAnalyticsDisclosure(ctx, widget.services.settingsService));
+      }
+    });
   }
+
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void dispose() {
@@ -92,6 +102,7 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
       title: 'FoodManager',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      navigatorKey: _navigatorKey,
       navigatorObservers: <NavigatorObserver>[
         if (analyticsObserver != null) analyticsObserver,
       ],
