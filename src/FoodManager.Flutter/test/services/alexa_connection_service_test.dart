@@ -268,7 +268,6 @@ void main() {
       final b = build();
       b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
       await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
-      final nonce = b.house.createdAttempts.single['nonce'] as String;
       b.house.statusToReturn = VoiceLinkStatus(
         email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null, designatedListName: null,
         designatedListId: null, alexaLinked: true, signedIn: true,

@@ -14,7 +14,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeHousehold extends HouseholdRepository {
   _FakeHousehold() : super();
-  LaunchOutcome? _n;
   @override
   Future<HouseholdInfo> read() async => HouseholdInfo(deviceId: 'device-1');
   @override

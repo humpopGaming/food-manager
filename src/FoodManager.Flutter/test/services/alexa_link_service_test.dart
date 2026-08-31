@@ -6,9 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/services/alexa_link_service.dart';
 
 class _FakeLauncher implements UrlLauncher {
-  _FakeLauncher({this.can = true, this.launchResult = true, this.throwOnLaunch = false});
+  _FakeLauncher({this.can = true, this.throwOnLaunch = false});
   bool can;
-  bool launchResult;
   bool throwOnLaunch;
   Uri? launched;
 
@@ -19,7 +18,7 @@ class _FakeLauncher implements UrlLauncher {
   Future<bool> launch(Uri url) async {
     if (throwOnLaunch) throw Exception('no activity found');
     launched = url;
-    return launchResult;
+    return true;
   }
 }
 

@@ -94,7 +94,7 @@ void main() {
   }
 
   testWidgets('names both accounts and offers both branches', (tester) async {
-    final (svc, _, __, ___) = await raiseReconciliation();
+    final (svc, _, _, _) = await raiseReconciliation();
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: AlexaReconciliationCard(connectionService: svc))));
 
     expect(find.textContaining('alice@example.com'), findsWidgets);
