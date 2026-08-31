@@ -73,13 +73,18 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     // (`alexa_a2a_returned`, `LinkConfirmedVia.redirect`); the resume-poll is
     // the slower SC-003 backstop.
     _linkSub = widget.services.deepLinkService.uriLinkStream.listen(_dispatchIncomingLink);
-    unawaited(_consumeInitialLink());
     // Connect outcomes must surface even when the OS killed the app during the Alexa hop and the
     // originating AlexaConnectFlowPage is gone (SC-005). When the service resolves a link in the
     // background, route the phase to a freshly pushed connect page.
     widget.services.alexaConnectionService.flowPhase.addListener(_onFlowPhaseChanged);
-    // First read of the single source of truth (research.md §7).
-    unawaited(widget.services.alexaConnectionService.refresh());
+    // First read of the single source of truth (research.md §7) — but only when the cold start was
+    // NOT launched by the /alexa/linked App Link. On that path handleIncomingLink → _finalize →
+    // refresh() runs the authoritative read; a parallel standalone refresh would read the session
+    // token before _finalize writes it, 401, and clobber the just-confirmed status (Workstream C).
+    unawaited(() async {
+      final bool hadLink = await _consumeInitialLink();
+      if (!hadLink) await widget.services.alexaConnectionService.refresh();
+    }());
     // First-run analytics disclosure (FR-038) — shown once, non-blocking.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final BuildContext? ctx = _navigatorKey.currentContext;
@@ -92,15 +97,20 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<Uri>? _linkSub;
 
-  Future<void> _consumeInitialLink() async {
+  /// Returns whether it dispatched an `/alexa/linked` link (which itself triggers the authoritative
+  /// status refresh via `_finalize`), so the caller can skip the standalone cold-start refresh.
+  Future<bool> _consumeInitialLink() async {
     final Uri? uri = await widget.services.deepLinkService.getInitialLink();
-    if (uri != null) _dispatchIncomingLink(uri);
+    if (uri == null) return false;
+    return _dispatchIncomingLink(uri);
   }
 
-  void _dispatchIncomingLink(Uri uri) {
+  bool _dispatchIncomingLink(Uri uri) {
     if (uri.path == '/alexa/linked' || uri.path.endsWith('/alexa/linked')) {
       unawaited(widget.services.alexaConnectionService.handleIncomingLink(uri));
+      return true;
     }
+    return false;
   }
 
   static const Set<ConnectFlowPhase> _surfacingPhases = <ConnectFlowPhase>{

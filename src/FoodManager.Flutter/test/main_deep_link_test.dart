@@ -31,10 +31,11 @@ class _SpyConnection extends AlexaConnectionService {
           analytics: AnalyticsService(settingsService: SettingsService()),
         );
   final List<Uri> handled = <Uri>[];
+  int refreshCalls = 0;
   @override
   Future<void> handleIncomingLink(Uri uri) async => handled.add(uri);
   @override
-  Future<void> refresh() async {}
+  Future<void> refresh() async => refreshCalls++;
   @override
   Future<bool> onAppResumed() async => false;
 }
@@ -73,5 +74,29 @@ void main() {
     await pumpWithRealIO(tester, FoodManagerApp(services: services));
 
     expect(spy.handled.single.queryParameters['state'], 'n2');
+  });
+
+  testWidgets('cold-start /alexa/linked link suppresses the standalone refresh (Workstream C)', (tester) async {
+    final deepLinks = _FakeDeepLinks()
+      ..initial = Uri.parse('https://api.example.com/alexa/linked?code=abc&state=n3');
+    final spy = _SpyConnection();
+    final services = AppServices(deepLinkService: deepLinks, alexaConnectionService: spy);
+
+    await pumpWithRealIO(tester, FoodManagerApp(services: services));
+    await tester.pump();
+
+    expect(spy.handled, hasLength(1));
+    expect(spy.refreshCalls, 0);
+  });
+
+  testWidgets('cold-start with no deep link still refreshes status once', (tester) async {
+    final deepLinks = _FakeDeepLinks();
+    final spy = _SpyConnection();
+    final services = AppServices(deepLinkService: deepLinks, alexaConnectionService: spy);
+
+    await pumpWithRealIO(tester, FoodManagerApp(services: services));
+    await tester.pump();
+
+    expect(spy.refreshCalls, 1);
   });
 }
