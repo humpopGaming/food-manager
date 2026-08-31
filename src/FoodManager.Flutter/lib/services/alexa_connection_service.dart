@@ -139,6 +139,9 @@ class AlexaConnectionService {
       originatingListId: originatingListId,
       originatingListName: originatingListName,
       lastStage: ConnectStage.started,
+      // Persisted so identity-change reconciliation still works after the OS kills the app
+      // during the Alexa hop — the in-memory _initiatingEmail does not survive that (F3, FR-033).
+      initiatingGoogleSubject: email,
     );
 
     try {
@@ -148,6 +151,7 @@ class AlexaConnectionService {
         deviceId: deviceId,
         originatingListId: originatingListId,
         originatingListName: originatingListName,
+        initiatingGoogleSubject: email,
       );
     } catch (_) {
       flowPhase.value = ConnectFlowPhase.didntFinish;
@@ -189,7 +193,9 @@ class AlexaConnectionService {
 
     LinkStatusResult result;
     try {
-      result = await _household.linkStatus(nonce: pending.nonce);
+      // The PKCE verifier is required on the resume-poll too (F1): the server rejects a
+      // nonce-only call. Only this device holds the verifier, so SC-003 is unaffected.
+      result = await _household.linkStatus(nonce: pending.nonce, codeVerifier: pending.codeVerifier);
     } catch (_) {
       return; // transient — try again next resume
     }
@@ -258,10 +264,13 @@ class AlexaConnectionService {
     // Compared both ways (research.md §8): the server reports it, and the client also checks
     // locally so a server bug cannot silently skip reconciliation (FR-034, SC-005).
     final String? completingEmail = result.voiceLinkStatus?.email ?? status.value?.email;
-    final bool localMismatch = _initiatingEmail != null &&
+    // Read the initiating identity from the persisted attempt, not just in-memory _initiatingEmail,
+    // so a cold-resume after process death still reconciles (F3).
+    final String? initiatingIdentity = pending.initiatingGoogleSubject ?? _initiatingEmail;
+    final bool localMismatch = initiatingIdentity != null &&
         completingEmail != null &&
-        _initiatingEmail!.isNotEmpty &&
-        _initiatingEmail != completingEmail;
+        initiatingIdentity.isNotEmpty &&
+        initiatingIdentity != completingEmail;
 
     if (result.identityChanged || localMismatch) {
       lastIdentityChanged = true;

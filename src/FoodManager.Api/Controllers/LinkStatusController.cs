@@ -132,16 +132,19 @@ public class LinkStatusController : ControllerBase
         if (attempt.UserAccountId is null && attempt.ExpiresAt <= DateTimeOffset.UtcNow)
             return StatusCode(StatusCodes.Status410Gone, new LinkStatusSimpleResponse("expired"));
 
-        // Redirect-exchange mode verifies PKCE; resume-poll mode (no code) skips it.
-        if (!string.IsNullOrWhiteSpace(code))
+        // PKCE is mandatory on EVERY nonce-based call — redirect-exchange AND resume-poll (F1).
+        // The nonce travels as the OAuth `state` in redirect URLs and access logs, so it is not
+        // secret enough to be the sole factor. Only the originating device persists the verifier
+        // (SessionTokenStore), so requiring it stops an attacker holding just the nonce without
+        // breaking the resume-poll guarantee (SC-003). Checked BEFORE TryConsume / before `pending`.
+        if (string.IsNullOrWhiteSpace(code_verifier)
+            || !FixedTimeEquals(S256(code_verifier), attempt.CodeChallenge))
         {
-            if (!string.IsNullOrWhiteSpace(code_verifier)
-                && !FixedTimeEquals(S256(code_verifier), attempt.CodeChallenge))
-            {
-                _logger.LogWarning("link-status: PKCE mismatch for nonce (security event).");
-                return BadRequest(new LinkStatusGrantErrorResponse("invalid_grant"));
-            }
+            _logger.LogWarning("link-status: missing or mismatched code_verifier for nonce (security event).");
+            return BadRequest(new LinkStatusGrantErrorResponse("invalid_grant"));
         }
+        // `code` is not validated (the attempt never stored it); it is retained only as a
+        // non-authoritative hint for labelling `via` (redirect vs resume_poll) in telemetry.
 
         if (attempt.UserAccountId is null)
             return Ok(new LinkStatusSimpleResponse("pending"));
@@ -243,9 +246,13 @@ public class LinkStatusController : ControllerBase
         if (account.DesignatedHouseholdId is Guid designatedId)
             designatedListName = (await _households.GetByIdAsync(designatedId))?.Name;
 
+        // The app records the initiating identity as the Google subject when it has one, else the
+        // signed-in email (the client never sees the peer's Google subject) — so compare against
+        // both (FR-033, F3).
         var identityChanged =
             connectAttempt?.InitiatingGoogleSubject is { Length: > 0 } initiating
-            && !string.Equals(initiating, account.GoogleSubject, StringComparison.Ordinal);
+            && !string.Equals(initiating, account.GoogleSubject, StringComparison.Ordinal)
+            && !string.Equals(initiating, account.Email, StringComparison.OrdinalIgnoreCase);
 
         return new LinkStatusResponse
         {
@@ -268,8 +275,9 @@ public class LinkStatusController : ControllerBase
 
     /// <summary>The <c>redirect_uri</c> registered with Amazon. Android intercepts it as a verified
     /// App Link when Food Manager is installed; otherwise this minimal page tells the user to reopen
-    /// the app, whose next foreground poll picks the link up. Must never 404, and the <c>code</c>
-    /// query string is not written to the request log (contracts/link-status-api.md).</summary>
+    /// the app, whose next foreground poll picks the link up. Must never 404, and neither the
+    /// <c>code</c> nor the <c>state</c> (nonce) query string is written to the request log — the
+    /// nonce is a PKCE-paired factor and must not leak (contracts/link-status-api.md, F1).</summary>
     [HttpGet("/alexa/linked")]
     public ContentResult Landing()
     {

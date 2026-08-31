@@ -103,9 +103,35 @@ public class LinkStatusControllerTests
     {
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", userAccountId: null));
 
-        var result = await _sut.GetStatus("n1", null, null, null);
+        var result = await _sut.GetStatus("n1", null, Verifier, null);
 
         Assert.Equal("pending", Simple(result).Status);
+    }
+
+    [Fact]
+    public async Task ResumePoll_WithoutCodeVerifier_Returns400InvalidGrant_AndNeverConsumes()
+    {
+        // F1: a caller holding only the nonce (the OAuth `state`, not secret) must never be minted
+        // a write-capable session token for the victim's account.
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", Guid.NewGuid()));
+
+        var result = await _sut.GetStatus("n1", null, null, null);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal("invalid_grant", Assert.IsType<LinkStatusGrantErrorResponse>(bad.Value).Error);
+        _attempts.Verify(a => a.TryConsumeAsync(It.IsAny<string>()), Times.Never);
+        _sessions.Verify(s => s.IssueAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ResumePoll_WithMismatchedCodeVerifier_Returns400InvalidGrant()
+    {
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", Guid.NewGuid()));
+
+        var result = await _sut.GetStatus("n1", null, "not-the-verifier", null);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal("invalid_grant", Assert.IsType<LinkStatusGrantErrorResponse>(bad.Value).Error);
     }
 
     [Fact]
@@ -117,7 +143,7 @@ public class LinkStatusControllerTests
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId)));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
 
-        var result = await _sut.GetStatus("n1", null, null, null);
+        var result = await _sut.GetStatus("n1", null, Verifier, null);
 
         var body = Linked(result);
         Assert.Equal("linked", body.Status);
@@ -213,7 +239,7 @@ public class LinkStatusControllerTests
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.AlreadyConsumed, Attempt("n1", accountId, consumedAt: DateTimeOffset.UtcNow)));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
 
-        var result = await _sut.GetStatus("n1", null, null, null);
+        var result = await _sut.GetStatus("n1", null, Verifier, null);
 
         var body = Linked(result);
         Assert.Equal("linked", body.Status);
@@ -251,7 +277,7 @@ public class LinkStatusControllerTests
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId)));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
 
-        var result = await _sut.GetStatus("n1", null, null, null);
+        var result = await _sut.GetStatus("n1", null, Verifier, null);
 
         Assert.Equal("prompt", Linked(result).VoiceListSet);
     }
@@ -286,7 +312,7 @@ public class LinkStatusControllerTests
             new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, initiatingSubject: "sub-OLD")));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId, subject: "sub-1"));
 
-        var result = await _sut.GetStatus("n1", null, null, null);
+        var result = await _sut.GetStatus("n1", null, Verifier, null);
 
         var body = Linked(result);
         Assert.True(body.IdentityChanged);

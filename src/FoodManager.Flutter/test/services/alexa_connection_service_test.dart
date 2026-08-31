@@ -56,12 +56,19 @@ class _FakeHousehold extends HouseholdRepository {
     String? originatingListName,
     String? initiatingGoogleSubject,
   }) async {
-    createdAttempts.add(<String, dynamic>{'nonce': nonce, 'listId': originatingListId});
+    createdAttempts.add(<String, dynamic>{
+      'nonce': nonce,
+      'listId': originatingListId,
+      'initiatingGoogleSubject': initiatingGoogleSubject,
+    });
   }
+
+  String? lastCodeVerifier;
 
   @override
   Future<LinkStatusResult> linkStatus({String? nonce, String? code, String? codeVerifier, String? googleIdToken}) async {
     linkStatusCalls++;
+    lastCodeVerifier = codeVerifier;
     return linkStatusQueue.isEmpty ? LinkStatusResult(status: 'pending') : linkStatusQueue.removeAt(0);
   }
 }
@@ -165,6 +172,46 @@ void main() {
     expect(await b.store.readSessionToken(), 'tok-1');
     expect(await b.store.readPendingAttempt(), isNull);
     expect(b.sink.events, contains('alexa_connect_completed'));
+  });
+
+  test('resume-poll: sends the persisted PKCE verifier (F1)', () async {
+    final b = build();
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
+    b.house.linkStatusQueue.add(LinkStatusResult(status: 'pending'));
+
+    await b.svc.onAppResumed();
+
+    expect(b.house.lastCodeVerifier, isNotNull);
+    expect(b.house.lastCodeVerifier, isNotEmpty);
+  });
+
+  test('process death then a different completing identity still raises reconciliation (F3)', () async {
+    final b = build();
+    b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
+    expect(b.house.createdAttempts.single['initiatingGoogleSubject'], 'alice@example.com');
+
+    // OS kills the app mid-hop: a brand-new service instance, same secure store, signed in as Bob.
+    final house2 = _FakeHousehold();
+    final google2 = _FakeGoogle()..account = const GoogleAccount(email: 'bob@example.com', name: 'Bob');
+    final svc2 = AlexaConnectionService(
+      householdRepository: house2,
+      sessionTokenStore: b.store,
+      analytics: AnalyticsService(settingsService: SettingsService(), sink: b.sink, enabled: true),
+      googleSignInService: GoogleSignInService(client: google2),
+      linkService: AlexaLinkService(launcher: _NoopLauncher(), random: Random(2)),
+    );
+    house2.statusToReturn = VoiceLinkStatus(email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null,
+        designatedListName: null, designatedListId: null, alexaLinked: true, signedIn: true);
+    house2.linkStatusQueue.add(LinkStatusResult(
+      status: 'linked', sessionToken: 'tok', identityChanged: false,
+      voiceLinkStatus: VoiceLinkStatus(email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null,
+          designatedListName: null, alexaLinked: true, signedIn: true),
+    ));
+
+    await svc2.onAppResumed();
+
+    expect(svc2.flowPhase.value, ConnectFlowPhase.reconciliation);
   });
 
   test('resume-poll: abandons the attempt and emits abandonment after the window elapses', () async {
