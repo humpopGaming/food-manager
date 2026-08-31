@@ -10,7 +10,7 @@ import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart'
     show AlexaNotSignedInException, DrawerAlexaState, drawerAlexaState;
-import '../services/analytics_service.dart' show AnalyticsFrom;
+import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
 import '../services/household_repository.dart';
@@ -233,7 +233,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   Future<void> _designateVoiceList() async {
     try {
       final String householdId = await widget.services.alexaConnectionService
-          .designateVoiceList(widget.list.id, from: AnalyticsFrom.listDrawer);
+          .designateVoiceList(widget.list.id, from: AnalyticsEntryPoint.listDrawer);
       if (!mounted) return;
       setState(() => _householdId = householdId);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -246,7 +246,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   Future<void> _unlinkVoiceList() async {
     try {
-      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsFrom.listDrawer);
+      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsEntryPoint.listDrawer);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('"${widget.list.name}" is no longer your Alexa voice list.')),

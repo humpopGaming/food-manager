@@ -178,7 +178,7 @@ void main() {
       final b = build();
       await b.google.signIn();
       b.house.statusToReturn = _linked(listId: 'h-l1');
-      final id = await b.svc.designateVoiceList('l1', from: AnalyticsFrom.listDrawer);
+      final id = await b.svc.designateVoiceList('l1', from: AnalyticsEntryPoint.listDrawer);
       expect(id, 'h-l1');
       expect(b.house.designateCalls, 1);
       expect(b.house.lastDesignateToken, isNotEmpty);
@@ -189,7 +189,7 @@ void main() {
     test('designateVoiceList: throws AlexaNotSignedInException when no identity, does not call the repo', () async {
       final b = build();
       await expectLater(
-        b.svc.designateVoiceList('l1', from: AnalyticsFrom.listDrawer),
+        b.svc.designateVoiceList('l1', from: AnalyticsEntryPoint.listDrawer),
         throwsA(isA<AlexaNotSignedInException>()),
       );
       expect(b.house.designateCalls, 0);
@@ -200,7 +200,7 @@ void main() {
       await b.google.signIn();
       b.house.failMutation = true;
       await expectLater(
-        b.svc.stopUsingVoiceList(from: AnalyticsFrom.settings),
+        b.svc.stopUsingVoiceList(from: AnalyticsEntryPoint.settings),
         throwsA(isA<HouseholdRequestException>()),
       );
       expect(b.house.unlinkCalls, 1);

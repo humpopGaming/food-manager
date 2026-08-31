@@ -29,6 +29,9 @@ class _FirebaseAnalyticsSink implements AnalyticsSink {
 
 // ── Closed parameter enums (contracts/analytics-events.md) ───────────────────
 
+/// The two places any Alexa connect/manage action can originate — a list drawer or Settings. One
+/// enum for every such parameter (`entry_point` on the connect funnel, `from` on
+/// disconnect/voice-list-change); the old identical `AnalyticsFrom` was merged in (Workstream I).
 enum AnalyticsEntryPoint { listDrawer, settings }
 
 enum A2aResult { success, cancelled, error }
@@ -45,7 +48,6 @@ enum ConnectFailureReason { expiredNonce, pkceMismatch, network, serverError, ca
 
 enum ReconciliationChoice { adoptNew, relinkCurrent }
 
-enum AnalyticsFrom { listDrawer, settings }
 
 String _snake(Enum e) => e.name.replaceAllMapped(RegExp('[A-Z]'), (Match m) => '_${m[0]!.toLowerCase()}');
 
@@ -137,9 +139,9 @@ class AnalyticsService {
   Future<void> reconciliationResolved(ReconciliationChoice choice) =>
       _log('alexa_reconciliation_resolved', <String, Object?>{'choice': _snake(choice)});
 
-  Future<void> disconnected(AnalyticsFrom from) =>
+  Future<void> disconnected(AnalyticsEntryPoint from) =>
       _log('alexa_disconnected', <String, Object?>{'from': _snake(from)});
 
-  Future<void> voiceListChanged(AnalyticsFrom from) =>
+  Future<void> voiceListChanged(AnalyticsEntryPoint from) =>
       _log('alexa_voice_list_changed', <String, Object?>{'from': _snake(from)});
 }

@@ -74,8 +74,8 @@ void main() {
     await s.connectAbandoned(ConnectStageParam.returned);
     await s.reconciliationShown();
     await s.reconciliationResolved(ReconciliationChoice.adoptNew);
-    await s.disconnected(AnalyticsFrom.settings);
-    await s.voiceListChanged(AnalyticsFrom.listDrawer);
+    await s.disconnected(AnalyticsEntryPoint.settings);
+    await s.voiceListChanged(AnalyticsEntryPoint.listDrawer);
   }
 
   test('consent gate short-circuits — no event constructed while off', () async {

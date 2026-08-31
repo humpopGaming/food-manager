@@ -7,7 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../models/google_account.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show AlexaNotSignedInException;
-import '../services/analytics_service.dart' show AnalyticsFrom;
+import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
@@ -159,7 +159,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final String? idToken = await widget.services.googleSignInService.idToken();
       await widget.services.householdRepository.signOut(disconnectAlexa: connected, googleIdToken: idToken);
       if (connected) {
-        await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
+        await widget.services.analyticsService.disconnected(AnalyticsEntryPoint.settings);
       }
       await widget.services.googleSignInService.signOut();
       await widget.services.alexaConnectionService.refresh();
@@ -218,7 +218,7 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
     await _runAlexaAction(
-      () => widget.services.alexaConnectionService.designateVoiceList(chosen.id, from: AnalyticsFrom.settings),
+      () => widget.services.alexaConnectionService.designateVoiceList(chosen.id, from: AnalyticsEntryPoint.settings),
     );
   }
 
@@ -235,7 +235,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final String? idToken = await widget.services.googleSignInService.idToken();
       await widget.services.householdRepository.disconnectAlexa(idToken ?? '');
       await widget.services.alexaConnectionService.refresh();
-      await widget.services.analyticsService.disconnected(AnalyticsFrom.settings);
+      await widget.services.analyticsService.disconnected(AnalyticsEntryPoint.settings);
     });
   }
 

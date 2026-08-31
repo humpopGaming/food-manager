@@ -123,8 +123,4 @@ class SessionTokenStore {
       _store.write(_pendingAttemptKey, jsonEncode(attempt.toJson()));
 
   Future<void> clearPendingAttempt() => _store.delete(_pendingAttemptKey);
-
-  /// The in-flight PKCE verifier lives on the pending attempt; this is a
-  /// convenience read for the redirect exchange.
-  Future<String?> readPkceVerifier() async => (await readPendingAttempt())?.codeVerifier;
 }

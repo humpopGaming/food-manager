@@ -499,7 +499,7 @@ class AlexaConnectionService {
   /// Settings (Workstream E): id-token guard → repo call → refresh → analytics. Throws
   /// [AlexaNotSignedInException] when there is no Google identity, and rethrows repo failures — the
   /// calling page shows the snackbar. Returns the (possibly newly created) household id.
-  Future<String> designateVoiceList(String listId, {required AnalyticsFrom from}) async {
+  Future<String> designateVoiceList(String listId, {required AnalyticsEntryPoint from}) async {
     final String idToken = await _idTokenOrEmpty();
     if (idToken.isEmpty) throw const AlexaNotSignedInException();
     final String householdId = await _household.designateVoiceList(idToken, listId);
@@ -510,7 +510,7 @@ class AlexaConnectionService {
 
   /// Owns the stop-using-a-voice-list orchestration (Workstream E). Same contract as
   /// [designateVoiceList].
-  Future<void> stopUsingVoiceList({required AnalyticsFrom from}) async {
+  Future<void> stopUsingVoiceList({required AnalyticsEntryPoint from}) async {
     final String idToken = await _idTokenOrEmpty();
     if (idToken.isEmpty) throw const AlexaNotSignedInException();
     await _household.unlinkVoiceList(idToken);

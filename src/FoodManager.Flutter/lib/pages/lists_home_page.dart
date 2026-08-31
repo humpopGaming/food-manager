@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart'
     show AlexaConnectionService, AlexaNotSignedInException, DrawerAlexaState, drawerAlexaState;
-import '../services/analytics_service.dart' show AnalyticsFrom;
+import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/list_repository.dart' show DuplicateListMode;
@@ -166,7 +166,7 @@ class _ListsHomePageState extends State<ListsHomePage> {
   Future<void> _designateVoiceList(ShoppingList list) async {
     try {
       await widget.services.alexaConnectionService
-          .designateVoiceList(list.id, from: AnalyticsFrom.listDrawer);
+          .designateVoiceList(list.id, from: AnalyticsEntryPoint.listDrawer);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('"${list.name}" is now your Alexa voice list.')),
@@ -178,7 +178,7 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
   Future<void> _stopUsingVoiceList(ShoppingList list) async {
     try {
-      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsFrom.listDrawer);
+      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsEntryPoint.listDrawer);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('"${list.name}" is no longer your Alexa voice list.')),

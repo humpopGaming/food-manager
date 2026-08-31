@@ -50,7 +50,6 @@ void main() {
     expect(read.codeVerifier, 'verifier-xyz');
     expect(read.entryPoint, ConnectEntryPoint.list);
     expect(read.originatingListId, 'list-1');
-    expect(await store.readPkceVerifier(), 'verifier-xyz');
 
     await store.clearPendingAttempt();
     expect(await store.readPendingAttempt(), isNull);
