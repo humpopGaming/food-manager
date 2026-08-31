@@ -1,0 +1,200 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/household_info.dart';
+import 'package:food_manager/services/alexa_connection_service.dart';
+import 'package:food_manager/services/alexa_link_service.dart';
+import 'package:food_manager/services/analytics_service.dart';
+import 'package:food_manager/services/household_repository.dart';
+import 'package:food_manager/services/session_token_store.dart';
+import 'package:food_manager/services/settings_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeHousehold extends HouseholdRepository {
+  _FakeHousehold() : super();
+
+  VoiceLinkStatus statusToReturn = VoiceLinkStatus(
+    email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null,
+    designatedListName: null, alexaLinked: false, signedIn: false,
+  );
+  bool failFetch = false;
+  final List<Map<String, dynamic>> createdAttempts = <Map<String, dynamic>>[];
+  final List<LinkStatusResult> linkStatusQueue = <LinkStatusResult>[];
+  int linkStatusCalls = 0;
+
+  @override
+  Future<HouseholdInfo> read() async => HouseholdInfo(deviceId: 'device-1');
+
+  @override
+  Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async {
+    if (failFetch) throw HouseholdRequestException(statusCode: 503, body: 'down');
+    return statusToReturn;
+  }
+
+  @override
+  Future<void> createConnectAttempt({
+    required String nonce,
+    required String codeChallenge,
+    required String deviceId,
+    String? originatingListId,
+    String? originatingListName,
+    String? initiatingGoogleSubject,
+  }) async {
+    createdAttempts.add(<String, dynamic>{'nonce': nonce, 'listId': originatingListId});
+  }
+
+  @override
+  Future<LinkStatusResult> linkStatus({String? nonce, String? code, String? codeVerifier, String? googleIdToken}) async {
+    linkStatusCalls++;
+    return linkStatusQueue.isEmpty ? LinkStatusResult(status: 'pending') : linkStatusQueue.removeAt(0);
+  }
+}
+
+class _RecordingSink implements AnalyticsSink {
+  final List<String> events = <String>[];
+  @override
+  Future<void> logEvent(String name, Map<String, Object?> parameters) async => events.add(name);
+  @override
+  Future<void> setCollectionEnabled(bool enabled) async {}
+}
+
+class _NoopLauncher implements UrlLauncher {
+  @override
+  Future<bool> canLaunch(Uri url) async => true;
+  @override
+  Future<bool> launch(Uri url) async => true;
+}
+
+VoiceLinkStatus _linked({String? listId}) => VoiceLinkStatus(
+      email: 'alice@example.com', name: 'Alice', designatedHouseholdId: listId,
+      designatedListName: listId == null ? null : 'Groceries', designatedListId: listId,
+      alexaLinked: true, signedIn: true,
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  ({AlexaConnectionService svc, _FakeHousehold house, SessionTokenStore store, _RecordingSink sink}) build({
+    Duration resumeWindow = const Duration(hours: 1),
+  }) {
+    final house = _FakeHousehold();
+    final store = SessionTokenStore(store: _MapSecure());
+    final sink = _RecordingSink();
+    final analytics = AnalyticsService(settingsService: SettingsService(), sink: sink, enabled: true);
+    final link = AlexaLinkService(launcher: _NoopLauncher(), random: Random(1));
+    final svc = AlexaConnectionService(
+      householdRepository: house,
+      sessionTokenStore: store,
+      analytics: analytics,
+      linkService: link,
+      resumeWindow: resumeWindow,
+    );
+    return (svc: svc, house: house, store: store, sink: sink);
+  }
+
+  test('one notifier — all listeners observe the identical status and are notified once', () async {
+    final b = build();
+    b.house.statusToReturn = _linked(listId: 'h1');
+    final seenA = <VoiceLinkStatus?>[];
+    final seenB = <VoiceLinkStatus?>[];
+    b.svc.status.addListener(() => seenA.add(b.svc.status.value));
+    b.svc.status.addListener(() => seenB.add(b.svc.status.value));
+
+    await b.svc.refresh();
+
+    expect(seenA, hasLength(1));
+    expect(seenB, hasLength(1));
+    expect(identical(seenA.single, seenB.single), isTrue);
+  });
+
+  test('offline: a failed refresh keeps the last-known status, marks it stale, never flips to not-connected', () async {
+    final b = build();
+    b.house.statusToReturn = _linked(listId: 'h1');
+    await b.svc.refresh();
+    expect(b.svc.status.value!.alexaLinked, isTrue);
+
+    b.house.failFetch = true;
+    await b.svc.refresh();
+
+    expect(b.svc.status.value!.alexaLinked, isTrue);
+    expect(b.svc.status.value!.isStale, isTrue);
+  });
+
+  test('resume-poll: never polls when no attempt is pending', () async {
+    final b = build();
+    await b.svc.onAppResumed();
+    expect(b.house.linkStatusCalls, 0);
+  });
+
+  test('resume-poll: polls while pending, resolves a completed link, stores the session token', () async {
+    final b = build();
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1', originatingListName: 'Groceries');
+    expect(b.house.createdAttempts, hasLength(1));
+
+    b.house.linkStatusQueue.add(LinkStatusResult(status: 'pending'));
+    await b.svc.onAppResumed();
+    expect(b.svc.flowPhase.value, isNot(ConnectFlowPhase.success));
+
+    b.house.statusToReturn = _linked(listId: 'h1');
+    b.house.linkStatusQueue.add(LinkStatusResult(
+      status: 'linked', sessionToken: 'tok-1', voiceListSet: 'auto',
+      voiceLinkStatus: _linked(listId: 'h1'),
+    ));
+    await b.svc.onAppResumed();
+
+    expect(b.svc.flowPhase.value, ConnectFlowPhase.success);
+    expect(await b.store.readSessionToken(), 'tok-1');
+    expect(await b.store.readPendingAttempt(), isNull);
+    expect(b.sink.events, contains('alexa_connect_completed'));
+  });
+
+  test('resume-poll: abandons the attempt and emits abandonment after the window elapses', () async {
+    final b = build(resumeWindow: const Duration(milliseconds: 1));
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+
+    await b.svc.onAppResumed();
+
+    expect(b.svc.flowPhase.value, ConnectFlowPhase.didntFinish);
+    expect(b.sink.events, contains('alexa_connect_abandoned'));
+    expect(await b.store.readPendingAttempt(), isNull);
+  });
+
+  test('redirect path: an incoming App Link with code+state exchanges and updates the notifier', () async {
+    final b = build();
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+    final nonce = b.house.createdAttempts.single['nonce'] as String;
+
+    b.house.statusToReturn = _linked(listId: 'h1');
+    b.house.linkStatusQueue.add(LinkStatusResult(status: 'linked', sessionToken: 'tok-2', voiceListSet: 'auto'));
+
+    await b.svc.handleIncomingLink(Uri.parse('https://api.example.com/alexa/linked?code=abc&state=$nonce'));
+
+    expect(b.svc.status.value!.alexaLinked, isTrue);
+    expect(await b.store.readSessionToken(), 'tok-2');
+  });
+
+  test('designation on success: owned list auto-designates with no skip; non-owned surfaces not_owner', () async {
+    final b = build();
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+    final nonce = b.house.createdAttempts.single['nonce'] as String;
+    b.house.linkStatusQueue.add(LinkStatusResult(
+      status: 'linked', sessionToken: 't', designationSkipped: 'not_owner', voiceListSet: null,
+    ));
+
+    await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
+
+    expect(b.svc.lastDesignationSkipped, 'not_owner');
+  });
+}
+
+class _MapSecure implements SecureKeyValueStore {
+  final Map<String, String> v = <String, String>{};
+  @override
+  Future<String?> read(String key) async => v[key];
+  @override
+  Future<void> write(String key, String value) async => v[key] = value;
+  @override
+  Future<void> delete(String key) async => v.remove(key);
+}

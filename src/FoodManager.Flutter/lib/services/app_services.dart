@@ -2,6 +2,8 @@ import 'dart:async';
 
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
+import 'alexa_connection_service.dart';
+import 'alexa_link_service.dart';
 import 'analytics_service.dart';
 import 'api_config.dart';
 import 'category_repository.dart';
@@ -38,6 +40,8 @@ class AppServices {
     Embedder? embedder,
     SessionTokenStore? sessionTokenStore,
     AnalyticsService? analyticsService,
+    AlexaLinkService? alexaLinkService,
+    AlexaConnectionService? alexaConnectionService,
   })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
@@ -91,6 +95,15 @@ class AppServices {
       listRepository: listRepository,
       categoryRepository: categoryRepository,
     );
+    this.alexaLinkService = alexaLinkService ?? AlexaLinkService();
+    this.alexaConnectionService = alexaConnectionService ??
+        AlexaConnectionService(
+          householdRepository: householdRepository,
+          sessionTokenStore: this.sessionTokenStore,
+          analytics: this.analyticsService,
+          googleSignInService: this.googleSignInService,
+          linkService: this.alexaLinkService,
+        );
   }
 
   final ListRepository listRepository;
@@ -105,6 +118,8 @@ class AppServices {
   final GoogleSignInService googleSignInService;
   final SessionTokenStore sessionTokenStore;
   late final AnalyticsService analyticsService;
+  late final AlexaLinkService alexaLinkService;
+  late final AlexaConnectionService alexaConnectionService;
   late final InviteService inviteService;
   late final ShoppingHubClient shoppingHubClient;
   late final HouseholdSyncService householdSyncService;

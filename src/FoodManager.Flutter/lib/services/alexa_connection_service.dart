@@ -1,0 +1,232 @@
+import 'package:flutter/foundation.dart';
+
+import 'analytics_service.dart';
+import 'alexa_link_service.dart';
+import 'google_sign_in_service.dart';
+import 'household_repository.dart';
+import 'session_token_store.dart';
+
+/// Where the connect journey is right now, for the connect-flow pages to render (they bind only).
+enum ConnectFlowPhase { idle, intro, inProgress, success, didntFinish, reconciliation }
+
+/// The single source of truth for Alexa connection state (research.md §7). Every view that shows
+/// Alexa state — each list drawer, `shopping_list_page`, `lists_home_page`, `settings_page` —
+/// listens to [status] rather than fetching independently, so two screens can never render
+/// different answers (SC-002). Also owns the connect journey: launching Amazon's App-to-App flow,
+/// the foreground resume-poll with a 1-hour window, and designation-on-success.
+class AlexaConnectionService {
+  AlexaConnectionService({
+    required HouseholdRepository householdRepository,
+    required SessionTokenStore sessionTokenStore,
+    required AnalyticsService analytics,
+    GoogleSignInService? googleSignInService,
+    AlexaLinkService? linkService,
+    Duration resumeWindow = const Duration(hours: 1),
+  })  : _household = householdRepository,
+        _store = sessionTokenStore,
+        _analytics = analytics,
+        _googleSignIn = googleSignInService,
+        _link = linkService ?? AlexaLinkService(),
+        _resumeWindow = resumeWindow;
+
+  final HouseholdRepository _household;
+  final SessionTokenStore _store;
+  final AnalyticsService _analytics;
+  final GoogleSignInService? _googleSignIn;
+  final AlexaLinkService _link;
+  final Duration _resumeWindow;
+
+  /// The one status every view derives from. Null until the first [refresh].
+  final ValueNotifier<VoiceLinkStatus?> status = ValueNotifier<VoiceLinkStatus?>(null);
+
+  final ValueNotifier<ConnectFlowPhase> flowPhase = ValueNotifier<ConnectFlowPhase>(ConnectFlowPhase.idle);
+
+  /// `not_owner` when the last completed link could not auto-designate its originating list
+  /// (FR-010); null otherwise.
+  String? lastDesignationSkipped;
+
+  /// Set when the completing identity differed from the initiating one (FR-033) — drives the
+  /// reconciliation card (US5).
+  bool lastIdentityChanged = false;
+  String? lastPreviousGoogleSubject;
+
+  bool get hasPendingAttempt => _pendingCache != null;
+  PendingConnectAttempt? _pendingCache;
+
+  /// Refreshes [status]. On a network failure the last-known value is retained and marked
+  /// [VoiceLinkStatus.isStale]; it **never** flips to "not connected" (FR-028, spec 009 posture).
+  Future<void> refresh() async {
+    try {
+      final String idToken = await _idTokenOrEmpty();
+      status.value = await _household.fetchVoiceLinkStatus(idToken);
+    } catch (_) {
+      final VoiceLinkStatus? previous = status.value;
+      if (previous != null) {
+        status.value = previous.copyWith(isStale: true);
+      }
+      // previous == null: a cold start with no network — leave null; the UI shows
+      // "not connected · couldn't refresh" rather than a blocking error.
+    }
+  }
+
+  /// Starts the primary App-to-App connect flow from [entryPoint], carrying the originating list
+  /// (null when launched from Settings). Returns the launch outcome so the caller can enter the
+  /// fallback wizard on a failure (FR-017) — this method never dead-ends.
+  Future<LaunchOutcome> startConnect({
+    required ConnectEntryPoint entryPoint,
+    String? originatingListId,
+    String? originatingListName,
+  }) async {
+    flowPhase.value = ConnectFlowPhase.inProgress;
+    await _analytics.connectStarted(
+      entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings,
+    );
+
+    final ConnectAttemptSecrets secrets = _link.mintSecrets();
+    final String deviceId = (await _household.read()).deviceId;
+    final String? email = status.value?.signedIn == true ? status.value?.email : _googleSignIn?.currentAccount?.email;
+
+    final PendingConnectAttempt pending = PendingConnectAttempt(
+      nonce: secrets.nonce,
+      codeVerifier: secrets.codeVerifier,
+      entryPoint: entryPoint,
+      startedAt: DateTime.now(),
+      originatingListId: originatingListId,
+      originatingListName: originatingListName,
+      lastStage: ConnectStage.started,
+    );
+
+    try {
+      await _household.createConnectAttempt(
+        nonce: secrets.nonce,
+        codeChallenge: secrets.codeChallenge,
+        deviceId: deviceId,
+        originatingListId: originatingListId,
+        originatingListName: originatingListName,
+      );
+    } catch (_) {
+      flowPhase.value = ConnectFlowPhase.didntFinish;
+      await _analytics.connectFailed(ConnectStageParam.started, ConnectFailureReason.network);
+      return LaunchOutcome.launchFailed;
+    }
+
+    await _store.writePendingAttempt(pending.copyWith(lastStage: ConnectStage.launched));
+    _pendingCache = pending;
+
+    final Uri url = _link.buildAuthorizeUrl(secrets, loginHint: email);
+    final LaunchOutcome outcome = await _link.launchAuthorize(url);
+    if (outcome == LaunchOutcome.launched) {
+      await _analytics.a2aLaunched();
+    } else {
+      await _analytics.fallbackShown(
+        outcome == LaunchOutcome.noAlexaApp ? FallbackReason.noAlexaApp : FallbackReason.launchFailed,
+      );
+    }
+    return outcome;
+  }
+
+  /// Call on `AppLifecycleState.resumed`. Polls `/link-status` by nonce while an attempt is
+  /// pending, resolves a completed link, and abandons the attempt once the 1-hour window elapses
+  /// (FR-013, SC-003). A no-op when no attempt is pending.
+  Future<void> onAppResumed() async {
+    final PendingConnectAttempt? pending = await _store.readPendingAttempt();
+    _pendingCache = pending;
+    if (pending == null) return;
+
+    if (DateTime.now().difference(pending.startedAt) > _resumeWindow) {
+      await _store.clearPendingAttempt();
+      _pendingCache = null;
+      flowPhase.value = ConnectFlowPhase.didntFinish;
+      await _analytics.connectAbandoned(_stageParam(pending.lastStage));
+      return;
+    }
+
+    LinkStatusResult result;
+    try {
+      result = await _household.linkStatus(nonce: pending.nonce);
+    } catch (_) {
+      return; // transient — try again next resume
+    }
+
+    if (result.isLinked) {
+      await _finalize(result, pending, LinkConfirmedVia.resumePoll);
+    } else if (result.status == 'expired' || result.status == 'unknown') {
+      await _store.clearPendingAttempt();
+      _pendingCache = null;
+      flowPhase.value = ConnectFlowPhase.didntFinish;
+      await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.expiredNonce);
+    }
+    // 'pending' — keep waiting for the next resume
+  }
+
+  /// Handles the incoming App Link `https://{api-domain}/alexa/linked?code=…&state=…` — exchanges
+  /// via `/link-status` and updates the notifier (FR — redirect path).
+  Future<void> handleIncomingLink(Uri uri) async {
+    final String? code = uri.queryParameters['code'];
+    final String? state = uri.queryParameters['state'];
+    if (code == null || state == null) return;
+
+    final PendingConnectAttempt? pending = await _store.readPendingAttempt();
+    if (pending == null || pending.nonce != state) return;
+
+    LinkStatusResult result;
+    try {
+      result = await _household.linkStatus(nonce: state, code: code, codeVerifier: pending.codeVerifier);
+    } catch (_) {
+      return;
+    }
+    if (result.isLinked) {
+      await _finalize(result, pending, LinkConfirmedVia.redirect);
+    } else if (result.status == 'invalid_grant') {
+      flowPhase.value = ConnectFlowPhase.didntFinish;
+      await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.pkceMismatch);
+    }
+  }
+
+  Future<void> _finalize(LinkStatusResult result, PendingConnectAttempt pending, LinkConfirmedVia via) async {
+    if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
+      await _store.writeSessionToken(result.sessionToken!);
+    }
+    await _store.clearPendingAttempt();
+    _pendingCache = null;
+
+    lastDesignationSkipped = result.designationSkipped;
+    lastIdentityChanged = result.identityChanged;
+    lastPreviousGoogleSubject = result.previousGoogleSubject;
+
+    await _analytics.linkConfirmed(via);
+    if (result.voiceListSet == 'auto') {
+      await _analytics.voiceListSet(VoiceListMode.auto);
+    }
+
+    await refresh();
+
+    final AnalyticsEntryPoint entryPoint =
+        pending.entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings;
+
+    if (result.identityChanged) {
+      flowPhase.value = ConnectFlowPhase.reconciliation;
+      await _analytics.reconciliationShown();
+      return;
+    }
+
+    flowPhase.value = ConnectFlowPhase.success;
+    await _analytics.connectCompleted(entryPoint, usedFallback: false);
+  }
+
+  ConnectStageParam _stageParam(ConnectStage stage) => switch (stage) {
+        ConnectStage.started => ConnectStageParam.started,
+        ConnectStage.intro => ConnectStageParam.intro,
+        ConnectStage.launched => ConnectStageParam.launched,
+        ConnectStage.returned => ConnectStageParam.returned,
+        ConnectStage.confirming => ConnectStageParam.confirming,
+        ConnectStage.designating => ConnectStageParam.designating,
+      };
+
+  Future<String> _idTokenOrEmpty() async => (await _googleSignIn?.idToken()) ?? '';
+
+  void dispose() {
+    status.dispose();
+    flowPhase.dispose();
+  }
+}
