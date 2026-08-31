@@ -26,7 +26,9 @@ public sealed record UserStatusResponse(
     string Name,
     Guid? DesignatedHouseholdId,
     string? DesignatedListName,
-    bool AlexaLinked);
+    bool AlexaLinked,
+    Guid? DesignatedListId = null,
+    bool SignedIn = false);
 
 /// <summary>App-facing endpoints (contracts/user-voice-list-api.md), authenticated per-request by
 /// a fresh Google ID token the app obtains from google_sign_in — no separate app-session token is
@@ -40,6 +42,7 @@ public class UserAccountsController : ControllerBase
     private readonly IHouseholdShoppingDataFactory _dataFactory;
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
+    private readonly IAppSessionTokenRepository? _sessionTokens;
     private readonly ILogger<UserAccountsController> _logger;
 
     public UserAccountsController(
@@ -49,7 +52,8 @@ public class UserAccountsController : ControllerBase
         IHouseholdShoppingDataFactory dataFactory,
         IGoogleIdentityService googleIdentity,
         IAlexaOAuthTokenRepository alexaTokens,
-        ILogger<UserAccountsController> logger)
+        ILogger<UserAccountsController> logger,
+        IAppSessionTokenRepository? sessionTokens = null)
     {
         _userAccounts = userAccounts;
         _households = households;
@@ -57,8 +61,13 @@ public class UserAccountsController : ControllerBase
         _dataFactory = dataFactory;
         _googleIdentity = googleIdentity;
         _alexaTokens = alexaTokens;
+        _sessionTokens = sessionTokens;
         _logger = logger;
     }
+
+    /// <summary>True when this request authenticated with an app session token (bearer) rather
+    /// than a Google ID token — surfaced as <c>signedIn</c> in the status payload.</summary>
+    private bool _authenticatedViaSessionToken;
 
     [HttpPost("/users/me/voice-list")]
     public async Task<IActionResult> DesignateVoiceList([FromBody] DesignateVoiceListRequest request)
@@ -117,7 +126,9 @@ public class UserAccountsController : ControllerBase
         var alexaLinked = await _alexaTokens.HasActiveTokenAsync(account.Id);
 
         return Ok(new UserStatusResponse(
-            account.Email, account.Name, account.DesignatedHouseholdId, designatedListName, alexaLinked));
+            account.Email, account.Name, account.DesignatedHouseholdId, designatedListName, alexaLinked,
+            DesignatedListId: account.DesignatedHouseholdId,
+            SignedIn: _authenticatedViaSessionToken));
     }
 
     [HttpDelete("/users/me/alexa-link")]
@@ -145,6 +156,24 @@ public class UserAccountsController : ControllerBase
 
     private async Task<(FoodManager.Shared.Models.UserAccount? Account, IActionResult? Unauthorized)> ResolveAccountAsync(string? googleIdToken)
     {
+        // Auth precedence (contracts/session-token-auth.md): bearer app session token first, then
+        // the spec 007 googleIdToken path (which the fallback wizard and future in-app sign-in
+        // still need). Purely additive — no existing request shape changes.
+        var bearer = TryGetBearerToken();
+        if (_sessionTokens is not null && bearer is not null)
+        {
+            var accountId = await _sessionTokens.ResolveAccountAsync(bearer);
+            if (accountId is null)
+                return (null, Problem(title: "Invalid or revoked session token.", statusCode: StatusCodes.Status401Unauthorized));
+
+            var bearerAccount = await _userAccounts.GetByIdAsync(accountId.Value);
+            if (bearerAccount is null)
+                return (null, Problem(title: "Invalid or revoked session token.", statusCode: StatusCodes.Status401Unauthorized));
+
+            _authenticatedViaSessionToken = true;
+            return (bearerAccount, null);
+        }
+
         if (string.IsNullOrWhiteSpace(googleIdToken))
         {
             return (null, Problem(title: "googleIdToken is required.", statusCode: StatusCodes.Status401Unauthorized));
@@ -161,6 +190,15 @@ public class UserAccountsController : ControllerBase
             _logger.LogWarning(ex, "Google ID token validation failed.");
             return (null, Problem(title: "Invalid or expired googleIdToken.", statusCode: StatusCodes.Status401Unauthorized));
         }
+    }
+
+    private string? TryGetBearerToken()
+    {
+        if (ControllerContext.HttpContext is null) return null;
+        var header = Request.Headers.Authorization.ToString();
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? header["Bearer ".Length..].Trim()
+            : null;
     }
 
     private async Task EnsureGoogleMembershipAsync(Guid householdId, FoodManager.Shared.Models.UserAccount account)

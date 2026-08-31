@@ -77,9 +77,9 @@ plumbing. **No user story can begin until this phase is complete** — every sto
 
 ### Server — session-token auth
 
-- [ ] T024 [P] Write failing xUnit tests in `tests/FoodManager.Api.Tests/UserAccountsControllerTests.cs` for the auth precedence (bearer first, then `googleIdToken`), `401` on neither/invalid, `LastSeenAt` touch, and **backwards compatibility**: every existing spec-007 request shape still works verbatim
-- [ ] T025 [P] Write failing xUnit tests in `tests/FoodManager.Api.Tests/UserAccountsControllerTests.cs` for the extended `GET /users/me` payload gaining `designatedListId` and `signedIn` (contracts/session-token-auth.md)
-- [ ] T026 Extend `src/FoodManager.Api/Controllers/UserAccountsController.cs` with bearer-token auth precedence and the extended status payload (makes T024, T025 pass)
+- [X] T024 [P] Write failing xUnit tests in `tests/FoodManager.Api.Tests/UserAccountsControllerTests.cs` for the auth precedence (bearer first, then `googleIdToken`), `401` on neither/invalid, `LastSeenAt` touch, and **backwards compatibility**: every existing spec-007 request shape still works verbatim
+- [X] T025 [P] Write failing xUnit tests in `tests/FoodManager.Api.Tests/UserAccountsControllerTests.cs` for the extended `GET /users/me` payload gaining `designatedListId` and `signedIn` (contracts/session-token-auth.md)
+- [X] T026 Extend `src/FoodManager.Api/Controllers/UserAccountsController.cs` with bearer-token auth precedence and the extended status payload (makes T024, T025 pass)
 
 ### Client — plumbing
 
