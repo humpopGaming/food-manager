@@ -261,7 +261,8 @@ class _SettingsPageState extends State<SettingsPage> {
         builder: (BuildContext dialogContext) => AlertDialog(
           backgroundColor: AppColors.surfaceCard,
           title: Text(title, style: const TextStyle(color: AppColors.textPrimary)),
-          content: Text(body, style: const TextStyle(color: AppColors.textMuted)),
+          // textSecondary (6.2:1 on surfaceCard) — textMuted is 3.64:1, fails WCAG 1.4.3 (A1/H).
+          content: Text(body, style: const TextStyle(color: AppColors.textSecondary)),
           actions: <Widget>[
             TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
             TextButton(
@@ -398,7 +399,7 @@ class _SettingsPageState extends State<SettingsPage> {
           else ...<Widget>[
             _Row(
               label: 'Connected',
-              trailing: Text(alexa?.email ?? '', style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+              trailing: Text(alexa?.email ?? '', style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             ),
             if (alexa?.designatedListName != null)
               _Row(
@@ -457,7 +458,7 @@ class _SettingsPageState extends State<SettingsPage> {
           if (signedIn) ...<Widget>[
             _Row(
               label: 'Signed in as',
-              trailing: Text(email ?? '', style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+              trailing: Text(email ?? '', style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             ),
             _SelectableRow(
               label: 'Sign out',

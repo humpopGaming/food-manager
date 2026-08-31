@@ -7,6 +7,7 @@ import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/settings_service.dart';
+import 'package:food_manager/theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../test_support.dart';
@@ -203,6 +204,21 @@ void main() {
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
     expect(find.text('Disconnect Alexa?'), findsOneWidget);
+  });
+
+  testWidgets('H: connected-account email + confirm-dialog body use textSecondary (WCAG 1.4.3)', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(
+      services: makeServices(status: _linked(listName: 'My List', listId: 'h1')),
+    )));
+    await tester.pumpAndSettle();
+
+    final Text emailRow = tester.widget(find.text('alice@example.com').first);
+    expect(emailRow.style!.color, AppColors.textSecondary);
+
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    final Text dialogBody = tester.widget(find.textContaining("Alexa will stop using your list"));
+    expect(dialogBody.style!.color, AppColors.textSecondary);
   });
 
   testWidgets('a bare Sign out while connected is refused and offers "Disconnect Alexa & sign out"', (tester) async {
