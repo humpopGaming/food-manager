@@ -98,3 +98,9 @@ server learns of completion from Amazon's own server-to-server call, independent
 - The App Link host is verified by Digital Asset Links, so another installed app cannot claim the
   redirect. PKCE is the defence-in-depth for the pre-verification / unverified-build window.
 - No client secret ships in the app; the app never calls Amazon's token endpoint directly.
+- `/link-status/poll` also carries the originating `deviceId`; `TryConsumeAsync` binds the consume
+  to `ConnectAttempt.OriginatingDeviceId` (F012-1), and a bound attempt is only consumable for
+  ~1 h after creation (F012-2). These are mitigations of — **not** a fix for — the residual
+  confused-deputy risk on the unauthenticated create/consume pair. **Certifying the skill to
+  `live` (T007) requires resolving that residual risk** (an authenticated poll or an
+  initiating-identity proof) — see contracts/link-status-api.md § "Residual confused-deputy risk".

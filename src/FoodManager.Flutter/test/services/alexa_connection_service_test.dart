@@ -459,6 +459,40 @@ void main() {
       expect(b.svc.flowPhase.value, isNot(ConnectFlowPhase.reconciliation));
     });
 
+    test('F012-3: a server identity_mismatch (409) raises reconciliation, mints no session, clears the attempt', () async {
+      final b = build();
+      b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+      final nonce = b.house.createdAttempts.single['nonce'] as String;
+      b.house.linkStatusQueue.add(LinkStatusResult(
+        status: 'identity_mismatch', identityChanged: true,
+        previousGoogleSubject: 'alice@example.com', completingEmail: 'bob@example.com',
+      ));
+
+      await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
+
+      expect(b.svc.flowPhase.value, ConnectFlowPhase.reconciliation);
+      expect(b.svc.lastCompletingEmail, 'bob@example.com');
+      expect(await b.store.readSessionToken(), isNull);
+      expect(await b.store.readPendingAttempt(), isNull);
+    });
+
+    test('F012-3: adoptNew after a hard reject re-runs the connect flow (no token to adopt)', () async {
+      final b = build();
+      b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+      final nonce = b.house.createdAttempts.single['nonce'] as String;
+      b.house.linkStatusQueue.add(LinkStatusResult(
+        status: 'identity_mismatch', identityChanged: true, completingEmail: 'bob@example.com',
+      ));
+      await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
+      expect(b.house.createdAttempts, hasLength(1));
+
+      await b.svc.resolveReconciliation(ReconciliationChoice.adoptNew);
+
+      expect(b.house.createdAttempts, hasLength(2)); // flow restarted
+    });
+
     test('matching identity shows no reconciliation', () async {
       final b = build();
       b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');

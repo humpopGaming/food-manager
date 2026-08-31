@@ -83,6 +83,7 @@ class LinkStatusResult {
     this.designationSkipped,
     this.identityChanged = false,
     this.previousGoogleSubject,
+    this.completingEmail,
     this.via,
   });
 
@@ -98,6 +99,10 @@ class LinkStatusResult {
   final String? designationSkipped;
   final bool identityChanged;
   final String? previousGoogleSubject;
+
+  /// The email the link actually completed as, when it differs from the initiating identity
+  /// (F012-3 `identity_mismatch`) — the app has no session/refresh for this account yet.
+  final String? completingEmail;
   final String? via;
 
   bool get isLinked => status == 'linked';
@@ -237,11 +242,15 @@ class HouseholdRepository {
     String? codeVerifier,
     String? googleIdToken,
   }) async {
+    // F012-1: bind the nonce-based poll to this device — the server consumes the attempt only when
+    // OriginatingDeviceId matches, so a nonce leaked to another device can't be redeemed there.
+    final String? deviceId = nonce == null ? null : (await read()).deviceId;
     final Map<String, dynamic> body = <String, dynamic>{
       if (nonce != null) 'nonce': nonce,
       if (code != null) 'code': code,
       if (codeVerifier != null) 'codeVerifier': codeVerifier,
       if (googleIdToken != null) 'googleIdToken': googleIdToken,
+      if (deviceId != null) 'deviceId': deviceId,
     };
     try {
       final Map<String, dynamic> j = await _send('POST', '$_baseUrl/link-status/poll', body: body);
@@ -259,6 +268,21 @@ class HouseholdRepository {
         voiceLinkStatus: status == 'linked' ? VoiceLinkStatus.fromJson(j) : null,
       );
     } on HouseholdRequestException catch (e) {
+      if (e.statusCode == 409) {
+        // F012-3: the completing account differs from the initiating one — the server refused to
+        // mint a session token. Surface the details so the client shows the reconciliation card.
+        try {
+          final Map<String, dynamic> j = jsonDecode(e.body) as Map<String, dynamic>;
+          return LinkStatusResult(
+            status: 'identity_mismatch',
+            identityChanged: true,
+            previousGoogleSubject: j['previousGoogleSubject'] as String?,
+            completingEmail: j['email'] as String?,
+          );
+        } catch (_) {
+          return LinkStatusResult(status: 'identity_mismatch', identityChanged: true);
+        }
+      }
       final String mapped = switch (e.statusCode) {
         404 => 'unknown',
         410 => 'expired',

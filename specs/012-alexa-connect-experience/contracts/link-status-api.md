@@ -121,3 +121,28 @@ nonce is now a PKCE-paired factor, F1).
 Nonces are unguessable 256-bit values and single-consumption, so enumeration is not a practical
 attack. No rate limiter is added (YAGNI at single-user scale); the atomic consumption is the
 correctness guarantee that matters.
+
+## Residual confused-deputy risk — MUST resolve before `alexaSkillStage=live` (F012-1)
+
+`POST /link-status` (create) and `POST /link-status/poll` (consume) are both **unauthenticated**.
+An attacker who obtains a `nonce` + `codeVerifier` pair for an attempt they created can have a
+*victim* complete the Amazon linking flow against it and then poll to mint a **session token for
+the victim's account**. Two bounds currently contain this:
+
+- **`alexaSkillStage=development`** — only the maintainer's own Amazon account can complete a link
+  at all, so there is no arbitrary victim.
+- **`OriginatingDeviceId` binding (F012-1)** — `/link-status/poll` now carries `deviceId`
+  (`householdRepository.read().deviceId`, sent on both the redirect-exchange and resume-poll
+  paths) and `TryConsumeAsync` consumes only when `OriginatingDeviceId` matches. An attacker who
+  never had the victim's device cannot redeem the nonce.
+- **Bound-window bound (F012-2)** — a bound-but-unconsumed attempt is consumable only while
+  `CreatedAt > now − 1h`, not forever.
+- **Identity-mismatch rejection (F012-3)** — when the attempt recorded an `InitiatingGoogleSubject`
+  and the completing account differs, `/link-status/poll` returns `409 { error: "identity_mismatch" }`
+  and mints **no** token.
+
+**Flipping the skill to `live` (T007) requires a real fix**: an *authenticated* poll (bearer or a
+fresh Google ID token proving the poller is the initiating identity) or an initiating-identity
+proof carried through the attempt, so a shared/guessed `nonce`+`codeVerifier` alone cannot mint a
+session for whichever account completes the flow. The `deviceId` binding is a mitigation, not that
+fix.

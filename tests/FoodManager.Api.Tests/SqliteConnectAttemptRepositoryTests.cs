@@ -137,6 +137,48 @@ public class SqliteConnectAttemptRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task TryConsumeAsync_BoundAttempt_ConsumableWithin1h_ExpiredAfter_F012_2()
+    {
+        // Bound at ~55 min old → still consumable; a second attempt bound at ~65 min old → expired,
+        // never consumed. (F012-2: a bound-but-unconsumed attempt was previously consumable forever.)
+        var young = await CreateAsync(TimeSpan.FromMinutes(30));
+        var old = await CreateAsync(TimeSpan.FromMinutes(30));
+        await _sut.TryBindUserAccountAsync(young.Nonce, Guid.NewGuid());
+        await _sut.TryBindUserAccountAsync(old.Nonce, Guid.NewGuid());
+        await BackdateCreatedAtAsync(young.Nonce, TimeSpan.FromMinutes(55));
+        await BackdateCreatedAtAsync(old.Nonce, TimeSpan.FromMinutes(65));
+
+        var youngResult = await _sut.TryConsumeAsync(young.Nonce);
+        var oldResult = await _sut.TryConsumeAsync(old.Nonce);
+
+        Assert.Equal(ConnectAttemptConsumeOutcome.Consumed, youngResult.Outcome);
+        Assert.Equal(ConnectAttemptConsumeOutcome.Expired, oldResult.Outcome);
+        Assert.Null((await _sut.GetByNonceAsync(old.Nonce))!.ConsumedAt);
+    }
+
+    [Fact]
+    public async Task TryConsumeAsync_WrongOriginatingDevice_NotConsumed_F012_1()
+    {
+        var attempt = await CreateAsync(TimeSpan.FromMinutes(30)); // OriginatingDeviceId = "device-1"
+        await _sut.TryBindUserAccountAsync(attempt.Nonce, Guid.NewGuid());
+
+        var wrong = await _sut.TryConsumeAsync(attempt.Nonce, "some-other-device");
+        Assert.NotEqual(ConnectAttemptConsumeOutcome.Consumed, wrong.Outcome);
+        Assert.Null((await _sut.GetByNonceAsync(attempt.Nonce))!.ConsumedAt);
+
+        var right = await _sut.TryConsumeAsync(attempt.Nonce, "device-1");
+        Assert.Equal(ConnectAttemptConsumeOutcome.Consumed, right.Outcome);
+    }
+
+    private async Task BackdateCreatedAtAsync(string nonce, TimeSpan age)
+    {
+        var db = new SQLite.SQLiteAsyncConnection(_dbPath);
+        await db.ExecuteAsync("UPDATE ConnectAttempt SET CreatedAt = ? WHERE Nonce = ?",
+            DateTimeOffset.UtcNow - age, nonce);
+        await db.CloseAsync();
+    }
+
+    [Fact]
     public async Task TryConsumeAsync_ConcurrentCallers_OnlyOneConsumes()
     {
         var attempt = await CreateAsync();

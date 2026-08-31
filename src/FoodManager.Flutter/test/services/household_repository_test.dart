@@ -370,12 +370,12 @@ void main() {
     expect(method, 'POST');
     expect(path, '/link-status/poll');
     expect(query, isEmpty);
-    expect(received, <String, dynamic>{
-      'nonce': 'n1',
-      'code': 'c',
-      'codeVerifier': 'the-verifier',
-      'googleIdToken': 'id-tok',
-    });
+    expect(received!['nonce'], 'n1');
+    expect(received!['code'], 'c');
+    expect(received!['codeVerifier'], 'the-verifier');
+    expect(received!['googleIdToken'], 'id-tok');
+    // F012-1: the nonce-based poll also binds to this device.
+    expect(received!['deviceId'], isNotEmpty);
 
     await server.close(force: true);
   });

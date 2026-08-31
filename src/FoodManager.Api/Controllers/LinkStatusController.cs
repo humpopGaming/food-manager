@@ -41,6 +41,11 @@ public sealed record LinkStatusSimpleResponse(string Status);
 
 public sealed record LinkStatusGrantErrorResponse(string Error);
 
+/// <summary>Returned <c>409</c> when the account that completed the linking flow differs from the
+/// account the attempt was initiated as (F012-3). No session token is minted; the client turns
+/// this into the reconciliation card.</summary>
+public sealed record LinkStatusIdentityMismatchResponse(string Error, string? Email, string? Name, string? PreviousGoogleSubject);
+
 /// <summary>The app-facing endpoint that turns a completed Alexa link into
 /// <em>identity + session + designation</em> (spec 012, contracts/link-status-api.md).
 /// Deliberately separate from <see cref="OAuthController"/>, which serves Amazon's OAuth contract
@@ -122,6 +127,11 @@ public class LinkStatusController : ControllerBase
         public string? Code { get; set; }
         public string? CodeVerifier { get; set; }
         public string? GoogleIdToken { get; set; }
+
+        /// <summary>The originating device's local <c>deviceId</c>. Bound on consumption (F012-1
+        /// partial mitigation of the confused-deputy risk) so a nonce leaked to another device
+        /// can't be redeemed there. See contracts/link-status-api.md.</summary>
+        public string? DeviceId { get; set; }
     }
 
     /// <summary>Reads the outcome of a connect attempt — redirect-exchange / resume-poll (by
@@ -166,7 +176,25 @@ public class LinkStatusController : ControllerBase
         if (attempt.UserAccountId is null)
             return Ok(new LinkStatusSimpleResponse("pending"));
 
-        var consumed = await _connectAttempts.TryConsumeAsync(nonce);
+        // F012-3: when the attempt recorded an initiating identity and the *server-bound* completing
+        // account differs, refuse to mint a session token — return 409 so the client shows the
+        // reconciliation card / a hard stop, rather than silently issuing a session for whichever
+        // account completed the flow. Never gated on a client-supplied field (an attacker would
+        // just omit it); the client-side local compare is the backstop when there is no initiating
+        // identity on the attempt.
+        if (attempt.InitiatingGoogleSubject is { Length: > 0 } initiatingSub)
+        {
+            var boundAcc = await _userAccounts.GetByIdAsync(attempt.UserAccountId.Value);
+            if (boundAcc is not null
+                && !string.Equals(initiatingSub, boundAcc.GoogleSubject, StringComparison.Ordinal)
+                && !string.Equals(initiatingSub, boundAcc.Email, StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning("link-status: completing identity differs from the initiating identity — token issuance rejected (F012-3).");
+                return Conflict(new LinkStatusIdentityMismatchResponse("identity_mismatch", boundAcc.Email, boundAcc.Name, initiatingSub));
+            }
+        }
+
+        var consumed = await _connectAttempts.TryConsumeAsync(nonce, string.IsNullOrWhiteSpace(request.DeviceId) ? null : request.DeviceId);
         switch (consumed.Outcome)
         {
             case ConnectAttemptConsumeOutcome.NotFound:

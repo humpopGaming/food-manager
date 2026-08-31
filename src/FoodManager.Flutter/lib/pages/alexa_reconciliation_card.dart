@@ -40,7 +40,9 @@ class _AlexaReconciliationCardState extends State<AlexaReconciliationCard> {
   @override
   Widget build(BuildContext context) {
     final String previous = widget.connectionService.lastPreviousGoogleSubject ?? 'your previous account';
-    final String current = widget.connectionService.status.value?.email ?? 'the new account';
+    final String current = widget.connectionService.lastCompletingEmail
+        ?? widget.connectionService.status.value?.email
+        ?? 'the new account';
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(

@@ -307,19 +307,53 @@ public class LinkStatusControllerTests
     }
 
     [Fact]
-    public async Task IdentityChanged_ReportedWhenCompletingSubjectDiffers()
+    public async Task IdentityMismatch_RejectsTokenIssuance_WithoutConsuming_F012_3()
     {
         var accountId = Guid.NewGuid();
         _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, initiatingSubject: "sub-OLD"));
-        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
-            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, initiatingSubject: "sub-OLD")));
         _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId, subject: "sub-1"));
 
         var result = await Poll("n1", null, Verifier, null);
 
-        var body = Linked(result);
-        Assert.True(body.IdentityChanged);
+        var conflict = Assert.IsType<ConflictObjectResult>(result);
+        var body = Assert.IsType<LinkStatusIdentityMismatchResponse>(conflict.Value);
+        Assert.Equal("identity_mismatch", body.Error);
         Assert.Equal("sub-OLD", body.PreviousGoogleSubject);
+        // No token minted, attempt never consumed.
+        _sessions.Verify(s => s.IssueAsync(It.IsAny<Guid>()), Times.Never);
+        _attempts.Verify(a => a.TryConsumeAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task IdentityMatches_CaseInsensitiveEmail_StillIssuesToken_F012_3()
+    {
+        var accountId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, initiatingSubject: "ALICE@example.com"));
+        _attempts.Setup(a => a.TryConsumeAsync("n1", null)).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, initiatingSubject: "ALICE@example.com")));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId, subject: "sub-1"));
+
+        var result = await Poll("n1", null, Verifier, null);
+
+        Assert.IsType<OkObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task Poll_PassesDeviceIdToConsume_F012_1()
+    {
+        var accountId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId));
+        _attempts.Setup(a => a.TryConsumeAsync("n1", "device-42")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId)));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+
+        var result = await _sut.Poll(new LinkStatusController.PollRequest
+        {
+            Nonce = "n1", CodeVerifier = Verifier, DeviceId = "device-42"
+        });
+
+        Assert.IsType<OkObjectResult>(result);
+        _attempts.Verify(a => a.TryConsumeAsync("n1", "device-42"), Times.Once);
     }
 
     // ── POST /link-status (attempt registration) ─────────────────────────────

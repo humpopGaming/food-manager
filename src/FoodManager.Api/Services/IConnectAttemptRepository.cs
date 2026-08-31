@@ -49,5 +49,5 @@ public interface IConnectAttemptRepository
     /// UserAccountId IS NOT NULL</c>), mirroring <see cref="IAuthorizationCodeRepository"/>'s
     /// race-safety guarantee — exactly one concurrent caller gets
     /// <see cref="ConnectAttemptConsumeOutcome.Consumed"/>.</summary>
-    Task<ConnectAttemptConsumeResult> TryConsumeAsync(string nonce);
+    Task<ConnectAttemptConsumeResult> TryConsumeAsync(string nonce, string? originatingDeviceId = null);
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'analytics_service.dart';
@@ -94,6 +96,20 @@ class AlexaConnectionService {
   /// reconciliation card (US5).
   bool lastIdentityChanged = false;
   String? lastPreviousGoogleSubject;
+
+  /// The identity the link actually completed as, when the server hard-rejected token issuance for
+  /// an identity mismatch (F012-3). Non-null ⇒ there is no session token for that account, so
+  /// [ReconciliationChoice.adoptNew] must re-run the connect flow rather than adopt a stored token.
+  String? lastCompletingEmail;
+
+  void _raiseReconciliationFromMismatch(LinkStatusResult result, PendingConnectAttempt? pending) {
+    lastIdentityChanged = true;
+    lastPreviousGoogleSubject =
+        result.previousGoogleSubject ?? pending?.initiatingGoogleSubject ?? _initiatingEmail;
+    lastCompletingEmail = result.completingEmail;
+    flowPhase.value = ConnectFlowPhase.reconciliation;
+    unawaited(_analytics.reconciliationShown());
+  }
 
   /// The email the app was signed in as when the current attempt started, or null if anonymous.
   /// Compared locally against the completing identity so a server bug cannot skip reconciliation.
@@ -252,6 +268,10 @@ class AlexaConnectionService {
     if (result.isLinked) {
       await _finalize(result, pending, LinkConfirmedVia.resumePoll);
       return true;
+    } else if (result.status == 'identity_mismatch') {
+      await _clearPendingSafely();
+      _raiseReconciliationFromMismatch(result, pending);
+      return false;
     } else if (result.status == 'expired' || result.status == 'unknown') {
       await _clearPendingSafely();
       flowPhase.value = ConnectFlowPhase.didntFinish;
@@ -302,6 +322,11 @@ class AlexaConnectionService {
       return;
     }
     await _analytics.a2aReturned(A2aResult.error);
+    if (result.status == 'identity_mismatch') {
+      await _clearPendingSafely();
+      _raiseReconciliationFromMismatch(result, pending);
+      return;
+    }
     if (result.status == 'pending') return; // Amazon's token call may just be lagging — keep polling
     // invalid_grant / expired / unknown / any other terminal failure: clear the attempt and route
     // to didn't-finish (Retry/Help) rather than leaving flowPhase stuck at inProgress forever (F).
@@ -369,7 +394,12 @@ class AlexaConnectionService {
     await _analytics.reconciliationResolved(choice);
     lastIdentityChanged = false;
 
-    if (choice == ReconciliationChoice.adoptNew) {
+    // The server hard-rejected token issuance (F012-3) — there is no stored session to adopt, so
+    // even adoptNew must re-run the connect flow (the user picks the account in Amazon/Google's UI).
+    final bool noStoredSession = lastCompletingEmail != null;
+    lastCompletingEmail = null;
+
+    if (choice == ReconciliationChoice.adoptNew && !noStoredSession) {
       await refresh();
       flowPhase.value = ConnectFlowPhase.success;
       await _analytics.connectCompleted(
@@ -461,6 +491,7 @@ class AlexaConnectionService {
     _lastOriginatingListId = originatingListId;
     _lastOriginatingListName = originatingListName;
     needsVoiceListPrompt = false;
+    lastCompletingEmail = null;
     flowPhase.value = ConnectFlowPhase.intro;
   }
 

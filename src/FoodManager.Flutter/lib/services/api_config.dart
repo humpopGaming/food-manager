@@ -30,8 +30,16 @@ const String googleWebClientId =
 ///
 /// `alexaSkillClientId` is the skill's LWA client id;
 /// `alexaSkillStage` is `development` before certification (maintainer's own
-/// Amazon account only) and `live` after (TODO(T007 maintainer): flip to
-/// `live` once the skill is certified for App-to-App with arbitrary accounts);
+/// Amazon account only) and `live` after.
+/// TODO(T007 maintainer): flipping to `live` (App-to-App with arbitrary Amazon
+/// accounts) requires FIRST resolving the residual confused-deputy risk on the
+/// unauthenticated `POST /link-status` create + `/link-status/poll` consume
+/// pair (F012-1). The current mitigation only binds the consume to the
+/// originating `deviceId` (an attacker who never sees the victim's device can't
+/// redeem the nonce); a `live` skill needs an authenticated poll or an
+/// initiating-identity proof so a shared/guessed nonce can't mint a session for
+/// whichever account completes the attacker's linking flow. See
+/// contracts/link-status-api.md and contracts/app-to-app-linking.md.
 /// `alexaRedirectUri` must exactly match the redirect URL registered in the
 /// skill's account-linking configuration and the App Link `<intent-filter>` in
 /// AndroidManifest.xml; `alexaSkillAsin` is the public skill-store listing id
