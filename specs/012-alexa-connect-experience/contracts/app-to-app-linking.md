@@ -89,8 +89,10 @@ server learns of completion from Amazon's own server-to-server call, independent
 ## Security notes
 
 - The `code_verifier` never leaves the device until the exchange; the challenge is what transits
-  Amazon and Google.
-- A `code` presented with a nonce it was not issued against is rejected (`invalid_grant`).
+  Amazon and Google. It is required on **every** `GET /link-status` call — redirect-exchange and
+  resume-poll alike (F1) — so possession of the nonce alone can never complete a link.
+- `code` is not validated by `/link-status` (the attempt never stored it); the `code_verifier`
+  ⇄ `code_challenge` PKCE check is the sole grant check.
 - The App Link host is verified by Digital Asset Links, so another installed app cannot claim the
   redirect. PKCE is the defence-in-depth for the pre-verification / unverified-build window.
 - No client secret ships in the app; the app never calls Amazon's token endpoint directly.

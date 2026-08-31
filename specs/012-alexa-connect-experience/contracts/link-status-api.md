@@ -12,8 +12,8 @@ return the same success payload.
 
 | Mode | Parameters | Called when |
 |---|---|---|
-| Redirect-exchange | `nonce`, `code`, `code_verifier` | The Android App Link fired and handed the app `code`+`state` |
-| Resume-poll | `nonce` | Every app foreground while an attempt is pending (research.md §3) |
+| Redirect-exchange | `nonce`, `code_verifier` (`code` optional, not validated) | The Android App Link fired and handed the app `code`+`state` |
+| Resume-poll | `nonce`, `code_verifier` | Every app foreground while an attempt is pending (research.md §3) |
 | By-identity | `googleIdToken` (no nonce) | The fallback wizard, which has an identity but never had a nonce (research.md §6) |
 
 ### Behaviour — redirect-exchange
@@ -21,8 +21,13 @@ return the same success payload.
 1. Look up `ConnectAttempt` by `nonce`. Not found → `404 { status: "unknown" }`.
 2. `ExpiresAt` passed → `410 { status: "expired" }`. **No connection is ever produced from an
    expired nonce** (FR-016).
-3. Verify `S256(code_verifier) == ConnectAttempt.CodeChallenge`. Mismatch → `400 { error: "invalid_grant" }`.
-   This is a security event; the attempt is marked consumed and not retried.
+3. Verify `S256(code_verifier) == ConnectAttempt.CodeChallenge`, before consuming the attempt or
+   returning `pending`. A missing or mismatched `code_verifier` → `400 { error: "invalid_grant" }`.
+   This is a security event. `code_verifier` is **required on every nonce-based call** (both modes):
+   the nonce travels as the OAuth `state` and in redirect URLs / access logs, so it is not secret
+   enough to be the sole factor. Only the originating device persists the verifier, so this does
+   not weaken the resume-poll guarantee (SC-003). `code` is not validated against the attempt (the
+   attempt never stored it) — it is retained only as a hint for labelling `via`.
 4. Resolve the `UserAccount` bound to this attempt (bound by `POST /oauth/token` when Amazon
    redeemed the code — see `app-to-app-linking.md`). Not yet bound → fall through to the
    `pending` response below rather than failing: Amazon's server-to-server token call can land
@@ -38,9 +43,10 @@ return the same success payload.
 
 ### Behaviour — resume-poll
 
-Identical to the above minus the PKCE step (there is no `code` to bind), and it does not fail when
-the attempt is unbound — it returns `pending` so the app keeps polling. This is the mode that
-makes SC-003 true when the redirect never arrives.
+Identical to the above — including the mandatory `code_verifier` check (F1) — except that it does
+not fail when the attempt is unbound: it returns `pending` so the app keeps polling. The client
+sends the verifier it persisted at `startConnect`. This is the mode that makes SC-003 true when the
+redirect never arrives.
 
 ### Behaviour — by-identity
 
@@ -82,7 +88,7 @@ by the "already linked from the Alexa app directly" edge case.
 | `200` | `{ "status": "pending" }` | Attempt is live and unbound. Keep polling (up to 1 h). |
 | `404` | `{ "status": "unknown" }` | No such nonce. |
 | `410` | `{ "status": "expired" }` | Past 15 minutes and never bound (FR-016). |
-| `400` | `{ "error": "invalid_grant" }` | PKCE mismatch or a `code` that does not belong to this attempt. |
+| `400` | `{ "error": "invalid_grant" }` | `code_verifier` missing or not matching the attempt's PKCE challenge. |
 | `401` | RFC 7807 problem | By-identity mode with an invalid/expired `googleIdToken`. |
 
 Non-OAuth failures use the codebase's usual RFC 7807 problem shape; only the PKCE/grant failure
@@ -93,8 +99,9 @@ uses the OAuth error shape, since it is part of the authorization-code exchange.
 The `redirect_uri` registered with Amazon. On a device with Food Manager installed and the App Link
 verified, Android intercepts it and the page is never rendered. Otherwise it serves a minimal HTML
 page telling the user to reopen Food Manager, which will pick the link up on its next foreground
-poll. It **must not** 404 and **must not** leak the `code` into any third-party analytics or
-logging — the query string is not written to the request log.
+poll. It **must not** 404 and **must not** leak the `code` **or the `state`/nonce** into any
+third-party analytics or logging — the whole query string is kept out of the request log (the
+nonce is now a PKCE-paired factor, F1).
 
 ## Rate limiting / abuse
 
