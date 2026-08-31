@@ -234,17 +234,17 @@ offers "use B on this device" / "re-link as A"; both leave a consistent state.
 
 ### Tests for User Story 5 ⚠️ WRITE FIRST, MUST FAIL
 
-- [ ] T084 [P] [US5] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` asserting a completing identity ≠ current identity raises the reconciliation state and **never** silently adopts or silently keeps it (FR-033/FR-034, SC-005)
-- [ ] T085 [P] [US5] Write failing tests asserting the matching-identity case shows **no** reconciliation (FR-035) in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart`
-- [ ] T086 [P] [US5] Write failing widget tests in `src/FoodManager.Flutter/test/pages/alexa_reconciliation_card_test.dart` for both branches: "use B on this device" adopts B's session and leaves the connection consistent; "re-link as A" discards B's token and restarts the flow with `login_hint=A`, retaining no B link for this device
-- [ ] T087 [P] [US5] Write failing xUnit tests in `tests/FoodManager.Api.Tests/LinkStatusControllerTests.cs` asserting `identityChanged`/`previousGoogleSubject` are reported when the completing subject differs from `ConnectAttempt.InitiatingGoogleSubject`
+- [X] T084 [P] [US5] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` asserting a completing identity ≠ current identity raises the reconciliation state and **never** silently adopts or silently keeps it (FR-033/FR-034, SC-005)
+- [X] T085 [P] [US5] Write failing tests asserting the matching-identity case shows **no** reconciliation (FR-035) in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart`
+- [X] T086 [P] [US5] Write failing widget tests in `src/FoodManager.Flutter/test/pages/alexa_reconciliation_card_test.dart` for both branches: "use B on this device" adopts B's session and leaves the connection consistent; "re-link as A" discards B's token and restarts the flow with `login_hint=A`, retaining no B link for this device
+- [X] T087 [P] [US5] Write failing xUnit tests in `tests/FoodManager.Api.Tests/LinkStatusControllerTests.cs` asserting `identityChanged`/`previousGoogleSubject` are reported when the completing subject differs from `ConnectAttempt.InitiatingGoogleSubject`
 
 ### Implementation for User Story 5
 
-- [ ] T088 [US5] Report `identityChanged`/`previousGoogleSubject` from `src/FoodManager.Api/Controllers/LinkStatusController.cs` (makes T087 pass)
-- [ ] T089 [US5] Add the client-side identity comparison and reconciliation state to `src/FoodManager.Flutter/lib/services/alexa_connection_service.dart` — compared locally as well as server-reported, so a server bug cannot skip it (makes T084, T085 pass)
-- [ ] T090 [US5] Implement `src/FoodManager.Flutter/lib/pages/alexa_reconciliation_card.dart` with both branches (makes T086 pass)
-- [ ] T091 [US5] Emit `alexa_reconciliation_shown` and `alexa_reconciliation_resolved{choice}`
+- [X] T088 [US5] Report `identityChanged`/`previousGoogleSubject` from `src/FoodManager.Api/Controllers/LinkStatusController.cs` (makes T087 pass)
+- [X] T089 [US5] Add the client-side identity comparison and reconciliation state to `src/FoodManager.Flutter/lib/services/alexa_connection_service.dart` — compared locally as well as server-reported, so a server bug cannot skip it (makes T084, T085 pass)
+- [X] T090 [US5] Implement `src/FoodManager.Flutter/lib/pages/alexa_reconciliation_card.dart` with both branches (makes T086 pass)
+- [X] T091 [US5] Emit `alexa_reconciliation_shown` and `alexa_reconciliation_resolved{choice}`
 
 **Checkpoint**: The "one account, never silently wrong" promise holds.
 

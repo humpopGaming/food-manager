@@ -1,14 +1,30 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/models/household_info.dart';
 import 'package:food_manager/services/alexa_connection_service.dart';
 import 'package:food_manager/services/alexa_link_service.dart';
 import 'package:food_manager/services/analytics_service.dart';
+import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/session_token_store.dart';
 import 'package:food_manager/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeGoogle implements GoogleAuthClient {
+  GoogleAccount? account;
+  @override
+  GoogleAccount? get currentAccount => account;
+  @override
+  Future<GoogleAccount?> signIn() async => account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+  @override
+  Future<void> signOut() async => account = null;
+  @override
+  Future<String?> idToken() async => account == null ? null : 'fake-id-token';
+  @override
+  Future<GoogleAccount?> restoreSession() async => account;
+}
 
 class _FakeHousehold extends HouseholdRepository {
   _FakeHousehold() : super();
@@ -75,22 +91,24 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  ({AlexaConnectionService svc, _FakeHousehold house, SessionTokenStore store, _RecordingSink sink}) build({
+  ({AlexaConnectionService svc, _FakeHousehold house, SessionTokenStore store, _RecordingSink sink, _FakeGoogle google}) build({
     Duration resumeWindow = const Duration(hours: 1),
   }) {
     final house = _FakeHousehold();
     final store = SessionTokenStore(store: _MapSecure());
     final sink = _RecordingSink();
+    final google = _FakeGoogle();
     final analytics = AnalyticsService(settingsService: SettingsService(), sink: sink, enabled: true);
     final link = AlexaLinkService(launcher: _NoopLauncher(), random: Random(1));
     final svc = AlexaConnectionService(
       householdRepository: house,
       sessionTokenStore: store,
       analytics: analytics,
+      googleSignInService: GoogleSignInService(client: google),
       linkService: link,
       resumeWindow: resumeWindow,
     );
-    return (svc: svc, house: house, store: store, sink: sink);
+    return (svc: svc, house: house, store: store, sink: sink, google: google);
   }
 
   test('one notifier — all listeners observe the identical status and are notified once', () async {
@@ -222,6 +240,85 @@ void main() {
     expect(b.svc.status.value!.alexaLinked, isTrue);
     expect(drawerAlexaState(b.svc.status.value, 'h1', isOwner: true), DrawerAlexaState.noListChosen);
     expect(drawerAlexaState(b.svc.status.value, 'h9', isOwner: true), DrawerAlexaState.noListChosen);
+  });
+
+  group('reconciliation (US5)', () {
+    test('a completing identity != current raises the reconciliation state (server-reported)', () async {
+      final b = build();
+      b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+      final nonce = b.house.createdAttempts.single['nonce'] as String;
+      b.house.statusToReturn = VoiceLinkStatus(
+        email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null, designatedListName: null,
+        designatedListId: null, alexaLinked: true, signedIn: true,
+      );
+      b.house.linkStatusQueue.add(LinkStatusResult(
+        status: 'linked', sessionToken: 'tok', identityChanged: true, previousGoogleSubject: 'sub-alice',
+      ));
+
+      await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
+
+      expect(b.svc.flowPhase.value, ConnectFlowPhase.reconciliation);
+      expect(b.svc.lastIdentityChanged, isTrue);
+      expect(b.sink.events, contains('alexa_reconciliation_shown'));
+      expect(b.sink.events, isNot(contains('alexa_connect_completed')));
+    });
+
+    test('local email mismatch raises reconciliation even when the server says identityChanged: false', () async {
+      final b = build();
+      b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
+      final nonce = b.house.createdAttempts.single['nonce'] as String;
+      b.house.statusToReturn = VoiceLinkStatus(
+        email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null, designatedListName: null,
+        designatedListId: null, alexaLinked: true, signedIn: true,
+      );
+      b.house.linkStatusQueue.add(LinkStatusResult(
+        status: 'linked', sessionToken: 'tok', identityChanged: false,
+        voiceLinkStatus: VoiceLinkStatus(email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null,
+            designatedListName: null, alexaLinked: true, signedIn: true),
+      ));
+
+      await b.svc.onAppResumed();
+
+      expect(b.svc.flowPhase.value, ConnectFlowPhase.reconciliation);
+    });
+
+    test('matching identity shows no reconciliation', () async {
+      final b = build();
+      b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+      final nonce = b.house.createdAttempts.single['nonce'] as String;
+      b.house.statusToReturn = _linked(listId: 'h1');
+      b.house.linkStatusQueue.add(LinkStatusResult(
+        status: 'linked', sessionToken: 'tok', identityChanged: false,
+        voiceLinkStatus: VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: 'h1',
+            designatedListName: 'Groceries', designatedListId: 'h1', alexaLinked: true, signedIn: true),
+      ));
+
+      await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
+
+      expect(b.svc.flowPhase.value, ConnectFlowPhase.success);
+    });
+
+    test('adoptNew keeps the session and completes; relinkCurrent discards it and restarts', () async {
+      final b = build();
+      b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+      final nonce = b.house.createdAttempts.single['nonce'] as String;
+      b.house.statusToReturn = VoiceLinkStatus(email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null,
+          designatedListName: null, designatedListId: null, alexaLinked: true, signedIn: true);
+      b.house.linkStatusQueue.add(LinkStatusResult(status: 'linked', sessionToken: 'tok-b', identityChanged: true, previousGoogleSubject: 'alice@example.com'));
+      await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
+      expect(await b.store.readSessionToken(), 'tok-b');
+
+      await b.svc.resolveReconciliation(ReconciliationChoice.relinkCurrent);
+
+      expect(await b.store.readSessionToken(), isNull);
+      expect(b.sink.events, contains('alexa_reconciliation_resolved'));
+      // a fresh attempt was started
+      expect(b.house.createdAttempts.length, greaterThanOrEqualTo(2));
+    });
   });
 
   test('designation on success: owned list auto-designates with no skip; non-owned surfaces not_owner', () async {

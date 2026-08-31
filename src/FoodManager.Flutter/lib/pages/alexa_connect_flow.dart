@@ -6,6 +6,7 @@ import '../services/analytics_service.dart';
 import '../services/session_token_store.dart';
 import '../theme.dart';
 import 'alexa_fallback_wizard_page.dart';
+import 'alexa_reconciliation_card.dart';
 import 'alexa_troubleshooting_page.dart';
 
 /// The guided connect journey (US1). Pages bind only — all linking logic lives in
@@ -45,6 +46,8 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
             ConnectFlowPhase.success => _success(),
             ConnectFlowPhase.inProgress => _inProgress(),
             ConnectFlowPhase.didntFinish => _didntFinish(),
+            ConnectFlowPhase.reconciliation =>
+              AlexaReconciliationCard(connectionService: widget.connectionService),
             _ => _intro(),
           };
         },

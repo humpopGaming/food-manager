@@ -79,6 +79,13 @@ class AlexaConnectionService {
   bool lastIdentityChanged = false;
   String? lastPreviousGoogleSubject;
 
+  /// The email the app was signed in as when the current attempt started, or null if anonymous.
+  /// Compared locally against the completing identity so a server bug cannot skip reconciliation.
+  String? _initiatingEmail;
+  ConnectEntryPoint _lastEntryPoint = ConnectEntryPoint.list;
+  String? _lastOriginatingListId;
+  String? _lastOriginatingListName;
+
   bool get hasPendingAttempt => _pendingCache != null;
   PendingConnectAttempt? _pendingCache;
 
@@ -119,6 +126,10 @@ class AlexaConnectionService {
     final ConnectAttemptSecrets secrets = _link.mintSecrets();
     final String deviceId = (await _household.read()).deviceId;
     final String? email = status.value?.signedIn == true ? status.value?.email : _googleSignIn?.currentAccount?.email;
+    _initiatingEmail = email;
+    _lastEntryPoint = entryPoint;
+    _lastOriginatingListId = originatingListId;
+    _lastOriginatingListName = originatingListName;
 
     final PendingConnectAttempt pending = PendingConnectAttempt(
       nonce: secrets.nonce,
@@ -244,7 +255,17 @@ class AlexaConnectionService {
     final AnalyticsEntryPoint entryPoint =
         pending.entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings;
 
-    if (result.identityChanged) {
+    // Compared both ways (research.md §8): the server reports it, and the client also checks
+    // locally so a server bug cannot silently skip reconciliation (FR-034, SC-005).
+    final String? completingEmail = result.voiceLinkStatus?.email ?? status.value?.email;
+    final bool localMismatch = _initiatingEmail != null &&
+        completingEmail != null &&
+        _initiatingEmail!.isNotEmpty &&
+        _initiatingEmail != completingEmail;
+
+    if (result.identityChanged || localMismatch) {
+      lastIdentityChanged = true;
+      lastPreviousGoogleSubject = result.previousGoogleSubject ?? _initiatingEmail;
       flowPhase.value = ConnectFlowPhase.reconciliation;
       await _analytics.reconciliationShown();
       return;
@@ -252,6 +273,34 @@ class AlexaConnectionService {
 
     flowPhase.value = ConnectFlowPhase.success;
     await _analytics.connectCompleted(entryPoint, usedFallback: _usedFallback);
+  }
+
+  /// Resolves the reconciliation card (US5). [ReconciliationChoice.adoptNew] keeps the session
+  /// token minted for the returned identity (already stored) and completes; [relinkCurrent]
+  /// discards it and restarts the flow with `login_hint` = the original identity, retaining no
+  /// link for this device.
+  Future<void> resolveReconciliation(ReconciliationChoice choice) async {
+    await _analytics.reconciliationResolved(choice);
+    lastIdentityChanged = false;
+
+    if (choice == ReconciliationChoice.adoptNew) {
+      await refresh();
+      flowPhase.value = ConnectFlowPhase.success;
+      await _analytics.connectCompleted(
+        _lastEntryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings,
+        usedFallback: _usedFallback,
+      );
+      return;
+    }
+
+    // relinkCurrent: discard the returned identity's token and start over as the original account.
+    await _store.clearSessionToken();
+    status.value = null;
+    await startConnect(
+      entryPoint: _lastEntryPoint,
+      originatingListId: _lastOriginatingListId,
+      originatingListName: _lastOriginatingListName,
+    );
   }
 
   /// The fallback wizard's "I've enabled it" check (research.md §6): poll `/link-status` **by
