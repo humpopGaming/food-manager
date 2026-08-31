@@ -99,6 +99,8 @@ class AlexaConnectionService {
   /// the resulting `alexa_connect_completed` as `used_fallback` (FR — analytics).
   bool _usedFallback = false;
 
+  DateTime? _lastRefreshAt;
+
   /// Refreshes [status]. On a network failure the last-known value is retained and marked
   /// [VoiceLinkStatus.isStale]; it **never** flips to "not connected" (FR-028, spec 009 posture).
   Future<void> refresh() async {
@@ -112,7 +114,19 @@ class AlexaConnectionService {
       }
       // previous == null: a cold start with no network — leave null; the UI shows
       // "not connected · couldn't refresh" rather than a blocking error.
+    } finally {
+      _lastRefreshAt = DateTime.now();
     }
+  }
+
+  /// Refreshes only if the last refresh was more than [minInterval] ago. Used by the app-foreground
+  /// hook so a plain foregrounding doesn't hit the network every time, and — combined with
+  /// awaiting [onAppResumed] first — so a stale parallel refresh can't overwrite a just-finalized
+  /// connect with the pre-link state (Workstream C race).
+  Future<void> maybeRefresh({Duration minInterval = const Duration(seconds: 5)}) async {
+    final DateTime? last = _lastRefreshAt;
+    if (last != null && DateTime.now().difference(last) < minInterval) return;
+    await refresh();
   }
 
   /// Starts the primary App-to-App connect flow from [entryPoint], carrying the originating list
@@ -184,17 +198,28 @@ class AlexaConnectionService {
   /// Call on `AppLifecycleState.resumed`. Polls `/link-status` by nonce while an attempt is
   /// pending, resolves a completed link, and abandons the attempt once the 1-hour window elapses
   /// (FR-013, SC-003). A no-op when no attempt is pending.
-  Future<void> onAppResumed() async {
-    final PendingConnectAttempt? pending = await _store.readPendingAttempt();
+  ///
+  /// Returns `true` when it resolved a completed link (and therefore already refreshed [status] via
+  /// [_finalize]); the caller must then NOT fire a second parallel [refresh], which could complete
+  /// later and clobber the just-finalized state (Workstream C).
+  Future<bool> onAppResumed() async {
+    PendingConnectAttempt? pending;
+    try {
+      pending = await _store.readPendingAttempt();
+    } catch (_) {
+      // A corrupt / old-schema stored value must not wedge every future resume (Workstream F).
+      await _clearPendingSafely();
+      flowPhase.value = ConnectFlowPhase.idle;
+      return false;
+    }
     _pendingCache = pending;
-    if (pending == null) return;
+    if (pending == null) return false;
 
     if (DateTime.now().difference(pending.startedAt) > _resumeWindow) {
-      await _store.clearPendingAttempt();
-      _pendingCache = null;
+      await _clearPendingSafely();
       flowPhase.value = ConnectFlowPhase.didntFinish;
       await _analytics.connectAbandoned(_stageParam(pending.lastStage));
-      return;
+      return false;
     }
 
     LinkStatusResult result;
@@ -203,18 +228,28 @@ class AlexaConnectionService {
       // nonce-only call. Only this device holds the verifier, so SC-003 is unaffected.
       result = await _household.linkStatus(nonce: pending.nonce, codeVerifier: pending.codeVerifier);
     } catch (_) {
-      return; // transient — try again next resume
+      return false; // transient — try again next resume
     }
 
     if (result.isLinked) {
       await _finalize(result, pending, LinkConfirmedVia.resumePoll);
+      return true;
     } else if (result.status == 'expired' || result.status == 'unknown') {
-      await _store.clearPendingAttempt();
-      _pendingCache = null;
+      await _clearPendingSafely();
       flowPhase.value = ConnectFlowPhase.didntFinish;
       await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.expiredNonce);
     }
     // 'pending' — keep waiting for the next resume
+    return false;
+  }
+
+  Future<void> _clearPendingSafely() async {
+    try {
+      await _store.clearPendingAttempt();
+    } catch (_) {
+      /* best effort */
+    }
+    _pendingCache = null;
   }
 
   /// Handles the incoming App Link `https://{api-domain}/alexa/linked?code=…&state=…` — exchanges

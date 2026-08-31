@@ -138,10 +138,19 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // The resume-poll is the SC-003 guarantee — a killed Alexa app or a dropped
-      // deep link still resolves within 30s of the app next becoming active.
-      unawaited(widget.services.alexaConnectionService.onAppResumed());
-      unawaited(widget.services.alexaConnectionService.refresh());
+      unawaited(_handleResume());
+    }
+  }
+
+  Future<void> _handleResume() async {
+    // The resume-poll is the SC-003 guarantee — a killed Alexa app or a dropped deep link still
+    // resolves within 30s of the app next becoming active. Await it FIRST: it refreshes status
+    // internally on success, and a parallel refresh() completing later would overwrite the
+    // just-finalized connect with the stale pre-link state (Workstream C).
+    final bool finalized = await widget.services.alexaConnectionService.onAppResumed();
+    if (!finalized) {
+      // Debounced so a plain foregrounding doesn't hit the network every single time.
+      await widget.services.alexaConnectionService.maybeRefresh();
     }
   }
 

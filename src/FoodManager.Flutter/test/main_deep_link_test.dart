@@ -36,7 +36,7 @@ class _SpyConnection extends AlexaConnectionService {
   @override
   Future<void> refresh() async {}
   @override
-  Future<void> onAppResumed() async {}
+  Future<bool> onAppResumed() async => false;
 }
 
 void main() {

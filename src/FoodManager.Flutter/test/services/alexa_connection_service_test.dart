@@ -34,6 +34,7 @@ class _FakeHousehold extends HouseholdRepository {
     designatedListName: null, alexaLinked: false, signedIn: false,
   );
   bool failFetch = false;
+  int fetchCalls = 0;
   final List<Map<String, dynamic>> createdAttempts = <Map<String, dynamic>>[];
   final List<LinkStatusResult> linkStatusQueue = <LinkStatusResult>[];
   int linkStatusCalls = 0;
@@ -43,6 +44,7 @@ class _FakeHousehold extends HouseholdRepository {
 
   @override
   Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async {
+    fetchCalls++;
     if (failFetch) throw HouseholdRequestException(statusCode: 503, body: 'down');
     return statusToReturn;
   }
@@ -150,6 +152,42 @@ void main() {
     final b = build();
     await b.svc.onAppResumed();
     expect(b.house.linkStatusCalls, 0);
+  });
+
+  test('resume/refresh race: onAppResumed returns true after finalizing, and maybeRefresh then debounces (no clobber)', () async {
+    final b = build();
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1', originatingListName: 'Groceries');
+    b.house.statusToReturn = _linked(listId: 'h1');
+    b.house.linkStatusQueue.add(LinkStatusResult(
+      status: 'linked', sessionToken: 'tok-1', voiceListSet: 'auto', voiceLinkStatus: _linked(listId: 'h1'),
+    ));
+
+    final bool finalized = await b.svc.onAppResumed();
+    expect(finalized, isTrue);
+    expect(b.svc.status.value!.alexaLinked, isTrue);
+    final int afterFinalize = b.house.fetchCalls;
+
+    // The lifecycle hook would now call maybeRefresh() — it must NOT re-fetch (which, if the
+    // server lagged, could overwrite the just-linked status with the pre-link state).
+    await b.svc.maybeRefresh();
+    expect(b.house.fetchCalls, afterFinalize);
+    expect(b.svc.status.value!.alexaLinked, isTrue);
+  });
+
+  test('maybeRefresh: refreshes once the debounce interval has passed', () async {
+    final b = build();
+    b.house.statusToReturn = _linked(listId: 'h1');
+    await b.svc.maybeRefresh(minInterval: Duration.zero);
+    await b.svc.maybeRefresh(minInterval: Duration.zero);
+    expect(b.house.fetchCalls, 2);
+  });
+
+  test('onAppResumed returns false when no attempt / still pending', () async {
+    final b = build();
+    expect(await b.svc.onAppResumed(), isFalse);
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
+    b.house.linkStatusQueue.add(LinkStatusResult(status: 'pending'));
+    expect(await b.svc.onAppResumed(), isFalse);
   });
 
   test('resume-poll: polls while pending, resolves a completed link, stores the session token', () async {
