@@ -87,7 +87,7 @@ void main() {
     final nonce = house.createdNonces.single;
     house.queue.add(LinkStatusResult(status: 'linked', sessionToken: 'tok-b', identityChanged: true, previousGoogleSubject: 'alice@example.com'));
     await svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
-    expect(svc.flowPhase.value, ConnectFlowPhase.reconciliation);
+    expect(svc.flow.value.state, ConnectFlowState.needsReconciliation);
     return (svc, house, sink, store);
   }
 
@@ -108,7 +108,7 @@ void main() {
     await tester.tap(find.byKey(const Key('reconcile-adopt')));
     await tester.pumpAndSettle();
 
-    expect(svc.flowPhase.value, ConnectFlowPhase.success);
+    expect(svc.flow.value.state, ConnectFlowState.succeeded);
     expect(await store.readSessionToken(), 'tok-b');
     final resolved = sink.events.firstWhere((e) => e.name == 'alexa_reconciliation_resolved');
     expect(resolved.params['choice'], 'adopt_new');

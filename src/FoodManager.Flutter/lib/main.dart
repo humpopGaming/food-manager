@@ -72,18 +72,27 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     // hands it here as an incoming URI. Drives the fast redirect confirmation
     // (`alexa_a2a_returned`, `LinkConfirmedVia.redirect`); the resume-poll is
     // the slower SC-003 backstop.
-    _linkSub = widget.services.deepLinkService.uriLinkStream.listen(_dispatchIncomingLink);
+    _linkSub = widget.services.deepLinkService.uriLinkStream
+        .listen((Uri uri) => unawaited(_dispatchIncomingLink(uri)));
     // Connect outcomes must surface even when the OS killed the app during the Alexa hop and the
-    // originating AlexaConnectFlowPage is gone (SC-005). When the service resolves a link in the
-    // background, route the phase to a freshly pushed connect page.
-    widget.services.alexaConnectionService.flowPhase.addListener(_onFlowPhaseChanged);
-    // First read of the single source of truth (research.md §7) — but only when the cold start was
-    // NOT launched by the /alexa/linked App Link. On that path handleIncomingLink → _finalize →
-    // refresh() runs the authoritative read; a parallel standalone refresh would read the session
-    // token before _finalize writes it, 401, and clobber the just-confirmed status (Workstream C).
+    // originating AlexaConnectFlowPage is gone (SC-005). When the service reaches a terminal state
+    // in the background, push a connect page to show it.
+    widget.services.alexaConnectionService.flow.addListener(_onFlowStateChanged);
+    // The service can already be terminal before this widget exists — it outlives the widget tree
+    // and a cold-resume confirmation can land first. A listener alone would never fire for that,
+    // so check once up front; the Navigator isn't built yet, so this stashes and flushes.
+    _surfaceTerminalState();
+    // First read of the single source of truth (research.md §7) — but only when the service
+    // actually took ownership of resolving status from the cold-start App Link. On that path
+    // handleIncomingLink → _finalize → refresh() runs the authoritative read, and a parallel
+    // standalone refresh would read the session token before _finalize writes it, 401, and clobber
+    // the just-confirmed status. A link that merely *looked* like /alexa/linked but resolved
+    // nothing (no code/state, a foreign nonce, a corrupt stored attempt) returns false, so the
+    // refresh still runs — otherwise an already-linked user is stranded on "not connected ·
+    // couldn't refresh" for the whole session.
     unawaited(() async {
-      final bool hadLink = await _consumeInitialLink();
-      if (!hadLink) await widget.services.alexaConnectionService.refresh();
+      final bool resolved = await _consumeInitialLink();
+      if (!resolved) await widget.services.alexaConnectionService.refresh();
     }());
     // First-run analytics disclosure (FR-038) — shown once, non-blocking.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -97,35 +106,40 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<Uri>? _linkSub;
 
-  /// Returns whether it dispatched an `/alexa/linked` link (which itself triggers the authoritative
-  /// status refresh via `_finalize`), so the caller can skip the standalone cold-start refresh.
+  /// Returns whether the connection service took ownership of resolving Alexa status from this
+  /// link — see [AlexaConnectionService.handleIncomingLink]. Only then may the caller skip the
+  /// standalone cold-start refresh.
   Future<bool> _consumeInitialLink() async {
     final Uri? uri = await widget.services.deepLinkService.getInitialLink();
     if (uri == null) return false;
     return _dispatchIncomingLink(uri);
   }
 
-  bool _dispatchIncomingLink(Uri uri) {
-    if (uri.path == '/alexa/linked' || uri.path.endsWith('/alexa/linked')) {
-      unawaited(widget.services.alexaConnectionService.handleIncomingLink(uri));
-      return true;
-    }
-    return false;
+  Future<bool> _dispatchIncomingLink(Uri uri) {
+    if (!uri.path.endsWith('/alexa/linked')) return Future<bool>.value(false);
+    return widget.services.alexaConnectionService.handleIncomingLink(uri);
   }
 
-  static const Set<ConnectFlowPhase> _surfacingPhases = <ConnectFlowPhase>{
-    ConnectFlowPhase.reconciliation,
-    ConnectFlowPhase.success,
-    ConnectFlowPhase.didntFinish,
-  };
+  /// True while a terminal state is waiting for a Navigator to exist.
+  bool _surfaceFlushArmed = false;
 
-  void _onFlowPhaseChanged() {
+  void _onFlowStateChanged() => _surfaceTerminalState();
+
+  /// Pushes the connect page for a terminal connect-flow state. If the Navigator isn't built yet
+  /// — a terminal state resolved during startup, before `MaterialApp` mounted — the intent is
+  /// stashed and retried on the next frame instead of being dropped. Dropping it was an SC-005
+  /// regression: the pending attempt is already cleared by then, so nothing would ever re-resolve
+  /// it and the reconciliation card was lost forever.
+  void _surfaceTerminalState() {
     final AlexaConnectionService service = widget.services.alexaConnectionService;
-    if (!_surfacingPhases.contains(service.flowPhase.value)) return;
-    // A connect page is already mounted and rendering this phase itself — nothing to do.
+    if (!service.flow.value.isTerminal) return;
+    // A connect page is already mounted and rendering this state itself — nothing to do.
     if (service.connectFlowVisible) return;
     final NavigatorState? nav = _navigatorKey.currentState;
-    if (nav == null) return;
+    if (nav == null) {
+      _armSurfaceFlush();
+      return;
+    }
     service.connectFlowVisible = true; // guard against a second push before the page mounts
     nav.push(
       MaterialPageRoute<void>(
@@ -137,9 +151,18 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     );
   }
 
+  void _armSurfaceFlush() {
+    if (_surfaceFlushArmed) return;
+    _surfaceFlushArmed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _surfaceFlushArmed = false;
+      if (mounted) _surfaceTerminalState();
+    });
+  }
+
   @override
   void dispose() {
-    widget.services.alexaConnectionService.flowPhase.removeListener(_onFlowPhaseChanged);
+    widget.services.alexaConnectionService.flow.removeListener(_onFlowStateChanged);
     unawaited(_linkSub?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

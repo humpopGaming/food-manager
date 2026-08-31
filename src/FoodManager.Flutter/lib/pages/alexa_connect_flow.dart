@@ -9,10 +9,13 @@ import 'alexa_fallback_wizard_page.dart';
 import 'alexa_reconciliation_card.dart';
 import 'alexa_troubleshooting_page.dart';
 
-/// The guided connect journey (US1). Pages bind only — all linking logic lives in
-/// [AlexaConnectionService] (constitution Principle II). Four states:
-/// intro → in-progress → success, plus "didn't finish" with retry/help. The
-/// didn't-finish state leaves **nothing** connected or designated (FR-014).
+/// The guided connect journey (US1). Pages bind only — all linking logic *and every state
+/// transition* live in [AlexaConnectionService] (constitution Principle II): this page never
+/// assigns `flow.value`, it renders it and calls service methods. It maps the eight
+/// [ConnectFlowState]s onto four screens: intro (`idle`), in-progress (`starting` /
+/// `awaitingReturn` / `confirming`), success (`succeeded`), the reconciliation card
+/// (`needsReconciliation`), and "didn't finish" (`failed` / `abandoned`). The didn't-finish state
+/// leaves **nothing** connected or designated (FR-014).
 class AlexaConnectFlowPage extends StatefulWidget {
   const AlexaConnectFlowPage({
     required this.connectionService,
@@ -51,16 +54,19 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
     return Scaffold(
       backgroundColor: AppColors.appBackground,
       appBar: AppBar(title: const Text('Connect to Alexa')),
-      body: ValueListenableBuilder<ConnectFlowPhase>(
-        valueListenable: widget.connectionService.flowPhase,
-        builder: (BuildContext context, ConnectFlowPhase phase, _) {
-          return switch (phase) {
-            ConnectFlowPhase.success => _success(),
-            ConnectFlowPhase.inProgress => _inProgress(),
-            ConnectFlowPhase.didntFinish => _didntFinish(),
-            ConnectFlowPhase.reconciliation =>
+      body: ValueListenableBuilder<ConnectFlowStatus>(
+        valueListenable: widget.connectionService.flow,
+        builder: (BuildContext context, ConnectFlowStatus status, _) {
+          return switch (status.state) {
+            ConnectFlowState.succeeded => _success(),
+            ConnectFlowState.starting ||
+            ConnectFlowState.awaitingReturn ||
+            ConnectFlowState.confirming =>
+              _inProgress(),
+            ConnectFlowState.failed || ConnectFlowState.abandoned => _didntFinish(),
+            ConnectFlowState.needsReconciliation =>
               AlexaReconciliationCard(connectionService: widget.connectionService),
-            _ => _intro(),
+            ConnectFlowState.idle => _intro(),
           };
         },
       ),
@@ -144,20 +150,13 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
 
   Future<void> _startConnect() async {
     await widget.analytics.connectIntroContinued();
-    LaunchOutcome outcome;
-    try {
-      outcome = await widget.connectionService.startConnect(
-        entryPoint: widget.entryPoint,
-        originatingListId: widget.originatingListId,
-        originatingListName: widget.originatingListName,
-      );
-    } catch (e) {
-      // mintSecrets / buildAuthorizeUrl / launchAuthorize threw — never leave the spinner stuck
-      // at inProgress with no Retry/Help (Workstream D). didntFinish already offers both.
-      debugPrint('[AlexaConnectFlow] startConnect: $e');
-      widget.connectionService.flowPhase.value = ConnectFlowPhase.didntFinish;
-      return;
-    }
+    // startConnect never throws and never dead-ends: any failure registering or launching the
+    // attempt lands the service in `failed`, which this page already renders with Retry/Help.
+    final LaunchOutcome outcome = await widget.connectionService.startConnect(
+      entryPoint: widget.entryPoint,
+      originatingListId: widget.originatingListId,
+      originatingListName: widget.originatingListName,
+    );
     if (outcome == LaunchOutcome.launched || !mounted) return;
     // The primary hand-off couldn't start (FR-017/FR-018) — enter the hidden fallback wizard,
     // never a dead end (SC-004).
@@ -169,11 +168,10 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         ),
       ),
     );
-    // Backed out of the fallback wizard without connecting — resolve the phase instead of
-    // leaving an infinite spinner (Workstream D).
-    if (mounted && result != true && widget.connectionService.flowPhase.value == ConnectFlowPhase.inProgress) {
-      widget.connectionService.flowPhase.value = ConnectFlowPhase.didntFinish;
-    }
+    // Backed out of the fallback wizard without connecting. The service decides what that means —
+    // `abandonFlow` is a no-op if a confirmation landed while the wizard was closing, so this can
+    // never paint "didn't finish" over a success.
+    if (result != true) await widget.connectionService.abandonFlow();
   }
 
   Future<void> _openHelp() => Navigator.of(context).push<void>(

@@ -8,8 +8,121 @@ import 'google_sign_in_service.dart';
 import 'household_repository.dart';
 import 'session_token_store.dart';
 
-/// Where the connect journey is right now, for the connect-flow pages to render (they bind only).
-enum ConnectFlowPhase { idle, intro, inProgress, success, didntFinish, reconciliation }
+/// Every state the connect journey can be in. Exhaustive and mutually exclusive: the service is
+/// the **only** writer (constitution Principle II — pages bind, they never poke state), so a
+/// transition can't be raced or skipped by a page, a lifecycle callback, or a deep link.
+///
+/// ```
+///                    beginConnect
+///                   ┌────────────┐
+///                   ▼            │
+///   ┌──────────► idle ───startConnect──► starting ──launch ok / launch failed──► awaitingReturn
+///   │                                       │                                        │
+///   │                                  attempt/store                         redirect │ resume-poll
+///   │                                    failure                             identity-poll
+///   │                                       ▼                                        ▼
+///   │                                    failed ◄──terminal poll status────────  confirming
+///   │                                       ▲                                    │  │  │
+///   │                                       │                            pending │  │  └─► needsReconciliation
+///   │                                       │                                    │  │            │
+///   │                            resume window elapsed / abandonFlow             │ linked        │
+///   │                                       ▼                                    │  ▼      adoptNew│relinkCurrent
+///   └───────────── beginConnect ───── abandoned                     awaitingReturn  succeeded ◄────┘
+/// ```
+///
+/// `idle` is what the intro screen renders; `starting`/`awaitingReturn`/`confirming` all render the
+/// spinner; `succeeded`, `failed`, `abandoned` and `needsReconciliation` are the terminal states
+/// `main.dart` surfaces.
+enum ConnectFlowState {
+  /// No journey, or a journey reset to its intro screen by [AlexaConnectionService.beginConnect].
+  idle,
+
+  /// Registering the attempt and launching Amazon's authorize URL.
+  starting,
+
+  /// Launched (or handed to the fallback wizard); waiting for the redirect OR a resume-poll.
+  awaitingReturn,
+
+  /// A `/link-status/poll` call is in flight. At most one ever is.
+  confirming,
+
+  /// Terminal: linked, session token stored, designation applied.
+  succeeded,
+
+  /// Terminal: the link completed as a different identity (FR-033) — the reconciliation card.
+  needsReconciliation,
+
+  /// Terminal: the attempt failed for [ConnectFlowStatus.failureReason].
+  failed,
+
+  /// Terminal: the user backed out, or the 1-hour resume window elapsed with no confirmation.
+  abandoned,
+}
+
+/// An immutable snapshot of the connect journey. Value equality so the notifier does not wake
+/// listeners for a no-op transition.
+@immutable
+class ConnectFlowStatus {
+  const ConnectFlowStatus(this.state, {this.failureReason});
+
+  final ConnectFlowState state;
+
+  /// Set only when [state] is [ConnectFlowState.failed].
+  final ConnectFailureReason? failureReason;
+
+  /// The states `main.dart` must surface to the user even when the originating page is gone.
+  bool get isTerminal =>
+      state == ConnectFlowState.succeeded ||
+      state == ConnectFlowState.needsReconciliation ||
+      state == ConnectFlowState.failed ||
+      state == ConnectFlowState.abandoned;
+
+  /// True while a launch/confirmation is in progress — the pages' spinner.
+  bool get isBusy =>
+      state == ConnectFlowState.starting ||
+      state == ConnectFlowState.awaitingReturn ||
+      state == ConnectFlowState.confirming;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ConnectFlowStatus && other.state == state && other.failureReason == failureReason;
+
+  @override
+  int get hashCode => Object.hash(state, failureReason);
+
+  @override
+  String toString() => 'ConnectFlowStatus($state${failureReason == null ? '' : ', $failureReason'})';
+}
+
+/// Which trigger asked for a confirmation. All three funnel through one guarded path.
+enum _ConfirmSource {
+  /// The Android App Link came back with `code` + `state` — the fast path.
+  redirect,
+
+  /// The app was foregrounded with an attempt still pending — the SC-003 guarantee.
+  resumePoll,
+
+  /// The hidden fallback wizard's "I've enabled it" — polls by Google identity, no nonce.
+  identityPoll,
+}
+
+/// What a confirmation attempt concluded.
+enum _ConfirmOutcome {
+  /// Linked and finalized — [AlexaConnectionService.status] is authoritative as of now.
+  finalized,
+
+  /// The server hasn't seen the link yet; the attempt is kept for the next resume.
+  stillPending,
+
+  /// A terminal answer that is not a success (failed / abandoned / reconciliation).
+  terminal,
+
+  /// Nothing to confirm: no attempt, a nonce that isn't ours, or a corrupt stored attempt.
+  noAttempt,
+
+  /// A transport failure — retry on the next resume.
+  transient,
+}
 
 /// Thrown by [AlexaConnectionService.designateVoiceList] / [stopUsingVoiceList] when the device
 /// has no Google identity — the calling page surfaces a "sign in first" message instead of
@@ -50,11 +163,27 @@ DrawerAlexaState drawerAlexaState(VoiceLinkStatus? status, String? listHousehold
   return DrawerAlexaState.otherList;
 }
 
-/// The single source of truth for Alexa connection state (research.md §7). Every view that shows
-/// Alexa state — each list drawer, `shopping_list_page`, `lists_home_page`, `settings_page` —
-/// listens to [status] rather than fetching independently, so two screens can never render
-/// different answers (SC-002). Also owns the connect journey: launching Amazon's App-to-App flow,
-/// the foreground resume-poll with a 1-hour window, and designation-on-success.
+/// The single source of truth for Alexa connection state (research.md §7) **and** the single owner
+/// of the connect-flow state machine.
+///
+/// Every view that shows Alexa state — each list drawer, `shopping_list_page`, `lists_home_page`,
+/// `settings_page` — listens to [status] rather than fetching independently, so two screens can
+/// never render different answers (SC-002).
+///
+/// The journey itself is a [ConnectFlowState] machine with three structural guarantees that four
+/// rounds of piecemeal patching failed to produce:
+///
+/// 1. **One writer.** No page (and no lifecycle callback) may assign [flow]; they call
+///    [beginConnect], [startConnect], [abandonFlow], [resolveReconciliation].
+/// 2. **One confirmation at a time.** The redirect, the foreground resume-poll and the fallback
+///    wizard's identity-poll all call the private `_confirm`, which coalesces onto a single
+///    in-flight future. A second trigger joins that future instead of issuing its own poll — which
+///    is what used to double-write the session token, double-fire the funnel, and then show a
+///    "didn't finish" screen over a successful connect when poll B hit the consumed nonce.
+/// 3. **One finalize, one set of analytics, one attempt-clear.** `_finalize` is guarded per journey
+///    *and* per nonce, so even a redelivered App Link cannot re-run it; the journey funnel events
+///    fire at most once each; and the pending attempt is written once in [startConnect] and cleared
+///    exactly once when a terminal state is reached.
 class AlexaConnectionService {
   AlexaConnectionService({
     required HouseholdRepository householdRepository,
@@ -80,12 +209,20 @@ class AlexaConnectionService {
   /// The one status every view derives from. Null until the first [refresh].
   final ValueNotifier<VoiceLinkStatus?> status = ValueNotifier<VoiceLinkStatus?>(null);
 
-  final ValueNotifier<ConnectFlowPhase> flowPhase = ValueNotifier<ConnectFlowPhase>(ConnectFlowPhase.idle);
+  final ValueNotifier<ConnectFlowStatus> _flow =
+      ValueNotifier<ConnectFlowStatus>(const ConnectFlowStatus(ConnectFlowState.idle));
 
-  /// True while an [AlexaConnectFlowPage] is mounted and observing [flowPhase] itself. `main.dart`
-  /// checks this before routing a terminal/reconciliation phase to a freshly pushed connect page —
-  /// after the OS kills the app mid-hop the original page is gone, so nothing else would surface
-  /// the reconciliation card (SC-005) or the success/failure outcome.
+  /// The connect journey's state. Exposed as a [ValueListenable], not a `ValueNotifier`, so
+  /// "the service is the only writer" is enforced by the type system rather than by review — the
+  /// direct page writes this redesign replaced are now un-writable (constitution Principle II).
+  /// Pages drive transitions through [beginConnect], [startConnect], [abandonFlow] and
+  /// [resolveReconciliation].
+  ValueListenable<ConnectFlowStatus> get flow => _flow;
+
+  /// True while an `AlexaConnectFlowPage` is mounted and rendering [flow] itself. `main.dart`
+  /// checks this before pushing a page of its own for a terminal state — after the OS kills the app
+  /// mid-hop the original page is gone, so nothing else would surface the reconciliation card
+  /// (SC-005) or the success/failure outcome.
   bool connectFlowVisible = false;
 
   /// `not_owner` when the last completed link could not auto-designate its originating list
@@ -98,34 +235,54 @@ class AlexaConnectionService {
   String? lastPreviousGoogleSubject;
 
   /// The identity the link actually completed as, when the server hard-rejected token issuance for
-  /// an identity mismatch (F012-3). Non-null ⇒ there is no session token for that account, so
-  /// [ReconciliationChoice.adoptNew] must re-run the connect flow rather than adopt a stored token.
+  /// an identity mismatch (F012-3). Non-null ⇒ no session token was minted for that account.
   String? lastCompletingEmail;
 
-  void _raiseReconciliationFromMismatch(LinkStatusResult result, PendingConnectAttempt? pending) {
-    lastIdentityChanged = true;
-    lastPreviousGoogleSubject =
-        result.previousGoogleSubject ?? pending?.initiatingGoogleSubject ?? _initiatingEmail;
-    lastCompletingEmail = result.completingEmail;
-    flowPhase.value = ConnectFlowPhase.reconciliation;
-    unawaited(_analytics.reconciliationShown());
-  }
-
-  /// The email the app was signed in as when the current attempt started, or null if anonymous.
-  /// Compared locally against the completing identity so a server bug cannot skip reconciliation.
-  String? _initiatingEmail;
-  ConnectEntryPoint _lastEntryPoint = ConnectEntryPoint.list;
-  String? _lastOriginatingListId;
-  String? _lastOriginatingListName;
+  /// True after a successful connect that left no voice list designated — the caller (a list
+  /// drawer, or Settings) prompts for one. Never set when designation was skipped because the user
+  /// doesn't own the originating list (FR-010): re-prompting there would try the same forbidden
+  /// designation again.
+  bool needsVoiceListPrompt = false;
 
   bool get hasPendingAttempt => _pendingCache != null;
   PendingConnectAttempt? _pendingCache;
 
+  // ── Journey bookkeeping ────────────────────────────────────────────────────
+
+  /// Journey-funnel events already recorded for the current attempt. FR-040 wants one event per
+  /// step per journey, not one per code path that happens to reach it.
+  final Set<String> _firedJourneyEvents = <String>{};
+
+  /// Nonces already finalized. Outlives a journey on purpose: Android can redeliver a verified App
+  /// Link (relaunch from recents, a duplicate intent) long after the attempt was consumed, and that
+  /// must not re-run `_finalize`. Bounded — only the recent few can plausibly be redelivered.
+  final List<String> _finalizedNonces = <String>[];
+  static const int _finalizedNonceMemory = 8;
+
+  /// Set the moment a journey finalizes, so a nonce-less identity-poll can't finalize twice either.
+  bool _journeyFinalized = false;
+
+  /// The single in-flight confirmation, if any (guarantee 2).
+  Future<_ConfirmOutcome>? _confirmInFlight;
+
+  /// The context the current journey started with, restored from the persisted attempt on a
+  /// cold resume so a reconciliation resolved after process death still relinks the right list as
+  /// the right identity.
+  ConnectEntryPoint _entryPoint = ConnectEntryPoint.list;
+  String? _originatingListId;
+  String? _originatingListName;
+
+  /// The email the app was signed in as when the current attempt started, or null if anonymous.
+  /// Compared locally against the completing identity so a server bug cannot skip reconciliation.
+  String? _initiatingIdentity;
+
   /// True once the hidden fallback wizard has been entered for the current journey — carried onto
-  /// the resulting `alexa_connect_completed` as `used_fallback` (FR — analytics).
+  /// the resulting `alexa_connect_completed` as `used_fallback`.
   bool _usedFallback = false;
 
   DateTime? _lastRefreshAt;
+
+  // ── Status (the single source of truth) ────────────────────────────────────
 
   /// Refreshes [status]. On a network failure the last-known value is retained and marked
   /// [VoiceLinkStatus.isStale]; it **never** flips to "not connected" (FR-028, spec 009 posture).
@@ -148,364 +305,11 @@ class AlexaConnectionService {
   /// Refreshes only if the last refresh was more than [minInterval] ago. Used by the app-foreground
   /// hook so a plain foregrounding doesn't hit the network every time, and — combined with
   /// awaiting [onAppResumed] first — so a stale parallel refresh can't overwrite a just-finalized
-  /// connect with the pre-link state (Workstream C race).
+  /// connect with the pre-link state.
   Future<void> maybeRefresh({Duration minInterval = const Duration(seconds: 5)}) async {
     final DateTime? last = _lastRefreshAt;
     if (last != null && DateTime.now().difference(last) < minInterval) return;
     await refresh();
-  }
-
-  /// Starts the primary App-to-App connect flow from [entryPoint], carrying the originating list
-  /// (null when launched from Settings). Returns the launch outcome so the caller can enter the
-  /// fallback wizard on a failure (FR-017) — this method never dead-ends.
-  Future<LaunchOutcome> startConnect({
-    required ConnectEntryPoint entryPoint,
-    String? originatingListId,
-    String? originatingListName,
-  }) async {
-    _usedFallback = false;
-    flowPhase.value = ConnectFlowPhase.inProgress;
-    await _analytics.connectStarted(
-      entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings,
-    );
-
-    final ConnectAttemptSecrets secrets = _link.mintSecrets();
-    final String deviceId = (await _household.read()).deviceId;
-    final String? email = status.value?.signedIn == true ? status.value?.email : _googleSignIn?.currentAccount?.email;
-    _initiatingEmail = email;
-    _lastEntryPoint = entryPoint;
-    _lastOriginatingListId = originatingListId;
-    _lastOriginatingListName = originatingListName;
-
-    final PendingConnectAttempt pending = PendingConnectAttempt(
-      nonce: secrets.nonce,
-      codeVerifier: secrets.codeVerifier,
-      entryPoint: entryPoint,
-      startedAt: DateTime.now(),
-      originatingListId: originatingListId,
-      originatingListName: originatingListName,
-      lastStage: ConnectStage.started,
-      // Persisted so identity-change reconciliation still works after the OS kills the app
-      // during the Alexa hop — the in-memory _initiatingEmail does not survive that (F3, FR-033).
-      initiatingGoogleSubject: email,
-    );
-
-    try {
-      await _household.createConnectAttempt(
-        nonce: secrets.nonce,
-        codeChallenge: secrets.codeChallenge,
-        deviceId: deviceId,
-        originatingListId: originatingListId,
-        originatingListName: originatingListName,
-        initiatingGoogleSubject: email,
-      );
-    } catch (_) {
-      flowPhase.value = ConnectFlowPhase.didntFinish;
-      await _analytics.connectFailed(ConnectStageParam.started, ConnectFailureReason.network);
-      return LaunchOutcome.launchFailed;
-    }
-
-    try {
-      await _store.writePendingAttempt(pending.copyWith(lastStage: ConnectStage.launched));
-    } catch (_) {
-      // A Keystore write failure here would orphan the link (server has the attempt, this device
-      // can't resume-poll it) — abort cleanly instead (F).
-      flowPhase.value = ConnectFlowPhase.didntFinish;
-      await _analytics.connectFailed(ConnectStageParam.launched, ConnectFailureReason.network);
-      return LaunchOutcome.launchFailed;
-    }
-    _pendingCache = pending;
-
-    final Uri url = _link.buildAuthorizeUrl(secrets, loginHint: email);
-    final LaunchOutcome outcome = await _link.launchAuthorize(url);
-    if (outcome == LaunchOutcome.launched) {
-      await _analytics.a2aLaunched();
-    } else {
-      _usedFallback = true;
-      await _analytics.fallbackShown(
-        outcome == LaunchOutcome.noAlexaApp ? FallbackReason.noAlexaApp : FallbackReason.launchFailed,
-      );
-    }
-    return outcome;
-  }
-
-  /// Call on `AppLifecycleState.resumed`. Polls `/link-status` by nonce while an attempt is
-  /// pending, resolves a completed link, and abandons the attempt once the 1-hour window elapses
-  /// (FR-013, SC-003). A no-op when no attempt is pending.
-  ///
-  /// Returns `true` when it resolved a completed link (and therefore already refreshed [status] via
-  /// [_finalize]); the caller must then NOT fire a second parallel [refresh], which could complete
-  /// later and clobber the just-finalized state (Workstream C).
-  Future<bool> onAppResumed() async {
-    PendingConnectAttempt? pending;
-    try {
-      pending = await _store.readPendingAttempt();
-    } catch (_) {
-      // A corrupt / old-schema stored value must not wedge every future resume (Workstream F).
-      await _clearPendingSafely();
-      flowPhase.value = ConnectFlowPhase.idle;
-      return false;
-    }
-    _pendingCache = pending;
-    if (pending == null) return false;
-
-    if (DateTime.now().difference(pending.startedAt) > _resumeWindow) {
-      await _clearPendingSafely();
-      flowPhase.value = ConnectFlowPhase.didntFinish;
-      await _analytics.connectAbandoned(_stageParam(pending.lastStage));
-      return false;
-    }
-
-    LinkStatusResult result;
-    try {
-      // The PKCE verifier is required on the resume-poll too (F1): the server rejects a
-      // nonce-only call. Only this device holds the verifier, so SC-003 is unaffected.
-      result = await _household.linkStatus(nonce: pending.nonce, codeVerifier: pending.codeVerifier);
-    } catch (_) {
-      return false; // transient — try again next resume
-    }
-
-    if (result.isLinked) {
-      await _finalize(result, pending, LinkConfirmedVia.resumePoll);
-      return true;
-    } else if (result.status == 'identity_mismatch') {
-      await _clearPendingSafely();
-      _raiseReconciliationFromMismatch(result, pending);
-      return false;
-    } else if (result.status == 'expired' || result.status == 'unknown') {
-      await _clearPendingSafely();
-      flowPhase.value = ConnectFlowPhase.didntFinish;
-      await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.expiredNonce);
-    } else if (result.status == 'invalid_grant' || result.status == 'error') {
-      // A corrupted stored verifier / mapped error must not re-fail every foreground for an hour —
-      // clear and route to didn't-finish, mirroring handleIncomingLink (F5).
-      await _clearPendingSafely();
-      flowPhase.value = ConnectFlowPhase.didntFinish;
-      await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.pkceMismatch);
-    }
-    // 'pending' — keep waiting for the next resume
-    return false;
-  }
-
-  Future<void> _clearPendingSafely() async {
-    try {
-      await _store.clearPendingAttempt();
-    } catch (_) {
-      /* best effort */
-    }
-    _pendingCache = null;
-  }
-
-  /// Handles the incoming App Link `https://{api-domain}/alexa/linked?code=…&state=…` — exchanges
-  /// via `/link-status` and updates the notifier (FR — redirect path).
-  Future<void> handleIncomingLink(Uri uri) async {
-    final String? code = uri.queryParameters['code'];
-    final String? state = uri.queryParameters['state'];
-    if (code == null || state == null) return;
-
-    PendingConnectAttempt? pending;
-    try {
-      pending = await _store.readPendingAttempt();
-    } catch (_) {
-      // Corrupt / old-schema stored value — clear it and reset rather than throwing on every
-      // redirect (F).
-      await _clearPendingSafely();
-      flowPhase.value = ConnectFlowPhase.idle;
-      return;
-    }
-    if (pending == null || pending.nonce != state) return;
-
-    LinkStatusResult result;
-    try {
-      result = await _household.linkStatus(nonce: state, code: code, codeVerifier: pending.codeVerifier);
-    } catch (_) {
-      await _analytics.a2aReturned(A2aResult.error);
-      return;
-    }
-    if (result.isLinked) {
-      await _analytics.a2aReturned(A2aResult.success);
-      await _finalize(result, pending, LinkConfirmedVia.redirect);
-      return;
-    }
-    await _analytics.a2aReturned(A2aResult.error);
-    if (result.status == 'identity_mismatch') {
-      await _clearPendingSafely();
-      _raiseReconciliationFromMismatch(result, pending);
-      return;
-    }
-    if (result.status == 'pending') return; // Amazon's token call may just be lagging — keep polling
-    // invalid_grant / expired / unknown / any other terminal failure: clear the attempt and route
-    // to didn't-finish (Retry/Help) rather than leaving flowPhase stuck at inProgress forever (F).
-    await _clearPendingSafely();
-    flowPhase.value = ConnectFlowPhase.didntFinish;
-    await _analytics.connectFailed(
-      ConnectStageParam.confirming,
-      result.status == 'invalid_grant' ? ConnectFailureReason.pkceMismatch : ConnectFailureReason.expiredNonce,
-    );
-  }
-
-  Future<void> _finalize(LinkStatusResult result, PendingConnectAttempt pending, LinkConfirmedVia via) async {
-    if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
-      await _store.writeSessionToken(result.sessionToken!);
-    }
-    // A Keystore failure clearing the attempt must not throw out of _finalize after the session
-    // token was written — that would skip the success phase + connectCompleted analytics (F7).
-    await _clearPendingSafely();
-
-    lastDesignationSkipped = result.designationSkipped;
-    lastIdentityChanged = result.identityChanged;
-    lastPreviousGoogleSubject = result.previousGoogleSubject;
-
-    await _analytics.linkConfirmed(via);
-    if (result.voiceListSet == 'auto') {
-      await _analytics.voiceListSet(VoiceListMode.auto);
-    }
-
-    await refresh();
-
-    final AnalyticsEntryPoint entryPoint =
-        pending.entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings;
-
-    // Compared both ways (research.md §8): the server reports it, and the client also checks
-    // locally so a server bug cannot silently skip reconciliation (FR-034, SC-005).
-    final String? completingEmail = result.voiceLinkStatus?.email ?? status.value?.email;
-    // Read the initiating identity from the persisted attempt, not just in-memory _initiatingEmail,
-    // so a cold-resume after process death still reconciles (F3).
-    final String? initiatingIdentity = pending.initiatingGoogleSubject ?? _initiatingEmail;
-    // Compare case-insensitively to match the server's OrdinalIgnoreCase (F): a casing-only
-    // difference must not raise a spurious reconciliation card. Both sides must be non-empty.
-    final bool localMismatch = initiatingIdentity != null &&
-        completingEmail != null &&
-        initiatingIdentity.isNotEmpty &&
-        completingEmail.isNotEmpty &&
-        initiatingIdentity.toLowerCase() != completingEmail.toLowerCase();
-
-    if (result.identityChanged || localMismatch) {
-      lastIdentityChanged = true;
-      lastPreviousGoogleSubject =
-          result.previousGoogleSubject ?? pending.initiatingGoogleSubject ?? _initiatingEmail;
-      flowPhase.value = ConnectFlowPhase.reconciliation;
-      await _analytics.reconciliationShown();
-      return;
-    }
-
-    flowPhase.value = ConnectFlowPhase.success;
-    await _analytics.connectCompleted(entryPoint, usedFallback: _usedFallback);
-  }
-
-  /// Resolves the reconciliation card (US5). [ReconciliationChoice.adoptNew] keeps the session
-  /// token minted for the returned identity (already stored) and completes; [relinkCurrent]
-  /// discards it and restarts the flow with `login_hint` = the original identity, retaining no
-  /// link for this device.
-  Future<void> resolveReconciliation(ReconciliationChoice choice) async {
-    await _analytics.reconciliationResolved(choice);
-    lastIdentityChanged = false;
-
-    // The server hard-rejected token issuance (F012-3) — there is no stored session to adopt, so
-    // even adoptNew must re-run the connect flow (the user picks the account in Amazon/Google's UI).
-    final bool noStoredSession = lastCompletingEmail != null;
-    lastCompletingEmail = null;
-
-    if (choice == ReconciliationChoice.adoptNew && !noStoredSession) {
-      await refresh();
-      flowPhase.value = ConnectFlowPhase.success;
-      await _analytics.connectCompleted(
-        _lastEntryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings,
-        usedFallback: _usedFallback,
-      );
-      return;
-    }
-
-    // relinkCurrent: discard the returned identity's token and start over as the original account.
-    await _store.clearSessionToken();
-    status.value = null;
-    await startConnect(
-      entryPoint: _lastEntryPoint,
-      originatingListId: _lastOriginatingListId,
-      originatingListName: _lastOriginatingListName,
-    );
-  }
-
-  /// True after [confirmViaIdentity] linked but left no voice list designated — the caller (a
-  /// list-drawer fallback) should prompt for one, since by-identity mode never auto-designates
-  /// (F-LOW3). Cleared on the next [beginConnect]/[refresh]-driven designation.
-  bool needsVoiceListPrompt = false;
-
-  /// The fallback wizard's "I've enabled it" check (research.md §6): poll `/link-status` **by
-  /// identity** (the wizard has a Google identity but never had a nonce). Unlike the primary flow,
-  /// the server's by-identity mode runs with `applyDesignation: false` and no originating list, so
-  /// **no auto-designation happens** (F-LOW3) — a link made this way lands in `noListChosen`. The
-  /// caller re-prompts for a voice list ([needsVoiceListPrompt]); Settings already does this via
-  /// `_connectFromSettings`. Returns whether the link is now present.
-  Future<bool> confirmViaIdentity({required ConnectEntryPoint entryPoint}) async {
-    final String idToken = await _idTokenOrEmpty();
-    if (idToken.isEmpty) return false;
-
-    LinkStatusResult result;
-    try {
-      result = await _household.linkStatus(googleIdToken: idToken);
-    } catch (_) {
-      return false;
-    }
-    if (!result.isLinked) {
-      await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.notLinked);
-      return false;
-    }
-
-    if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
-      await _store.writeSessionToken(result.sessionToken!);
-    }
-    // The primary A2A launch may have failed and left a PendingConnectAttempt; linking via the
-    // fallback wizard here must clear it, or onAppResumed polls a never-bound nonce forever and
-    // eventually fires a false connectAbandoned over an actually-connected user (F4).
-    await _clearPendingSafely();
-    lastDesignationSkipped = result.designationSkipped;
-    lastIdentityChanged = result.identityChanged;
-    lastPreviousGoogleSubject = result.previousGoogleSubject;
-    _usedFallback = true;
-
-    await _analytics.linkConfirmed(LinkConfirmedVia.identityPoll);
-    if (result.voiceListSet == 'auto') {
-      await _analytics.voiceListSet(VoiceListMode.auto);
-    }
-    await refresh();
-
-    // A completing identity different from the one that started the fallback still routes to
-    // reconciliation, never a silent switch (F, FR-033/034) — mirrors _finalize.
-    if (result.identityChanged) {
-      lastIdentityChanged = true;
-      lastPreviousGoogleSubject = result.previousGoogleSubject ?? _initiatingEmail;
-      flowPhase.value = ConnectFlowPhase.reconciliation;
-      await _analytics.reconciliationShown();
-      return true;
-    }
-
-    needsVoiceListPrompt = status.value?.designatedHouseholdId == null;
-
-    flowPhase.value = ConnectFlowPhase.success;
-    await _analytics.connectCompleted(
-      entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings,
-      usedFallback: true,
-    );
-    return true;
-  }
-
-  /// Enters the guided connect journey from [entryPoint] (constitution II: pages bind only and no
-  /// longer poke `flowPhase.value` directly — Workstream E). The page then navigates to
-  /// [AlexaConnectFlowPage]; its Continue button calls [startConnect].
-  void beginConnect({
-    required ConnectEntryPoint entryPoint,
-    String? originatingListId,
-    String? originatingListName,
-  }) {
-    _lastEntryPoint = entryPoint;
-    _lastOriginatingListId = originatingListId;
-    _lastOriginatingListName = originatingListName;
-    needsVoiceListPrompt = false;
-    lastCompletingEmail = null;
-    // Defensive: a stale attempt from a prior abandoned run must not linger into a fresh journey (F4).
-    unawaited(_clearPendingSafely());
-    flowPhase.value = ConnectFlowPhase.intro;
   }
 
   /// Resets [status] to a clean signed-out [VoiceLinkStatus] after the account has signed out.
@@ -523,11 +327,480 @@ class AlexaConnectionService {
     );
   }
 
+  // ── Journey entry points (the only public writers of [flow]) ───────────────
+
+  /// Enters the guided connect journey from [entryPoint], resetting any previous outcome. The page
+  /// then navigates to the connect flow page, whose Continue button calls [startConnect].
+  void beginConnect({
+    required ConnectEntryPoint entryPoint,
+    String? originatingListId,
+    String? originatingListName,
+  }) {
+    _entryPoint = entryPoint;
+    _originatingListId = originatingListId;
+    _originatingListName = originatingListName;
+    _resetJourney();
+    _setState(ConnectFlowState.idle);
+  }
+
+  /// Starts (or retries) the primary App-to-App connect flow, carrying the originating list (null
+  /// when launched from Settings). Returns the launch outcome so the caller can enter the fallback
+  /// wizard on a failure (FR-017) — this method never throws and never dead-ends.
+  Future<LaunchOutcome> startConnect({
+    required ConnectEntryPoint entryPoint,
+    String? originatingListId,
+    String? originatingListName,
+  }) =>
+      _startConnect(
+        entryPoint: entryPoint,
+        originatingListId: originatingListId,
+        originatingListName: originatingListName,
+      );
+
+  Future<LaunchOutcome> _startConnect({
+    required ConnectEntryPoint entryPoint,
+    String? originatingListId,
+    String? originatingListName,
+    String? identityOverride,
+  }) async {
+    _entryPoint = entryPoint;
+    _originatingListId = originatingListId;
+    _originatingListName = originatingListName;
+    _resetJourney();
+    _setState(ConnectFlowState.starting);
+    await _analytics.connectStarted(_analyticsEntryPoint);
+
+    final ConnectAttemptSecrets secrets;
+    final String deviceId;
+    try {
+      secrets = _link.mintSecrets();
+      deviceId = (await _household.read()).deviceId;
+    } catch (_) {
+      await _toTerminal(ConnectFlowState.failed,
+          reason: ConnectFailureReason.network, stage: ConnectStageParam.started);
+      return LaunchOutcome.launchFailed;
+    }
+
+    // `identityOverride` is the reconciliation relink path: restart as the account the user
+    // *started* as, not as the one the mismatched link completed as.
+    final String? email = identityOverride ??
+        (status.value?.signedIn == true ? status.value?.email : _googleSignIn?.currentAccount?.email);
+    _initiatingIdentity = email;
+
+    final PendingConnectAttempt pending = PendingConnectAttempt(
+      nonce: secrets.nonce,
+      codeVerifier: secrets.codeVerifier,
+      entryPoint: entryPoint,
+      startedAt: DateTime.now(),
+      originatingListId: originatingListId,
+      originatingListName: originatingListName,
+      lastStage: ConnectStage.launched,
+      // Persisted so identity-change reconciliation still works after the OS kills the app
+      // during the Alexa hop — the in-memory _initiatingIdentity does not survive that (FR-033).
+      initiatingGoogleSubject: email,
+    );
+
+    try {
+      await _household.createConnectAttempt(
+        nonce: secrets.nonce,
+        codeChallenge: secrets.codeChallenge,
+        deviceId: deviceId,
+        originatingListId: originatingListId,
+        originatingListName: originatingListName,
+        initiatingGoogleSubject: email,
+      );
+    } catch (_) {
+      await _toTerminal(ConnectFlowState.failed,
+          reason: ConnectFailureReason.network, stage: ConnectStageParam.started);
+      return LaunchOutcome.launchFailed;
+    }
+
+    try {
+      // The one and only write of the pending attempt. Overwriting any previous one here is
+      // deliberate — it replaces speculative clearing elsewhere, which used to race this write.
+      await _store.writePendingAttempt(pending);
+    } catch (_) {
+      // A Keystore write failure would orphan the link (the server has the attempt, this device
+      // can't resume-poll it) — abort cleanly instead.
+      await _toTerminal(ConnectFlowState.failed,
+          reason: ConnectFailureReason.network, stage: ConnectStageParam.launched);
+      return LaunchOutcome.launchFailed;
+    }
+    _pendingCache = pending;
+
+    final LaunchOutcome outcome =
+        await _link.launchAuthorize(_link.buildAuthorizeUrl(secrets, loginHint: email));
+    if (outcome == LaunchOutcome.launched) {
+      await _analytics.a2aLaunched();
+    } else {
+      // Not a failure: the hidden fallback wizard takes over and confirms by identity, which is
+      // still an awaited return (FR-017 — never a dead end).
+      _usedFallback = true;
+      await _analytics.fallbackShown(
+        outcome == LaunchOutcome.noAlexaApp ? FallbackReason.noAlexaApp : FallbackReason.launchFailed,
+      );
+    }
+    _setState(ConnectFlowState.awaitingReturn);
+    return outcome;
+  }
+
+  /// The user gave up — backed out of the fallback wizard, or dismissed the flow before it
+  /// resolved. Terminal, idempotent, and a no-op once the journey already reached a terminal state
+  /// (so it can never undo a success that landed while the page was closing).
+  Future<void> abandonFlow() async {
+    if (flow.value.isTerminal || flow.value.state == ConnectFlowState.idle) return;
+    await _toTerminal(ConnectFlowState.abandoned, pending: _pendingCache);
+  }
+
+  // ── The three confirmation triggers ────────────────────────────────────────
+
+  /// Handles the incoming App Link `https://{api-domain}/alexa/linked?code=…&state=…`.
+  ///
+  /// Returns whether the service **took ownership of resolving status** — i.e. it confirmed the
+  /// link and already refreshed [status]. Returning `false` (no `code`/`state`, no stored attempt,
+  /// a nonce that isn't ours, a corrupt stored attempt, or any non-success outcome) tells the
+  /// caller its own authoritative `refresh()` must still run. Conflating "the URI matched" with
+  /// "I resolved it" is what used to leave an already-linked user stuck on "not connected ·
+  /// couldn't refresh" for the whole session.
+  Future<bool> handleIncomingLink(Uri uri) async {
+    final String? code = uri.queryParameters['code'];
+    final String? state = uri.queryParameters['state'];
+    if (code == null || state == null) return false;
+    // A redelivered link for a nonce we already finalized: nothing to do, and status is current.
+    if (_finalizedNonces.contains(state)) return true;
+
+    final _ConfirmOutcome outcome =
+        await _confirm(source: _ConfirmSource.redirect, code: code, expectedNonce: state);
+    return outcome == _ConfirmOutcome.finalized;
+  }
+
+  /// Call on `AppLifecycleState.resumed`. Polls `/link-status` by nonce while an attempt is
+  /// pending, resolves a completed link, and abandons the attempt once the 1-hour window elapses
+  /// (FR-013, SC-003). A no-op when no attempt is pending.
+  ///
+  /// Returns `true` when it resolved a completed link (and therefore already refreshed [status]);
+  /// the caller must then NOT fire a second parallel [refresh], which could complete later and
+  /// clobber the just-finalized state.
+  Future<bool> onAppResumed() async {
+    final _ConfirmOutcome outcome = await _confirm(source: _ConfirmSource.resumePoll);
+    return outcome == _ConfirmOutcome.finalized;
+  }
+
+  /// The fallback wizard's "I've enabled it" check (research.md §6): poll `/link-status` **by
+  /// identity** (the wizard has a Google identity but never had a nonce). The server's by-identity
+  /// mode runs with `applyDesignation: false`, so a link made this way lands in `noListChosen` and
+  /// the caller re-prompts for a voice list ([needsVoiceListPrompt]). Returns whether the link is
+  /// now present.
+  Future<bool> confirmViaIdentity({required ConnectEntryPoint entryPoint}) async {
+    _entryPoint = entryPoint;
+    _usedFallback = true;
+    final _ConfirmOutcome outcome = await _confirm(source: _ConfirmSource.identityPoll);
+    return outcome == _ConfirmOutcome.finalized;
+  }
+
+  // ── One guarded confirmation path ──────────────────────────────────────────
+
+  /// Coalescing guard (guarantee 2). A caller arriving while a confirmation is already running
+  /// awaits that same future and issues no poll of its own — so the redirect and the resume-poll
+  /// racing each other produce exactly one `/link-status/poll` call and one finalize.
+  ///
+  /// A coalesced caller's own `code` is dropped, which is harmless: the server treats `code` only
+  /// as a non-authoritative hint for labelling `via` (see `LinkStatusController.Poll`).
+  Future<_ConfirmOutcome> _confirm({
+    required _ConfirmSource source,
+    String? code,
+    String? expectedNonce,
+  }) async {
+    final Future<_ConfirmOutcome>? inFlight = _confirmInFlight;
+    if (inFlight != null) return inFlight;
+
+    final Future<_ConfirmOutcome> run = source == _ConfirmSource.identityPoll
+        ? _runIdentityConfirm()
+        : _runNonceConfirm(code: code, expectedNonce: expectedNonce);
+    _confirmInFlight = run;
+    try {
+      return await run;
+    } finally {
+      _confirmInFlight = null;
+    }
+  }
+
+  /// Never throws — every failure maps to an outcome, so a caller can't be left hanging and the
+  /// coalesced awaiters all observe the same answer.
+  Future<_ConfirmOutcome> _runNonceConfirm({String? code, String? expectedNonce}) async {
+    PendingConnectAttempt? pending;
+    try {
+      pending = await _store.readPendingAttempt();
+    } catch (_) {
+      // A corrupt / old-schema stored value must not wedge every future resume, and must not be
+      // mistaken for "I resolved this" — clear it and reset.
+      await _clearPendingSafely();
+      _setState(ConnectFlowState.idle);
+      return _ConfirmOutcome.noAttempt;
+    }
+    _pendingCache = pending;
+    if (pending == null) return _ConfirmOutcome.noAttempt;
+    if (expectedNonce != null && pending.nonce != expectedNonce) return _ConfirmOutcome.noAttempt;
+    if (_finalizedNonces.contains(pending.nonce)) return _ConfirmOutcome.finalized;
+
+    // Restore the journey context from the persisted attempt: after process death this is the only
+    // record of which list started the flow and as whom, and a reconciliation resolved now must
+    // relink the right list as the right identity.
+    _entryPoint = pending.entryPoint;
+    _originatingListId ??= pending.originatingListId;
+    _originatingListName ??= pending.originatingListName;
+    _initiatingIdentity ??= pending.initiatingGoogleSubject;
+
+    if (DateTime.now().difference(pending.startedAt) > _resumeWindow) {
+      await _toTerminal(ConnectFlowState.abandoned, pending: pending);
+      return _ConfirmOutcome.terminal;
+    }
+
+    _setState(ConnectFlowState.confirming);
+
+    LinkStatusResult result;
+    try {
+      // The PKCE verifier is required on the resume-poll too (F1): the server rejects a
+      // nonce-only call. Only this device holds the verifier, so SC-003 is unaffected.
+      result = await _household.linkStatus(
+        nonce: pending.nonce,
+        code: code,
+        codeVerifier: pending.codeVerifier,
+      );
+    } catch (_) {
+      if (code != null) await _fireOnce('a2a_returned', () => _analytics.a2aReturned(A2aResult.error));
+      _setState(ConnectFlowState.awaitingReturn); // transient — try again next resume
+      return _ConfirmOutcome.transient;
+    }
+
+    if (result.isLinked) {
+      if (code != null) await _fireOnce('a2a_returned', () => _analytics.a2aReturned(A2aResult.success));
+      await _finalize(result, pending,
+          code != null ? LinkConfirmedVia.redirect : LinkConfirmedVia.resumePoll);
+      return _ConfirmOutcome.finalized;
+    }
+
+    if (result.status == 'pending') {
+      // Amazon's token call may just be lagging — keep the attempt and wait.
+      _setState(ConnectFlowState.awaitingReturn);
+      return _ConfirmOutcome.stillPending;
+    }
+
+    if (code != null) await _fireOnce('a2a_returned', () => _analytics.a2aReturned(A2aResult.error));
+
+    if (result.status == 'identity_mismatch') {
+      await _raiseReconciliation(result, pending);
+      return _ConfirmOutcome.terminal;
+    }
+
+    await _toTerminal(
+      ConnectFlowState.failed,
+      reason: result.status == 'invalid_grant'
+          ? ConnectFailureReason.pkceMismatch
+          : result.status == 'error'
+              ? ConnectFailureReason.serverError
+              : ConnectFailureReason.expiredNonce,
+      stage: ConnectStageParam.confirming,
+      pending: pending,
+    );
+    return _ConfirmOutcome.terminal;
+  }
+
+  Future<_ConfirmOutcome> _runIdentityConfirm() async {
+    final String idToken = await _idTokenOrEmpty();
+    if (idToken.isEmpty) return _ConfirmOutcome.noAttempt;
+
+    LinkStatusResult result;
+    try {
+      result = await _household.linkStatus(googleIdToken: idToken);
+    } catch (_) {
+      return _ConfirmOutcome.transient;
+    }
+    if (!result.isLinked) {
+      await _fireOnce('connect_failed',
+          () => _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.notLinked));
+      return _ConfirmOutcome.stillPending;
+    }
+
+    // The by-identity path has no nonce; `_journeyFinalized` is what keeps it single-shot. The
+    // pending attempt (if the primary launch left one) is cleared inside `_finalize`, or
+    // `onAppResumed` would poll a never-bound nonce for an hour and then fire a false
+    // `connect_abandoned` over an actually-connected user.
+    await _finalize(result, _pendingCache, LinkConfirmedVia.identityPoll);
+    return _journeyFinalizedSucceeded ? _ConfirmOutcome.finalized : _ConfirmOutcome.terminal;
+  }
+
+  bool get _journeyFinalizedSucceeded => flow.value.state == ConnectFlowState.succeeded;
+
+  // ── Terminal transitions ───────────────────────────────────────────────────
+
+  /// Finalizes a confirmed link. Runs **at most once per journey** and at most once per nonce
+  /// (guarantee 3): a coalesced second caller, a redelivered App Link, or a fallback confirmation
+  /// arriving after the redirect already landed all fall out here without touching anything.
+  Future<void> _finalize(LinkStatusResult result, PendingConnectAttempt? pending, LinkConfirmedVia via) async {
+    final String? nonce = pending?.nonce;
+    if (_journeyFinalized || (nonce != null && _finalizedNonces.contains(nonce))) return;
+    _journeyFinalized = true;
+    if (nonce != null) _rememberFinalizedNonce(nonce);
+
+    if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
+      await _store.writeSessionToken(result.sessionToken!);
+    }
+    // A Keystore failure clearing the attempt must not throw out of _finalize after the session
+    // token was written — that would skip the terminal state and the completion analytics.
+    await _clearPendingSafely();
+
+    lastDesignationSkipped = result.designationSkipped;
+    lastIdentityChanged = result.identityChanged;
+    lastPreviousGoogleSubject = result.previousGoogleSubject;
+    lastCompletingEmail = null;
+
+    await _fireOnce('link_confirmed', () => _analytics.linkConfirmed(via));
+    await refresh();
+
+    // Compared both ways (research.md §8): the server reports it, and the client also checks
+    // locally so a server bug cannot silently skip reconciliation (FR-034, SC-005).
+    final String? completingEmail = result.voiceLinkStatus?.email ?? status.value?.email;
+    final String? initiating = pending?.initiatingGoogleSubject ?? _initiatingIdentity;
+    // Compared case-insensitively to match the server's OrdinalIgnoreCase: a casing-only
+    // difference must not raise a spurious reconciliation card. Both sides must be non-empty.
+    final bool localMismatch = initiating != null &&
+        completingEmail != null &&
+        initiating.isNotEmpty &&
+        completingEmail.isNotEmpty &&
+        initiating.toLowerCase() != completingEmail.toLowerCase();
+
+    if (result.identityChanged || localMismatch) {
+      await _raiseReconciliation(result, pending);
+      return;
+    }
+
+    await _applyDesignation(result, pending);
+
+    needsVoiceListPrompt =
+        lastDesignationSkipped == null && status.value?.designatedHouseholdId == null;
+
+    _setState(ConnectFlowState.succeeded);
+    await _fireOnce(
+      'connect_completed',
+      () => _analytics.connectCompleted(_analyticsEntryPoint, usedFallback: _usedFallback),
+    );
+  }
+
+  /// PART 3: the server cannot seed a household for a **local-only** originating list — it has no
+  /// copy of that list's Items or Categories. Rather than creating an empty household that the
+  /// local list would never learn about (leaving Alexa writing into an invisible list), the server
+  /// answers `voiceListSet: "pending_local"` and the client completes designation through the
+  /// existing seeding path, which uploads the Items/Categories *and* records the returned household
+  /// id on the local list.
+  Future<void> _applyDesignation(LinkStatusResult result, PendingConnectAttempt? pending) async {
+    final String? listId = pending?.originatingListId ?? _originatingListId;
+    if (result.voiceListSet == 'pending_local' && listId != null) {
+      try {
+        await _designate(listId);
+        await _fireOnce('voice_list_set', () => _analytics.voiceListSet(VoiceListMode.auto));
+        return;
+      } catch (e) {
+        // Never fail the connect over this — the user is linked; they just pick a list next.
+        debugPrint('[AlexaConnectionService] local-list designation failed: $e');
+        return;
+      }
+    }
+    if (result.voiceListSet == 'auto') {
+      await _fireOnce('voice_list_set', () => _analytics.voiceListSet(VoiceListMode.auto));
+    }
+  }
+
+  Future<void> _raiseReconciliation(LinkStatusResult result, PendingConnectAttempt? pending) async {
+    await _clearPendingSafely();
+    lastIdentityChanged = true;
+    lastPreviousGoogleSubject =
+        result.previousGoogleSubject ?? pending?.initiatingGoogleSubject ?? _initiatingIdentity;
+    lastCompletingEmail = result.completingEmail;
+    _setState(ConnectFlowState.needsReconciliation);
+    await _fireOnce('reconciliation_shown', () => _analytics.reconciliationShown());
+  }
+
+  /// The one place a journey ends in anything but success: clears the pending attempt exactly once
+  /// and emits the matching terminal event at most once. A no-op if the journey already ended.
+  Future<void> _toTerminal(
+    ConnectFlowState state, {
+    ConnectFailureReason? reason,
+    ConnectStageParam stage = ConnectStageParam.confirming,
+    PendingConnectAttempt? pending,
+  }) async {
+    if (flow.value.isTerminal) return;
+    await _clearPendingSafely();
+    _setState(state, reason: reason);
+    switch (state) {
+      case ConnectFlowState.failed:
+        await _fireOnce('connect_failed',
+            () => _analytics.connectFailed(stage, reason ?? ConnectFailureReason.serverError));
+      case ConnectFlowState.abandoned:
+        await _fireOnce('connect_abandoned',
+            () => _analytics.connectAbandoned(_stageParam(pending?.lastStage ?? ConnectStage.started)));
+      default:
+        break;
+    }
+  }
+
+  /// Resolves the reconciliation card (US5).
+  ///
+  /// [ReconciliationChoice.adoptNew] **adopts** in both mismatch shapes: after a soft mismatch the
+  /// session token minted for the returned identity is already stored and simply kept; after the
+  /// server's hard `409 identity_mismatch` no token was minted, so any token still held for the
+  /// *previous* identity is discarded — the device then acts as the adopted account through its
+  /// Google identity and re-authenticates on its next server call. Either way it never silently
+  /// restarts the connect flow, which used to lose the entry point and the originating list.
+  ///
+  /// [ReconciliationChoice.relinkCurrent] discards the returned identity's session and restarts the
+  /// flow with `login_hint` = the identity the user *started* as.
+  Future<void> resolveReconciliation(ReconciliationChoice choice) async {
+    await _analytics.reconciliationResolved(choice);
+    final bool hardRejected = lastCompletingEmail != null;
+    final String? previousIdentity = lastPreviousGoogleSubject;
+    lastIdentityChanged = false;
+    lastCompletingEmail = null;
+
+    if (choice == ReconciliationChoice.adoptNew) {
+      if (hardRejected) {
+        // The stored session (if any) belongs to the identity the user is walking away from.
+        await _store.clearSessionToken();
+      }
+      await refresh();
+      needsVoiceListPrompt =
+          lastDesignationSkipped == null && status.value?.designatedHouseholdId == null;
+      _setState(ConnectFlowState.succeeded);
+      await _fireOnce(
+        'connect_completed',
+        () => _analytics.connectCompleted(_analyticsEntryPoint, usedFallback: _usedFallback),
+      );
+      return;
+    }
+
+    await _store.clearSessionToken();
+    status.value = null;
+    await _startConnect(
+      entryPoint: _entryPoint,
+      originatingListId: _originatingListId,
+      originatingListName: _originatingListName,
+      identityOverride: previousIdentity,
+    );
+  }
+
+  // ── Voice-list designation (service-owned orchestration, Workstream E) ─────
+
   /// Owns the designate-this-list orchestration that was triplicated across the list pages and
-  /// Settings (Workstream E): id-token guard → repo call → refresh → analytics. Throws
-  /// [AlexaNotSignedInException] when there is no Google identity, and rethrows repo failures — the
+  /// Settings: id-token guard → repo call → refresh → analytics. Throws
+  /// [AlexaNotSignedInException] when there is no identity at all, and rethrows repo failures — the
   /// calling page shows the snackbar. Returns the (possibly newly created) household id.
   Future<String> designateVoiceList(String listId, {required AnalyticsEntryPoint from}) async {
+    final String householdId = await _designate(listId);
+    await _analytics.voiceListChanged(from);
+    return householdId;
+  }
+
+  Future<String> _designate(String listId) async {
     final String idToken = await _idTokenOrEmpty();
     // A user who connected via the primary A2A redirect flow has a session token but never signed
     // into google_sign_in — the repo authenticates that call on the bearer, so only block when
@@ -537,12 +810,10 @@ class AlexaConnectionService {
     }
     final String householdId = await _household.designateVoiceList(idToken, listId);
     await refresh();
-    await _analytics.voiceListChanged(from);
     return householdId;
   }
 
-  /// Owns the stop-using-a-voice-list orchestration (Workstream E). Same contract as
-  /// [designateVoiceList].
+  /// Owns the stop-using-a-voice-list orchestration. Same contract as [designateVoiceList].
   Future<void> stopUsingVoiceList({required AnalyticsEntryPoint from}) async {
     final String idToken = await _idTokenOrEmpty();
     if (idToken.isEmpty && (await _store.readSessionToken()) == null) {
@@ -552,6 +823,8 @@ class AlexaConnectionService {
     await refresh();
     await _analytics.voiceListChanged(from);
   }
+
+  // ── Fallback wizard helpers ────────────────────────────────────────────────
 
   /// Deep-links to the public skill-store listing from the fallback wizard (research.md §6).
   Future<LaunchOutcome> launchSkillStore() => _link.launchSkillStore();
@@ -566,6 +839,45 @@ class AlexaConnectionService {
     return true;
   }
 
+  // ── Internals ──────────────────────────────────────────────────────────────
+
+  void _setState(ConnectFlowState state, {ConnectFailureReason? reason}) {
+    _flow.value = ConnectFlowStatus(state, failureReason: reason);
+  }
+
+  void _resetJourney() {
+    _firedJourneyEvents.clear();
+    _journeyFinalized = false;
+    _usedFallback = false;
+    needsVoiceListPrompt = false;
+    lastCompletingEmail = null;
+    lastIdentityChanged = false;
+    lastDesignationSkipped = null;
+  }
+
+  void _rememberFinalizedNonce(String nonce) {
+    _finalizedNonces.add(nonce);
+    if (_finalizedNonces.length > _finalizedNonceMemory) _finalizedNonces.removeAt(0);
+  }
+
+  /// Records a journey-funnel event at most once per journey (FR-040).
+  Future<void> _fireOnce(String key, Future<void> Function() emit) async {
+    if (!_firedJourneyEvents.add(key)) return;
+    await emit();
+  }
+
+  Future<void> _clearPendingSafely() async {
+    try {
+      await _store.clearPendingAttempt();
+    } catch (_) {
+      /* best effort */
+    }
+    _pendingCache = null;
+  }
+
+  AnalyticsEntryPoint get _analyticsEntryPoint =>
+      _entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings;
+
   ConnectStageParam _stageParam(ConnectStage stage) => switch (stage) {
         ConnectStage.started => ConnectStageParam.started,
         ConnectStage.intro => ConnectStageParam.intro,
@@ -579,6 +891,6 @@ class AlexaConnectionService {
 
   void dispose() {
     status.dispose();
-    flowPhase.dispose();
+    _flow.dispose();
   }
 }
