@@ -49,20 +49,51 @@ Future<FirebaseAnalyticsObserver?> _initFirebase(AppServices services) async {
 
 /// Root widget: dark Material theme + a single `Navigator` stack rooted at
 /// Lists Home (FR-014), replacing the old fixed 3-tab bottom navigation.
-class FoodManagerApp extends StatelessWidget {
+class FoodManagerApp extends StatefulWidget {
   const FoodManagerApp({required this.services, this.analyticsObserver, super.key});
 
   final AppServices services;
   final FirebaseAnalyticsObserver? analyticsObserver;
 
   @override
+  State<FoodManagerApp> createState() => _FoodManagerAppState();
+}
+
+class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // First read of the single source of truth (research.md §7).
+    unawaited(widget.services.alexaConnectionService.refresh());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // The resume-poll is the SC-003 guarantee — a killed Alexa app or a dropped
+      // deep link still resolves within 30s of the app next becoming active.
+      unawaited(widget.services.alexaConnectionService.onAppResumed());
+      unawaited(widget.services.alexaConnectionService.refresh());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final AppServices services = widget.services;
+    final FirebaseAnalyticsObserver? analyticsObserver = widget.analyticsObserver;
     return MaterialApp(
       title: 'FoodManager',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       navigatorObservers: <NavigatorObserver>[
-        if (analyticsObserver != null) analyticsObserver!,
+        if (analyticsObserver != null) analyticsObserver,
       ],
       home: ListsHomePage(services: services),
     );

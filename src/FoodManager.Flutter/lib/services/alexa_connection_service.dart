@@ -173,13 +173,18 @@ class AlexaConnectionService {
     try {
       result = await _household.linkStatus(nonce: state, code: code, codeVerifier: pending.codeVerifier);
     } catch (_) {
+      await _analytics.a2aReturned(A2aResult.error);
       return;
     }
     if (result.isLinked) {
+      await _analytics.a2aReturned(A2aResult.success);
       await _finalize(result, pending, LinkConfirmedVia.redirect);
     } else if (result.status == 'invalid_grant') {
+      await _analytics.a2aReturned(A2aResult.error);
       flowPhase.value = ConnectFlowPhase.didntFinish;
       await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.pkceMismatch);
+    } else {
+      await _analytics.a2aReturned(A2aResult.error);
     }
   }
 
