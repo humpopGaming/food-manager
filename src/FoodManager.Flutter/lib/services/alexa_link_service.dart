@@ -10,15 +10,11 @@ import 'api_config.dart';
 /// launcher instead of driving real `ACTION_VIEW` intents (same injectable-seam
 /// shape as `GoogleAuthClient`).
 abstract class UrlLauncher {
-  Future<bool> canLaunch(Uri url);
   Future<bool> launch(Uri url);
 }
 
 class _RealUrlLauncher implements UrlLauncher {
   const _RealUrlLauncher();
-
-  @override
-  Future<bool> canLaunch(Uri url) => canLaunchUrl(url);
 
   @override
   Future<bool> launch(Uri url) => launchUrl(url, mode: LaunchMode.externalApplication);
@@ -94,14 +90,16 @@ class AlexaLinkService {
     });
   }
 
-  /// Checks the hand-off can start, then launches it. A `canLaunchUrl == false` result or a launch
-  /// exception both mean "primary path unavailable" — signalled by the return value rather than
-  /// thrown, so the flow never dead-ends (FR-017).
+  /// Launches the hand-off. Deliberately **does not** pre-gate on `canLaunchUrl`: under Android
+  /// 11+ package visibility that call answers `false` for an `https://` URL unless the manifest
+  /// declares a matching `<queries><intent>`, which silently forced every user onto the hidden
+  /// fallback wizard. The launch attempt itself is the only reliable signal — a `false` result
+  /// means nothing could handle the intent (`noAlexaApp`), a throw means the launch itself broke
+  /// (`launchFailed`). Neither is thrown out, so the flow never dead-ends (FR-017).
   Future<LaunchOutcome> launchAuthorize(Uri authorizeUrl) async {
     try {
-      if (!await _launcher.canLaunch(authorizeUrl)) return LaunchOutcome.noAlexaApp;
       final bool ok = await _launcher.launch(authorizeUrl);
-      return ok ? LaunchOutcome.launched : LaunchOutcome.launchFailed;
+      return ok ? LaunchOutcome.launched : LaunchOutcome.noAlexaApp;
     } catch (_) {
       return LaunchOutcome.launchFailed;
     }

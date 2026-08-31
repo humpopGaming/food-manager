@@ -57,5 +57,14 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Android 11+ package visibility (spec 012, PART 2 blocker). Without this, url_launcher's
+             resolution of an https:// VIEW intent fails for EVERY target — the Alexa app-to-app
+             authorize URL and the skill-store deep link included — so the primary connect path was
+             unreachable on any release build and every user was forced into the fallback wizard.
+             https://developer.android.com/training/package-visibility -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 </manifest>

@@ -6,19 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/services/alexa_link_service.dart';
 
 class _FakeLauncher implements UrlLauncher {
-  _FakeLauncher({this.can = true, this.throwOnLaunch = false});
-  bool can;
+  _FakeLauncher({this.throwOnLaunch = false, this.launchResult = true});
   bool throwOnLaunch;
+  bool launchResult;
   Uri? launched;
-
-  @override
-  Future<bool> canLaunch(Uri url) async => can;
 
   @override
   Future<bool> launch(Uri url) async {
     if (throwOnLaunch) throw Exception('no activity found');
     launched = url;
-    return true;
+    return launchResult;
   }
 }
 
@@ -71,8 +68,12 @@ void main() {
   });
 
   group('launch behaviour', () {
-    test('canLaunch == false signals no Alexa app rather than throwing', () async {
-      final launcher = _FakeLauncher(can: false);
+    // PART 2 blocker: on Android 11+ package visibility, `canLaunchUrl(https://…)` answers false
+    // unless the manifest declares a VIEW/https <queries><intent>. Pre-gating on it forced EVERY
+    // user into the hidden fallback wizard, so the seam no longer exposes it at all — the launch
+    // attempt itself is the only signal.
+    test('a launch returning false signals no Alexa app rather than throwing', () async {
+      final launcher = _FakeLauncher(launchResult: false);
       final service = make(launcher: launcher);
 
       final outcome = await service.launchAuthorize(Uri.parse('https://alexa.amazon.com/x'));

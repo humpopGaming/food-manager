@@ -70,8 +70,6 @@ class _MapSecure implements SecureKeyValueStore {
 
 class _NoAlexaLauncher implements UrlLauncher {
   @override
-  Future<bool> canLaunch(Uri url) async => false; // no Alexa app -> primary path unavailable
-  @override
   Future<bool> launch(Uri url) async => false;
 }
 
@@ -109,7 +107,7 @@ void main() {
     await tester.tap(find.byKey(const Key('connect-flow-continue')));
     await tester.pumpAndSettle();
 
-    // canLaunch == false → fallback wizard entered.
+    // launch returned false (nothing could handle the intent) → fallback wizard entered.
     expect(find.text('First, sign in with Google'), findsOneWidget);
     expect(b.sink.events.map((e) => e.name), contains('alexa_fallback_shown'));
   });

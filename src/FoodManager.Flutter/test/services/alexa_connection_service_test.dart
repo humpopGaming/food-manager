@@ -104,8 +104,6 @@ class _RecordingSink implements AnalyticsSink {
 
 class _NoopLauncher implements UrlLauncher {
   @override
-  Future<bool> canLaunch(Uri url) async => true;
-  @override
   Future<bool> launch(Uri url) async => true;
 }
 
