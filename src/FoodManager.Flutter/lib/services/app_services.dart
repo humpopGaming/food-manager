@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
+import 'analytics_service.dart';
 import 'api_config.dart';
 import 'category_repository.dart';
 import 'correction_service.dart';
@@ -14,6 +15,7 @@ import 'household_sync_service.dart';
 import 'invite_service.dart';
 import 'list_repository.dart';
 import 'outbox_repository.dart';
+import 'session_token_store.dart';
 import 'settings_service.dart';
 import 'shopping_hub_client.dart';
 import 'shopping_list_repository.dart';
@@ -34,11 +36,16 @@ class AppServices {
     GoogleSignInService? googleSignInService,
     HouseholdRepository? householdRepositoryOverride,
     Embedder? embedder,
+    SessionTokenStore? sessionTokenStore,
+    AnalyticsService? analyticsService,
   })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
         outboxRepository = OutboxRepository(),
+        sessionTokenStore = sessionTokenStore ?? SessionTokenStore(),
         googleSignInService = googleSignInService ?? GoogleSignInService() {
+    this.analyticsService =
+        analyticsService ?? AnalyticsService(settingsService: settingsService);
     // _embedder must be constructed before correctionService, and
     // AiCategorizationService after both (research.md §9).
     correctionService = CorrectionService(_embedder);
@@ -47,6 +54,7 @@ class AppServices {
         HouseholdRepository(
           listRepository: listRepository,
           categoryRepository: categoryRepository,
+          sessionTokenStore: this.sessionTokenStore,
         );
     aiCategorizationService = AiCategorizationService(_embedder, correctionService: correctionService);
     errorReportingService = ErrorReportingService(
@@ -95,6 +103,8 @@ class AppServices {
   late final ErrorReportingService errorReportingService;
   late final HouseholdRepository householdRepository;
   final GoogleSignInService googleSignInService;
+  final SessionTokenStore sessionTokenStore;
+  late final AnalyticsService analyticsService;
   late final InviteService inviteService;
   late final ShoppingHubClient shoppingHubClient;
   late final HouseholdSyncService householdSyncService;

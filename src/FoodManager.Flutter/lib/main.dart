@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'pages/lists_home_page.dart';
@@ -21,15 +24,36 @@ Future<void> main() async {
   // otherwise every cold start reads as signed-out until the user re-signs
   // in manually, even though Google itself still remembers them.
   await services.googleSignInService.restoreSession();
-  runApp(FoodManagerApp(services: services));
+
+  // Firebase Analytics (spec 012, FR-036). Guarded: without
+  // android/app/google-services.json (T003, maintainer-manual) initializeApp
+  // throws — the app must still run, analytics simply stays inert.
+  final FirebaseAnalyticsObserver? analyticsObserver = await _initFirebase(services);
+
+  runApp(FoodManagerApp(services: services, analyticsObserver: analyticsObserver));
+}
+
+Future<FirebaseAnalyticsObserver?> _initFirebase(AppServices services) async {
+  try {
+    await Firebase.initializeApp();
+    await services.analyticsService.initialise();
+    return FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance);
+  } catch (error, stackTrace) {
+    if (kDebugMode) {
+      debugPrint('Firebase Analytics unavailable (google-services.json missing?): $error');
+    }
+    unawaited(services.errorReportingService.captureError(error, stackTrace, screen: 'firebase_init'));
+    return null;
+  }
 }
 
 /// Root widget: dark Material theme + a single `Navigator` stack rooted at
 /// Lists Home (FR-014), replacing the old fixed 3-tab bottom navigation.
 class FoodManagerApp extends StatelessWidget {
-  const FoodManagerApp({required this.services, super.key});
+  const FoodManagerApp({required this.services, this.analyticsObserver, super.key});
 
   final AppServices services;
+  final FirebaseAnalyticsObserver? analyticsObserver;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +61,9 @@ class FoodManagerApp extends StatelessWidget {
       title: 'FoodManager',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      navigatorObservers: <NavigatorObserver>[
+        if (analyticsObserver != null) analyticsObserver!,
+      ],
       home: ListsHomePage(services: services),
     );
   }

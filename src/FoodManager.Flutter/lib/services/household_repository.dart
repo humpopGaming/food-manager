@@ -189,10 +189,10 @@ class HouseholdRepository {
   /// session token (bearer) when one is present, falling back to [googleIdToken] otherwise
   /// (contracts/session-token-auth.md). A `401` on the bearer path wipes the stored token — the
   /// server is authoritative about validity (FR-012).
-  Future<VoiceLinkStatus> fetchVoiceLinkStatus([String? googleIdToken]) async {
+  Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async {
     final String? bearer = await _sessionTokenStore?.readSessionToken();
     String url = '$_baseUrl/users/me';
-    if (bearer == null && googleIdToken != null) {
+    if (bearer == null && googleIdToken.isNotEmpty) {
       url = Uri.parse(url).replace(queryParameters: <String, String>{'googleIdToken': googleIdToken}).toString();
     }
     try {
