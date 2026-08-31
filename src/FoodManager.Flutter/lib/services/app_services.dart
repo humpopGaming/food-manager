@@ -8,6 +8,7 @@ import 'analytics_service.dart';
 import 'api_config.dart';
 import 'category_repository.dart';
 import 'correction_service.dart';
+import 'deep_link_service.dart';
 import 'embedder.dart';
 import 'error_reporting_service.dart';
 import 'events_client.dart';
@@ -42,7 +43,9 @@ class AppServices {
     AnalyticsService? analyticsService,
     AlexaLinkService? alexaLinkService,
     AlexaConnectionService? alexaConnectionService,
+    DeepLinkService? deepLinkService,
   })  : listRepository = ListRepository(),
+        deepLinkService = deepLinkService ?? DeepLinkService(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
         outboxRepository = OutboxRepository(),
@@ -107,6 +110,7 @@ class AppServices {
   }
 
   final ListRepository listRepository;
+  final DeepLinkService deepLinkService;
   late final CategoryRepository categoryRepository;
   final SettingsService settingsService;
   late final CorrectionService correctionService;

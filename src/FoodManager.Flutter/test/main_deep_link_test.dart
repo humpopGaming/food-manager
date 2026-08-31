@@ -1,0 +1,77 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/main.dart';
+import 'package:food_manager/services/alexa_connection_service.dart';
+import 'package:food_manager/services/analytics_service.dart';
+import 'package:food_manager/services/app_services.dart';
+import 'package:food_manager/services/deep_link_service.dart';
+import 'package:food_manager/services/household_repository.dart';
+import 'package:food_manager/services/session_token_store.dart';
+import 'package:food_manager/services/settings_service.dart';
+
+import 'test_support.dart';
+
+class _FakeDeepLinks extends DeepLinkService {
+  _FakeDeepLinks() : super.forTest();
+  final StreamController<Uri> controller = StreamController<Uri>.broadcast();
+  Uri? initial;
+  @override
+  Stream<Uri> get uriLinkStream => controller.stream;
+  @override
+  Future<Uri?> getInitialLink() async => initial;
+}
+
+class _SpyConnection extends AlexaConnectionService {
+  _SpyConnection()
+      : super(
+          householdRepository: HouseholdRepository(),
+          sessionTokenStore: SessionTokenStore(),
+          analytics: AnalyticsService(settingsService: SettingsService()),
+        );
+  final List<Uri> handled = <Uri>[];
+  @override
+  Future<void> handleIncomingLink(Uri uri) async => handled.add(uri);
+  @override
+  Future<void> refresh() async {}
+  @override
+  Future<void> onAppResumed() async {}
+}
+
+void main() {
+  setUp(createTempDocumentsDir);
+
+  testWidgets('an incoming /alexa/linked App Link drives handleIncomingLink', (tester) async {
+    final deepLinks = _FakeDeepLinks();
+    final spy = _SpyConnection();
+    final services = AppServices(
+      deepLinkService: deepLinks,
+      alexaConnectionService: spy,
+    );
+
+    await pumpWithRealIO(tester, FoodManagerApp(services: services));
+
+    final uri = Uri.parse('https://api.example.com/alexa/linked?code=abc&state=nonce-1');
+    deepLinks.controller.add(uri);
+    await tester.pump();
+
+    expect(spy.handled, <Uri>[uri]);
+
+    // An unrelated deep link is ignored.
+    deepLinks.controller.add(Uri.parse('https://api.example.com/something-else'));
+    await tester.pump();
+    expect(spy.handled.length, 1);
+  });
+
+  testWidgets('an initial (cold-start) /alexa/linked link drives handleIncomingLink', (tester) async {
+    final deepLinks = _FakeDeepLinks()
+      ..initial = Uri.parse('https://api.example.com/alexa/linked?code=abc&state=n2');
+    final spy = _SpyConnection();
+    final services = AppServices(deepLinkService: deepLinks, alexaConnectionService: spy);
+
+    await pumpWithRealIO(tester, FoodManagerApp(services: services));
+
+    expect(spy.handled.single.queryParameters['state'], 'n2');
+  });
+}

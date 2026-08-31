@@ -65,6 +65,13 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // App-to-App redirect path (contracts/app-to-app-linking.md): Android
+    // intercepts the verified App Link `https://{api-domain}/alexa/linked` and
+    // hands it here as an incoming URI. Drives the fast redirect confirmation
+    // (`alexa_a2a_returned`, `LinkConfirmedVia.redirect`); the resume-poll is
+    // the slower SC-003 backstop.
+    _linkSub = widget.services.deepLinkService.uriLinkStream.listen(_dispatchIncomingLink);
+    unawaited(_consumeInitialLink());
     // First read of the single source of truth (research.md §7).
     unawaited(widget.services.alexaConnectionService.refresh());
     // First-run analytics disclosure (FR-038) — shown once, non-blocking.
@@ -77,9 +84,22 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   }
 
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  StreamSubscription<Uri>? _linkSub;
+
+  Future<void> _consumeInitialLink() async {
+    final Uri? uri = await widget.services.deepLinkService.getInitialLink();
+    if (uri != null) _dispatchIncomingLink(uri);
+  }
+
+  void _dispatchIncomingLink(Uri uri) {
+    if (uri.path == '/alexa/linked' || uri.path.endsWith('/alexa/linked')) {
+      unawaited(widget.services.alexaConnectionService.handleIncomingLink(uri));
+    }
+  }
 
   @override
   void dispose() {
+    unawaited(_linkSub?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
