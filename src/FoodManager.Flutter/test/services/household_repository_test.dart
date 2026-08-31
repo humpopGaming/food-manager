@@ -6,6 +6,7 @@ import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/services/category_repository.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/list_repository.dart';
+import 'package:food_manager/services/session_token_store.dart';
 
 import '../test_support.dart';
 
@@ -188,4 +189,125 @@ void main() {
 
     await server.close(force: true);
   });
+
+  // ── spec 012: session-token auth + link-status ────────────────────────────
+
+  test('fetchVoiceLinkStatus parses the extended fields', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{
+        'email': 'alice@example.com',
+        'name': 'Alice',
+        'designatedHouseholdId': 'household-1',
+        'designatedListId': 'household-1',
+        'designatedListName': 'My List',
+        'alexaLinked': true,
+        'signedIn': true,
+      }));
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+    final VoiceLinkStatus status = await withRealHttp(() => repo.fetchVoiceLinkStatus('id-token'));
+
+    expect(status.signedIn, isTrue);
+    expect(status.designatedListId, 'household-1');
+    expect(status.lastFetchedAt, isNotNull);
+    expect(status.isStale, isFalse);
+
+    await server.close(force: true);
+  });
+
+  test('fetchVoiceLinkStatus sends a bearer header when a session token is stored', () async {
+    String? receivedAuth;
+    String? receivedQuery;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      receivedAuth = request.headers.value(HttpHeaders.authorizationHeader);
+      receivedQuery = request.uri.query;
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{'email': 'a@b.c', 'name': 'A', 'alexaLinked': true, 'signedIn': true}));
+      await request.response.close();
+    });
+
+    final store = SessionTokenStore(store: _MapSecureStore()..values['alexa_session_token'] = 'bearer-xyz');
+    final HouseholdRepository repo =
+        HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}', sessionTokenStore: store);
+
+    await withRealHttp(() => repo.fetchVoiceLinkStatus('id-token'));
+
+    expect(receivedAuth, 'Bearer bearer-xyz');
+    expect(receivedQuery, isEmpty); // no googleIdToken query param when bearer is used
+
+    await server.close(force: true);
+  });
+
+  test('a 401 on the bearer path wipes the stored session token', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 401;
+      await request.response.close();
+    });
+
+    final fake = _MapSecureStore()..values['alexa_session_token'] = 'stale-token';
+    final store = SessionTokenStore(store: fake);
+    final HouseholdRepository repo =
+        HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}', sessionTokenStore: store);
+
+    await expectLater(withRealHttp(() => repo.fetchVoiceLinkStatus('id-token')), throwsA(isA<HouseholdRequestException>()));
+    expect(await store.readSessionToken(), isNull);
+
+    await server.close(force: true);
+  });
+
+  test('linkStatus resume-poll returns pending then linked with a session token', () async {
+    bool bound = false;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(bound
+          ? <String, dynamic>{'status': 'linked', 'email': 'a@b.c', 'name': 'A', 'alexaLinked': true, 'signedIn': true, 'sessionToken': 'tok-1', 'voiceListSet': 'auto'}
+          : <String, dynamic>{'status': 'pending'}));
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+
+    final first = await withRealHttp(() => repo.linkStatus(nonce: 'n1'));
+    expect(first.isPending, isTrue);
+
+    bound = true;
+    final second = await withRealHttp(() => repo.linkStatus(nonce: 'n1'));
+    expect(second.isLinked, isTrue);
+    expect(second.sessionToken, 'tok-1');
+    expect(second.voiceListSet, 'auto');
+    expect(second.voiceLinkStatus!.alexaLinked, isTrue);
+
+    await server.close(force: true);
+  });
+
+  test('linkStatus maps a 410 to expired', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 410;
+      request.response.write(jsonEncode(<String, dynamic>{'status': 'expired'}));
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+    final result = await withRealHttp(() => repo.linkStatus(nonce: 'n1', code: 'c', codeVerifier: 'v'));
+
+    expect(result.status, 'expired');
+
+    await server.close(force: true);
+  });
+}
+
+class _MapSecureStore implements SecureKeyValueStore {
+  final Map<String, String> values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+  @override
+  Future<void> delete(String key) async => values.remove(key);
 }

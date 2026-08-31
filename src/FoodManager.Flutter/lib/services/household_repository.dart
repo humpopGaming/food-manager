@@ -12,11 +12,13 @@ import 'api_config.dart';
 import 'category_repository.dart';
 import 'json_store.dart';
 import 'list_repository.dart';
+import 'session_token_store.dart';
 
 const String _devHost = '10.0.2.2';
 
-/// The signed-in user's current Alexa-linking status (contracts/user-voice-list-api.md
-/// `GET /users/me`).
+/// The signed-in user's current Alexa-linking status — the single model every list drawer,
+/// `shopping_list_page`, `lists_home_page` and `settings_page` renders from
+/// (contracts/user-voice-list-api.md `GET /users/me`; spec 012 extends it in place, research.md §7).
 class VoiceLinkStatus {
   VoiceLinkStatus({
     required this.email,
@@ -24,6 +26,10 @@ class VoiceLinkStatus {
     required this.designatedHouseholdId,
     required this.designatedListName,
     required this.alexaLinked,
+    this.signedIn = false,
+    this.designatedListId,
+    this.lastFetchedAt,
+    this.isStale = false,
   });
 
   final String email;
@@ -31,6 +37,73 @@ class VoiceLinkStatus {
   final String? designatedHouseholdId;
   final String? designatedListName;
   final bool alexaLinked;
+
+  /// The app holds a valid session credential — independent of [alexaLinked]: the two
+  /// capabilities of one account (FR-001).
+  final bool signedIn;
+
+  /// Lets the drawer answer "is *this* list the voice list?" by id, not by name match.
+  final String? designatedListId;
+
+  final DateTime? lastFetchedAt;
+
+  /// True when the most recent refresh failed; the UI shows last-known state plus a
+  /// "couldn't refresh" affordance and keeps non-Alexa actions live (FR-028, spec 009 posture).
+  final bool isStale;
+
+  VoiceLinkStatus copyWith({bool? isStale, DateTime? lastFetchedAt}) => VoiceLinkStatus(
+        email: email,
+        name: name,
+        designatedHouseholdId: designatedHouseholdId,
+        designatedListName: designatedListName,
+        alexaLinked: alexaLinked,
+        signedIn: signedIn,
+        designatedListId: designatedListId,
+        lastFetchedAt: lastFetchedAt ?? this.lastFetchedAt,
+        isStale: isStale ?? this.isStale,
+      );
+
+  static VoiceLinkStatus fromJson(Map<String, dynamic> j) => VoiceLinkStatus(
+        email: (j['email'] as String?) ?? '',
+        name: (j['name'] as String?) ?? '',
+        designatedHouseholdId: j['designatedHouseholdId'] as String?,
+        designatedListName: j['designatedListName'] as String?,
+        alexaLinked: (j['alexaLinked'] as bool?) ?? false,
+        signedIn: (j['signedIn'] as bool?) ?? false,
+        designatedListId: j['designatedListId'] as String?,
+        lastFetchedAt: DateTime.now(),
+      );
+}
+
+/// The outcome of a `GET /link-status` call (contracts/link-status-api.md).
+class LinkStatusResult {
+  LinkStatusResult({
+    required this.status,
+    this.sessionToken,
+    this.voiceLinkStatus,
+    this.voiceListSet,
+    this.designationSkipped,
+    this.identityChanged = false,
+    this.previousGoogleSubject,
+    this.via,
+  });
+
+  /// `linked` | `pending` | `not_linked` | `unknown` | `expired` | `invalid_grant`.
+  final String status;
+  final String? sessionToken;
+  final VoiceLinkStatus? voiceLinkStatus;
+
+  /// `auto` | `prompt` | null.
+  final String? voiceListSet;
+
+  /// `not_owner` | null.
+  final String? designationSkipped;
+  final bool identityChanged;
+  final String? previousGoogleSubject;
+  final String? via;
+
+  bool get isLinked => status == 'linked';
+  bool get isPending => status == 'pending';
 }
 
 /// Persists this device's stable identity (`household.json`): a `deviceId`
@@ -46,13 +119,15 @@ class HouseholdRepository {
     ListRepository? listRepository,
     CategoryRepository? categoryRepository,
     String baseUrl = apiBaseUrl,
+    SessionTokenStore? sessionTokenStore,
   })  : _store = JsonStore(
           fileName: 'household.json',
           seedAssetPath: 'assets/data/household.json',
         ),
         _listRepository = listRepository,
         _categoryRepository = categoryRepository,
-        _baseUrl = baseUrl;
+        _baseUrl = baseUrl,
+        _sessionTokenStore = sessionTokenStore;
 
   static const Uuid _uuid = Uuid();
 
@@ -60,6 +135,7 @@ class HouseholdRepository {
   final ListRepository? _listRepository;
   final CategoryRepository? _categoryRepository;
   final String _baseUrl;
+  final SessionTokenStore? _sessionTokenStore;
 
   Future<HouseholdInfo> read() {
     return _store.update((Map<String, dynamic> doc) async {
@@ -109,17 +185,86 @@ class HouseholdRepository {
     return householdId;
   }
 
-  /// Reads the signed-in user's current Alexa-linking status.
-  Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async {
-    final Uri uri = Uri.parse('$_baseUrl/users/me').replace(queryParameters: <String, String>{'googleIdToken': googleIdToken});
-    final Map<String, dynamic> response = await _send('GET', uri.toString());
-    return VoiceLinkStatus(
-      email: response['email'] as String,
-      name: response['name'] as String,
-      designatedHouseholdId: response['designatedHouseholdId'] as String?,
-      designatedListName: response['designatedListName'] as String?,
-      alexaLinked: response['alexaLinked'] as bool,
-    );
+  /// Reads the signed-in user's current Alexa-linking status. Authenticates with the stored app
+  /// session token (bearer) when one is present, falling back to [googleIdToken] otherwise
+  /// (contracts/session-token-auth.md). A `401` on the bearer path wipes the stored token — the
+  /// server is authoritative about validity (FR-012).
+  Future<VoiceLinkStatus> fetchVoiceLinkStatus([String? googleIdToken]) async {
+    final String? bearer = await _sessionTokenStore?.readSessionToken();
+    String url = '$_baseUrl/users/me';
+    if (bearer == null && googleIdToken != null) {
+      url = Uri.parse(url).replace(queryParameters: <String, String>{'googleIdToken': googleIdToken}).toString();
+    }
+    try {
+      final Map<String, dynamic> response = await _send('GET', url, bearerToken: bearer);
+      return VoiceLinkStatus.fromJson(response);
+    } on HouseholdRequestException catch (e) {
+      if (e.statusCode == 401 && bearer != null) {
+        await _sessionTokenStore?.clearSessionToken();
+      }
+      rethrow;
+    }
+  }
+
+  /// Registers a connect attempt with the server immediately before launching Amazon's authorize
+  /// URL (contracts/link-status-api.md `POST /link-status`). The PKCE verifier is *not* sent — only
+  /// the challenge (research.md §4).
+  Future<void> createConnectAttempt({
+    required String nonce,
+    required String codeChallenge,
+    required String deviceId,
+    String? originatingListId,
+    String? originatingListName,
+    String? initiatingGoogleSubject,
+  }) async {
+    await _send('POST', '$_baseUrl/link-status', body: <String, dynamic>{
+      'nonce': nonce,
+      'codeChallenge': codeChallenge,
+      'deviceId': deviceId,
+      'originatingListId': originatingListId,
+      'originatingListName': originatingListName,
+      'initiatingGoogleSubject': initiatingGoogleSubject,
+    });
+  }
+
+  /// Reads the outcome of a connect attempt — redirect-exchange when [code]/[codeVerifier] are
+  /// present, resume-poll otherwise, or by-identity when only [googleIdToken] is given
+  /// (contracts/link-status-api.md).
+  Future<LinkStatusResult> linkStatus({
+    String? nonce,
+    String? code,
+    String? codeVerifier,
+    String? googleIdToken,
+  }) async {
+    final Map<String, String> query = <String, String>{
+      if (nonce != null) 'nonce': nonce,
+      if (code != null) 'code': code,
+      if (codeVerifier != null) 'code_verifier': codeVerifier,
+      if (googleIdToken != null) 'googleIdToken': googleIdToken,
+    };
+    final Uri uri = Uri.parse('$_baseUrl/link-status').replace(queryParameters: query);
+    try {
+      final Map<String, dynamic> j = await _send('GET', uri.toString());
+      final String status = (j['status'] as String?) ?? 'linked';
+      return LinkStatusResult(
+        status: status,
+        sessionToken: j['sessionToken'] as String?,
+        voiceListSet: j['voiceListSet'] as String?,
+        designationSkipped: j['designationSkipped'] as String?,
+        identityChanged: (j['identityChanged'] as bool?) ?? false,
+        previousGoogleSubject: j['previousGoogleSubject'] as String?,
+        via: j['via'] as String?,
+        voiceLinkStatus: status == 'linked' ? VoiceLinkStatus.fromJson(j) : null,
+      );
+    } on HouseholdRequestException catch (e) {
+      final String mapped = switch (e.statusCode) {
+        404 => 'unknown',
+        410 => 'expired',
+        400 => 'invalid_grant',
+        _ => 'error',
+      };
+      return LinkStatusResult(status: mapped);
+    }
   }
 
   /// Disconnects the signed-in user's Alexa link (FR-008). Idempotent.
@@ -154,7 +299,7 @@ class HouseholdRepository {
         'isSystemDefault': c.isSystemDefault,
       };
 
-  Future<Map<String, dynamic>> _send(String method, String url, {Map<String, dynamic>? body}) async {
+  Future<Map<String, dynamic>> _send(String method, String url, {Map<String, dynamic>? body, String? bearerToken}) async {
     final HttpClient httpClient = HttpClient();
     if (kDebugMode) {
       httpClient.badCertificateCallback = (X509Certificate cert, String host, int port) => host == _devHost;
@@ -162,6 +307,9 @@ class HouseholdRepository {
     try {
       final HttpClientRequest request =
           await httpClient.openUrl(method, Uri.parse(url)).timeout(const Duration(seconds: 10));
+      if (bearerToken != null) {
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $bearerToken');
+      }
       if (body != null) {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(body));

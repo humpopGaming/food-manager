@@ -83,10 +83,10 @@ plumbing. **No user story can begin until this phase is complete** — every sto
 
 ### Client — plumbing
 
-- [ ] T027 [P] Write failing tests in `src/FoodManager.Flutter/test/services/session_token_store_test.dart` for storing/reading/clearing the session token and the in-flight PKCE verifier against an injected fake, asserting the store is never `JsonStore`
-- [ ] T028 Implement `src/FoodManager.Flutter/lib/services/session_token_store.dart` wrapping `flutter_secure_storage` behind an injectable seam (makes T027 pass)
-- [ ] T029 [P] Write failing tests in `src/FoodManager.Flutter/test/services/household_repository_test.dart` for the extended `VoiceLinkStatus` (`signedIn`, `designatedListId`, `lastFetchedAt`, `isStale`), bearer-header auth, a `linkStatus(nonce, code)` call, and a `401` wiping the stored token
-- [ ] T030 Extend `src/FoodManager.Flutter/lib/services/household_repository.dart` — `VoiceLinkStatus` fields, bearer auth, `linkStatus()`. **Extend in place; do not fork `fetchVoiceLinkStatus`** (research.md §7; makes T029 pass)
+- [X] T027 [P] Write failing tests in `src/FoodManager.Flutter/test/services/session_token_store_test.dart` for storing/reading/clearing the session token and the in-flight PKCE verifier against an injected fake, asserting the store is never `JsonStore`
+- [X] T028 Implement `src/FoodManager.Flutter/lib/services/session_token_store.dart` wrapping `flutter_secure_storage` behind an injectable seam (makes T027 pass)
+- [X] T029 [P] Write failing tests in `src/FoodManager.Flutter/test/services/household_repository_test.dart` for the extended `VoiceLinkStatus` (`signedIn`, `designatedListId`, `lastFetchedAt`, `isStale`), bearer-header auth, a `linkStatus(nonce, code)` call, and a `401` wiping the stored token
+- [X] T030 Extend `src/FoodManager.Flutter/lib/services/household_repository.dart` — `VoiceLinkStatus` fields, bearer auth, `linkStatus()`. **Extend in place; do not fork `fetchVoiceLinkStatus`** (research.md §7; makes T029 pass)
 - [ ] T031 [P] Write failing tests in `src/FoodManager.Flutter/test/services/analytics_service_test.dart`: consent gate short-circuits so no event is constructed while off, all 15 event names are exactly the `snake_case` strings in contracts/analytics-events.md, every parameter value comes from its closed enum, and **no event ever carries an email, name, list name, or user id**
 - [ ] T032 Implement `src/FoodManager.Flutter/lib/services/analytics_service.dart` with an injectable `AnalyticsSink` seam (same shape as `GoogleAuthClient`) and the consent gate; `setUserId` is never called (makes T031 pass)
 - [ ] T033 [P] Write failing tests in `src/FoodManager.Flutter/test/services/settings_service_test.dart` for `analyticsEnabled` (default **true**) and `analyticsDisclosureSeen` (default false)
