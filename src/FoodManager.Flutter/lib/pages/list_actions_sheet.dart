@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/alexa_connection_service.dart' show DrawerAlexaState;
 import '../services/invite_service.dart';
 import '../services/list_repository.dart' show DuplicateListMode;
 import '../theme.dart';
@@ -7,14 +8,14 @@ import 'duplicate_list_sheet.dart';
 import 'share_list_sheet.dart';
 
 /// Double-tap actions sheet for one list on Lists Home (FR-015): rename (any
-/// member, Acceptance Scenarios 1-2), duplicate (any member — duplication
-/// never touches ownership, FR-019), and share/delete — the latter two
-/// owner-only (FR-020/FR-035; a list with no owner distinction, i.e. never
-/// shared, always counts as owned). Leave is added by a later story.
+/// member), duplicate (any member), share/delete (owner-only), and the Alexa
+/// four-state matrix (spec 012, FR-024) — "Connect to Alexa" / "using this
+/// list" / "Alexa is using \"B\"" / "no list chosen yet".
 ///
-/// Delete shows a confirmation dialog (FR-018) before calling [delete] —
-/// the caller (Lists Home) owns the undo-toast state afterward, mirroring
-/// how item deletion's undo already works on `ShoppingListPage`.
+/// The Alexa state is derived by the caller from the single
+/// `AlexaConnectionService` notifier (spec 012, research.md §7) — this sheet
+/// never fetches. While [alexaStatusStale] the row shows an unobtrusive
+/// "couldn't refresh" affordance and every non-Alexa action stays enabled.
 Future<void> showListActionsSheet(
   BuildContext context, {
   required String currentName,
@@ -23,12 +24,14 @@ Future<void> showListActionsSheet(
   required Future<InviteResult> Function(String inviteeLabel) generateInvite,
   required Future<void> Function() delete,
   required Future<void> Function(DuplicateListMode mode) duplicate,
-  bool isSignedIn = false,
-  bool isDesignatedVoiceList = false,
-  bool voiceLinkFetchFailed = false,
-  Future<void> Function()? designateVoiceList,
-  Future<void> Function()? unlinkVoiceList,
-  Future<void> Function()? retryVoiceLinkStatus,
+  DrawerAlexaState alexaState = DrawerAlexaState.notConnected,
+  String? alexaEmail,
+  String? otherListName,
+  bool alexaStatusStale = false,
+  Future<void> Function()? connectToAlexa,
+  Future<void> Function()? useThisListForAlexa,
+  Future<void> Function()? stopUsingThisListForAlexa,
+  Future<void> Function()? retryAlexaStatus,
 }) async {
   final String? action = await showModalBottomSheet<String>(
     context: context,
@@ -38,9 +41,10 @@ Future<void> showListActionsSheet(
       currentName: currentName,
       isOwner: isOwner,
       rename: rename,
-      isSignedIn: isSignedIn,
-      isDesignatedVoiceList: isDesignatedVoiceList,
-      voiceLinkFetchFailed: voiceLinkFetchFailed,
+      alexaState: alexaState,
+      alexaEmail: alexaEmail,
+      otherListName: otherListName,
+      alexaStatusStale: alexaStatusStale,
     ),
   );
   if (!context.mounted) {
@@ -53,12 +57,14 @@ Future<void> showListActionsSheet(
     if (mode != null) {
       await duplicate(mode);
     }
-  } else if (action == 'designateVoiceList') {
-    await designateVoiceList?.call();
-  } else if (action == 'unlinkVoiceList') {
-    await unlinkVoiceList?.call();
-  } else if (action == 'retryVoiceLink') {
-    await retryVoiceLinkStatus?.call();
+  } else if (action == 'connectToAlexa') {
+    await connectToAlexa?.call();
+  } else if (action == 'useThisListForAlexa') {
+    await useThisListForAlexa?.call();
+  } else if (action == 'stopUsingThisListForAlexa') {
+    await stopUsingThisListForAlexa?.call();
+  } else if (action == 'retryAlexaStatus') {
+    await retryAlexaStatus?.call();
   } else if (action == 'delete') {
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -89,22 +95,20 @@ class ListActionsSheet extends StatefulWidget {
     required this.currentName,
     required this.isOwner,
     required this.rename,
-    this.isSignedIn = false,
-    this.isDesignatedVoiceList = false,
-    this.voiceLinkFetchFailed = false,
+    this.alexaState = DrawerAlexaState.notConnected,
+    this.alexaEmail,
+    this.otherListName,
+    this.alexaStatusStale = false,
     super.key,
   });
 
   final String currentName;
   final bool isOwner;
   final Future<void> Function(String name) rename;
-  final bool isSignedIn;
-  final bool isDesignatedVoiceList;
-
-  /// True when the background voice-link status check failed for this list
-  /// (FR-009, FR-010) — the voice-link row shows a failure affordance
-  /// instead of its normal designate/unlink state.
-  final bool voiceLinkFetchFailed;
+  final DrawerAlexaState alexaState;
+  final String? alexaEmail;
+  final String? otherListName;
+  final bool alexaStatusStale;
 
   @override
   State<ListActionsSheet> createState() => _ListActionsSheetState();
@@ -114,7 +118,6 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
   late final TextEditingController _nameController = TextEditingController(text: widget.currentName);
   String? _error;
   bool _saving = false;
-  bool _voiceLinkIconDismissed = false;
 
   @override
   void dispose() {
@@ -144,70 +147,69 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
     }
   }
 
-  /// Voice-link designate/unlink row (FR-009, FR-010): normal tappable state
-  /// when the status check succeeded (or wasn't needed), or a small trailing
-  /// status icon when it failed — tapping the row then opens the failure
-  /// dialog instead of designating/unlinking (Clarification: icon placement).
-  Widget _voiceLinkRow() {
-    if (widget.voiceLinkFetchFailed && !_voiceLinkIconDismissed) {
-      return TextButton(
-        onPressed: _showVoiceLinkFailureDialog,
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                widget.isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list',
-              ),
-            ),
-            const Icon(Icons.sync_problem, size: 18, color: AppColors.textMuted),
-          ],
-        ),
-      );
+  void _pop(String action) => Navigator.of(context).pop(action);
+
+  /// The Alexa four-state matrix row (FR-024). An `email` prefix is shown wherever the identity is
+  /// held (FR-005). Re-point / stop actions are owner-only (spec 007 ownership rule holds).
+  List<Widget> _alexaRows() {
+    final String? email = widget.alexaEmail;
+    final rows = <Widget>[];
+
+    switch (widget.alexaState) {
+      case DrawerAlexaState.notConnected:
+        rows.add(TextButton(
+          onPressed: () => _pop('connectToAlexa'),
+          child: const Text('Connect to Alexa'),
+        ));
+      case DrawerAlexaState.thisList:
+        rows.add(_alexaCaption(
+          email == null ? 'Alexa connected — using this list' : 'Alexa connected · $email — using this list',
+        ));
+        if (widget.isOwner) {
+          rows.add(TextButton(
+            onPressed: () => _pop('stopUsingThisListForAlexa'),
+            child: const Text('Stop using this list for Alexa'),
+          ));
+        }
+      case DrawerAlexaState.otherList:
+        rows.add(_alexaCaption('Alexa is using "${widget.otherListName ?? 'another list'}"'));
+        if (widget.isOwner) {
+          rows.add(TextButton(
+            onPressed: () => _pop('useThisListForAlexa'),
+            child: const Text('Use this list instead'),
+          ));
+        }
+      case DrawerAlexaState.noListChosen:
+        rows.add(_alexaCaption('Alexa connected · no list chosen yet'));
+        if (widget.isOwner) {
+          rows.add(TextButton(
+            onPressed: () => _pop('useThisListForAlexa'),
+            child: const Text('Use this list for Alexa'),
+          ));
+        }
     }
-    if (widget.voiceLinkFetchFailed) {
-      // Dismissed (OK/back/outside-tap) — icon hidden, row stays inert until
-      // the sheet is reopened with a fresh check (FR-008).
-      return const SizedBox.shrink();
+
+    if (widget.alexaStatusStale) {
+      rows.add(Row(
+        children: <Widget>[
+          const Expanded(
+            child: Text("Couldn't refresh Alexa status",
+                style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+          ),
+          TextButton(
+            onPressed: () => _pop('retryAlexaStatus'),
+            child: const Text('Retry'),
+          ),
+        ],
+      ));
     }
-    return TextButton(
-      onPressed: () => Navigator.of(context).pop(
-        widget.isDesignatedVoiceList ? 'unlinkVoiceList' : 'designateVoiceList',
-      ),
-      child: Text(widget.isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list'),
-    );
+    return rows;
   }
 
-  /// Dismissing any other way (back button, tap outside) resolves via
-  /// `showDialog`'s default null result, which the `else` branch below
-  /// treats identically to "OK" (Clarification: dismissal == OK).
-  Future<void> _showVoiceLinkFailureDialog() async {
-    final String? result = await showDialog<String>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        title: const Text("Couldn't check voice-link status", style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text(
-          "We couldn't reach the server to check your Alexa voice-link status. This is usually just a "
-          "connection problem.",
-          style: TextStyle(color: AppColors.textMuted),
-        ),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop('ok'), child: const Text('OK')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop('retry'), child: const Text('Retry')),
-        ],
-      ),
-    );
-    if (!mounted) {
-      return;
-    }
-    if (result == 'retry') {
-      // Closes this whole sheet with a sentinel the caller handles by
-      // re-running the guarded fetch and reopening a fresh sheet.
-      Navigator.of(context).pop('retryVoiceLink');
-    } else {
-      setState(() => _voiceLinkIconDismissed = true);
-    }
-  }
+  Widget _alexaCaption(String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+        child: Text(text, style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -281,20 +283,20 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
               ),
             const SizedBox(height: 12),
             TextButton(
-              onPressed: () => Navigator.of(context).pop('duplicate'),
+              onPressed: () => _pop('duplicate'),
               child: const Text('Duplicate list'),
             ),
-            if (widget.isOwner) ...<Widget>[
+            if (widget.isOwner)
               TextButton(
-                onPressed: () => Navigator.of(context).pop('share'),
+                onPressed: () => _pop('share'),
                 child: const Text('Share list'),
               ),
-              if (widget.isSignedIn) _voiceLinkRow(),
+            ..._alexaRows(),
+            if (widget.isOwner)
               TextButton(
-                onPressed: () => Navigator.of(context).pop('delete'),
+                onPressed: () => _pop('delete'),
                 child: const Text('Delete list', style: TextStyle(color: AppColors.danger)),
               ),
-            ],
           ],
         ),
       ),

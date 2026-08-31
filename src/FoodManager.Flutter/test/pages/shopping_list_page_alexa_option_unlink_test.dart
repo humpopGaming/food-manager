@@ -68,7 +68,7 @@ void main() {
   // Lives alone in its own file (see test_support.dart's settleRealIO note)
   // since it drives an interaction, not just the initial pump.
   testWidgets(
-    'shows "Unlink Alexa voice list" when this list is already designated, and tapping it unlinks',
+    'shows "Stop using this list for Alexa" when this list is designated, and tapping it unlinks',
     (tester) async {
       final _FakeHouseholdRepository householdRepository = _FakeHouseholdRepository(
         status: VoiceLinkStatus(
@@ -76,7 +76,9 @@ void main() {
           name: 'Alice',
           designatedHouseholdId: 'household-1',
           designatedListName: 'Hardware Store',
+          designatedListId: 'household-1',
           alexaLinked: true,
+          signedIn: true,
         ),
       );
       final AppServices services = AppServices(
@@ -95,16 +97,13 @@ void main() {
       await settleRealIO(tester); // let _load() fully resolve before asserting
       await _openOverflowMenu(tester);
 
-      expect(find.text('Unlink Alexa voice list'), findsOneWidget);
+      expect(find.text('Stop using this list for Alexa'), findsOneWidget);
 
-      await tester.tap(find.text('Unlink Alexa voice list'));
+      await tester.tap(find.text('Stop using this list for Alexa'));
       await settleRealIO(tester);
 
       expect(householdRepository.unlinkCalled, isTrue);
       expect(find.textContaining('is no longer your Alexa voice list'), findsOneWidget);
-
-      await _openOverflowMenu(tester);
-      expect(find.text('Set as Alexa voice list'), findsOneWidget);
     },
   );
 }

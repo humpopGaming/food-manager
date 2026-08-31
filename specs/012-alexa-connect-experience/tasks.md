@@ -118,7 +118,7 @@ killing the Alexa app before the redirect and confirm the app connects within 30
 - [X] T040 [P] [US1] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for the resume-poll: polls on `AppLifecycleState.resumed` while an attempt is pending, resolves a completed link, stops after the **1-hour** window and emits abandonment, and never polls when no attempt is pending (FR-013, SC-003)
 - [X] T041 [P] [US1] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for the redirect path: an incoming App Link with `code`+`state` exchanges via `linkStatus()` and updates the notifier
 - [X] T042 [P] [US1] Write failing widget tests in `src/FoodManager.Flutter/test/pages/alexa_connect_flow_test.dart` for the four flow states — intro, in-progress, success, and "didn't finish" with retry/help — asserting the didn't-finish state leaves **nothing** connected or designated (FR-014)
-- [ ] T043 [P] [US1] Write failing widget tests in `src/FoodManager.Flutter/test/pages/list_actions_sheet_test.dart` asserting a not-connected list menu shows a "Connect to Alexa" entry that starts the flow carrying that list's id
+- [X] T043 [P] [US1] Write failing widget tests in `src/FoodManager.Flutter/test/pages/list_actions_sheet_test.dart` asserting a not-connected list menu shows a "Connect to Alexa" entry that starts the flow carrying that list's id
 - [X] T044 [P] [US1] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for designation on success: owned originating list is auto-designated with no further prompt; a **non-owned** list links but is not designated and surfaces the "list was not set" explanation (FR-008/FR-010, US1 scenario 5)
 
 ### Implementation for User Story 1
@@ -127,7 +127,7 @@ killing the Alexa app before the redirect and confirm the app connects within 30
 - [X] T046 [US1] Implement `src/FoodManager.Flutter/lib/services/alexa_connection_service.dart` — the single `ValueNotifier<VoiceLinkStatus?>`, refresh, pending-attempt persistence via `SessionTokenStore`, foreground resume-poll with the 1-hour window, and designation-on-success (makes T039, T040, T041, T044 pass)
 - [X] T047 [US1] Handle the incoming App Link (`https://{api-domain}/alexa/linked?code=…&state=…`) and app-lifecycle resume hook in `src/FoodManager.Flutter/lib/main.dart`, dispatching both to `AlexaConnectionService` — page code holds no linking logic (Principle II)
 - [X] T048 [US1] Implement the connect-flow pages in `src/FoodManager.Flutter/lib/pages/alexa_connect_flow.dart` — intro, in-progress, success, didn't-finish with retry/help (makes T042 pass)
-- [ ] T049 [US1] Add the "Connect to Alexa" entry point to `src/FoodManager.Flutter/lib/pages/list_actions_sheet.dart` and wire it from `src/FoodManager.Flutter/lib/pages/lists_home_page.dart` and `shopping_list_page.dart`, carrying the originating list id (makes T043 pass)
+- [X] T049 [US1] Add the "Connect to Alexa" entry point to `src/FoodManager.Flutter/lib/pages/list_actions_sheet.dart` and wire it from `src/FoodManager.Flutter/lib/pages/lists_home_page.dart` and `shopping_list_page.dart`, carrying the originating list id (makes T043 pass)
 - [X] T050 [US1] Emit the connect-journey events for this path from `AlexaConnectionService`/`AlexaLinkService`: `alexa_connect_started{entry_point}`, `alexa_connect_intro_continued`, `alexa_a2a_launched`, `alexa_a2a_returned{result}`, `alexa_link_confirmed{via}`, `alexa_voice_list_set{mode}`, `alexa_connect_completed{entry_point,used_fallback}`, `alexa_connect_failed{stage,reason}`, `alexa_connect_abandoned{last_stage}` — via `AnalyticsService` only, never `FirebaseAnalytics` directly
 - [ ] T051 [US1] Run `dotnet test FoodManager.slnx` and `flutter test`, then validate US1 end-to-end on a real device per quickstart.md §7 steps 1–3 (including the killed-Alexa-app resume case)
 
@@ -179,19 +179,19 @@ re-point, and degrades gracefully offline.
 ### Tests for User Story 3 ⚠️ WRITE FIRST, MUST FAIL
 
 - [X] T065 [P] [US3] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for the pure `drawerAlexaState(status, listId, isOwner)` function covering **all four** states — `notConnected`, `thisList`, `otherList`, `noListChosen` — asserting exhaustiveness with no fifth/unknown branch (FR-024, data-model.md)
-- [ ] T066 [P] [US3] Write failing widget tests in `src/FoodManager.Flutter/test/pages/list_actions_sheet_test.dart` rendering each of the four states with its exact copy and action ("using this list" + stop; "Alexa is using \"B\"" + use this list instead; "no list chosen yet" + use this list; "Connect to Alexa")
-- [ ] T067 [P] [US3] Write failing tests asserting "Use this list instead" re-points the designation **without re-linking** and that `lists_home_page`, `shopping_list_page` and `settings_page` all reflect it from the same notifier with no stale value (FR-023/FR-025, SC-002) in `src/FoodManager.Flutter/test/pages/lists_home_page_test.dart`
+- [X] T066 [P] [US3] Write failing widget tests in `src/FoodManager.Flutter/test/pages/list_actions_sheet_test.dart` rendering each of the four states with its exact copy and action ("using this list" + stop; "Alexa is using \"B\"" + use this list instead; "no list chosen yet" + use this list; "Connect to Alexa")
+- [X] T067 [P] [US3] Write failing tests asserting "Use this list instead" re-points the designation **without re-linking** and that `lists_home_page`, `shopping_list_page` and `settings_page` all reflect it from the same notifier with no stale value (FR-023/FR-025, SC-002) in `src/FoodManager.Flutter/test/pages/lists_home_page_test.dart`
 - [X] T068 [P] [US3] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for the offline posture: a failed refresh keeps the last-known status, sets `isStale`, and **never** flips to "not connected" (FR-028, spec 009 posture)
-- [ ] T069 [P] [US3] Write failing widget tests in `src/FoodManager.Flutter/test/pages/list_actions_sheet_test.dart` asserting that while `isStale` the menu shows an unobtrusive "couldn't refresh" affordance and keeps rename/share/delete enabled
+- [X] T069 [P] [US3] Write failing widget tests in `src/FoodManager.Flutter/test/pages/list_actions_sheet_test.dart` asserting that while `isStale` the menu shows an unobtrusive "couldn't refresh" affordance and keeps rename/share/delete enabled
 - [X] T070 [P] [US3] Write a failing test for the deleted-voice-list edge case (designated list deleted while connected → every view shows "no list chosen yet", no error) in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart`
 
 ### Implementation for User Story 3
 
 - [X] T071 [US3] Implement the pure `drawerAlexaState` function in `src/FoodManager.Flutter/lib/services/alexa_connection_service.dart` (makes T065 pass)
-- [ ] T072 [US3] Render the four-state matrix and its actions in `src/FoodManager.Flutter/lib/pages/list_actions_sheet.dart` (makes T066 pass)
-- [ ] T073 [US3] Remove the independent `fetchVoiceLinkStatus` calls from `src/FoodManager.Flutter/lib/pages/lists_home_page.dart`, `shopping_list_page.dart` and `settings_page.dart` and bind all three to the single `AlexaConnectionService` notifier (makes T067 pass — this is the structural fix for SC-002)
-- [ ] T074 [US3] Implement the stale/offline handling in `alexa_connection_service.dart` and the "couldn't refresh" affordance in `list_actions_sheet.dart` (makes T068, T069, T070 pass)
-- [ ] T075 [US3] Emit `alexa_voice_list_changed{from: list_drawer}` and `alexa_disconnected{from: list_drawer}`, asserting a list-menu disconnect and a Settings disconnect have identical effects (FR-032)
+- [X] T072 [US3] Render the four-state matrix and its actions in `src/FoodManager.Flutter/lib/pages/list_actions_sheet.dart` (makes T066 pass)
+- [X] T073 [US3] Remove the independent `fetchVoiceLinkStatus` calls from `src/FoodManager.Flutter/lib/pages/lists_home_page.dart`, `shopping_list_page.dart` and `settings_page.dart` and bind all three to the single `AlexaConnectionService` notifier (makes T067 pass — this is the structural fix for SC-002)
+- [X] T074 [US3] Implement the stale/offline handling in `alexa_connection_service.dart` and the "couldn't refresh" affordance in `list_actions_sheet.dart` (makes T068, T069, T070 pass)
+- [X] T075 [US3] Emit `alexa_voice_list_changed{from: list_drawer}` and `alexa_disconnected{from: list_drawer}`, asserting a list-menu disconnect and a Settings disconnect have identical effects (FR-032)
 
 **Checkpoint**: One source of truth, visibly. Zero contradictions across views.
 

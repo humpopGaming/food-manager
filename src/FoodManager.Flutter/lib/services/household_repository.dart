@@ -175,7 +175,8 @@ class HouseholdRepository {
       body['categories'] = categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList();
     }
 
-    final Map<String, dynamic> response = await _send('POST', '$_baseUrl/users/me/voice-list', body: body);
+    final Map<String, dynamic> response = await _send('POST', '$_baseUrl/users/me/voice-list',
+        body: body, bearerToken: await _sessionTokenStore?.readSessionToken());
     final String householdId = response['householdId'] as String;
 
     if (list.householdId == null) {
@@ -269,14 +270,18 @@ class HouseholdRepository {
 
   /// Disconnects the signed-in user's Alexa link (FR-008). Idempotent.
   Future<void> disconnectAlexa(String googleIdToken) async {
-    await _send('DELETE', '$_baseUrl/users/me/alexa-link', body: <String, dynamic>{'googleIdToken': googleIdToken});
+    await _send('DELETE', '$_baseUrl/users/me/alexa-link',
+        body: <String, dynamic>{'googleIdToken': googleIdToken},
+        bearerToken: await _sessionTokenStore?.readSessionToken());
   }
 
   /// Unlinks whichever list is currently the Alexa voice list, without disconnecting the Alexa
   /// OAuth link itself (that's [disconnectAlexa]) — goes back to "linked, no list yet" (FR-016)
   /// rather than forcing a full reconnect. Idempotent.
   Future<void> unlinkVoiceList(String googleIdToken) async {
-    await _send('DELETE', '$_baseUrl/users/me/voice-list', body: <String, dynamic>{'googleIdToken': googleIdToken});
+    await _send('DELETE', '$_baseUrl/users/me/voice-list',
+        body: <String, dynamic>{'googleIdToken': googleIdToken},
+        bearerToken: await _sessionTokenStore?.readSessionToken());
   }
 
   Map<String, dynamic> _itemDto(ShoppingItem item, Map<String, String> categoryNames) => <String, dynamic>{

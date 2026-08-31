@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/shopping_list.dart';
+import '../services/alexa_connection_service.dart' show ConnectFlowPhase, DrawerAlexaState, drawerAlexaState;
+import '../services/analytics_service.dart' show AnalyticsFrom;
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/list_repository.dart' show DuplicateListMode;
+import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../theme.dart';
+import 'alexa_connect_flow.dart';
 import 'list_actions_sheet.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
@@ -97,54 +101,60 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
   Future<void> _openActions(ShoppingList list) async {
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;
-    final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
+    final bool isOwner = list.isOwnedByDevice(deviceId);
 
-    // Fetched fresh on every open (not cached in page state) so it can't go stale after
-    // designating/unlinking from a different list's sheet in the same session.
-    // Guarded (FR-009): a failed/offline check must not stop the sheet from
-    // opening — non-voice-link actions (rename/duplicate/delete/share) stay
-    // available, and the voice-link row shows its own failure affordance.
-    bool isDesignatedVoiceList = false;
-    bool voiceLinkFetchFailed = false;
-    if (isSignedIn && list.householdId != null) {
-      try {
-        final String? idToken = await widget.services.googleSignInService.idToken();
-        if (idToken != null) {
-          final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
-          isDesignatedVoiceList = status.designatedHouseholdId == list.householdId;
-        }
-      } catch (_) {
-        voiceLinkFetchFailed = true;
-      }
-    }
+    // Bind to the single source of truth (spec 012, research.md §7) — this page never fetches
+    // independently. A best-effort refresh keeps the sheet current; a failure leaves the
+    // last-known status marked stale and every non-Alexa action still enabled (FR-028).
+    await widget.services.alexaConnectionService.refresh();
     if (!mounted) {
       return;
     }
+    final VoiceLinkStatus? status = widget.services.alexaConnectionService.status.value;
+    final String listKey = list.householdId ?? list.id;
+    final DrawerAlexaState alexaState = drawerAlexaState(status, listKey, isOwner: isOwner);
 
     await showListActionsSheet(
       context,
       currentName: list.name,
-      isOwner: list.isOwnedByDevice(deviceId),
-      isSignedIn: isSignedIn,
-      isDesignatedVoiceList: isDesignatedVoiceList,
-      voiceLinkFetchFailed: voiceLinkFetchFailed,
+      isOwner: isOwner,
       rename: (String name) => widget.services.listRepository.rename(list.id, name),
       generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
       delete: () => _deleteList(list),
       duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
-      designateVoiceList: isSignedIn ? () => _designateVoiceList(list) : null,
-      unlinkVoiceList: isSignedIn ? () => _unlinkVoiceList(list) : null,
-      retryVoiceLinkStatus: isSignedIn && list.householdId != null ? () => _openActions(list) : null,
+      alexaState: alexaState,
+      alexaEmail: status?.email,
+      otherListName: status?.designatedListName,
+      alexaStatusStale: status?.isStale ?? false,
+      connectToAlexa: () => _connectToAlexa(list),
+      useThisListForAlexa: () => _designateVoiceList(list),
+      stopUsingThisListForAlexa: () => _stopUsingVoiceList(list),
+      retryAlexaStatus: () => _openActions(list),
     );
     await _load();
   }
 
+  Future<void> _connectToAlexa(ShoppingList list) async {
+    widget.services.alexaConnectionService.flowPhase.value = ConnectFlowPhase.intro;
+    await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
+        builder: (_) => AlexaConnectFlowPage(
+          connectionService: widget.services.alexaConnectionService,
+          analytics: widget.services.analyticsService,
+          entryPoint: ConnectEntryPoint.list,
+          originatingListId: list.householdId ?? list.id,
+          originatingListName: list.name,
+        ),
+      ),
+    );
+    await widget.services.alexaConnectionService.refresh();
+  }
+
   Future<void> _designateVoiceList(ShoppingList list) async {
     final String? idToken = await widget.services.googleSignInService.idToken();
-    if (idToken == null || !mounted) {
-      return;
-    }
-    await widget.services.householdRepository.designateVoiceList(idToken, list.id);
+    await widget.services.householdRepository.designateVoiceList(idToken ?? '', list.id);
+    await widget.services.alexaConnectionService.refresh();
+    await widget.services.analyticsService.voiceListChanged(AnalyticsFrom.listDrawer);
     if (!mounted) {
       return;
     }
@@ -153,12 +163,11 @@ class _ListsHomePageState extends State<ListsHomePage> {
     );
   }
 
-  Future<void> _unlinkVoiceList(ShoppingList list) async {
+  Future<void> _stopUsingVoiceList(ShoppingList list) async {
     final String? idToken = await widget.services.googleSignInService.idToken();
-    if (idToken == null || !mounted) {
-      return;
-    }
-    await widget.services.householdRepository.unlinkVoiceList(idToken);
+    await widget.services.householdRepository.unlinkVoiceList(idToken ?? '');
+    await widget.services.alexaConnectionService.refresh();
+    await widget.services.analyticsService.voiceListChanged(AnalyticsFrom.listDrawer);
     if (!mounted) {
       return;
     }
