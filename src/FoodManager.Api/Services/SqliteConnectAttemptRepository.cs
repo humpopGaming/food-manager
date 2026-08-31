@@ -19,6 +19,7 @@ public class SqliteConnectAttemptRepository : IConnectAttemptRepository
         string nonce,
         string codeChallenge,
         Guid? originatingListId,
+        string? originatingListName,
         string originatingDeviceId,
         string? initiatingGoogleSubject,
         TimeSpan? validFor = null)
@@ -31,6 +32,7 @@ public class SqliteConnectAttemptRepository : IConnectAttemptRepository
             Nonce = nonce,
             CodeChallenge = codeChallenge,
             OriginatingListId = originatingListId,
+            OriginatingListName = originatingListName,
             OriginatingDeviceId = originatingDeviceId,
             InitiatingGoogleSubject = initiatingGoogleSubject,
             UserAccountId = null,

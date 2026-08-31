@@ -1,0 +1,293 @@
+using System.Security.Cryptography;
+using System.Text;
+using FoodManager.Api.Services;
+using FoodManager.Shared.Models;
+using Microsoft.AspNetCore.Mvc;
+
+namespace FoodManager.Api.Controllers;
+
+/// <summary>The single success/status payload every <c>/link-status</c> mode returns
+/// (contracts/link-status-api.md). Named (not anonymous) so controller tests can assert on it.</summary>
+public sealed record LinkStatusResponse
+{
+    public string Status { get; init; } = "linked";
+    public string? Email { get; init; }
+    public string? Name { get; init; }
+    public bool AlexaLinked { get; init; }
+    public bool SignedIn { get; init; }
+
+    /// <summary>Returned exactly once, at consumption. Null on idempotent re-reads and on
+    /// by-identity/not-linked responses.</summary>
+    public string? SessionToken { get; init; }
+
+    public Guid? DesignatedHouseholdId { get; init; }
+    public Guid? DesignatedListId { get; init; }
+    public string? DesignatedListName { get; init; }
+
+    /// <summary><c>auto</c> | <c>prompt</c> | null.</summary>
+    public string? VoiceListSet { get; init; }
+
+    /// <summary><c>not_owner</c> | null.</summary>
+    public string? DesignationSkipped { get; init; }
+
+    public bool IdentityChanged { get; init; }
+    public string? PreviousGoogleSubject { get; init; }
+
+    /// <summary><c>redirect</c> | <c>resume_poll</c> | <c>identity_poll</c>.</summary>
+    public string Via { get; init; } = "redirect";
+}
+
+public sealed record LinkStatusSimpleResponse(string Status);
+
+public sealed record LinkStatusGrantErrorResponse(string Error);
+
+/// <summary>The app-facing endpoint that turns a completed Alexa link into
+/// <em>identity + session + designation</em> (spec 012, contracts/link-status-api.md).
+/// Deliberately separate from <see cref="OAuthController"/>, which serves Amazon's OAuth contract
+/// and must not evolve casually — same audience-separation reasoning spec 007 used to split
+/// <see cref="OAuthController"/> from <see cref="UserAccountsController"/>.</summary>
+[ApiController]
+public class LinkStatusController : ControllerBase
+{
+    private readonly IConnectAttemptRepository _connectAttempts;
+    private readonly IAppSessionTokenRepository _sessionTokens;
+    private readonly IUserAccountRepository _userAccounts;
+    private readonly IAlexaOAuthTokenRepository _alexaTokens;
+    private readonly IHouseholdRepository _households;
+    private readonly IMembershipRepository _memberships;
+    private readonly IGoogleIdentityService _googleIdentity;
+    private readonly ILogger<LinkStatusController> _logger;
+
+    public LinkStatusController(
+        IConnectAttemptRepository connectAttempts,
+        IAppSessionTokenRepository sessionTokens,
+        IUserAccountRepository userAccounts,
+        IAlexaOAuthTokenRepository alexaTokens,
+        IHouseholdRepository households,
+        IMembershipRepository memberships,
+        IGoogleIdentityService googleIdentity,
+        ILogger<LinkStatusController> logger)
+    {
+        _connectAttempts = connectAttempts;
+        _sessionTokens = sessionTokens;
+        _userAccounts = userAccounts;
+        _alexaTokens = alexaTokens;
+        _households = households;
+        _memberships = memberships;
+        _googleIdentity = googleIdentity;
+        _logger = logger;
+    }
+
+    public sealed class CreateConnectAttemptRequest
+    {
+        public string? Nonce { get; set; }
+        public string? CodeChallenge { get; set; }
+        public Guid? OriginatingListId { get; set; }
+        public string? OriginatingListName { get; set; }
+        public string? DeviceId { get; set; }
+        public string? InitiatingGoogleSubject { get; set; }
+    }
+
+    /// <summary>The app registers a connect attempt here (nonce + PKCE challenge + originating
+    /// context) immediately before launching Amazon's authorize URL. The verifier itself never
+    /// leaves the device until the exchange (research.md §4).</summary>
+    [HttpPost("/link-status")]
+    public async Task<IActionResult> CreateAttempt([FromBody] CreateConnectAttemptRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Nonce)
+            || string.IsNullOrWhiteSpace(request.CodeChallenge)
+            || string.IsNullOrWhiteSpace(request.DeviceId))
+        {
+            return Problem(title: "nonce, codeChallenge and deviceId are required.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        await _connectAttempts.CreateAsync(
+            request.Nonce,
+            request.CodeChallenge,
+            request.OriginatingListId,
+            request.OriginatingListName,
+            request.DeviceId,
+            string.IsNullOrWhiteSpace(request.InitiatingGoogleSubject) ? null : request.InitiatingGoogleSubject);
+
+        return Ok(new LinkStatusSimpleResponse("created"));
+    }
+
+    [HttpGet("/link-status")]
+    public async Task<IActionResult> GetStatus(
+        [FromQuery] string? nonce,
+        [FromQuery] string? code,
+        [FromQuery] string? code_verifier,
+        [FromQuery] string? googleIdToken)
+    {
+        if (!string.IsNullOrWhiteSpace(googleIdToken) && string.IsNullOrWhiteSpace(nonce))
+            return await ByIdentityAsync(googleIdToken);
+
+        if (string.IsNullOrWhiteSpace(nonce))
+            return Problem(title: "nonce or googleIdToken is required.", statusCode: StatusCodes.Status400BadRequest);
+
+        var attempt = await _connectAttempts.GetByNonceAsync(nonce);
+        if (attempt is null)
+            return NotFound(new LinkStatusSimpleResponse("unknown"));
+
+        if (attempt.UserAccountId is null && attempt.ExpiresAt <= DateTimeOffset.UtcNow)
+            return StatusCode(StatusCodes.Status410Gone, new LinkStatusSimpleResponse("expired"));
+
+        // Redirect-exchange mode verifies PKCE; resume-poll mode (no code) skips it.
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            if (!string.IsNullOrWhiteSpace(code_verifier)
+                && !FixedTimeEquals(S256(code_verifier), attempt.CodeChallenge))
+            {
+                _logger.LogWarning("link-status: PKCE mismatch for nonce (security event).");
+                return BadRequest(new LinkStatusGrantErrorResponse("invalid_grant"));
+            }
+        }
+
+        if (attempt.UserAccountId is null)
+            return Ok(new LinkStatusSimpleResponse("pending"));
+
+        var consumed = await _connectAttempts.TryConsumeAsync(nonce);
+        switch (consumed.Outcome)
+        {
+            case ConnectAttemptConsumeOutcome.NotFound:
+                return NotFound(new LinkStatusSimpleResponse("unknown"));
+            case ConnectAttemptConsumeOutcome.Expired:
+                return StatusCode(StatusCodes.Status410Gone, new LinkStatusSimpleResponse("expired"));
+            case ConnectAttemptConsumeOutcome.NotBound:
+                return Ok(new LinkStatusSimpleResponse("pending"));
+            case ConnectAttemptConsumeOutcome.AlreadyConsumed:
+            {
+                var acc = await _userAccounts.GetByIdAsync(consumed.Attempt!.UserAccountId!.Value);
+                if (acc is null) return NotFound(new LinkStatusSimpleResponse("unknown"));
+                // Idempotent re-read: no new session token, designation not re-applied.
+                return Ok(await BuildLinkedResponseAsync(acc, consumed.Attempt, sessionToken: null, applyDesignation: false));
+            }
+            case ConnectAttemptConsumeOutcome.Consumed:
+            default:
+            {
+                var acc = await _userAccounts.GetByIdAsync(consumed.Attempt!.UserAccountId!.Value);
+                if (acc is null) return NotFound(new LinkStatusSimpleResponse("unknown"));
+                var sessionToken = await _sessionTokens.IssueAsync(acc.Id);
+                return Ok(await BuildLinkedResponseAsync(acc, consumed.Attempt, sessionToken, applyDesignation: true, via: string.IsNullOrWhiteSpace(code) ? "resume_poll" : "redirect"));
+            }
+        }
+    }
+
+    private async Task<IActionResult> ByIdentityAsync(string googleIdToken)
+    {
+        UserAccount account;
+        try
+        {
+            var (subject, email, name) = await _googleIdentity.ValidateIdTokenAsync(googleIdToken);
+            account = await _userAccounts.GetOrCreateByGoogleSubjectAsync(subject, email, name);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "link-status by-identity: invalid googleIdToken.");
+            return Problem(title: "Invalid or expired googleIdToken.", statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        var alexaLinked = await _alexaTokens.HasActiveTokenAsync(account.Id);
+        if (!alexaLinked)
+            return Ok(new LinkStatusResponse { Status = "not_linked", Email = account.Email, Name = account.Name, SignedIn = true, AlexaLinked = false, Via = "identity_poll" });
+
+        var sessionToken = await _sessionTokens.IssueAsync(account.Id);
+        return Ok(await BuildLinkedResponseAsync(account, connectAttempt: null, sessionToken, applyDesignation: false, via: "identity_poll"));
+    }
+
+    private async Task<LinkStatusResponse> BuildLinkedResponseAsync(
+        UserAccount account,
+        ConnectAttempt? connectAttempt,
+        string? sessionToken,
+        bool applyDesignation,
+        string via = "redirect")
+    {
+        string? voiceListSet = null;
+        string? designationSkipped = null;
+
+        if (applyDesignation && connectAttempt is not null)
+        {
+            if (connectAttempt.OriginatingListId is Guid listId)
+            {
+                var household = await _households.GetByIdAsync(listId);
+                if (household is null)
+                {
+                    // Local-only originating list — promoted to server-authoritative as part of
+                    // designation, exactly as spec 007's designate path does (FR-026).
+                    var created = await _households.CreateAsync(
+                        string.IsNullOrWhiteSpace(connectAttempt.OriginatingListName) ? "Shopping List" : connectAttempt.OriginatingListName,
+                        connectAttempt.OriginatingDeviceId);
+                    await _memberships.CreateAsync(created.Id, connectAttempt.OriginatingDeviceId, string.Empty);
+                    await _userAccounts.SetDesignatedHouseholdAsync(account.Id, created.Id);
+                    voiceListSet = "auto";
+                }
+                else if (household.OwnerDeviceId == connectAttempt.OriginatingDeviceId)
+                {
+                    await _userAccounts.SetDesignatedHouseholdAsync(account.Id, household.Id);
+                    voiceListSet = "auto";
+                }
+                else
+                {
+                    designationSkipped = "not_owner";
+                }
+            }
+            else
+            {
+                voiceListSet = "prompt";
+            }
+
+            account = await _userAccounts.GetByIdAsync(account.Id) ?? account;
+        }
+
+        string? designatedListName = null;
+        if (account.DesignatedHouseholdId is Guid designatedId)
+            designatedListName = (await _households.GetByIdAsync(designatedId))?.Name;
+
+        var identityChanged =
+            connectAttempt?.InitiatingGoogleSubject is { Length: > 0 } initiating
+            && !string.Equals(initiating, account.GoogleSubject, StringComparison.Ordinal);
+
+        return new LinkStatusResponse
+        {
+            Status = "linked",
+            Email = account.Email,
+            Name = account.Name,
+            AlexaLinked = true,
+            SignedIn = true,
+            SessionToken = sessionToken,
+            DesignatedHouseholdId = account.DesignatedHouseholdId,
+            DesignatedListId = account.DesignatedHouseholdId,
+            DesignatedListName = designatedListName,
+            VoiceListSet = voiceListSet,
+            DesignationSkipped = designationSkipped,
+            IdentityChanged = identityChanged,
+            PreviousGoogleSubject = identityChanged ? connectAttempt!.InitiatingGoogleSubject : null,
+            Via = via
+        };
+    }
+
+    /// <summary>The <c>redirect_uri</c> registered with Amazon. Android intercepts it as a verified
+    /// App Link when Food Manager is installed; otherwise this minimal page tells the user to reopen
+    /// the app, whose next foreground poll picks the link up. Must never 404, and the <c>code</c>
+    /// query string is not written to the request log (contracts/link-status-api.md).</summary>
+    [HttpGet("/alexa/linked")]
+    public ContentResult Landing()
+    {
+        const string html =
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<title>Food Manager</title></head><body style=\"font-family:sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem\">" +
+            "<h1>Almost done</h1><p>Reopen Food Manager to finish connecting Alexa. " +
+            "It will pick up where you left off automatically.</p></body></html>";
+        return Content(html, "text/html");
+    }
+
+    private static string S256(string codeVerifier)
+    {
+        var hash = SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier));
+        return Convert.ToBase64String(hash).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private static bool FixedTimeEquals(string a, string b) =>
+        CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(a), Encoding.ASCII.GetBytes(b));
+}

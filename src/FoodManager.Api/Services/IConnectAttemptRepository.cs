@@ -32,6 +32,7 @@ public interface IConnectAttemptRepository
         string nonce,
         string codeChallenge,
         Guid? originatingListId,
+        string? originatingListName,
         string originatingDeviceId,
         string? initiatingGoogleSubject,
         TimeSpan? validFor = null);

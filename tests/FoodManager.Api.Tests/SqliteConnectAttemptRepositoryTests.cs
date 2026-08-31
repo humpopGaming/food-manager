@@ -20,13 +20,13 @@ public class SqliteConnectAttemptRepositoryTests : IDisposable
     }
 
     private Task<Shared.Models.ConnectAttempt> CreateAsync(TimeSpan? validFor = null) =>
-        _sut.CreateAsync("nonce-" + Guid.NewGuid(), "challenge", Guid.NewGuid(), "device-1", "google-sub", validFor);
+        _sut.CreateAsync("nonce-" + Guid.NewGuid(), "challenge", Guid.NewGuid(), "Groceries", "device-1", "google-sub", validFor);
 
     [Fact]
     public async Task CreateAsync_PersistsContextAndFifteenMinuteExpiry()
     {
         var listId = Guid.NewGuid();
-        var attempt = await _sut.CreateAsync("n1", "chal", listId, "device-1", "sub-1");
+        var attempt = await _sut.CreateAsync("n1", "chal", listId, "Groceries", "device-1", "sub-1");
 
         Assert.Equal("n1", attempt.Nonce);
         Assert.Equal("chal", attempt.CodeChallenge);
@@ -103,7 +103,7 @@ public class SqliteConnectAttemptRepositoryTests : IDisposable
     [Fact]
     public async Task TryConsumeAsync_ExpiredUnconsumed_ReturnsExpired_AndNeverConsumes()
     {
-        var attempt = await _sut.CreateAsync("n-exp", "chal", null, "device-1", null, TimeSpan.FromSeconds(-1));
+        var attempt = await _sut.CreateAsync("n-exp", "chal", null, null, "device-1", null, TimeSpan.FromSeconds(-1));
         await _sut.TryBindUserAccountAsync(attempt.Nonce, Guid.NewGuid()); // refused anyway
 
         var result = await _sut.TryConsumeAsync(attempt.Nonce);

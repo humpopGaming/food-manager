@@ -21,6 +21,11 @@ public class ConnectAttempt
     /// (FR-009 → prompt for a list).</summary>
     public Guid? OriginatingListId { get; set; }
 
+    /// <summary>The originating list's display name, captured at attempt creation so a local-only
+    /// list can be promoted to a server-authoritative <see cref="Household"/> on designation
+    /// (FR-026) without a second round trip. Null when there is no originating list.</summary>
+    public string? OriginatingListName { get; set; }
+
     /// <summary>The app's local <c>deviceId</c>, needed to apply the owner-only designation rule
     /// (FR-010) without a second round trip.</summary>
     public string OriginatingDeviceId { get; set; } = string.Empty;

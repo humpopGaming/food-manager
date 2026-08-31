@@ -30,6 +30,7 @@ public class OAuthController : ControllerBase
     private readonly IAuthorizationCodeRepository _authorizationCodes;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
     private readonly IGoogleIdentityService _googleIdentity;
+    private readonly IConnectAttemptRepository? _connectAttempts;
     private readonly string _alexaClientId;
     private readonly string _alexaClientSecret;
     private readonly string _googleClientId;
@@ -45,12 +46,14 @@ public class OAuthController : ControllerBase
         string alexaClientSecret,
         string googleClientId,
         string serverBaseUrl,
-        ILogger<OAuthController> logger)
+        ILogger<OAuthController> logger,
+        IConnectAttemptRepository? connectAttempts = null)
     {
         _userAccounts = userAccounts;
         _authorizationCodes = authorizationCodes;
         _alexaTokens = alexaTokens;
         _googleIdentity = googleIdentity;
+        _connectAttempts = connectAttempts;
         _alexaClientId = alexaClientId;
         _alexaClientSecret = alexaClientSecret;
         _googleClientId = googleClientId;
@@ -113,7 +116,12 @@ public class OAuthController : ControllerBase
         var (subject, email, name) = await _googleIdentity.ValidateIdTokenAsync(idToken);
         var account = await _userAccounts.GetOrCreateByGoogleSubjectAsync(subject, email, name);
 
-        var authorizationCode = await _authorizationCodes.GenerateAsync(account.Id, pending.RedirectUri);
+        // pending.State carries the Alexa Connect Experience app nonce through Amazon's own round
+        // trip (spec 012, contracts/app-to-app-linking.md); recorded on the code so token
+        // redemption can bind the ConnectAttempt. Harmless for a plain spec 007 link — there is
+        // simply no ConnectAttempt row matching Amazon's own random state.
+        var authorizationCode = await _authorizationCodes.GenerateAsync(
+            account.Id, pending.RedirectUri, connectNonce: pending.State);
 
         var escapedAmazonState = Uri.EscapeDataString(pending.State ?? string.Empty);
         return Redirect($"{pending.RedirectUri}?code={authorizationCode.Code}&state={escapedAmazonState}");
@@ -189,6 +197,18 @@ public class OAuthController : ControllerBase
         }
 
         var issued = await _alexaTokens.IssueAsync(result.Code.UserAccountId);
+
+        // Bind the Alexa Connect Experience attempt (spec 012) so the app's resume-poll succeeds
+        // even though the device never saw the redirect. Atomic, and only for an unexpired,
+        // unconsumed attempt — an expired attempt must never later produce a connection
+        // (data-model.md §ConnectAttempt). A failure here never fails the token issue.
+        if (_connectAttempts is not null && !string.IsNullOrEmpty(result.Code.ConnectNonce))
+        {
+            var bound = await _connectAttempts.TryBindUserAccountAsync(result.Code.ConnectNonce, result.Code.UserAccountId);
+            if (!bound)
+                _logger.LogInformation("OAuth token: connect attempt {Nonce} not bound (unknown/expired/already bound).", result.Code.ConnectNonce);
+        }
+
         _logger.LogInformation("OAuth token: issued successfully. Elapsed={ElapsedMs}ms", stopwatch.ElapsedMilliseconds);
         return Ok(new
         {

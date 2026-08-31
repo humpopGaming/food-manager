@@ -121,7 +121,8 @@ builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OA
     alexaClientSecret: builder.Configuration["Alexa:OAuthClientSecret"] ?? string.Empty,
     googleClientId: builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
     serverBaseUrl: builder.Configuration["Server:BaseUrl"] ?? "https://localhost:5001",
-    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>())));
+    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>(),
+    connectAttempts: sp.GetRequiredService<IConnectAttemptRepository>())));
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 

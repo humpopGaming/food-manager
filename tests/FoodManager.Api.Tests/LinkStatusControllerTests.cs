@@ -1,0 +1,329 @@
+using System.Security.Cryptography;
+using System.Text;
+using FoodManager.Api.Controllers;
+using FoodManager.Api.Services;
+using FoodManager.Shared.Models;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Xunit;
+
+namespace FoodManager.Api.Tests;
+
+public class LinkStatusControllerTests
+{
+    private const string Verifier = "connect-verifier-0123456789-abcdefghijklmnopqrstuvwxyz";
+
+    private readonly Mock<IConnectAttemptRepository> _attempts = new();
+    private readonly Mock<IAppSessionTokenRepository> _sessions = new();
+    private readonly Mock<IUserAccountRepository> _accounts = new();
+    private readonly Mock<IAlexaOAuthTokenRepository> _alexaTokens = new();
+    private readonly Mock<IHouseholdRepository> _households = new();
+    private readonly Mock<IMembershipRepository> _memberships = new();
+    private readonly Mock<IGoogleIdentityService> _google = new();
+    private readonly LinkStatusController _sut;
+
+    public LinkStatusControllerTests()
+    {
+        _sut = new LinkStatusController(
+            _attempts.Object, _sessions.Object, _accounts.Object, _alexaTokens.Object,
+            _households.Object, _memberships.Object, _google.Object,
+            NullLogger<LinkStatusController>.Instance);
+        _sessions.Setup(s => s.IssueAsync(It.IsAny<Guid>())).ReturnsAsync("session-token-abc");
+    }
+
+    private static string S256(string v)
+    {
+        var hash = SHA256.HashData(Encoding.ASCII.GetBytes(v));
+        return Convert.ToBase64String(hash).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private ConnectAttempt Attempt(
+        string nonce = "n1",
+        Guid? userAccountId = null,
+        Guid? originatingListId = null,
+        string? originatingListName = null,
+        string deviceId = "device-1",
+        string? initiatingSubject = null,
+        DateTimeOffset? expiresAt = null,
+        DateTimeOffset? consumedAt = null) => new()
+    {
+        Nonce = nonce,
+        CodeChallenge = S256(Verifier),
+        UserAccountId = userAccountId,
+        OriginatingListId = originatingListId,
+        OriginatingListName = originatingListName,
+        OriginatingDeviceId = deviceId,
+        InitiatingGoogleSubject = initiatingSubject,
+        CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-1),
+        ExpiresAt = expiresAt ?? DateTimeOffset.UtcNow.AddMinutes(14),
+        ConsumedAt = consumedAt
+    };
+
+    private UserAccount Account(Guid? id = null, Guid? designated = null, string subject = "sub-1") => new()
+    {
+        Id = id ?? Guid.NewGuid(),
+        GoogleSubject = subject,
+        Email = "alice@example.com",
+        Name = "Alice",
+        DesignatedHouseholdId = designated
+    };
+
+    private static LinkStatusResponse Linked(IActionResult result) => Assert.IsType<LinkStatusResponse>(Assert.IsType<OkObjectResult>(result).Value);
+    private static LinkStatusSimpleResponse Simple(IActionResult result) => Assert.IsType<LinkStatusSimpleResponse>(Assert.IsType<OkObjectResult>(result).Value);
+
+    // ── redirect-exchange ────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task RedirectExchange_BoundAttempt_ReturnsLinkedWithSessionTokenAndEmail()
+    {
+        var accountId = Guid.NewGuid();
+        var listId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, listId, "Groceries"));
+        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, listId, "Groceries")));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync(new Household { Id = listId, Name = "Groceries", OwnerDeviceId = "device-1" });
+
+        var result = await _sut.GetStatus("n1", "the-code", Verifier, null);
+
+        var body = Linked(result);
+        Assert.Equal("linked", body.Status);
+        Assert.Equal("session-token-abc", body.SessionToken);
+        Assert.Equal("alice@example.com", body.Email);
+        Assert.Equal("auto", body.VoiceListSet);
+        _sessions.Verify(s => s.IssueAsync(accountId), Times.Once);
+    }
+
+    // ── resume-poll ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ResumePoll_UnboundAttempt_ReturnsPending()
+    {
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", userAccountId: null));
+
+        var result = await _sut.GetStatus("n1", null, null, null);
+
+        Assert.Equal("pending", Simple(result).Status);
+    }
+
+    [Fact]
+    public async Task ResumePoll_AfterBinding_ReturnsLinkedWithoutAnyCode()
+    {
+        var accountId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId));
+        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId)));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+
+        var result = await _sut.GetStatus("n1", null, null, null);
+
+        var body = Linked(result);
+        Assert.Equal("linked", body.Status);
+        Assert.Equal("session-token-abc", body.SessionToken);
+        Assert.Equal("prompt", body.VoiceListSet);
+    }
+
+    // ── by-identity ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ByIdentity_ExistingLink_ReturnsLinkedWithSessionToken()
+    {
+        var accountId = Guid.NewGuid();
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
+        _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+
+        var result = await _sut.GetStatus(null, null, null, "id-tok");
+
+        var body = Linked(result);
+        Assert.Equal("linked", body.Status);
+        Assert.Equal("session-token-abc", body.SessionToken);
+    }
+
+    [Fact]
+    public async Task ByIdentity_NoLink_ReturnsNotLinked()
+    {
+        var accountId = Guid.NewGuid();
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
+        _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(false);
+
+        var result = await _sut.GetStatus(null, null, null, "id-tok");
+
+        Assert.Equal("not_linked", Assert.IsType<LinkStatusResponse>(Assert.IsType<OkObjectResult>(result).Value).Status);
+    }
+
+    [Fact]
+    public async Task ByIdentity_InvalidToken_Returns401()
+    {
+        _google.Setup(g => g.ValidateIdTokenAsync("bad")).ThrowsAsync(new InvalidOperationException("nope"));
+
+        var result = await _sut.GetStatus(null, null, null, "bad");
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
+    }
+
+    // ── failure matrix ───────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task UnknownNonce_Returns404Unknown()
+    {
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync((ConnectAttempt?)null);
+
+        var result = await _sut.GetStatus("n1", null, null, null);
+
+        var nf = Assert.IsType<NotFoundObjectResult>(result);
+        Assert.Equal("unknown", Assert.IsType<LinkStatusSimpleResponse>(nf.Value).Status);
+    }
+
+    [Fact]
+    public async Task ExpiredUnboundNonce_Returns410_AndNeverConsumes()
+    {
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(
+            Attempt("n1", userAccountId: null, expiresAt: DateTimeOffset.UtcNow.AddSeconds(-1)));
+
+        var result = await _sut.GetStatus("n1", "code", Verifier, null);
+
+        var gone = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status410Gone, gone.StatusCode);
+        _attempts.Verify(a => a.TryConsumeAsync(It.IsAny<string>()), Times.Never);
+        _sessions.Verify(s => s.IssueAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PkceMismatch_Returns400InvalidGrant()
+    {
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", Guid.NewGuid()));
+
+        var result = await _sut.GetStatus("n1", "code", "the-wrong-verifier", null);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal("invalid_grant", Assert.IsType<LinkStatusGrantErrorResponse>(bad.Value).Error);
+    }
+
+    [Fact]
+    public async Task ConsumedNonce_SecondCall_ReturnsLinkedIdempotentlyWithoutNewToken()
+    {
+        var accountId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, consumedAt: DateTimeOffset.UtcNow));
+        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.AlreadyConsumed, Attempt("n1", accountId, consumedAt: DateTimeOffset.UtcNow)));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+
+        var result = await _sut.GetStatus("n1", null, null, null);
+
+        var body = Linked(result);
+        Assert.Equal("linked", body.Status);
+        Assert.Null(body.SessionToken);
+        _sessions.Verify(s => s.IssueAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    // ── designation rules ────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Designation_NonOwnedList_LinksButSkipsDesignation()
+    {
+        var accountId = Guid.NewGuid();
+        var listId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, listId, "Groceries"));
+        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, listId, "Groceries")));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync(new Household { Id = listId, Name = "Groceries", OwnerDeviceId = "someone-else" });
+
+        var result = await _sut.GetStatus("n1", "code", Verifier, null);
+
+        var body = Linked(result);
+        Assert.Equal("not_owner", body.DesignationSkipped);
+        Assert.Null(body.VoiceListSet);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Designation_NoOriginatingList_ReturnsPromptMode()
+    {
+        var accountId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId));
+        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId)));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+
+        var result = await _sut.GetStatus("n1", null, null, null);
+
+        Assert.Equal("prompt", Linked(result).VoiceListSet);
+    }
+
+    [Fact]
+    public async Task Designation_LocalOnlyOriginatingList_PromotedToServerAuthoritative()
+    {
+        var accountId = Guid.NewGuid();
+        var localListId = Guid.NewGuid();
+        var createdHouseholdId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, localListId, "My List"));
+        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, localListId, "My List")));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _households.Setup(h => h.GetByIdAsync(localListId)).ReturnsAsync((Household?)null);
+        _households.Setup(h => h.CreateAsync("My List", "device-1")).ReturnsAsync(new Household { Id = createdHouseholdId, Name = "My List", OwnerDeviceId = "device-1" });
+
+        var result = await _sut.GetStatus("n1", "code", Verifier, null);
+
+        var body = Linked(result);
+        Assert.Equal("auto", body.VoiceListSet);
+        _households.Verify(h => h.CreateAsync("My List", "device-1"), Times.Once);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(accountId, createdHouseholdId), Times.Once);
+    }
+
+    [Fact]
+    public async Task IdentityChanged_ReportedWhenCompletingSubjectDiffers()
+    {
+        var accountId = Guid.NewGuid();
+        _attempts.Setup(a => a.GetByNonceAsync("n1")).ReturnsAsync(Attempt("n1", accountId, initiatingSubject: "sub-OLD"));
+        _attempts.Setup(a => a.TryConsumeAsync("n1")).ReturnsAsync(
+            new ConnectAttemptConsumeResult(ConnectAttemptConsumeOutcome.Consumed, Attempt("n1", accountId, initiatingSubject: "sub-OLD")));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId, subject: "sub-1"));
+
+        var result = await _sut.GetStatus("n1", null, null, null);
+
+        var body = Linked(result);
+        Assert.True(body.IdentityChanged);
+        Assert.Equal("sub-OLD", body.PreviousGoogleSubject);
+    }
+
+    // ── POST /link-status (attempt registration) ─────────────────────────────
+
+    [Fact]
+    public async Task CreateAttempt_PersistsAttempt()
+    {
+        var result = await _sut.CreateAttempt(new LinkStatusController.CreateConnectAttemptRequest
+        {
+            Nonce = "n1", CodeChallenge = "chal", DeviceId = "device-1", OriginatingListId = Guid.NewGuid(), OriginatingListName = "Groceries"
+        });
+
+        Assert.IsType<OkObjectResult>(result);
+        _attempts.Verify(a => a.CreateAsync("n1", "chal", It.IsAny<Guid?>(), "Groceries", "device-1", null, null), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAttempt_MissingFields_Returns400()
+    {
+        var result = await _sut.CreateAttempt(new LinkStatusController.CreateConnectAttemptRequest { Nonce = "n1" });
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+    }
+
+    // ── GET /alexa/linked landing ────────────────────────────────────────────
+
+    [Fact]
+    public void Landing_NeverFourOhFours_ServesHtml()
+    {
+        var result = _sut.Landing();
+
+        Assert.Equal("text/html", result.ContentType);
+        Assert.Contains("Reopen Food Manager", result.Content);
+    }
+}
