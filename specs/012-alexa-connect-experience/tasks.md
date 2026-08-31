@@ -285,7 +285,7 @@ no event contains an email or other personal identifier.
 - [ ] T100 Verify the constitution **v2.1.0** amendment (T000) is committed, its Principle IV wording matches the narrowed scope actually implemented, and the Sync Impact / amendment note and Version/Last-Amended metadata are correct
 - [ ] T101 [P] Create `deploy/store-listing/data_safety_export.csv` declaring analytics collection (app interactions, diagnostics), no advertising id, no PII, and data-not-linked-to-identity (FR-042)
 - [ ] T102 [P] Update `deploy/store-listing/descriptions.md` with the analytics disclosure line (FR-042)
-- [ ] T103 [P] Update `CLAUDE.md` — the new services, the `/link-status` endpoint, the two new tables, and the four new dependencies
+- [X] T103 [P] Update `CLAUDE.md` — the new services, the `/link-status` endpoint, the two new tables, and the four new dependencies
 - [ ] T104 Security review pass on the nonce consumption atomicity, PKCE/redirect-URI binding, and session-token invalidation paths (plan.md flags this as non-routine)
 - [ ] T105 Run the full gate: `dotnet test FoodManager.slnx` and `flutter test`, then the quickstart.md §7 manual checklist end-to-end on a real device
 - [ ] T106 [P] Confirm no regression in spec 007's voice behaviour — `AlexaController` and its tests are untouched (FR-043)
