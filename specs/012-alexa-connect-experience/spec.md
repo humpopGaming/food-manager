@@ -27,6 +27,16 @@ This feature replaces the **connect flow** — spec 007 User Stories 1 and 2, an
 - Q: Analytics tool and consent model? → A: Firebase Analytics (GA4), no PII in events, collection on by default with a first-run disclosure and a Settings toggle to turn it off.
 - Q: Migration for existing spec-007 users? → A: None. No active users.
 
+### Session 2026-08-31 (/speckit.clarify)
+
+Resolved from the completed design grilling plus reasonable defaults (run autonomously per the maintainer's instruction not to pause):
+
+- Q: App session credential lifetime and storage? → A: A long-lived opaque bearer credential kept in the device's platform secure storage (not the app's JSON store); no fixed short expiry; refreshed opportunistically; invalidated on sign-out, on "Disconnect Alexa & sign out", and whenever the server reports the account/link no longer valid.
+- Q: How long is an unconsumed connect-correlation value valid? → A: 15 minutes from the start of the attempt (consistent with spec 007's existing in-flight linking-session window).
+- Q: How long does the app keep re-checking a connect attempt that never returned? → A: On every app foreground for up to 1 hour after the attempt, then it is treated as abandoned; each check resolves within 30 seconds of the app becoming active (SC-003).
+- Q: What identifies a device/user in analytics? → A: Only the analytics provider's automatic pseudonymous app-instance identifier; the app sets no custom user identifier and never sets one derived from the account or email.
+- Q: Is concurrent multi-device identity reconciliation in scope? → A: No — inherited out-of-scope from spec 007. This feature covers connecting on a single device; the same account used on a second device with its own local lists is not reconciled here.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Connect a list to Alexa from that list (Priority: P1)
@@ -155,11 +165,11 @@ On first run the user is told the app collects anonymous usage data to improve i
 - **FR-009**: When the connect flow is initiated without a specific list (from Settings), on success the system MUST prompt the user to choose a voice list.
 - **FR-010**: When the connect flow is initiated from a list the user does not own, the system MUST complete the link but MUST NOT designate that list, and MUST tell the user the list was not set.
 - **FR-011**: The system MUST correlate a connect attempt to its outcome using a one-time value it generates at the start of the flow, so that the completing user's identity and link can be attributed to that attempt.
-- **FR-012**: On successful completion the system MUST obtain and store a session credential that lets the app act as the now-signed-in user.
-- **FR-013**: The system MUST recognise a completed connection even when the flow does not return to the app directly — by re-checking outcome when the app next becomes active, for a bounded period after an attempt.
+- **FR-012**: On successful completion the system MUST obtain and store a session credential that lets the app act as the now-signed-in user. The credential MUST be held in the device's platform secure storage, MUST NOT have a fixed short expiry (the user is not re-authenticated each launch), and MUST be invalidated on sign-out, on "Disconnect Alexa & sign out", and whenever the server reports it no longer valid.
+- **FR-013**: The system MUST recognise a completed connection even when the flow does not return to the app directly — by re-checking outcome each time the app becomes active for up to 1 hour after the attempt, with each check resolving within 30 seconds of the app becoming active; after 1 hour with no confirmation the attempt is treated as abandoned.
 - **FR-014**: If a connect attempt is cancelled or fails, the system MUST show a clear "didn't finish" state with retry and help options, and MUST NOT leave any partial connection or list designation.
 - **FR-015**: When the user is already signed in and initiates a connect, the system MUST carry the known identity into Amazon's flow so the user is not asked to choose or re-enter an account.
-- **FR-016**: A one-time correlation value that is never completed MUST expire, and MUST NOT produce a connection later.
+- **FR-016**: A one-time correlation value that is not consumed within 15 minutes of the attempt starting MUST expire, and MUST NOT produce a connection later.
 
 #### Connect flow — fallback & troubleshooting
 
@@ -195,7 +205,7 @@ On first run the user is told the app collects anonymous usage data to improve i
 #### Analytics
 
 - **FR-036**: The system MUST record anonymous product-usage events, app-wide, including automatic screen-view events.
-- **FR-037**: No analytics event MUST contain an email address, name, or other personal identifier.
+- **FR-037**: No analytics event MUST contain an email address, name, or other personal identifier. The app MUST rely solely on the analytics provider's automatic pseudonymous app-instance identifier and MUST NOT set a custom user identifier (and never one derived from the account or email).
 - **FR-038**: Analytics collection MUST be on by default, with a first-run disclosure (single acknowledgement, not a blocking accept/reject) that points to the off switch.
 - **FR-039**: Settings MUST provide a "Share anonymous usage data" toggle, on by default; turning it off MUST stop all further event collection.
 - **FR-040**: The connect journey MUST be instrumented end-to-end as distinct events sufficient to build a drop-off funnel: at minimum — attempt started (with entry point), intro continued, hand-off launched, hand-off returned (with result), link confirmed (with how: redirect vs. resume-check), voice list set (with auto vs. manual), completion (with entry point and whether fallback was used), fallback shown (with reason), fallback sign-in done, failure (with stage and reason), abandonment (with last stage), reconciliation shown, reconciliation resolved (with choice), disconnect (with origin), voice list changed (with origin).
@@ -242,6 +252,7 @@ On first run the user is told the app collects anonymous usage data to improve i
 - The analytics provider is Firebase Analytics (GA4), added to the maintainer's existing Google Cloud project; DebugView is used for low-volume verification during development.
 - "Under 2 minutes" (SC-001) assumes the Alexa app is installed, the user is logged into it, and network conditions are normal.
 - The device is Android (constitution Principle I); no iOS path.
+- Connecting is a single-device flow. The same account used on a second device that has its own separate local lists is not reconciled by this feature (inherited out-of-scope from spec 007).
 - Updating the live Play Console data-safety form and hosted privacy policy is a manual step the maintainer performs; this feature updates the in-repo equivalents and provides the text.
 
 ## Dependencies
