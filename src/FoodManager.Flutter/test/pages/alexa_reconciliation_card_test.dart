@@ -33,7 +33,7 @@ class _FakeHousehold extends HouseholdRepository {
   final List<LinkStatusResult> queue = <LinkStatusResult>[];
   VoiceLinkStatus status = VoiceLinkStatus(
       email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null, designatedListName: null,
-      designatedListId: null, alexaLinked: true, signedIn: true);
+      alexaLinked: true, signedIn: true);
   @override
   Future<HouseholdInfo> read() async => HouseholdInfo(deviceId: 'device-1');
   @override

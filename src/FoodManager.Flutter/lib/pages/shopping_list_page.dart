@@ -199,9 +199,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     }
   }
 
-  String get _listKey => _householdId ?? widget.list.householdId ?? widget.list.id;
+  /// This list's household GUID, or null if it has never been shared (and so can't be Alexa's
+  /// designated list).
+  String? get _listHouseholdId => _householdId ?? widget.list.householdId;
 
-  DrawerAlexaState get _drawerAlexaState => drawerAlexaState(_alexaStatus, _listKey, isOwner: _isOwner);
+  DrawerAlexaState get _drawerAlexaState => drawerAlexaState(_alexaStatus, _listHouseholdId);
 
   Future<void> _connectToAlexa() async {
     widget.services.alexaConnectionService.beginConnect(
@@ -221,6 +223,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       ),
     );
     await widget.services.alexaConnectionService.refresh();
+    // The by-identity fallback path links but never auto-designates (F-LOW3) — prompt for this
+    // list, matching the primary flow's auto-designation of the originating list.
+    if (mounted && widget.services.alexaConnectionService.needsVoiceListPrompt) {
+      await _designateVoiceList();
+    }
   }
 
   Future<void> _designateVoiceList() async {

@@ -31,8 +31,9 @@ class _FakeHouseholdRepository extends HouseholdRepository {
   @override
   Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async => VoiceLinkStatus(
         email: 'alice@example.com', name: 'Alice',
-        designatedHouseholdId: _designatedHouseholdId, designatedListName: _designatedHouseholdId == null ? null : 'Hardware Store',
-        designatedListId: _designatedHouseholdId, alexaLinked: true, signedIn: true,
+        designatedHouseholdId: _designatedHouseholdId,
+        designatedListName: _designatedHouseholdId == null ? null : 'Hardware Store',
+        alexaLinked: true, signedIn: true,
       );
 
   @override

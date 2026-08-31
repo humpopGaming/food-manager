@@ -30,7 +30,7 @@ class _FakeHousehold extends HouseholdRepository {
   @override
   Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async => VoiceLinkStatus(
         email: 'alice@example.com', name: 'Alice', designatedHouseholdId: designated,
-        designatedListName: designated == null ? null : 'Other', designatedListId: designated,
+        designatedListName: designated == null ? null : 'Other',
         alexaLinked: true, signedIn: true,
       );
 
@@ -69,6 +69,6 @@ void main() {
 
     expect(household.designateCalls, 1);
     // The single notifier now reflects the re-point — no separate fetch, no re-link.
-    expect(services.alexaConnectionService.status.value!.designatedListId, startsWith('h-'));
+    expect(services.alexaConnectionService.status.value!.designatedHouseholdId, startsWith('h-'));
   });
 }

@@ -200,7 +200,6 @@ void main() {
         'email': 'alice@example.com',
         'name': 'Alice',
         'designatedHouseholdId': 'household-1',
-        'designatedListId': 'household-1',
         'designatedListName': 'My List',
         'alexaLinked': true,
         'signedIn': true,
@@ -212,7 +211,7 @@ void main() {
     final VoiceLinkStatus status = await withRealHttp(() => repo.fetchVoiceLinkStatus('id-token'));
 
     expect(status.signedIn, isTrue);
-    expect(status.designatedListId, 'household-1');
+    expect(status.designatedHouseholdId, 'household-1');
     expect(status.lastFetchedAt, isNotNull);
     expect(status.isStale, isFalse);
 
@@ -282,6 +281,23 @@ void main() {
     expect(second.sessionToken, 'tok-1');
     expect(second.voiceListSet, 'auto');
     expect(second.voiceLinkStatus!.alexaLinked, isTrue);
+
+    await server.close(force: true);
+  });
+
+  test('F: linkStatus treats a 200 body with no status field as pending, not linked', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{})); // empty / partial body
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+    final result = await withRealHttp(() => repo.linkStatus(nonce: 'n1', codeVerifier: 'v'));
+
+    expect(result.isLinked, isFalse);
+    expect(result.status, 'pending');
 
     await server.close(force: true);
   });

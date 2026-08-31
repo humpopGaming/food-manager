@@ -36,14 +36,15 @@ enum DrawerAlexaState {
   noListChosen,
 }
 
-/// Pure, widget-free derivation of a list drawer's Alexa state (FR-024). [isOwner] is carried so
-/// the drawer can gate the re-point/designate action (only a list's owner may designate it), but
-/// the state itself is a function of the link status and which list is designated.
-DrawerAlexaState drawerAlexaState(VoiceLinkStatus? status, String listHouseholdId, {required bool isOwner}) {
+/// Pure, widget-free derivation of a list drawer's Alexa state (FR-024). A function purely of the
+/// link status and which household is designated: [listHouseholdId] is the *list's* household GUID
+/// (`list.householdId`) — a list that has never been shared has none and therefore can't be the
+/// designated one. Owner-gating of the designate action is the caller's concern, not this state.
+DrawerAlexaState drawerAlexaState(VoiceLinkStatus? status, String? listHouseholdId) {
   if (status == null || !status.alexaLinked) return DrawerAlexaState.notConnected;
-  final String? designated = status.designatedListId;
+  final String? designated = status.designatedHouseholdId;
   if (designated == null) return DrawerAlexaState.noListChosen;
-  if (designated == listHouseholdId) return DrawerAlexaState.thisList;
+  if (listHouseholdId != null && designated == listHouseholdId) return DrawerAlexaState.thisList;
   return DrawerAlexaState.otherList;
 }
 
@@ -188,7 +189,15 @@ class AlexaConnectionService {
       return LaunchOutcome.launchFailed;
     }
 
-    await _store.writePendingAttempt(pending.copyWith(lastStage: ConnectStage.launched));
+    try {
+      await _store.writePendingAttempt(pending.copyWith(lastStage: ConnectStage.launched));
+    } catch (_) {
+      // A Keystore write failure here would orphan the link (server has the attempt, this device
+      // can't resume-poll it) — abort cleanly instead (F).
+      flowPhase.value = ConnectFlowPhase.didntFinish;
+      await _analytics.connectFailed(ConnectStageParam.launched, ConnectFailureReason.network);
+      return LaunchOutcome.launchFailed;
+    }
     _pendingCache = pending;
 
     final Uri url = _link.buildAuthorizeUrl(secrets, loginHint: email);
@@ -268,7 +277,16 @@ class AlexaConnectionService {
     final String? state = uri.queryParameters['state'];
     if (code == null || state == null) return;
 
-    final PendingConnectAttempt? pending = await _store.readPendingAttempt();
+    PendingConnectAttempt? pending;
+    try {
+      pending = await _store.readPendingAttempt();
+    } catch (_) {
+      // Corrupt / old-schema stored value — clear it and reset rather than throwing on every
+      // redirect (F).
+      await _clearPendingSafely();
+      flowPhase.value = ConnectFlowPhase.idle;
+      return;
+    }
     if (pending == null || pending.nonce != state) return;
 
     LinkStatusResult result;
@@ -281,13 +299,18 @@ class AlexaConnectionService {
     if (result.isLinked) {
       await _analytics.a2aReturned(A2aResult.success);
       await _finalize(result, pending, LinkConfirmedVia.redirect);
-    } else if (result.status == 'invalid_grant') {
-      await _analytics.a2aReturned(A2aResult.error);
-      flowPhase.value = ConnectFlowPhase.didntFinish;
-      await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.pkceMismatch);
-    } else {
-      await _analytics.a2aReturned(A2aResult.error);
+      return;
     }
+    await _analytics.a2aReturned(A2aResult.error);
+    if (result.status == 'pending') return; // Amazon's token call may just be lagging — keep polling
+    // invalid_grant / expired / unknown / any other terminal failure: clear the attempt and route
+    // to didn't-finish (Retry/Help) rather than leaving flowPhase stuck at inProgress forever (F).
+    await _clearPendingSafely();
+    flowPhase.value = ConnectFlowPhase.didntFinish;
+    await _analytics.connectFailed(
+      ConnectStageParam.confirming,
+      result.status == 'invalid_grant' ? ConnectFailureReason.pkceMismatch : ConnectFailureReason.expiredNonce,
+    );
   }
 
   Future<void> _finalize(LinkStatusResult result, PendingConnectAttempt pending, LinkConfirmedVia via) async {
@@ -317,14 +340,18 @@ class AlexaConnectionService {
     // Read the initiating identity from the persisted attempt, not just in-memory _initiatingEmail,
     // so a cold-resume after process death still reconciles (F3).
     final String? initiatingIdentity = pending.initiatingGoogleSubject ?? _initiatingEmail;
+    // Compare case-insensitively to match the server's OrdinalIgnoreCase (F): a casing-only
+    // difference must not raise a spurious reconciliation card. Both sides must be non-empty.
     final bool localMismatch = initiatingIdentity != null &&
         completingEmail != null &&
         initiatingIdentity.isNotEmpty &&
-        initiatingIdentity != completingEmail;
+        completingEmail.isNotEmpty &&
+        initiatingIdentity.toLowerCase() != completingEmail.toLowerCase();
 
     if (result.identityChanged || localMismatch) {
       lastIdentityChanged = true;
-      lastPreviousGoogleSubject = result.previousGoogleSubject ?? _initiatingEmail;
+      lastPreviousGoogleSubject =
+          result.previousGoogleSubject ?? pending.initiatingGoogleSubject ?? _initiatingEmail;
       flowPhase.value = ConnectFlowPhase.reconciliation;
       await _analytics.reconciliationShown();
       return;
@@ -362,10 +389,17 @@ class AlexaConnectionService {
     );
   }
 
+  /// True after [confirmViaIdentity] linked but left no voice list designated — the caller (a
+  /// list-drawer fallback) should prompt for one, since by-identity mode never auto-designates
+  /// (F-LOW3). Cleared on the next [beginConnect]/[refresh]-driven designation.
+  bool needsVoiceListPrompt = false;
+
   /// The fallback wizard's "I've enabled it" check (research.md §6): poll `/link-status` **by
-  /// identity** (the wizard has a Google identity but never had a nonce) and, when the link is
-  /// present, apply the same designation rules as the primary flow (FR-020). Returns whether the
-  /// link is now present.
+  /// identity** (the wizard has a Google identity but never had a nonce). Unlike the primary flow,
+  /// the server's by-identity mode runs with `applyDesignation: false` and no originating list, so
+  /// **no auto-designation happens** (F-LOW3) — a link made this way lands in `noListChosen`. The
+  /// caller re-prompts for a voice list ([needsVoiceListPrompt]); Settings already does this via
+  /// `_connectFromSettings`. Returns whether the link is now present.
   Future<bool> confirmViaIdentity({required ConnectEntryPoint entryPoint}) async {
     final String idToken = await _idTokenOrEmpty();
     if (idToken.isEmpty) return false;
@@ -395,6 +429,18 @@ class AlexaConnectionService {
     }
     await refresh();
 
+    // A completing identity different from the one that started the fallback still routes to
+    // reconciliation, never a silent switch (F, FR-033/034) — mirrors _finalize.
+    if (result.identityChanged) {
+      lastIdentityChanged = true;
+      lastPreviousGoogleSubject = result.previousGoogleSubject ?? _initiatingEmail;
+      flowPhase.value = ConnectFlowPhase.reconciliation;
+      await _analytics.reconciliationShown();
+      return true;
+    }
+
+    needsVoiceListPrompt = status.value?.designatedHouseholdId == null;
+
     flowPhase.value = ConnectFlowPhase.success;
     await _analytics.connectCompleted(
       entryPoint == ConnectEntryPoint.list ? AnalyticsEntryPoint.listDrawer : AnalyticsEntryPoint.settings,
@@ -414,6 +460,7 @@ class AlexaConnectionService {
     _lastEntryPoint = entryPoint;
     _lastOriginatingListId = originatingListId;
     _lastOriginatingListName = originatingListName;
+    needsVoiceListPrompt = false;
     flowPhase.value = ConnectFlowPhase.intro;
   }
 

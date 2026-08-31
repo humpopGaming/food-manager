@@ -76,7 +76,6 @@ void main() {
           name: 'Alice',
           designatedHouseholdId: 'household-1',
           designatedListName: 'Hardware Store',
-          designatedListId: 'household-1',
           alexaLinked: true,
           signedIn: true,
         ),

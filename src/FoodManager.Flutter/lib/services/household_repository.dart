@@ -27,13 +27,16 @@ class VoiceLinkStatus {
     required this.designatedListName,
     required this.alexaLinked,
     this.signedIn = false,
-    this.designatedListId,
     this.lastFetchedAt,
     this.isStale = false,
   });
 
   final String email;
   final String name;
+
+  /// The household GUID Alexa is currently designated to use (the server maps it from
+  /// `account.DesignatedHouseholdId`). The drawer answers "is *this* list the voice list?" by
+  /// comparing it against `list.householdId`. Null → linked but no list chosen.
   final String? designatedHouseholdId;
   final String? designatedListName;
   final bool alexaLinked;
@@ -41,9 +44,6 @@ class VoiceLinkStatus {
   /// The app holds a valid session credential — independent of [alexaLinked]: the two
   /// capabilities of one account (FR-001).
   final bool signedIn;
-
-  /// Lets the drawer answer "is *this* list the voice list?" by id, not by name match.
-  final String? designatedListId;
 
   final DateTime? lastFetchedAt;
 
@@ -58,7 +58,6 @@ class VoiceLinkStatus {
         designatedListName: designatedListName,
         alexaLinked: alexaLinked,
         signedIn: signedIn,
-        designatedListId: designatedListId,
         lastFetchedAt: lastFetchedAt ?? this.lastFetchedAt,
         isStale: isStale ?? this.isStale,
       );
@@ -70,7 +69,6 @@ class VoiceLinkStatus {
         designatedListName: j['designatedListName'] as String?,
         alexaLinked: (j['alexaLinked'] as bool?) ?? false,
         signedIn: (j['signedIn'] as bool?) ?? false,
-        designatedListId: j['designatedListId'] as String?,
         lastFetchedAt: DateTime.now(),
       );
 }
@@ -247,7 +245,9 @@ class HouseholdRepository {
     };
     try {
       final Map<String, dynamic> j = await _send('POST', '$_baseUrl/link-status/poll', body: body);
-      final String status = (j['status'] as String?) ?? 'linked';
+      // Default a missing status to 'pending', never 'linked' (F): an empty / partial 200 body must
+      // not be treated as a completed link — that deletes the pending attempt and never retries.
+      final String status = (j['status'] as String?) ?? 'pending';
       return LinkStatusResult(
         status: status,
         sessionToken: j['sessionToken'] as String?,

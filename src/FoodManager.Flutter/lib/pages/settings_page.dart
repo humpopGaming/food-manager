@@ -180,7 +180,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     await widget.services.alexaConnectionService.refresh();
     // Connected from Settings → there is no originating list, so prompt for one (FR-009).
-    if (mounted && (_alexa?.alexaLinked ?? false) && (_alexa?.designatedListId == null)) {
+    if (mounted && (_alexa?.alexaLinked ?? false) && (_alexa?.designatedHouseholdId == null)) {
       await _changeVoiceList();
     }
   }

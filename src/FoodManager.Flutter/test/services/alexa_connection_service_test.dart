@@ -111,7 +111,7 @@ class _NoopLauncher implements UrlLauncher {
 
 VoiceLinkStatus _linked({String? listId}) => VoiceLinkStatus(
       email: 'alice@example.com', name: 'Alice', designatedHouseholdId: listId,
-      designatedListName: listId == null ? null : 'Groceries', designatedListId: listId,
+      designatedListName: listId == null ? null : 'Groceries',
       alexaLinked: true, signedIn: true,
     );
 
@@ -299,7 +299,7 @@ void main() {
       linkService: AlexaLinkService(launcher: _NoopLauncher(), random: Random(2)),
     );
     house2.statusToReturn = VoiceLinkStatus(email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null,
-        designatedListName: null, designatedListId: null, alexaLinked: true, signedIn: true);
+        designatedListName: null, alexaLinked: true, signedIn: true);
     house2.linkStatusQueue.add(LinkStatusResult(
       status: 'linked', sessionToken: 'tok', identityChanged: false,
       voiceLinkStatus: VoiceLinkStatus(email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null,
@@ -337,35 +337,50 @@ void main() {
     expect(await b.store.readSessionToken(), 'tok-2');
   });
 
+  test('F: redirect path with a non-invalid_grant terminal status clears the attempt and routes to didntFinish', () async {
+    final b = build();
+    await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
+    final nonce = b.house.createdAttempts.single['nonce'] as String;
+    b.house.linkStatusQueue.add(LinkStatusResult(status: 'expired'));
+
+    await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
+
+    expect(b.svc.flowPhase.value, ConnectFlowPhase.didntFinish);
+    expect(await b.store.readPendingAttempt(), isNull);
+  });
+
   group('drawerAlexaState (pure)', () {
     VoiceLinkStatus s({bool linked = true, String? designatedId, String? designatedName}) => VoiceLinkStatus(
-          email: 'a@b.c', name: 'A', designatedHouseholdId: designatedId, designatedListName: designatedName,
-          designatedListId: designatedId, alexaLinked: linked, signedIn: linked,
+          email: 'a@b.c', name: 'A', designatedHouseholdId: designatedId, designatedListName: designatedName, alexaLinked: linked, signedIn: linked,
         );
 
     test('notConnected when null or not linked', () {
-      expect(drawerAlexaState(null, 'h1', isOwner: true), DrawerAlexaState.notConnected);
-      expect(drawerAlexaState(s(linked: false), 'h1', isOwner: true), DrawerAlexaState.notConnected);
+      expect(drawerAlexaState(null, 'h1'), DrawerAlexaState.notConnected);
+      expect(drawerAlexaState(s(linked: false), 'h1'), DrawerAlexaState.notConnected);
     });
 
     test('thisList when this list is the designated one', () {
-      expect(drawerAlexaState(s(designatedId: 'h1', designatedName: 'A'), 'h1', isOwner: true), DrawerAlexaState.thisList);
+      expect(drawerAlexaState(s(designatedId: 'h1', designatedName: 'A'), 'h1'), DrawerAlexaState.thisList);
     });
 
     test('otherList when a different list is designated', () {
-      expect(drawerAlexaState(s(designatedId: 'h2', designatedName: 'B'), 'h1', isOwner: true), DrawerAlexaState.otherList);
+      expect(drawerAlexaState(s(designatedId: 'h2', designatedName: 'B'), 'h1'), DrawerAlexaState.otherList);
     });
 
     test('noListChosen when linked with no designation', () {
-      expect(drawerAlexaState(s(designatedId: null), 'h1', isOwner: true), DrawerAlexaState.noListChosen);
+      expect(drawerAlexaState(s(designatedId: null), 'h1'), DrawerAlexaState.noListChosen);
+    });
+
+    test('F: a list with no householdId can never be the designated one', () {
+      expect(drawerAlexaState(s(designatedId: 'h1'), null), DrawerAlexaState.otherList);
     });
 
     test('the four states are exhaustive — every DrawerAlexaState value is reachable', () {
       final produced = <DrawerAlexaState>{
-        drawerAlexaState(null, 'h1', isOwner: true),
-        drawerAlexaState(s(designatedId: 'h1'), 'h1', isOwner: true),
-        drawerAlexaState(s(designatedId: 'h2'), 'h1', isOwner: true),
-        drawerAlexaState(s(designatedId: null), 'h1', isOwner: true),
+        drawerAlexaState(null, 'h1'),
+        drawerAlexaState(s(designatedId: 'h1'), 'h1'),
+        drawerAlexaState(s(designatedId: 'h2'), 'h1'),
+        drawerAlexaState(s(designatedId: null), 'h1'),
       };
       expect(produced, DrawerAlexaState.values.toSet());
     });
@@ -375,15 +390,15 @@ void main() {
     final b = build();
     b.house.statusToReturn = _linked(listId: 'h1');
     await b.svc.refresh();
-    expect(drawerAlexaState(b.svc.status.value, 'h1', isOwner: true), DrawerAlexaState.thisList);
+    expect(drawerAlexaState(b.svc.status.value, 'h1'), DrawerAlexaState.thisList);
 
     // The designated list is deleted; the next server read returns no designation.
     b.house.statusToReturn = _linked(listId: null);
     await b.svc.refresh();
 
     expect(b.svc.status.value!.alexaLinked, isTrue);
-    expect(drawerAlexaState(b.svc.status.value, 'h1', isOwner: true), DrawerAlexaState.noListChosen);
-    expect(drawerAlexaState(b.svc.status.value, 'h9', isOwner: true), DrawerAlexaState.noListChosen);
+    expect(drawerAlexaState(b.svc.status.value, 'h1'), DrawerAlexaState.noListChosen);
+    expect(drawerAlexaState(b.svc.status.value, 'h9'), DrawerAlexaState.noListChosen);
   });
 
   group('reconciliation (US5)', () {
@@ -393,8 +408,7 @@ void main() {
       await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
       final nonce = b.house.createdAttempts.single['nonce'] as String;
       b.house.statusToReturn = VoiceLinkStatus(
-        email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null, designatedListName: null,
-        designatedListId: null, alexaLinked: true, signedIn: true,
+        email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null, designatedListName: null, alexaLinked: true, signedIn: true,
       );
       b.house.linkStatusQueue.add(LinkStatusResult(
         status: 'linked', sessionToken: 'tok', identityChanged: true, previousGoogleSubject: 'sub-alice',
@@ -413,8 +427,7 @@ void main() {
       b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
       await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
       b.house.statusToReturn = VoiceLinkStatus(
-        email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null, designatedListName: null,
-        designatedListId: null, alexaLinked: true, signedIn: true,
+        email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null, designatedListName: null, alexaLinked: true, signedIn: true,
       );
       b.house.linkStatusQueue.add(LinkStatusResult(
         status: 'linked', sessionToken: 'tok', identityChanged: false,
@@ -427,6 +440,25 @@ void main() {
       expect(b.svc.flowPhase.value, ConnectFlowPhase.reconciliation);
     });
 
+    test('F: a casing-only identity difference does NOT raise reconciliation (OrdinalIgnoreCase parity)', () async {
+      final b = build();
+      b.google.account = const GoogleAccount(email: 'Alice@Example.com', name: 'Alice');
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
+      b.house.statusToReturn = VoiceLinkStatus(
+        email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null, designatedListName: null,
+        alexaLinked: true, signedIn: true,
+      );
+      b.house.linkStatusQueue.add(LinkStatusResult(
+        status: 'linked', sessionToken: 'tok', identityChanged: false,
+        voiceLinkStatus: VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null,
+            designatedListName: null, alexaLinked: true, signedIn: true),
+      ));
+
+      await b.svc.onAppResumed();
+
+      expect(b.svc.flowPhase.value, isNot(ConnectFlowPhase.reconciliation));
+    });
+
     test('matching identity shows no reconciliation', () async {
       final b = build();
       b.google.account = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
@@ -436,7 +468,7 @@ void main() {
       b.house.linkStatusQueue.add(LinkStatusResult(
         status: 'linked', sessionToken: 'tok', identityChanged: false,
         voiceLinkStatus: VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: 'h1',
-            designatedListName: 'Groceries', designatedListId: 'h1', alexaLinked: true, signedIn: true),
+            designatedListName: 'Groceries', alexaLinked: true, signedIn: true),
       ));
 
       await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
@@ -450,7 +482,7 @@ void main() {
       await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
       final nonce = b.house.createdAttempts.single['nonce'] as String;
       b.house.statusToReturn = VoiceLinkStatus(email: 'bob@example.com', name: 'Bob', designatedHouseholdId: null,
-          designatedListName: null, designatedListId: null, alexaLinked: true, signedIn: true);
+          designatedListName: null, alexaLinked: true, signedIn: true);
       b.house.linkStatusQueue.add(LinkStatusResult(status: 'linked', sessionToken: 'tok-b', identityChanged: true, previousGoogleSubject: 'alice@example.com'));
       await b.svc.handleIncomingLink(Uri.parse('https://x/alexa/linked?code=c&state=$nonce'));
       expect(await b.store.readSessionToken(), 'tok-b');

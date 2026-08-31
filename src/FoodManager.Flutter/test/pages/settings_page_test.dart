@@ -41,7 +41,7 @@ class _FakeHouseholdRepository extends HouseholdRepository {
     designateCalls++;
     designatedListId = listId;
     status = VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: 'h-$listId',
-        designatedListName: 'Chosen', designatedListId: 'h-$listId', alexaLinked: true, signedIn: true);
+        designatedListName: 'Chosen', alexaLinked: true, signedIn: true);
     return 'h-$listId';
   }
 
@@ -78,7 +78,7 @@ class _RecordingSink implements AnalyticsSink {
 
 VoiceLinkStatus _linked({String? listName, String? listId}) => VoiceLinkStatus(
       email: 'alice@example.com', name: 'Alice', designatedHouseholdId: listId,
-      designatedListName: listName, designatedListId: listId, alexaLinked: true, signedIn: true,
+      designatedListName: listName, alexaLinked: true, signedIn: true,
     );
 
 void main() {

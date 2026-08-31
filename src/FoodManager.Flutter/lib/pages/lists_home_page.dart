@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart'
-    show AlexaNotSignedInException, DrawerAlexaState, drawerAlexaState;
+    show AlexaConnectionService, AlexaNotSignedInException, DrawerAlexaState, drawerAlexaState;
 import '../services/analytics_service.dart' show AnalyticsFrom;
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
@@ -102,18 +102,22 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
   Future<void> _openActions(ShoppingList list) async {
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;
+    if (!mounted) return;
     final bool isOwner = list.isOwnedByDevice(deviceId);
 
-    // Bind to the single source of truth (spec 012, research.md §7) — this page never fetches
-    // independently. A best-effort refresh keeps the sheet current; a failure leaves the
-    // last-known status marked stale and every non-Alexa action still enabled (FR-028).
-    await widget.services.alexaConnectionService.refresh();
-    if (!mounted) {
-      return;
+    // Open the sheet from the cached single-source-of-truth status (spec 012, research.md §7) and
+    // refresh in the background: awaiting the refresh here blocked rename/duplicate/delete for up
+    // to ~20s while offline (F, regresses FR-028). Only block when there is no cached status at all
+    // (first ever open) so the sheet has something to render; a failure then just leaves it stale.
+    final AlexaConnectionService alexa = widget.services.alexaConnectionService;
+    if (alexa.status.value == null) {
+      await alexa.refresh();
+      if (!mounted) return;
+    } else {
+      unawaited(alexa.refresh());
     }
-    final VoiceLinkStatus? status = widget.services.alexaConnectionService.status.value;
-    final String listKey = list.householdId ?? list.id;
-    final DrawerAlexaState alexaState = drawerAlexaState(status, listKey, isOwner: isOwner);
+    final VoiceLinkStatus? status = alexa.status.value;
+    final DrawerAlexaState alexaState = drawerAlexaState(status, list.householdId);
 
     await showListActionsSheet(
       context,
@@ -153,6 +157,10 @@ class _ListsHomePageState extends State<ListsHomePage> {
       ),
     );
     await widget.services.alexaConnectionService.refresh();
+    // By-identity fallback links without designating (F-LOW3) — prompt for this list.
+    if (mounted && widget.services.alexaConnectionService.needsVoiceListPrompt) {
+      await _designateVoiceList(list);
+    }
   }
 
   Future<void> _designateVoiceList(ShoppingList list) async {
