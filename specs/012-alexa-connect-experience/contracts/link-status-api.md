@@ -1,0 +1,103 @@
+# Contract: Link Status (`LinkStatusController`)
+
+The app-facing endpoint that turns a completed Alexa link into *identity + session + designation*.
+Deliberately separate from `OAuthController` (which serves Amazon's OAuth contract and must not
+evolve casually) — same audience-separation reasoning spec 007 used to split `OAuthController`
+from `UserAccountsController`.
+
+## `GET /link-status`
+
+**One endpoint, three call modes.** Mode is selected by which parameters are present. All three
+return the same success payload.
+
+| Mode | Parameters | Called when |
+|---|---|---|
+| Redirect-exchange | `nonce`, `code`, `code_verifier` | The Android App Link fired and handed the app `code`+`state` |
+| Resume-poll | `nonce` | Every app foreground while an attempt is pending (research.md §3) |
+| By-identity | `googleIdToken` (no nonce) | The fallback wizard, which has an identity but never had a nonce (research.md §6) |
+
+### Behaviour — redirect-exchange
+
+1. Look up `ConnectAttempt` by `nonce`. Not found → `404 { status: "unknown" }`.
+2. `ExpiresAt` passed → `410 { status: "expired" }`. **No connection is ever produced from an
+   expired nonce** (FR-016).
+3. Verify `S256(code_verifier) == ConnectAttempt.CodeChallenge`. Mismatch → `400 { error: "invalid_grant" }`.
+   This is a security event; the attempt is marked consumed and not retried.
+4. Resolve the `UserAccount` bound to this attempt (bound by `POST /oauth/token` when Amazon
+   redeemed the code — see `app-to-app-linking.md`). Not yet bound → fall through to the
+   `pending` response below rather than failing: Amazon's server-to-server token call can land
+   marginally after the browser redirect.
+5. Atomically consume the attempt (`ConsumedAt IS NULL AND ExpiresAt > now`) and mint an
+   `AppSessionToken`. A second call with the same nonce returns the *already-consumed* result
+   idempotently rather than minting a second token — this is what makes double-tapping "Connect"
+   resolve to exactly one connected state.
+6. Apply designation: if `OriginatingListId` is present **and** `OriginatingDeviceId` owns that
+   household, designate it (FR-008) and report `voiceListSet: "auto"`. If the list is not owned,
+   link but do **not** designate, and set `designationSkipped: "not_owner"` (FR-010). If there is
+   no originating list, `voiceListSet: "prompt"` (FR-009).
+
+### Behaviour — resume-poll
+
+Identical to the above minus the PKCE step (there is no `code` to bind), and it does not fail when
+the attempt is unbound — it returns `pending` so the app keeps polling. This is the mode that
+makes SC-003 true when the redirect never arrives.
+
+### Behaviour — by-identity
+
+Validates `googleIdToken` via the existing `IGoogleIdentityService`, resolves the `UserAccount`,
+and reports its current link state, minting a session token if an Alexa link is present. No
+`ConnectAttempt` is involved. Used by the fallback wizard's "I've enabled it" check (FR-020) and
+by the "already linked from the Alexa app directly" edge case.
+
+### Success response — `200`
+
+```json
+{
+  "status": "linked",
+  "email": "user@example.com",
+  "name": "User Name",
+  "alexaLinked": true,
+  "signedIn": true,
+  "sessionToken": "base64url-256-bit-opaque",
+  "designatedHouseholdId": "…",
+  "designatedListName": "Groceries",
+  "voiceListSet": "auto",
+  "designationSkipped": null,
+  "identityChanged": false,
+  "previousGoogleSubject": null
+}
+```
+
+- `sessionToken` is returned **exactly once**, at consumption. Subsequent idempotent reads of the
+  same nonce omit it — the app already stored it.
+- `identityChanged` is `true` when the completing account's Google subject differs from
+  `ConnectAttempt.InitiatingGoogleSubject`. It is the server's contribution to FR-033; the client
+  still compares locally, so reconciliation cannot be skipped by a server bug.
+- `voiceListSet` ∈ `auto | prompt | null`; `designationSkipped` ∈ `not_owner | null`.
+
+### Other responses
+
+| Status | Body | Meaning |
+|---|---|---|
+| `200` | `{ "status": "pending" }` | Attempt is live and unbound. Keep polling (up to 1 h). |
+| `404` | `{ "status": "unknown" }` | No such nonce. |
+| `410` | `{ "status": "expired" }` | Past 15 minutes and never bound (FR-016). |
+| `400` | `{ "error": "invalid_grant" }` | PKCE mismatch or a `code` that does not belong to this attempt. |
+| `401` | RFC 7807 problem | By-identity mode with an invalid/expired `googleIdToken`. |
+
+Non-OAuth failures use the codebase's usual RFC 7807 problem shape; only the PKCE/grant failure
+uses the OAuth error shape, since it is part of the authorization-code exchange.
+
+## `GET /alexa/linked` (App Link landing)
+
+The `redirect_uri` registered with Amazon. On a device with Food Manager installed and the App Link
+verified, Android intercepts it and the page is never rendered. Otherwise it serves a minimal HTML
+page telling the user to reopen Food Manager, which will pick the link up on its next foreground
+poll. It **must not** 404 and **must not** leak the `code` into any third-party analytics or
+logging — the query string is not written to the request log.
+
+## Rate limiting / abuse
+
+Nonces are unguessable 256-bit values and single-consumption, so enumeration is not a practical
+attack. No rate limiter is added (YAGNI at single-user scale); the atomic consumption is the
+correctness guarantee that matters.
