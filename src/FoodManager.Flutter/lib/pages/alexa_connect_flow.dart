@@ -35,6 +35,18 @@ class AlexaConnectFlowPage extends StatefulWidget {
 
 class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
   @override
+  void initState() {
+    super.initState();
+    widget.connectionService.connectFlowVisible = true;
+  }
+
+  @override
+  void dispose() {
+    widget.connectionService.connectFlowVisible = false;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.appBackground,

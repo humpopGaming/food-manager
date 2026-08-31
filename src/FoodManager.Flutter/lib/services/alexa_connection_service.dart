@@ -70,6 +70,12 @@ class AlexaConnectionService {
 
   final ValueNotifier<ConnectFlowPhase> flowPhase = ValueNotifier<ConnectFlowPhase>(ConnectFlowPhase.idle);
 
+  /// True while an [AlexaConnectFlowPage] is mounted and observing [flowPhase] itself. `main.dart`
+  /// checks this before routing a terminal/reconciliation phase to a freshly pushed connect page —
+  /// after the OS kills the app mid-hop the original page is gone, so nothing else would surface
+  /// the reconciliation card (SC-005) or the success/failure outcome.
+  bool connectFlowVisible = false;
+
   /// `not_owner` when the last completed link could not auto-designate its originating list
   /// (FR-010); null otherwise.
   String? lastDesignationSkipped;

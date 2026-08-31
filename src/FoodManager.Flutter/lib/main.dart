@@ -5,8 +5,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'pages/alexa_connect_flow.dart';
 import 'pages/analytics_disclosure.dart';
 import 'pages/lists_home_page.dart';
+import 'services/alexa_connection_service.dart';
 import 'services/app_services.dart';
 import 'services/list_migration.dart';
 import 'theme.dart';
@@ -72,6 +74,10 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     // the slower SC-003 backstop.
     _linkSub = widget.services.deepLinkService.uriLinkStream.listen(_dispatchIncomingLink);
     unawaited(_consumeInitialLink());
+    // Connect outcomes must surface even when the OS killed the app during the Alexa hop and the
+    // originating AlexaConnectFlowPage is gone (SC-005). When the service resolves a link in the
+    // background, route the phase to a freshly pushed connect page.
+    widget.services.alexaConnectionService.flowPhase.addListener(_onFlowPhaseChanged);
     // First read of the single source of truth (research.md §7).
     unawaited(widget.services.alexaConnectionService.refresh());
     // First-run analytics disclosure (FR-038) — shown once, non-blocking.
@@ -97,8 +103,33 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     }
   }
 
+  static const Set<ConnectFlowPhase> _surfacingPhases = <ConnectFlowPhase>{
+    ConnectFlowPhase.reconciliation,
+    ConnectFlowPhase.success,
+    ConnectFlowPhase.didntFinish,
+  };
+
+  void _onFlowPhaseChanged() {
+    final AlexaConnectionService service = widget.services.alexaConnectionService;
+    if (!_surfacingPhases.contains(service.flowPhase.value)) return;
+    // A connect page is already mounted and rendering this phase itself — nothing to do.
+    if (service.connectFlowVisible) return;
+    final NavigatorState? nav = _navigatorKey.currentState;
+    if (nav == null) return;
+    service.connectFlowVisible = true; // guard against a second push before the page mounts
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => AlexaConnectFlowPage(
+          connectionService: service,
+          analytics: widget.services.analyticsService,
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    widget.services.alexaConnectionService.flowPhase.removeListener(_onFlowPhaseChanged);
     unawaited(_linkSub?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
