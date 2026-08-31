@@ -101,6 +101,11 @@ builder.Services.AddSingleton<IGoogleIdentityService>(_ => new GoogleIdentitySer
     builder.Configuration["GoogleSignIn:ClientSecret"] ?? string.Empty));
 builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAuthorizationCodeRepository(householdsDbPath));
 
+// Alexa connect experience (spec 012) — one-time connect-attempt correlation (nonce + PKCE) and
+// the app's long-lived opaque session token, same households.db file and sqlite-net-pcl pattern.
+builder.Services.AddSingleton<IConnectAttemptRepository>(_ => new SqliteConnectAttemptRepository(householdsDbPath));
+builder.Services.AddSingleton<IAppSessionTokenRepository>(_ => new SqliteAppSessionTokenRepository(householdsDbPath));
+
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on
 // MVC's default constructor-injection controller activation, which can't resolve bare strings.

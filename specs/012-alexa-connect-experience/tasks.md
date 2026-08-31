@@ -55,13 +55,13 @@ plumbing. **No user story can begin until this phase is complete** — every sto
 
 ### Server — data layer
 
-- [ ] T008 [P] Write failing xUnit tests for `ConnectAttempt` persistence in `tests/FoodManager.Api.Tests/SqliteConnectAttemptRepositoryTests.cs`: atomic single-consumption under a concurrent race (only one caller wins), 15-minute expiry, binding a `UserAccountId`, and refusal to bind an expired attempt (data-model.md §ConnectAttempt)
-- [ ] T009 [P] Write failing xUnit tests for `AppSessionToken` persistence in `tests/FoodManager.Api.Tests/SqliteAppSessionTokenRepositoryTests.cs`: SHA-256 hash lookup, revoke-this-device-only, no expiry semantics, revoked tokens never authenticate
-- [ ] T010 [P] Create the `ConnectAttempt` model in `src/FoodManager.Shared/Models/ConnectAttempt.cs` (sqlite-net-pcl attributes, mirroring `AuthorizationCode.cs`)
-- [ ] T011 [P] Create the `AppSessionToken` model in `src/FoodManager.Shared/Models/AppSessionToken.cs` (mirroring `AlexaOAuthToken.cs`)
-- [ ] T012 Implement `src/FoodManager.Api/Services/IConnectAttemptRepository.cs` + `SqliteConnectAttemptRepository.cs` using the same atomic conditional-`UPDATE` redemption as `SqliteAuthorizationCodeRepository` (makes T008 pass)
-- [ ] T013 Implement `src/FoodManager.Api/Services/IAppSessionTokenRepository.cs` + `SqliteAppSessionTokenRepository.cs` with hashed issue/lookup/revoke (makes T009 pass)
-- [ ] T014 Register both repositories in `src/FoodManager.Api/Program.cs`
+- [X] T008 [P] Write failing xUnit tests for `ConnectAttempt` persistence in `tests/FoodManager.Api.Tests/SqliteConnectAttemptRepositoryTests.cs`: atomic single-consumption under a concurrent race (only one caller wins), 15-minute expiry, binding a `UserAccountId`, and refusal to bind an expired attempt (data-model.md §ConnectAttempt)
+- [X] T009 [P] Write failing xUnit tests for `AppSessionToken` persistence in `tests/FoodManager.Api.Tests/SqliteAppSessionTokenRepositoryTests.cs`: SHA-256 hash lookup, revoke-this-device-only, no expiry semantics, revoked tokens never authenticate
+- [X] T010 [P] Create the `ConnectAttempt` model in `src/FoodManager.Shared/Models/ConnectAttempt.cs` (sqlite-net-pcl attributes, mirroring `AuthorizationCode.cs`)
+- [X] T011 [P] Create the `AppSessionToken` model in `src/FoodManager.Shared/Models/AppSessionToken.cs` (mirroring `AlexaOAuthToken.cs`)
+- [X] T012 Implement `src/FoodManager.Api/Services/IConnectAttemptRepository.cs` + `SqliteConnectAttemptRepository.cs` using the same atomic conditional-`UPDATE` redemption as `SqliteAuthorizationCodeRepository` (makes T008 pass)
+- [X] T013 Implement `src/FoodManager.Api/Services/IAppSessionTokenRepository.cs` + `SqliteAppSessionTokenRepository.cs` with hashed issue/lookup/revoke (makes T009 pass)
+- [X] T014 Register both repositories in `src/FoodManager.Api/Program.cs`
 
 ### Server — `/link-status` and OAuth binding
 
