@@ -4,6 +4,7 @@ import 'package:food_manager/pages/list_actions_sheet.dart';
 import 'package:food_manager/services/alexa_connection_service.dart' show DrawerAlexaState;
 import 'package:food_manager/services/invite_service.dart';
 import 'package:food_manager/services/list_repository.dart' show DuplicateListMode;
+import 'package:food_manager/theme.dart';
 
 void main() {
   Future<String?> pumpSheet(
@@ -103,6 +104,9 @@ void main() {
     await tester.tap(find.text('Delete list'));
     await tester.pumpAndSettle();
     expect(deleteCalled, isFalse);
+    // A11Y (WCAG 1.4.3): the dialog body uses textSecondary, not the 3.64:1 textMuted.
+    final Text body = tester.widget(find.text('This list and all its items will be permanently removed.'));
+    expect(body.style!.color, AppColors.textSecondary);
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(deleteCalled, isTrue);

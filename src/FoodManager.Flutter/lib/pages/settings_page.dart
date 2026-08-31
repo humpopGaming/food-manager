@@ -413,7 +413,7 @@ class _SettingsPageState extends State<SettingsPage> {
               label: 'Connect to Alexa',
               selected: false,
               showTopBorder: false,
-              onTap: _alexaBusy ? () {} : _connectFromSettings,
+              onTap: _alexaBusy ? null : _connectFromSettings,
             )
           else ...<Widget>[
             _Row(
@@ -436,13 +436,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 label: 'Choose a voice list',
                 selected: false,
                 showTopBorder: true,
-                onTap: _alexaBusy ? () {} : _changeVoiceList,
+                onTap: _alexaBusy ? null : _changeVoiceList,
               ),
             _SelectableRow(
               label: 'Disconnect Alexa',
               selected: false,
               showTopBorder: true,
-              onTap: _alexaBusy ? () {} : _disconnectAlexa,
+              onTap: _alexaBusy ? null : _disconnectAlexa,
             ),
           ],
           if (alexa?.isStale ?? false)
@@ -450,7 +450,7 @@ class _SettingsPageState extends State<SettingsPage> {
               label: "Couldn't refresh — Retry",
               selected: false,
               showTopBorder: true,
-              onTap: _alexaBusy ? () {} : () => widget.services.alexaConnectionService.refresh(),
+              onTap: _alexaBusy ? null : () => widget.services.alexaConnectionService.refresh(),
             ),
           _SelectableRow(
             label: 'Connecting Alexa — help',
@@ -483,14 +483,14 @@ class _SettingsPageState extends State<SettingsPage> {
               label: 'Sign out',
               selected: false,
               showTopBorder: true,
-              onTap: _alexaBusy ? () {} : _signOut,
+              onTap: _alexaBusy ? null : _signOut,
             ),
           ] else
             _SelectableRow(
               label: 'Sign in with Google',
               selected: false,
               showTopBorder: false,
-              onTap: _alexaBusy ? () {} : _signIn,
+              onTap: _alexaBusy ? null : _signIn,
             ),
         ],
       ),
@@ -598,10 +598,17 @@ class _SelectableRow extends StatelessWidget {
   final String label;
   final bool selected;
   final bool showTopBorder;
-  final VoidCallback onTap;
+
+  /// Null while the row's action is unavailable (e.g. an Alexa mutation is in flight). A null tap
+  /// handler makes the row non-actionable to screen readers instead of reporting a tappable row
+  /// that silently does nothing, and dims the label to match (A11Y).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final Color labelColor = onTap == null
+        ? AppColors.textFaint
+        : (selected ? AppColors.textPrimary : AppColors.textSecondary);
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -615,7 +622,7 @@ class _SelectableRow extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+                color: labelColor,
                 fontSize: 15,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               ),

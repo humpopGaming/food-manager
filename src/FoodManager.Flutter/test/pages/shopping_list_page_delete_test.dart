@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/shopping_list_page.dart';
 import 'package:food_manager/services/app_services.dart';
+import 'package:food_manager/theme.dart';
 
 import '../test_support.dart';
 
@@ -56,6 +57,10 @@ void main() {
     // Confirmation shown, not yet deleted.
     expect(find.text('Delete this list?'), findsOneWidget);
     expect(popped, isFalse);
+
+    // A11Y (WCAG 1.4.3): the dialog body uses textSecondary, not the 3.64:1 textMuted.
+    final Text body = tester.widget(find.text('This list and all its items will be permanently removed.'));
+    expect(body.style!.color, AppColors.textSecondary);
 
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await settleRealIO(tester);

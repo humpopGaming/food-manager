@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/google_account.dart';
@@ -53,9 +55,12 @@ class _FakeHouseholdRepository extends HouseholdRepository {
     return status!;
   }
 
+  Completer<void>? gateDisconnect;
+
   @override
   Future<void> disconnectAlexa(String googleIdToken) async {
     disconnectCalled = true;
+    if (gateDisconnect != null) await gateDisconnect!.future;
     if (failDisconnect) throw HouseholdRequestException(statusCode: 503, body: 'down');
     status = VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null,
         designatedListName: null, alexaLinked: false, signedIn: true);
@@ -208,6 +213,32 @@ void main() {
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
     expect(find.text('Disconnect Alexa?'), findsOneWidget);
+  });
+
+  testWidgets('A11Y: a busy Alexa row exposes a null tap handler while an action is in flight', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'))
+      ..gateDisconnect = Completer<void>();
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
+    await tester.pump(); // action started but gated — _alexaBusy is now true
+
+    final InkWell row = tester.widget(
+      find.ancestor(of: find.text('Disconnect Alexa'), matching: find.byType(InkWell)),
+    );
+    expect(row.onTap, isNull);
+
+    household.gateDisconnect!.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('H: connected-account email + confirm-dialog body use textSecondary (WCAG 1.4.3)', (tester) async {

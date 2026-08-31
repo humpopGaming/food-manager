@@ -276,7 +276,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         title: const Text('Delete this list?', style: TextStyle(color: AppColors.textPrimary)),
         content: const Text(
           "This list and all its items will be permanently removed.",
-          style: TextStyle(color: AppColors.textMuted),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: <Widget>[
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
