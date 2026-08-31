@@ -9,6 +9,35 @@ import 'session_token_store.dart';
 /// Where the connect journey is right now, for the connect-flow pages to render (they bind only).
 enum ConnectFlowPhase { idle, intro, inProgress, success, didntFinish, reconciliation }
 
+/// The per-list drawer's Alexa state (FR-024, data-model.md). Exactly four, exhaustive and
+/// mutually exclusive by construction — there is no fifth branch and no "unknown", which is what
+/// makes SC-002 (zero contradictions across views) structural rather than a matter of careful
+/// coding.
+enum DrawerAlexaState {
+  /// Not linked → "Connect to Alexa".
+  notConnected,
+
+  /// Linked and *this* list is the voice list → "using this list" + "Stop using this list".
+  thisList,
+
+  /// Linked and *another* list is the voice list → "Alexa is using \"B\"" + "Use this list instead".
+  otherList,
+
+  /// Linked but no list chosen → "no list chosen yet" + "Use this list for Alexa".
+  noListChosen,
+}
+
+/// Pure, widget-free derivation of a list drawer's Alexa state (FR-024). [isOwner] is carried so
+/// the drawer can gate the re-point/designate action (only a list's owner may designate it), but
+/// the state itself is a function of the link status and which list is designated.
+DrawerAlexaState drawerAlexaState(VoiceLinkStatus? status, String listHouseholdId, {required bool isOwner}) {
+  if (status == null || !status.alexaLinked) return DrawerAlexaState.notConnected;
+  final String? designated = status.designatedListId;
+  if (designated == null) return DrawerAlexaState.noListChosen;
+  if (designated == listHouseholdId) return DrawerAlexaState.thisList;
+  return DrawerAlexaState.otherList;
+}
+
 /// The single source of truth for Alexa connection state (research.md §7). Every view that shows
 /// Alexa state — each list drawer, `shopping_list_page`, `lists_home_page`, `settings_page` —
 /// listens to [status] rather than fetching independently, so two screens can never render

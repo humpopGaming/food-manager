@@ -178,16 +178,16 @@ re-point, and degrades gracefully offline.
 
 ### Tests for User Story 3 ⚠️ WRITE FIRST, MUST FAIL
 
-- [ ] T065 [P] [US3] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for the pure `drawerAlexaState(status, listId, isOwner)` function covering **all four** states — `notConnected`, `thisList`, `otherList`, `noListChosen` — asserting exhaustiveness with no fifth/unknown branch (FR-024, data-model.md)
+- [X] T065 [P] [US3] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for the pure `drawerAlexaState(status, listId, isOwner)` function covering **all four** states — `notConnected`, `thisList`, `otherList`, `noListChosen` — asserting exhaustiveness with no fifth/unknown branch (FR-024, data-model.md)
 - [ ] T066 [P] [US3] Write failing widget tests in `src/FoodManager.Flutter/test/pages/list_actions_sheet_test.dart` rendering each of the four states with its exact copy and action ("using this list" + stop; "Alexa is using \"B\"" + use this list instead; "no list chosen yet" + use this list; "Connect to Alexa")
 - [ ] T067 [P] [US3] Write failing tests asserting "Use this list instead" re-points the designation **without re-linking** and that `lists_home_page`, `shopping_list_page` and `settings_page` all reflect it from the same notifier with no stale value (FR-023/FR-025, SC-002) in `src/FoodManager.Flutter/test/pages/lists_home_page_test.dart`
-- [ ] T068 [P] [US3] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for the offline posture: a failed refresh keeps the last-known status, sets `isStale`, and **never** flips to "not connected" (FR-028, spec 009 posture)
+- [X] T068 [P] [US3] Write failing tests in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart` for the offline posture: a failed refresh keeps the last-known status, sets `isStale`, and **never** flips to "not connected" (FR-028, spec 009 posture)
 - [ ] T069 [P] [US3] Write failing widget tests in `src/FoodManager.Flutter/test/pages/list_actions_sheet_test.dart` asserting that while `isStale` the menu shows an unobtrusive "couldn't refresh" affordance and keeps rename/share/delete enabled
-- [ ] T070 [P] [US3] Write a failing test for the deleted-voice-list edge case (designated list deleted while connected → every view shows "no list chosen yet", no error) in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart`
+- [X] T070 [P] [US3] Write a failing test for the deleted-voice-list edge case (designated list deleted while connected → every view shows "no list chosen yet", no error) in `src/FoodManager.Flutter/test/services/alexa_connection_service_test.dart`
 
 ### Implementation for User Story 3
 
-- [ ] T071 [US3] Implement the pure `drawerAlexaState` function in `src/FoodManager.Flutter/lib/services/alexa_connection_service.dart` (makes T065 pass)
+- [X] T071 [US3] Implement the pure `drawerAlexaState` function in `src/FoodManager.Flutter/lib/services/alexa_connection_service.dart` (makes T065 pass)
 - [ ] T072 [US3] Render the four-state matrix and its actions in `src/FoodManager.Flutter/lib/pages/list_actions_sheet.dart` (makes T066 pass)
 - [ ] T073 [US3] Remove the independent `fetchVoiceLinkStatus` calls from `src/FoodManager.Flutter/lib/pages/lists_home_page.dart`, `shopping_list_page.dart` and `settings_page.dart` and bind all three to the single `AlexaConnectionService` notifier (makes T067 pass — this is the structural fix for SC-002)
 - [ ] T074 [US3] Implement the stale/offline handling in `alexa_connection_service.dart` and the "couldn't refresh" affordance in `list_actions_sheet.dart` (makes T068, T069, T070 pass)

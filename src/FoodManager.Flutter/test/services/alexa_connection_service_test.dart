@@ -175,6 +175,55 @@ void main() {
     expect(await b.store.readSessionToken(), 'tok-2');
   });
 
+  group('drawerAlexaState (pure)', () {
+    VoiceLinkStatus s({bool linked = true, String? designatedId, String? designatedName}) => VoiceLinkStatus(
+          email: 'a@b.c', name: 'A', designatedHouseholdId: designatedId, designatedListName: designatedName,
+          designatedListId: designatedId, alexaLinked: linked, signedIn: linked,
+        );
+
+    test('notConnected when null or not linked', () {
+      expect(drawerAlexaState(null, 'h1', isOwner: true), DrawerAlexaState.notConnected);
+      expect(drawerAlexaState(s(linked: false), 'h1', isOwner: true), DrawerAlexaState.notConnected);
+    });
+
+    test('thisList when this list is the designated one', () {
+      expect(drawerAlexaState(s(designatedId: 'h1', designatedName: 'A'), 'h1', isOwner: true), DrawerAlexaState.thisList);
+    });
+
+    test('otherList when a different list is designated', () {
+      expect(drawerAlexaState(s(designatedId: 'h2', designatedName: 'B'), 'h1', isOwner: true), DrawerAlexaState.otherList);
+    });
+
+    test('noListChosen when linked with no designation', () {
+      expect(drawerAlexaState(s(designatedId: null), 'h1', isOwner: true), DrawerAlexaState.noListChosen);
+    });
+
+    test('the four states are exhaustive — every DrawerAlexaState value is reachable', () {
+      final produced = <DrawerAlexaState>{
+        drawerAlexaState(null, 'h1', isOwner: true),
+        drawerAlexaState(s(designatedId: 'h1'), 'h1', isOwner: true),
+        drawerAlexaState(s(designatedId: 'h2'), 'h1', isOwner: true),
+        drawerAlexaState(s(designatedId: null), 'h1', isOwner: true),
+      };
+      expect(produced, DrawerAlexaState.values.toSet());
+    });
+  });
+
+  test('deleted voice list: designation cleared server-side -> every view shows noListChosen, no error', () async {
+    final b = build();
+    b.house.statusToReturn = _linked(listId: 'h1');
+    await b.svc.refresh();
+    expect(drawerAlexaState(b.svc.status.value, 'h1', isOwner: true), DrawerAlexaState.thisList);
+
+    // The designated list is deleted; the next server read returns no designation.
+    b.house.statusToReturn = _linked(listId: null);
+    await b.svc.refresh();
+
+    expect(b.svc.status.value!.alexaLinked, isTrue);
+    expect(drawerAlexaState(b.svc.status.value, 'h1', isOwner: true), DrawerAlexaState.noListChosen);
+    expect(drawerAlexaState(b.svc.status.value, 'h9', isOwner: true), DrawerAlexaState.noListChosen);
+  });
+
   test('designation on success: owned list auto-designates with no skip; non-owned surfaces not_owner', () async {
     final b = build();
     await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');
