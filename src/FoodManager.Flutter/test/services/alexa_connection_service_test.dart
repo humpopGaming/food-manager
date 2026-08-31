@@ -530,6 +530,72 @@ void main() {
     });
   });
 
+  group('round-4 targeted fixes', () {
+    test('F1: designateVoiceList proceeds on a stored session token with no Google idToken', () async {
+      final b = build();
+      await b.store.writeSessionToken('sess-1');
+      b.house.statusToReturn = _linked(listId: 'h-l1');
+      await b.svc.designateVoiceList('l1', from: AnalyticsEntryPoint.listDrawer);
+      expect(b.house.designateCalls, 1);
+    });
+
+    test('F1: stopUsingVoiceList proceeds on a stored session token with no Google idToken', () async {
+      final b = build();
+      await b.store.writeSessionToken('sess-1');
+      await b.svc.stopUsingVoiceList(from: AnalyticsEntryPoint.settings);
+      expect(b.house.unlinkCalls, 1);
+    });
+
+    test('F1: still throws AlexaNotSignedInException when there is neither idToken nor session', () async {
+      final b = build();
+      await expectLater(
+        b.svc.stopUsingVoiceList(from: AnalyticsEntryPoint.settings),
+        throwsA(isA<AlexaNotSignedInException>()),
+      );
+      expect(b.house.unlinkCalls, 0);
+    });
+
+    test('F3: markSignedOut resets status to signed-out; drawerAlexaState is notConnected', () {
+      final b = build();
+      b.svc.status.value = _linked(listId: 'h1');
+      b.svc.markSignedOut();
+      expect(b.svc.status.value!.alexaLinked, isFalse);
+      expect(b.svc.status.value!.signedIn, isFalse);
+      expect(b.svc.status.value!.email, isEmpty);
+      expect(b.svc.status.value!.isStale, isFalse);
+      expect(drawerAlexaState(b.svc.status.value, 'h1'), DrawerAlexaState.notConnected);
+    });
+
+    test('F4: confirmViaIdentity success clears any pending connect attempt', () async {
+      final b = build();
+      await b.google.signIn();
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'l1');
+      expect(await b.store.readPendingAttempt(), isNotNull);
+      b.house.statusToReturn = _linked(listId: 'h1');
+      b.house.linkStatusQueue.add(LinkStatusResult(
+        status: 'linked', sessionToken: 'tok', voiceLinkStatus: _linked(listId: 'h1'),
+      ));
+
+      final bool ok = await b.svc.confirmViaIdentity(entryPoint: ConnectEntryPoint.list);
+
+      expect(ok, isTrue);
+      expect(await b.store.readPendingAttempt(), isNull);
+    });
+
+    test('F5: onAppResumed routes invalid_grant to didntFinish and clears the attempt', () async {
+      final b = build();
+      await b.svc.startConnect(entryPoint: ConnectEntryPoint.settings);
+      b.house.linkStatusQueue.add(LinkStatusResult(status: 'invalid_grant'));
+
+      final bool r = await b.svc.onAppResumed();
+
+      expect(r, isFalse);
+      expect(b.svc.flowPhase.value, ConnectFlowPhase.didntFinish);
+      expect(await b.store.readPendingAttempt(), isNull);
+      expect(b.sink.events, contains('alexa_connect_failed'));
+    });
+  });
+
   test('designation on success: owned list auto-designates with no skip; non-owned surfaces not_owner', () async {
     final b = build();
     await b.svc.startConnect(entryPoint: ConnectEntryPoint.list, originatingListId: 'h1');

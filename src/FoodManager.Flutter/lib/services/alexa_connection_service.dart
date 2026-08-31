@@ -276,6 +276,12 @@ class AlexaConnectionService {
       await _clearPendingSafely();
       flowPhase.value = ConnectFlowPhase.didntFinish;
       await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.expiredNonce);
+    } else if (result.status == 'invalid_grant' || result.status == 'error') {
+      // A corrupted stored verifier / mapped error must not re-fail every foreground for an hour —
+      // clear and route to didn't-finish, mirroring handleIncomingLink (F5).
+      await _clearPendingSafely();
+      flowPhase.value = ConnectFlowPhase.didntFinish;
+      await _analytics.connectFailed(ConnectStageParam.confirming, ConnectFailureReason.pkceMismatch);
     }
     // 'pending' — keep waiting for the next resume
     return false;
@@ -342,8 +348,9 @@ class AlexaConnectionService {
     if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
       await _store.writeSessionToken(result.sessionToken!);
     }
-    await _store.clearPendingAttempt();
-    _pendingCache = null;
+    // A Keystore failure clearing the attempt must not throw out of _finalize after the session
+    // token was written — that would skip the success phase + connectCompleted analytics (F7).
+    await _clearPendingSafely();
 
     lastDesignationSkipped = result.designationSkipped;
     lastIdentityChanged = result.identityChanged;
@@ -448,6 +455,10 @@ class AlexaConnectionService {
     if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
       await _store.writeSessionToken(result.sessionToken!);
     }
+    // The primary A2A launch may have failed and left a PendingConnectAttempt; linking via the
+    // fallback wizard here must clear it, or onAppResumed polls a never-bound nonce forever and
+    // eventually fires a false connectAbandoned over an actually-connected user (F4).
+    await _clearPendingSafely();
     lastDesignationSkipped = result.designationSkipped;
     lastIdentityChanged = result.identityChanged;
     lastPreviousGoogleSubject = result.previousGoogleSubject;
@@ -492,7 +503,24 @@ class AlexaConnectionService {
     _lastOriginatingListName = originatingListName;
     needsVoiceListPrompt = false;
     lastCompletingEmail = null;
+    // Defensive: a stale attempt from a prior abandoned run must not linger into a fresh journey (F4).
+    unawaited(_clearPendingSafely());
     flowPhase.value = ConnectFlowPhase.intro;
+  }
+
+  /// Resets [status] to a clean signed-out [VoiceLinkStatus] after the account has signed out.
+  /// Called instead of [refresh] on the sign-out path: `refresh()` would hit `/users/me` with an
+  /// empty token, 401, rethrow, and the catch would keep the stale `alexaLinked: true` status
+  /// marked stale — leaving every Alexa-aware view rendering the user as still connected (F3).
+  void markSignedOut() {
+    status.value = VoiceLinkStatus(
+      email: '',
+      name: '',
+      designatedHouseholdId: null,
+      designatedListName: null,
+      alexaLinked: false,
+      signedIn: false,
+    );
   }
 
   /// Owns the designate-this-list orchestration that was triplicated across the list pages and
@@ -501,7 +529,12 @@ class AlexaConnectionService {
   /// calling page shows the snackbar. Returns the (possibly newly created) household id.
   Future<String> designateVoiceList(String listId, {required AnalyticsEntryPoint from}) async {
     final String idToken = await _idTokenOrEmpty();
-    if (idToken.isEmpty) throw const AlexaNotSignedInException();
+    // A user who connected via the primary A2A redirect flow has a session token but never signed
+    // into google_sign_in — the repo authenticates that call on the bearer, so only block when
+    // there is also no stored session token (F1).
+    if (idToken.isEmpty && (await _store.readSessionToken()) == null) {
+      throw const AlexaNotSignedInException();
+    }
     final String householdId = await _household.designateVoiceList(idToken, listId);
     await refresh();
     await _analytics.voiceListChanged(from);
@@ -512,7 +545,9 @@ class AlexaConnectionService {
   /// [designateVoiceList].
   Future<void> stopUsingVoiceList({required AnalyticsEntryPoint from}) async {
     final String idToken = await _idTokenOrEmpty();
-    if (idToken.isEmpty) throw const AlexaNotSignedInException();
+    if (idToken.isEmpty && (await _store.readSessionToken()) == null) {
+      throw const AlexaNotSignedInException();
+    }
     await _household.unlinkVoiceList(idToken);
     await refresh();
     await _analytics.voiceListChanged(from);
