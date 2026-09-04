@@ -22,9 +22,11 @@
   everything in one region.
 
 .PARAMETER SkuName
-  App Service Plan SKU. Defaults to F1 (Free) — proving this out at zero cost, accepting F1's
-  known tradeoff (idles after ~20 min, cold-starts on the next request). Pass B1 for Always On
-  once it's worth the ~£13/mo.
+  App Service Plan SKU. Defaults to B1 (Basic, ~£13/mo) — the live production tier, chosen for
+  Always On (no cold starts). Pass F1 to go back to the free tier and accept its tradeoff (idles
+  after ~20 min, cold-starts on the next request) — note that shrinking a live B1 plan to F1
+  requires first disabling Always On on the site (`az webapp config set --always-on false`);
+  ARM rejects the plan downgrade otherwise.
 
 .PARAMETER SkipAppSettings
   Don't interactively prompt for any OAuth secret that isn't resolvable from an env var or
@@ -47,7 +49,7 @@
 param(
     [string]$ResourceGroupName = "rg-foodmanager-prod-uksouth",
     [string]$Location = "westeurope",
-    [string]$SkuName = "F1",
+    [string]$SkuName = "B1",
     [switch]$SkipAppSettings
 )
 

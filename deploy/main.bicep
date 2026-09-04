@@ -17,8 +17,8 @@ param location string = 'westeurope'
 @description('Name of the existing Application Insights component to wire this app\'s telemetry into.')
 param appInsightsName string = 'appi-foodmanager-prod-uksouth'
 
-@description('App Service Plan SKU. Defaults to F1 (Free) — the deliberate choice for proving this out at zero cost, accepting F1\'s known tradeoff (the app idles after ~20 min and cold-starts on the next request). Pass B1 to get Always On instead, once the idea is proven and the ~£13/mo is worth it.')
-param skuName string = 'F1'
+@description('App Service Plan SKU. Defaults to B1 (Basic, ~£13/mo) — the live production tier, chosen for Always On (no cold starts). Pass F1 to go back to the free tier and accept its tradeoff (the app idles after ~20 min and cold-starts on the next request) — note that shrinking a live B1 plan to F1 requires first disabling Always On on the site (`az webapp config set --always-on false`); ARM rejects the plan downgrade otherwise.')
+param skuName string = 'B1'
 
 @description('Base name used to derive the Plan/Web App names. A short uniqueString suffix is appended to the Web App name since it must be globally unique across all of Azure (it gets a *.azurewebsites.net hostname).')
 param baseName string = 'foodmanager'
