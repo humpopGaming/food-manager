@@ -18,6 +18,7 @@ public class UserAccountsControllerTests
     private readonly Mock<IHouseholdShoppingDataFactory> _mockDataFactory;
     private readonly Mock<IGoogleIdentityService> _mockGoogleIdentity;
     private readonly Mock<IAlexaOAuthTokenRepository> _mockAlexaTokens;
+    private readonly Mock<IAppSessionTokenRepository> _mockSessionTokens;
     private readonly UserAccountsController _controller;
 
     public UserAccountsControllerTests()
@@ -28,6 +29,7 @@ public class UserAccountsControllerTests
         _mockDataFactory = new Mock<IHouseholdShoppingDataFactory>();
         _mockGoogleIdentity = new Mock<IGoogleIdentityService>();
         _mockAlexaTokens = new Mock<IAlexaOAuthTokenRepository>();
+        _mockSessionTokens = new Mock<IAppSessionTokenRepository>();
 
         _controller = new UserAccountsController(
             _mockUserAccounts.Object,
@@ -36,7 +38,15 @@ public class UserAccountsControllerTests
             _mockDataFactory.Object,
             _mockGoogleIdentity.Object,
             _mockAlexaTokens.Object,
-            NullLogger<UserAccountsController>.Instance);
+            NullLogger<UserAccountsController>.Instance,
+            _mockSessionTokens.Object);
+    }
+
+    private void UseBearer(string token)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.Authorization = $"Bearer {token}";
+        _controller.ControllerContext = new ControllerContext { HttpContext = ctx };
     }
 
     private void SetUpValidToken(string idToken, string subject, string email, string name) =>
@@ -255,6 +265,129 @@ public class UserAccountsControllerTests
         Assert.Equal(householdId, response.DesignatedHouseholdId);
         Assert.Equal("My List", response.DesignatedListName);
         Assert.True(response.AlexaLinked);
+    }
+
+    // ── spec 012: bearer app-session-token auth ────────────────────────────────
+
+    [Fact]
+    public async Task GetStatus_BearerToken_TakesPrecedence_AndReportsSignedIn()
+    {
+        var accountId = Guid.NewGuid();
+        var account = new UserAccount { Id = accountId, GoogleSubject = "sub-1", Email = "alice@example.com", Name = "Alice" };
+        _mockSessionTokens.Setup(s => s.ResolveAccountAsync("bearer-abc")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(account);
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        UseBearer("bearer-abc");
+
+        var result = await _controller.GetStatus(googleIdToken: null);
+
+        var response = Assert.IsType<UserStatusResponse>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.True(response.SignedIn);
+        Assert.Equal("alice@example.com", response.Email);
+        _mockGoogleIdentity.Verify(g => g.ValidateIdTokenAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetStatus_InvalidBearerToken_Returns401()
+    {
+        _mockSessionTokens.Setup(s => s.ResolveAccountAsync("revoked")).ReturnsAsync((Guid?)null);
+        UseBearer("revoked");
+
+        var result = await _controller.GetStatus(googleIdToken: null);
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStatus_NoAuthAtAll_Returns401()
+    {
+        var result = await _controller.GetStatus(googleIdToken: null);
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStatus_GoogleIdTokenPath_StillWorksVerbatim_AndReportsNotSignedIn()
+    {
+        SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1", Email = "alice@example.com", Name = "Alice" };
+        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(account.Id)).ReturnsAsync(false);
+
+        var result = await _controller.GetStatus("good-token");
+
+        var response = Assert.IsType<UserStatusResponse>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.False(response.SignedIn);
+    }
+
+    [Fact]
+    public async Task GetStatus_ExtendedPayload_HasDesignatedHouseholdId()
+    {
+        SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
+        var householdId = Guid.NewGuid();
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1", Email = "alice@example.com", Name = "Alice", DesignatedHouseholdId = householdId };
+        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId)).ReturnsAsync(new Household { Id = householdId, Name = "My List", OwnerDeviceId = "device-1" });
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(account.Id)).ReturnsAsync(true);
+
+        var result = await _controller.GetStatus("good-token");
+
+        var response = Assert.IsType<UserStatusResponse>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(householdId, response.DesignatedHouseholdId);
+        Assert.Equal("My List", response.DesignatedListName);
+    }
+
+    // ── POST /users/me/sign-out ────────────────────────────────────────────────
+
+    [Fact]
+    public async Task SignOut_WhileAlexaConnected_WithoutFlag_Returns409()
+    {
+        var accountId = Guid.NewGuid();
+        _mockSessionTokens.Setup(s => s.ResolveAccountAsync("bearer")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(new UserAccount { Id = accountId });
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        UseBearer("bearer");
+
+        var result = await _controller.SignOut();
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result);
+        Assert.Equal("alexa_connected", Assert.IsType<SignOutConflictResponse>(conflict.Value).Error);
+        _mockSessionTokens.Verify(s => s.RevokeAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SignOut_NotConnected_RevokesOnlyThisDeviceToken_KeepsAccount()
+    {
+        var accountId = Guid.NewGuid();
+        _mockSessionTokens.Setup(s => s.ResolveAccountAsync("bearer")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(new UserAccount { Id = accountId });
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(false);
+        UseBearer("bearer");
+
+        var result = await _controller.SignOut();
+
+        Assert.IsType<NoContentResult>(result);
+        _mockSessionTokens.Verify(s => s.RevokeAsync("bearer"), Times.Once);
+        _mockAlexaTokens.Verify(t => t.RevokeAllForAccountAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SignOut_WithDisconnectAlexaFlag_RevokesLinkClearsDesignationAndToken()
+    {
+        var accountId = Guid.NewGuid();
+        _mockSessionTokens.Setup(s => s.ResolveAccountAsync("bearer")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(new UserAccount { Id = accountId });
+        _mockAlexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        UseBearer("bearer");
+
+        var result = await _controller.SignOut(disconnectAlexa: true);
+
+        Assert.IsType<NoContentResult>(result);
+        _mockAlexaTokens.Verify(t => t.RevokeAllForAccountAsync(accountId), Times.Once);
+        _mockUserAccounts.Verify(u => u.ClearDesignatedHouseholdAsync(accountId), Times.Once);
+        _mockSessionTokens.Verify(s => s.RevokeAsync("bearer"), Times.Once);
     }
 
     // ── DELETE /users/me/alexa-link ─────────────────────────────────────────────

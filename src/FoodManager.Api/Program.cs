@@ -101,6 +101,11 @@ builder.Services.AddSingleton<IGoogleIdentityService>(_ => new GoogleIdentitySer
     builder.Configuration["GoogleSignIn:ClientSecret"] ?? string.Empty));
 builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAuthorizationCodeRepository(householdsDbPath));
 
+// Alexa connect experience (spec 012) — one-time connect-attempt correlation (nonce + PKCE) and
+// the app's long-lived opaque session token, same households.db file and sqlite-net-pcl pattern.
+builder.Services.AddSingleton<IConnectAttemptRepository>(_ => new SqliteConnectAttemptRepository(householdsDbPath));
+builder.Services.AddSingleton<IAppSessionTokenRepository>(_ => new SqliteAppSessionTokenRepository(householdsDbPath));
+
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on
 // MVC's default constructor-injection controller activation, which can't resolve bare strings.
@@ -116,7 +121,8 @@ builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OA
     alexaClientSecret: builder.Configuration["Alexa:OAuthClientSecret"] ?? string.Empty,
     googleClientId: builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
     serverBaseUrl: builder.Configuration["Server:BaseUrl"] ?? "https://localhost:5001",
-    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>())));
+    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>(),
+    connectAttempts: sp.GetRequiredService<IConnectAttemptRepository>())));
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
@@ -168,6 +174,21 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("MauiPolicy");
 app.UseStaticFiles();
+
+// Serve /.well-known/assetlinks.json (Android App Link verification, spec 012) — the default
+// UseStaticFiles above skips dot-prefixed paths. It must be reachable as application/json with
+// no redirect.
+//
+// Scoped to exactly that one file rather than the directory: the previous
+// `ServeUnknownFileTypes = true` + `DefaultContentType = "application/json"` combination published
+// *every* file that ever lands in wwwroot/.well-known — including extensionless or unrecognised
+// ones a future change might drop there — and served each as JSON. An allow-list is the right
+// default for a directory whose whole purpose is public well-known metadata.
+var assetLinksPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot", ".well-known", "assetlinks.json");
+if (File.Exists(assetLinksPath))
+{
+    app.MapGet("/.well-known/assetlinks.json", () => Results.File(assetLinksPath, "application/json"));
+}
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ShoppingHub>("/hubs/shopping");

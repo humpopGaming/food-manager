@@ -1,172 +1,413 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/pages/settings_page.dart';
+import 'package:food_manager/services/analytics_service.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/household_repository.dart';
+import 'package:food_manager/services/settings_service.dart';
+import 'package:food_manager/theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../test_support.dart';
 
 class _FakeGoogleAuthClient implements GoogleAuthClient {
   _FakeGoogleAuthClient({GoogleAccount? initialAccount}) : _current = initialAccount;
-
   GoogleAccount? _current;
-  String? tokenToReturn = 'fake-id-token';
-
   @override
   GoogleAccount? get currentAccount => _current;
-
   @override
-  Future<GoogleAccount?> signIn() async {
-    _current = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
-    return _current;
-  }
-
+  Future<GoogleAccount?> signIn() async => _current = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
   @override
-  Future<void> signOut() async {
-    _current = null;
-  }
-
+  Future<void> signOut() async => _current = null;
   @override
-  Future<String?> idToken() async => tokenToReturn;
-
+  Future<String?> idToken() async => 'fake-id-token';
   @override
   Future<GoogleAccount?> restoreSession() async => _current;
 }
 
-/// Overrides the network-calling methods so these widget tests never touch
-/// real sockets — `fetchVoiceLinkStatus`/`disconnectAlexa` resolve instantly
-/// with canned data, which is compatible with `testWidgets`' fake-time zone
-/// (unlike a real `HttpClient` round trip, which needs the `runAsync`/
-/// `HttpOverrides`-lifting dance `household_repository_test.dart` uses for
-/// its own, non-widget, tests of the real implementation).
 class _FakeHouseholdRepository extends HouseholdRepository {
-  _FakeHouseholdRepository({this.status});
-
+  _FakeHouseholdRepository({this.status, this.failDisconnect = false, this.refuseBareSignOut = false});
   VoiceLinkStatus? status;
+  bool failDisconnect;
+  bool refuseBareSignOut;
+  bool disconnectCalled = false;
+  bool signOutCalled = false;
+  bool signOutWithDisconnect = false;
+  String? designatedListId;
+  int designateCalls = 0;
 
   @override
-  Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async => status!;
+  Future<String> designateVoiceList(String googleIdToken, String listId) async {
+    designateCalls++;
+    designatedListId = listId;
+    status = VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: 'h-$listId',
+        designatedListName: 'Chosen', alexaLinked: true, signedIn: true);
+    return 'h-$listId';
+  }
 
   @override
-  Future<void> disconnectAlexa(String googleIdToken) async {}
+  Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async {
+    if (status == null) throw HouseholdRequestException(statusCode: 400, body: 'x');
+    return status!;
+  }
+
+  Completer<void>? gateDisconnect;
+
+  @override
+  Future<void> disconnectAlexa(String googleIdToken) async {
+    disconnectCalled = true;
+    if (gateDisconnect != null) await gateDisconnect!.future;
+    if (failDisconnect) throw HouseholdRequestException(statusCode: 503, body: 'down');
+    status = VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null,
+        designatedListName: null, alexaLinked: false, signedIn: true);
+  }
+
+  @override
+  Future<void> signOut({bool disconnectAlexa = false, String? googleIdToken}) async {
+    if (refuseBareSignOut && !disconnectAlexa) {
+      throw HouseholdRequestException(statusCode: 409, body: '{"error":"alexa_connected"}');
+    }
+    signOutCalled = true;
+    signOutWithDisconnect = disconnectAlexa;
+    status = null;
+  }
 }
+
+class _RecordingSink implements AnalyticsSink {
+  final List<String> events = <String>[];
+  bool? collectionEnabled;
+  @override
+  Future<void> logEvent(String name, Map<String, Object?> parameters) async => events.add(name);
+  @override
+  Future<void> setCollectionEnabled(bool enabled) async => collectionEnabled = enabled;
+}
+
+VoiceLinkStatus _linked({String? listName, String? listId}) => VoiceLinkStatus(
+      email: 'alice@example.com', name: 'Alice', designatedHouseholdId: listId,
+      designatedListName: listName, alexaLinked: true, signedIn: true,
+    );
 
 void main() {
   setUp(() async {
     await createTempDocumentsDir();
     PackageInfo.setMockInitialValues(
-      appName: 'Food Manager',
-      packageName: 'com.foodmanager.app',
-      version: '0.1.0',
-      buildNumber: '1',
-      buildSignature: '',
-    );
+        appName: 'Food Manager', packageName: 'com.foodmanager.app', version: '0.1.0', buildNumber: '1', buildSignature: '');
   });
 
-  testWidgets('signed out shows a "Sign in with Google" row', (tester) async {
-    final AppServices services = AppServices(googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()));
-    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+  AppServices makeServices({
+    VoiceLinkStatus? status,
+    GoogleAccount? account,
+    _RecordingSink? sink,
+    _FakeHouseholdRepository? household,
+  }) {
+    return AppServices(
+      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient(initialAccount: account)),
+      householdRepositoryOverride: household ?? _FakeHouseholdRepository(status: status),
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: sink ?? _RecordingSink(), enabled: true),
+    );
+  }
+
+  testWidgets('not connected shows "Connect to Alexa" and a "Sign in with Google" account row', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
     await tester.pumpAndSettle();
 
+    expect(find.text('Connect to Alexa'), findsOneWidget);
     expect(find.text('Sign in with Google'), findsOneWidget);
     expect(find.text('Disconnect Alexa'), findsNothing);
   });
 
-  testWidgets('signed in with no voice list yet shows a prompt', (tester) async {
-    final AppServices services = AppServices(
-      googleSignInService: GoogleSignInService(
-        client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice')),
-      ),
-      householdRepositoryOverride: _FakeHouseholdRepository(
-        status: VoiceLinkStatus(
-          email: 'alice@example.com',
-          name: 'Alice',
-          designatedHouseholdId: null,
-          designatedListName: null,
-          alexaLinked: false,
-        ),
-      ),
+  testWidgets('connected shows "Connected · <email>", the voice list with Change, and Disconnect', (tester) async {
+    final services = makeServices(
+      status: _linked(listName: 'My List', listId: 'h1'),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
     );
-
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sign in with Google'), findsNothing);
-    expect(find.textContaining('alice@example.com'), findsOneWidget);
-    expect(find.textContaining('list'), findsWidgets);
-    expect(find.text('Disconnect Alexa'), findsNothing);
-  });
-
-  testWidgets('signed in with a designated list shows its name and a Disconnect Alexa control', (tester) async {
-    final AppServices services = AppServices(
-      googleSignInService: GoogleSignInService(
-        client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice')),
-      ),
-      householdRepositoryOverride: _FakeHouseholdRepository(
-        status: VoiceLinkStatus(
-          email: 'alice@example.com',
-          name: 'Alice',
-          designatedHouseholdId: 'household-1',
-          designatedListName: 'My List',
-          alexaLinked: true,
-        ),
-      ),
-    );
-
-    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
-    await tester.pumpAndSettle();
-
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.textContaining('alice@example.com'), findsWidgets);
     expect(find.text('My List'), findsOneWidget);
+    expect(find.text('Change'), findsOneWidget);
     expect(find.text('Disconnect Alexa'), findsOneWidget);
   });
 
-  testWidgets('re-opening Settings after the voice list changed shows the new list, not the old one (US5)', (tester) async {
-    final GoogleSignInService googleSignInService = GoogleSignInService(
-      client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice')),
+  testWidgets('Change re-points the designation without re-linking (FR-025)', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'));
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
     );
+    await tester.runAsync(() => services.listRepository.create('Weekly Shop'));
 
-    // First visit: designated list is "My List" — mirrors having already run US1's designation.
-    final AppServices firstVisit = AppServices(
-      googleSignInService: googleSignInService,
-      householdRepositoryOverride: _FakeHouseholdRepository(
-        status: VoiceLinkStatus(
-          email: 'alice@example.com',
-          name: 'Alice',
-          designatedHouseholdId: 'household-1',
-          designatedListName: 'My List',
-          alexaLinked: true,
-        ),
-      ),
-    );
-    await tester.pumpWidget(MaterialApp(home: SettingsPage(key: const ValueKey('visit1'), services: firstVisit)));
-    await tester.pumpAndSettle();
-    expect(find.text('My List'), findsOneWidget);
+    await pumpWithRealIO(tester, MaterialApp(home: SettingsPage(services: services)));
+    await settleRealIO(tester);
 
-    // Second visit (a fresh SettingsPage instance, exactly as happens on real navigation —
-    // Navigator.push constructs a new page each time): the user has since re-designated a
-    // different list via list_actions_sheet.dart (US5's designateVoiceList call, T024's
-    // endpoint unconditionally overwriting DesignatedHouseholdId). Settings must reflect the
-    // new list, not a stale cached one — there is no cross-page cache to go stale in the first
-    // place, since initState's _load() always re-fetches on construction.
-    final AppServices secondVisit = AppServices(
-      googleSignInService: googleSignInService,
-      householdRepositoryOverride: _FakeHouseholdRepository(
-        status: VoiceLinkStatus(
-          email: 'alice@example.com',
-          name: 'Alice',
-          designatedHouseholdId: 'household-2',
-          designatedListName: 'Hardware Store',
-          alexaLinked: true,
-        ),
-      ),
+    await tester.tap(find.text('Change'));
+    await settleRealIO(tester);
+    expect(find.text('Choose a list for Alexa'), findsOneWidget);
+    await tester.tap(find.text('Weekly Shop').last);
+    await settleRealIO(tester);
+
+    expect(household.designateCalls, 1);
+  });
+
+  testWidgets('a separate ACCOUNT section shows signed-in state', (tester) async {
+    final services = makeServices(
+      status: _linked(listName: 'My List', listId: 'h1'),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
     );
-    await tester.pumpWidget(MaterialApp(home: SettingsPage(key: const ValueKey('visit2'), services: secondVisit)));
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Hardware Store'), findsOneWidget);
-    expect(find.text('My List'), findsNothing);
+    expect(find.text('ACCOUNT'), findsOneWidget);
+    expect(find.text('Signed in as'), findsOneWidget);
+    expect(find.text('Sign out'), findsOneWidget);
+  });
+
+  testWidgets('Disconnect requires confirmation, then clears the link but keeps the user signed in', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'));
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    expect(household.disconnectCalled, isFalse); // confirmation not yet accepted
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+
+    expect(household.disconnectCalled, isTrue);
+    expect(find.text('Signed in as'), findsOneWidget); // still signed in (FR-029)
+  });
+
+  testWidgets('Workstream D: a failed Disconnect releases the busy flag, shows an error with Retry, and stays actionable', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'), failDisconnect: true);
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+
+    expect(household.disconnectCalled, isTrue);
+    expect(find.text('Retry'), findsOneWidget); // SnackBar retry affordance
+    // Busy flag released → the row responds again (would hang forever without try/finally).
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Disconnect Alexa?'), findsOneWidget);
+  });
+
+  testWidgets('A11Y: a busy Alexa row exposes a null tap handler while an action is in flight', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'))
+      ..gateDisconnect = Completer<void>();
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
+    await tester.pump(); // action started but gated — _alexaBusy is now true
+
+    final InkWell row = tester.widget(
+      find.ancestor(of: find.text('Disconnect Alexa'), matching: find.byType(InkWell)),
+    );
+    expect(row.onTap, isNull);
+
+    household.gateDisconnect!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('H: connected-account email + confirm-dialog body use textSecondary (WCAG 1.4.3)', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(
+      services: makeServices(status: _linked(listName: 'My List', listId: 'h1')),
+    )));
+    await tester.pumpAndSettle();
+
+    final Text emailRow = tester.widget(find.text('alice@example.com').first);
+    expect(emailRow.style!.color, AppColors.textSecondary);
+
+    await tester.tap(find.text('Disconnect Alexa'));
+    await tester.pumpAndSettle();
+    final Text dialogBody = tester.widget(find.textContaining("Alexa will stop using your list"));
+    expect(dialogBody.style!.color, AppColors.textSecondary);
+  });
+
+  testWidgets('a bare Sign out while connected is refused and offers "Disconnect Alexa & sign out"', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'));
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Disconnect Alexa & sign out?'), findsOneWidget);
+    expect(household.signOutCalled, isFalse);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect Alexa & sign out'));
+    await tester.pumpAndSettle();
+
+    expect(household.signOutCalled, isTrue);
+    expect(household.signOutWithDisconnect, isTrue);
+  });
+
+  testWidgets('a bare Sign out while NOT connected just signs out', (tester) async {
+    final household = _FakeHouseholdRepository(
+      status: VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null,
+          designatedListName: null, alexaLinked: false, signedIn: true),
+    );
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(household.signOutCalled, isTrue);
+    expect(household.signOutWithDisconnect, isFalse);
+  });
+
+  testWidgets('F3: after Disconnect Alexa & sign out, the page shows signed-out (not still "Connected")', (tester) async {
+    final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'));
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect Alexa & sign out'));
+    await tester.pumpAndSettle();
+    // The sign-out handler is a fire-and-forget onTap with several await hops; pump once more so
+    // the post-markSignedOut rebuild is applied before asserting.
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    // Scroll the (now shorter) list back to the top so the ALEXA / ACCOUNT sections rebuild.
+    await tester.scrollUntilVisible(find.text('Connect to Alexa'), -300.0,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Connected'), findsNothing);
+    expect(find.text('Connect to Alexa'), findsOneWidget);
+    expect(find.text('Sign in with Google'), findsOneWidget);
+  });
+
+  testWidgets('F6: a bare Sign out refused with 409 routes to the combined Disconnect Alexa & sign out', (tester) async {
+    final household = _FakeHouseholdRepository(
+      status: VoiceLinkStatus(email: 'alice@example.com', name: 'Alice', designatedHouseholdId: null,
+          designatedListName: null, alexaLinked: false, signedIn: true),
+      refuseBareSignOut: true,
+    );
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(
+          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
+      householdRepositoryOverride: household,
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Disconnect Alexa & sign out?'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect Alexa & sign out'));
+    await tester.pumpAndSettle();
+
+    expect(household.signOutCalled, isTrue);
+    expect(household.signOutWithDisconnect, isTrue);
+  });
+
+  testWidgets('Privacy section: "Share anonymous usage data" toggle defaults on; turning it off persists', (tester) async {
+    final sink = _RecordingSink();
+    final settings = SettingsService();
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
+      analyticsService: AnalyticsService(settingsService: settings, sink: sink, enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Share anonymous usage data'), findsOneWidget);
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
+    final Switch toggle = tester.widget(find.byType(Switch));
+    expect(toggle.value, isTrue);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(sink.collectionEnabled, isFalse);
+    expect(services.analyticsService.enabled, isFalse);
+    expect(await settings.getAnalyticsEnabled(), isFalse);
+  });
+
+  testWidgets('A3: tapping the privacy label (not just the switch) toggles it', (tester) async {
+    final sink = _RecordingSink();
+    final settings = SettingsService();
+    final services = AppServices(
+      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
+      analyticsService: AnalyticsService(settingsService: settings, sink: sink, enabled: true),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    await tester.ensureVisible(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    // Tap the row on the label, well away from the trailing Switch — the label must be part of
+    // the target (A3).
+    await tester.tapAt(tester.getCenter(find.text('Share anonymous usage data')));
+    await tester.pumpAndSettle();
+
+    expect(await settings.getAnalyticsEnabled(), isFalse);
   });
 }

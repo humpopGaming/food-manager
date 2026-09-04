@@ -63,6 +63,11 @@ class SettingsService {
   static const String _autoDeleteKey = 'auto_delete_minutes';
   static const String _listItemSizeKey = 'list_item_size';
 
+  /// Anonymous usage analytics (spec 012, FR-038/FR-039). Collection defaults **on**; the
+  /// first-run one-line disclosure is shown once, tracked by [_analyticsDisclosureSeenKey].
+  static const String _analyticsEnabledKey = 'analytics_enabled';
+  static const String _analyticsDisclosureSeenKey = 'analytics_disclosure_seen';
+
   /// Live view of the list item size, kept in sync with persisted storage.
   /// The shopping list and category pages stay alive in an `IndexedStack`,
   /// so they listen to this instead of re-reading prefs on tab switch.
@@ -97,5 +102,27 @@ class SettingsService {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_listItemSizeKey, value.name);
     itemSizeNotifier.value = value;
+  }
+
+  /// Whether anonymous usage analytics may be collected. Defaults to **true** (FR-039).
+  Future<bool> getAnalyticsEnabled() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_analyticsEnabledKey) ?? true;
+  }
+
+  Future<void> setAnalyticsEnabled(bool value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_analyticsEnabledKey, value);
+  }
+
+  /// Whether the first-run analytics disclosure has been acknowledged. Defaults to **false**.
+  Future<bool> getAnalyticsDisclosureSeen() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_analyticsDisclosureSeenKey) ?? false;
+  }
+
+  Future<void> setAnalyticsDisclosureSeen(bool value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_analyticsDisclosureSeenKey, value);
   }
 }

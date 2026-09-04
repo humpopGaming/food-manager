@@ -3,7 +3,7 @@ description: >
   FoodManager — grouped shopping list, category management, and settings,
   with on-device semantic auto-categorization.
 publish_to: 'none'
-version: 0.1.008+4
+version: 0.1.009+4
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -23,6 +23,10 @@ dependencies:
   share_plus: ^13.2.1
   google_sign_in: ^6.2.2
   widgetbook: ^3.25.0
+  flutter_secure_storage: 10.0.0
+  firebase_core: ^3.15.0
+  firebase_analytics: ^11.6.0
+  connectivity_plus: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -49,6 +53,7 @@ flutter:
     - assets/data/categories.json
     - assets/data/outbox.json
     - assets/data/household.json
+    - assets/data/voice_link_status.json
     - assets/data/seed_embeddings.json
     - assets/model/model.onnx
     - assets/model/vocab.txt

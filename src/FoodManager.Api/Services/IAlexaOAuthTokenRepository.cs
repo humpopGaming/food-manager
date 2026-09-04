@@ -22,7 +22,9 @@ public interface IAlexaOAuthTokenRepository
     /// Idempotent — no error if nothing was linked.</summary>
     Task RevokeAllForAccountAsync(Guid userAccountId);
 
-    /// <summary>Whether the given account currently has a non-revoked, non-expired token —
-    /// backs GET /users/me's `alexaLinked` status.</summary>
+    /// <summary>Whether the given account currently has a non-revoked token row — i.e. the Alexa
+    /// link exists. Deliberately NOT gated on <c>AccessTokenExpiresAt</c>: Amazon refreshes the
+    /// access token lazily (only when the user speaks to the skill), so a valid link's row is
+    /// routinely expired. Backs GET /users/me's `alexaLinked` and the by-identity poll.</summary>
     Task<bool> HasActiveTokenAsync(Guid userAccountId);
 }

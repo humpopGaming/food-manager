@@ -10,85 +10,70 @@ import 'package:food_manager/services/household_repository.dart';
 import '../test_support.dart';
 
 class _FakeGoogleAuthClient implements GoogleAuthClient {
-  _FakeGoogleAuthClient({GoogleAccount? initialAccount}) : _current = initialAccount;
-
-  GoogleAccount? _current;
-
+  GoogleAccount? _current = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
   @override
   GoogleAccount? get currentAccount => _current;
-
   @override
-  Future<GoogleAccount?> signIn() async {
-    _current = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
-    return _current;
-  }
-
+  Future<GoogleAccount?> signIn() async => _current;
   @override
-  Future<void> signOut() async {
-    _current = null;
-  }
-
+  Future<void> signOut() async => _current = null;
   @override
   Future<String?> idToken() async => 'fake-id-token';
-
   @override
   Future<GoogleAccount?> restoreSession() async => _current;
 }
 
-/// Overrides only the network-calling methods, same seam
-/// `settings_page_test.dart` uses, so this stays a widget test (no real
-/// `HttpClient` round trip).
+/// Linked, no list chosen yet — until [designateVoiceList] re-points it to this list.
 class _FakeHouseholdRepository extends HouseholdRepository {
   String? designatedListId;
+  String? _designatedHouseholdId;
+
+  @override
+  Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async => VoiceLinkStatus(
+        email: 'alice@example.com', name: 'Alice',
+        designatedHouseholdId: _designatedHouseholdId,
+        designatedListName: _designatedHouseholdId == null ? null : 'Hardware Store',
+        alexaLinked: true, signedIn: true,
+      );
 
   @override
   Future<String> designateVoiceList(String googleIdToken, String listId) async {
     designatedListId = listId;
+    _designatedHouseholdId = 'household-999';
     return 'household-999';
   }
-
-  @override
-  Future<void> disconnectAlexa(String googleIdToken) async {}
 }
 
 Future<void> _openOverflowMenu(WidgetTester tester) async {
   await tester.tap(find.byIcon(Icons.more_vert));
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 300)); // popup menu open animation
+  await tester.pump(const Duration(milliseconds: 300));
 }
 
 void main() {
   setUp(createTempDocumentsDir);
 
-  // Lives alone in its own file (see test_support.dart's settleRealIO note)
-  // since it drives an interaction, not just the initial pump.
   testWidgets(
-    'signed-in owner sees "Set as Alexa voice list" on a not-yet-shared list, and tapping it designates',
+    'a linked owner sees "Use this list for Alexa" and tapping it re-points the designation',
     (tester) async {
       final _FakeHouseholdRepository householdRepository = _FakeHouseholdRepository();
       final AppServices services = AppServices(
-        googleSignInService: GoogleSignInService(
-          client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice')),
-        ),
+        googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
         householdRepositoryOverride: householdRepository,
       );
       final ShoppingList list = await tester.runAsync(() => services.listRepository.create('Hardware Store'))
           as ShoppingList;
 
       await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
-      await settleRealIO(tester); // let _load() fully resolve before asserting
+      await settleRealIO(tester);
       await _openOverflowMenu(tester);
-      expect(find.text('Set as Alexa voice list'), findsOneWidget);
+      expect(find.text('Use this list for Alexa'), findsOneWidget);
 
-      await tester.tap(find.text('Set as Alexa voice list'));
+      await tester.tap(find.text('Use this list for Alexa'));
       await settleRealIO(tester);
 
       expect(householdRepository.designatedListId, list.id);
       expect(find.textContaining('is now your Alexa voice list'), findsOneWidget);
-
-      await _openOverflowMenu(tester);
-      expect(find.text('Unlink Alexa voice list'), findsOneWidget);
-      expect(find.text('Set as Alexa voice list'), findsNothing);
     },
   );
 }

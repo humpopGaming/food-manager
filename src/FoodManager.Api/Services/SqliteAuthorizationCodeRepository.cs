@@ -16,7 +16,8 @@ public class SqliteAuthorizationCodeRepository : IAuthorizationCodeRepository
         _db = new SQLiteAsyncConnection(dbPath);
     }
 
-    public async Task<AuthorizationCode> GenerateAsync(Guid userAccountId, string redirectUri, TimeSpan? validFor = null)
+    public async Task<AuthorizationCode> GenerateAsync(
+        Guid userAccountId, string redirectUri, TimeSpan? validFor = null, string? connectNonce = null)
     {
         await EnsureInitialisedAsync();
 
@@ -28,7 +29,8 @@ public class SqliteAuthorizationCodeRepository : IAuthorizationCodeRepository
             RedirectUri = redirectUri,
             CreatedAt = now,
             ExpiresAt = now + (validFor ?? DefaultValidFor),
-            RedeemedAt = null
+            RedeemedAt = null,
+            ConnectNonce = connectNonce
         };
         await _db.InsertAsync(code);
         return code;

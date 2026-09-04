@@ -43,11 +43,11 @@ class _CountingHouseholdRepository extends HouseholdRepository {
 void main() {
   setUp(createTempDocumentsDir);
 
-  // Regression coverage (FR-011): a list that has never been shared/voice-linked
-  // has no `householdId`, so it must never touch the network at all — the
-  // AppBar shows neither the loading spinner nor the failure icon.
+  // spec 012 (FR-028, SC-002): the single AlexaConnectionService refresh may fail offline, but with
+  // no prior known status the page shows no spinner and no "couldn't refresh" affordance — the list
+  // itself stays fully usable regardless.
   testWidgets(
-    'a local-only list never calls fetchVoiceLinkStatus and shows no voice-link indicator, even offline',
+    'an offline Alexa-status refresh shows no indicator and never blocks the list',
     (tester) async {
       final _CountingHouseholdRepository householdRepository = _CountingHouseholdRepository();
       final AppServices services = AppServices(
@@ -60,9 +60,9 @@ void main() {
       await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
       await settleRealIO(tester);
 
-      expect(householdRepository.fetchCalls, 0);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byIcon(Icons.sync_problem), findsNothing);
+      expect(find.text('Hardware Store'), findsOneWidget);
     },
   );
 }

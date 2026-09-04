@@ -48,7 +48,7 @@ void main() {
   // Lives alone in its own file (see test_support.dart's settleRealIO note)
   // since it drives an interaction, not just the initial pump.
   testWidgets(
-    'the action menu still opens when the voice-link status check fails offline (FR-009)',
+    'the action menu still opens when the Alexa-status refresh fails offline (FR-028)',
     (tester) async {
       final AppServices services = AppServices(
         googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
@@ -64,9 +64,9 @@ void main() {
       await _doubleTap(tester, find.text('Hardware Store'));
       await settleRealIO(tester);
 
-      // Opened promptly (no indefinite hang), defaulting to "not designated"
-      // and leaving unrelated actions available.
-      expect(find.text('Set as Alexa voice list'), findsOneWidget);
+      // Opened promptly (no indefinite hang), defaulting to "not connected" and
+      // leaving unrelated actions available.
+      expect(find.text('Connect to Alexa'), findsOneWidget);
       expect(find.text('Duplicate list'), findsOneWidget);
       expect(find.text('Share list'), findsOneWidget);
     },

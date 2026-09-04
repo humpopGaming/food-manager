@@ -1,0 +1,6 @@
+data_type,collected,shared,processing,optional,purposes,linked_to_identity,notes
+App interactions,yes,no,in transit encrypted,yes (Settings > Privacy toggle),Analytics; App functionality,no,"Anonymous connect-journey funnel events and automatic screen views via Firebase Analytics (GA4). Only GA4's pseudonymous app-instance id identifies a device. No email, name, account id, list name or item content is ever sent."
+Diagnostics (crash logs / other app performance data),yes,no,in transit encrypted,no,Analytics; App functionality,no,"Automatic Firebase Analytics diagnostics plus the existing error-reporting outbox. No PII."
+Advertising ID,no,no,,,,"google_analytics_adid_collection_enabled=false and google_analytics_default_allow_ad_personalization_signals=false in AndroidManifest.xml — no advertising id is collected and no ad-personalisation signals are sent."
+Personal info (name, email address),no,no,,,,"Google sign-in identifies one account for Alexa linking and future preference sync, but no personal info is collected for analytics or shared with third parties."
+Shopping list / category / item content,no,no,,,,"User data is local-only and promoted to the server solely when the owner explicitly shares a list or designates it as an Alexa voice list (constitution Principle IV). Never sent to analytics."

@@ -5,6 +5,10 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // TODO(T003 maintainer): uncomment once android/app/google-services.json is in place.
+    // Applying the plugin without that file fails the Android build, which would break
+    // `flutter test` and debug builds for contributors/CI without Firebase configured.
+    // id("com.google.gms.google-services")
 }
 
 // Populated from android/key.properties (gitignored — see that file's own setup instructions).

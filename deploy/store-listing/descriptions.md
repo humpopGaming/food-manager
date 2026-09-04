@@ -16,6 +16,8 @@ Food Manager is a shopping list app built for speed and privacy.
 
 No ads. No account required unless you choose to share a list or link Alexa.
 
+Food Manager collects anonymous usage data (app interactions and diagnostics) to improve the app. It never includes your lists, items, email or name, and it is not linked to your identity or any advertising ID. You can turn it off any time in Settings → Privacy.
+
 ## Privacy policy URL
 
 https://app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net/privacy-policy.html

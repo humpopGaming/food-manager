@@ -8,14 +8,19 @@ import '../models/category.dart';
 import '../models/category_correction.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
+import '../services/alexa_connection_service.dart'
+    show DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
+import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
 import '../services/household_repository.dart';
 import '../services/list_repository.dart';
+import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../services/shopping_list_repository.dart';
 import '../theme.dart';
 import '../widgets/edit_item_sheet.dart';
+import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
 
@@ -57,11 +62,6 @@ class _FooterSpacerRow extends _Row {
   const _FooterSpacerRow();
 }
 
-/// Lifecycle of one background `fetchVoiceLinkStatus` attempt on this page.
-/// Kept separate from local list data (`_isLoading`) so a network failure
-/// here can never block the local-first render (FR-001, FR-002).
-enum _VoiceLinkFetchState { idle, loading, failed }
-
 /// Grouped-by-category shopping list for one [ShoppingList] — reached by
 /// pushing from Lists Home (FR-003). Port of `Views/ShoppingListPage.xaml` +
 /// `ShoppingListViewModel`.
@@ -86,9 +86,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   bool _isLoading = true;
   bool _checkedSectionExpanded = false;
   bool _isOwner = true;
-  bool _isSignedIn = false;
-  bool _isDesignatedVoiceList = false;
-  _VoiceLinkFetchState _voiceLinkFetchState = _VoiceLinkFetchState.idle;
+  // Bound to the single AlexaConnectionService notifier (spec 012, research.md §7) — this page
+  // never fetches Alexa state independently.
+  VoiceLinkStatus? _alexaStatus;
   // Tracked separately from `widget.list.householdId` (a `final` field on an
   // immutable snapshot) so designating a not-yet-shared list as the Alexa
   // voice list — which seeds a new household server-side, see
@@ -123,6 +123,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     // without ever deleting an item would otherwise lazily create (and
     // immediately need to dispose) a ticker on an already-deactivating widget.
     _undoCountdownController = AnimationController(vsync: this, duration: const Duration(seconds: 4));
+    _alexaStatus = widget.services.alexaConnectionService.status.value;
+    widget.services.alexaConnectionService.status.addListener(_onAlexaStatusChanged);
     _load();
     // A shared list's real-time hub sync is a nice-to-have on top of the
     // local-first CRUD flow above, not a hard dependency — offline/unreachable
@@ -156,6 +158,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       timer.cancel();
     }
     _addController.dispose();
+    widget.services.alexaConnectionService.status.removeListener(_onAlexaStatusChanged);
     widget.services.shoppingHubClient.onListDeleted = null;
     widget.services.shoppingHubClient.onReconciled = null;
     unawaited(widget.services.disconnectHub());
@@ -169,7 +172,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     await widget.services.settingsService.getListItemSize();
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;
     final String? householdId = _householdId ?? widget.list.householdId;
-    final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
 
     if (!mounted) {
       return;
@@ -182,110 +184,68 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       _allItems = items;
       _autoDeleteMinutes = autoDelete;
       _isOwner = widget.list.isOwnedByDevice(deviceId);
-      _isSignedIn = isSignedIn;
       _householdId = householdId;
       _isLoading = false;
     });
     _startAutoDeleteSweep();
-    if (isSignedIn && householdId != null) {
-      unawaited(_loadVoiceLinkStatus(householdId));
+    // Best-effort refresh of the single source of truth; a failure leaves the last-known status
+    // marked stale (FR-028) — the list itself stays fully usable regardless (SC-002).
+    unawaited(widget.services.alexaConnectionService.refresh());
+  }
+
+  void _onAlexaStatusChanged() {
+    if (mounted) {
+      setState(() => _alexaStatus = widget.services.alexaConnectionService.status.value);
     }
   }
 
-  /// Background check of whether this list is the Alexa-designated one for
-  /// its household (FR-002-FR-005). Failure (e.g. offline) is caught and
-  /// reflected in [_voiceLinkFetchState] rather than propagating — the list
-  /// itself stays fully usable regardless of the outcome (SC-002).
-  Future<void> _loadVoiceLinkStatus(String householdId) async {
-    setState(() => _voiceLinkFetchState = _VoiceLinkFetchState.loading);
-    try {
-      final String? idToken = await widget.services.googleSignInService.idToken();
-      if (idToken == null) {
-        if (!mounted) {
-          return;
-        }
-        setState(() => _voiceLinkFetchState = _VoiceLinkFetchState.idle);
-        return;
-      }
-      final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _isDesignatedVoiceList = status.designatedHouseholdId == householdId;
-        _voiceLinkFetchState = _VoiceLinkFetchState.idle;
-      });
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() => _voiceLinkFetchState = _VoiceLinkFetchState.failed);
-    }
-  }
+  /// This list's household GUID, or null if it has never been shared (and so can't be Alexa's
+  /// designated list).
+  String? get _listHouseholdId => _householdId ?? widget.list.householdId;
 
-  /// Explains the failed background sync and offers Retry (FR-006, FR-007).
-  /// Dismissing any other way (back button, tap outside) resolves via
-  /// `showDialog`'s default null result, which the `else` branch below
-  /// treats identically to "OK" (Clarification: dismissal == OK).
-  Future<void> _showVoiceLinkFailureDialog() async {
-    final String? result = await showDialog<String>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        title: const Text("Couldn't check voice-link status", style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text(
-          "We couldn't reach the server to check your Alexa voice-link status. This is usually just a "
-          "connection problem — the rest of your list is unaffected.",
-          style: TextStyle(color: AppColors.textMuted),
-        ),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop('ok'), child: const Text('OK')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop('retry'), child: const Text('Retry')),
-        ],
-      ),
-    );
-    if (!mounted) {
-      return;
-    }
-    final String? householdId = _householdId;
-    if (result == 'retry' && householdId != null) {
-      unawaited(_loadVoiceLinkStatus(householdId));
-    } else {
-      setState(() => _voiceLinkFetchState = _VoiceLinkFetchState.idle);
-    }
-  }
+  DrawerAlexaState get _drawerAlexaState => drawerAlexaState(_alexaStatus, _listHouseholdId);
+
+  Future<void> _connectToAlexa() => launchAlexaConnectFlow(
+        context,
+        services: widget.services,
+        entryPoint: ConnectEntryPoint.list,
+        originatingListId: widget.list.householdId ?? widget.list.id,
+        originatingListName: widget.list.name,
+        onNeedsVoiceList: () async {
+          if (mounted) await _designateVoiceList();
+        },
+      );
 
   Future<void> _designateVoiceList() async {
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    if (idToken == null || !mounted) {
-      return;
+    try {
+      final String householdId = await widget.services.alexaConnectionService
+          .designateVoiceList(widget.list.id, from: AnalyticsEntryPoint.listDrawer);
+      if (!mounted) return;
+      setState(() => _householdId = householdId);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${widget.list.name}" is now your Alexa voice list.')),
+      );
+    } catch (e) {
+      _showAlexaError(e);
     }
-    final String householdId = await widget.services.householdRepository.designateVoiceList(idToken, widget.list.id);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _householdId = householdId;
-      _isDesignatedVoiceList = true;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${widget.list.name}" is now your Alexa voice list.')),
-    );
   }
 
   Future<void> _unlinkVoiceList() async {
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    if (idToken == null || !mounted) {
-      return;
+    try {
+      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsEntryPoint.listDrawer);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${widget.list.name}" is no longer your Alexa voice list.')),
+      );
+    } catch (e) {
+      _showAlexaError(e);
     }
-    await widget.services.householdRepository.unlinkVoiceList(idToken);
-    if (!mounted) {
-      return;
-    }
-    setState(() => _isDesignatedVoiceList = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${widget.list.name}" is no longer your Alexa voice list.')),
-    );
+  }
+
+  void _showAlexaError(Object e) {
+    final String msg = friendlyAlexaError(e, where: 'ShoppingListPage/Alexa');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   /// Confirms, deletes this list, then pops back to Lists Home carrying the
@@ -299,7 +259,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         title: const Text('Delete this list?', style: TextStyle(color: AppColors.textPrimary)),
         content: const Text(
           "This list and all its items will be permanently removed.",
-          style: TextStyle(color: AppColors.textMuted),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: <Widget>[
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
@@ -552,6 +512,33 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     await _shoppingListRepository.saveAll(_allItems);
   }
 
+  /// The Alexa four-state matrix as overflow-menu items (FR-024). "Connect to Alexa" always
+  /// shows when not connected; re-point / stop are owner-only.
+  List<PopupMenuEntry<String>> _alexaMenuItems() {
+    switch (_drawerAlexaState) {
+      case DrawerAlexaState.notConnected:
+        return const <PopupMenuEntry<String>>[
+          PopupMenuItem<String>(value: 'connect-to-alexa', child: Text('Connect to Alexa')),
+        ];
+      case DrawerAlexaState.thisList:
+        return <PopupMenuEntry<String>>[
+          if (_isOwner)
+            const PopupMenuItem<String>(
+                value: 'stop-using-this-list-for-alexa', child: Text('Stop using this list for Alexa')),
+        ];
+      case DrawerAlexaState.otherList:
+        return <PopupMenuEntry<String>>[
+          if (_isOwner)
+            const PopupMenuItem<String>(value: 'use-this-list-for-alexa', child: Text('Use this list instead')),
+        ];
+      case DrawerAlexaState.noListChosen:
+        return <PopupMenuEntry<String>>[
+          if (_isOwner)
+            const PopupMenuItem<String>(value: 'use-this-list-for-alexa', child: Text('Use this list for Alexa')),
+        ];
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -560,20 +547,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         backgroundColor: AppColors.appBackground,
         title: Text(widget.list.name),
         actions: <Widget>[
-          if (_voiceLinkFetchState == _VoiceLinkFetchState.loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.textMuted),
-              ),
-            ),
-          if (_voiceLinkFetchState == _VoiceLinkFetchState.failed)
+          if (_alexaStatus?.isStale ?? false)
             IconButton(
-              icon: const Icon(Icons.sync_problem, color: AppColors.textMuted, size: 20),
-              tooltip: "Couldn't check voice-link status",
-              onPressed: _showVoiceLinkFailureDialog,
+              icon: const Icon(Icons.sync_problem, color: AppColors.textSecondary, size: 20),
+              tooltip: "Couldn't refresh Alexa status — tap to retry",
+              onPressed: () => widget.services.alexaConnectionService.refresh(),
             ),
           PopupMenuButton<String>(
             onSelected: (String value) {
@@ -585,9 +563,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                 );
               } else if (value == 'delete-list') {
                 unawaited(_deleteList());
-              } else if (value == 'designate-voice-list') {
+              } else if (value == 'connect-to-alexa') {
+                unawaited(_connectToAlexa());
+              } else if (value == 'use-this-list-for-alexa') {
                 unawaited(_designateVoiceList());
-              } else if (value == 'unlink-voice-list') {
+              } else if (value == 'stop-using-this-list-for-alexa') {
                 unawaited(_unlinkVoiceList());
               } else if (value == 'settings') {
                 Navigator.of(context).push<void>(
@@ -597,11 +577,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
               const PopupMenuItem<String>(value: 'manage-categories', child: Text('Manage categories')),
-              if (_isOwner && _isSignedIn)
-                PopupMenuItem<String>(
-                  value: _isDesignatedVoiceList ? 'unlink-voice-list' : 'designate-voice-list',
-                  child: Text(_isDesignatedVoiceList ? 'Unlink Alexa voice list' : 'Set as Alexa voice list'),
-                ),
+              ..._alexaMenuItems(),
               if (_isOwner)
                 const PopupMenuItem<String>(value: 'delete-list', child: Text('Delete list')),
               const PopupMenuItem<String>(value: 'settings', child: Text('Settings')),

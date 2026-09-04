@@ -21,12 +21,18 @@ public sealed class DisconnectAlexaRequest
     public string? GoogleIdToken { get; set; }
 }
 
+/// <summary>Returned by <c>POST /users/me/sign-out</c> when the account still has an active Alexa
+/// link and <c>?disconnectAlexa=true</c> was not passed (FR-030). Named (not anonymous) so
+/// controller tests can assert on it across the assembly boundary.</summary>
+public sealed record SignOutConflictResponse(string Error = "alexa_connected");
+
 public sealed record UserStatusResponse(
     string Email,
     string Name,
     Guid? DesignatedHouseholdId,
     string? DesignatedListName,
-    bool AlexaLinked);
+    bool AlexaLinked,
+    bool SignedIn = false);
 
 /// <summary>App-facing endpoints (contracts/user-voice-list-api.md), authenticated per-request by
 /// a fresh Google ID token the app obtains from google_sign_in — no separate app-session token is
@@ -40,6 +46,7 @@ public class UserAccountsController : ControllerBase
     private readonly IHouseholdShoppingDataFactory _dataFactory;
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
+    private readonly IAppSessionTokenRepository _sessionTokens;
     private readonly ILogger<UserAccountsController> _logger;
 
     public UserAccountsController(
@@ -49,7 +56,8 @@ public class UserAccountsController : ControllerBase
         IHouseholdShoppingDataFactory dataFactory,
         IGoogleIdentityService googleIdentity,
         IAlexaOAuthTokenRepository alexaTokens,
-        ILogger<UserAccountsController> logger)
+        ILogger<UserAccountsController> logger,
+        IAppSessionTokenRepository sessionTokens)
     {
         _userAccounts = userAccounts;
         _households = households;
@@ -57,8 +65,13 @@ public class UserAccountsController : ControllerBase
         _dataFactory = dataFactory;
         _googleIdentity = googleIdentity;
         _alexaTokens = alexaTokens;
+        _sessionTokens = sessionTokens;
         _logger = logger;
     }
+
+    /// <summary>True when this request authenticated with an app session token (bearer) rather
+    /// than a Google ID token — surfaced as <c>signedIn</c> in the status payload.</summary>
+    private bool _authenticatedViaSessionToken;
 
     [HttpPost("/users/me/voice-list")]
     public async Task<IActionResult> DesignateVoiceList([FromBody] DesignateVoiceListRequest request)
@@ -117,7 +130,8 @@ public class UserAccountsController : ControllerBase
         var alexaLinked = await _alexaTokens.HasActiveTokenAsync(account.Id);
 
         return Ok(new UserStatusResponse(
-            account.Email, account.Name, account.DesignatedHouseholdId, designatedListName, alexaLinked));
+            account.Email, account.Name, account.DesignatedHouseholdId, designatedListName, alexaLinked,
+            SignedIn: _authenticatedViaSessionToken));
     }
 
     [HttpDelete("/users/me/alexa-link")]
@@ -143,8 +157,57 @@ public class UserAccountsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Revokes the calling device's session token (only that row). Refused with
+    /// <c>409 alexa_connected</c> while the account has an active Alexa link unless
+    /// <paramref name="disconnectAlexa"/> is true, in which case the link is revoked and the
+    /// voice-list designation cleared in the same operation — the combined "Disconnect Alexa &amp;
+    /// sign out" (FR-030). The <see cref="FoodManager.Shared.Models.UserAccount"/> and its
+    /// preferences are retained (FR-031).</summary>
+    [HttpPost("/users/me/sign-out")]
+    public async Task<IActionResult> SignOut(
+        [FromQuery] bool disconnectAlexa = false,
+        [FromBody] DisconnectAlexaRequest? request = null)
+    {
+        var (account, unauthorized) = await ResolveAccountAsync(request?.GoogleIdToken);
+        if (unauthorized is not null) return unauthorized;
+
+        var hasAlexaLink = await _alexaTokens.HasActiveTokenAsync(account!.Id);
+        if (hasAlexaLink && !disconnectAlexa)
+            return Conflict(new SignOutConflictResponse());
+
+        if (hasAlexaLink && disconnectAlexa)
+        {
+            await _alexaTokens.RevokeAllForAccountAsync(account.Id);
+            await _userAccounts.ClearDesignatedHouseholdAsync(account.Id);
+        }
+
+        var bearer = TryGetBearerToken();
+        if (bearer is not null)
+            await _sessionTokens.RevokeAsync(bearer);
+
+        return NoContent();
+    }
+
     private async Task<(FoodManager.Shared.Models.UserAccount? Account, IActionResult? Unauthorized)> ResolveAccountAsync(string? googleIdToken)
     {
+        // Auth precedence (contracts/session-token-auth.md): bearer app session token first, then
+        // the spec 007 googleIdToken path (which the fallback wizard and future in-app sign-in
+        // still need). Purely additive — no existing request shape changes.
+        var bearer = TryGetBearerToken();
+        if (bearer is not null)
+        {
+            var accountId = await _sessionTokens.ResolveAccountAsync(bearer);
+            if (accountId is null)
+                return (null, Problem(title: "Invalid or revoked session token.", statusCode: StatusCodes.Status401Unauthorized));
+
+            var bearerAccount = await _userAccounts.GetByIdAsync(accountId.Value);
+            if (bearerAccount is null)
+                return (null, Problem(title: "Invalid or revoked session token.", statusCode: StatusCodes.Status401Unauthorized));
+
+            _authenticatedViaSessionToken = true;
+            return (bearerAccount, null);
+        }
+
         if (string.IsNullOrWhiteSpace(googleIdToken))
         {
             return (null, Problem(title: "googleIdToken is required.", statusCode: StatusCodes.Status401Unauthorized));
@@ -161,6 +224,15 @@ public class UserAccountsController : ControllerBase
             _logger.LogWarning(ex, "Google ID token validation failed.");
             return (null, Problem(title: "Invalid or expired googleIdToken.", statusCode: StatusCodes.Status401Unauthorized));
         }
+    }
+
+    private string? TryGetBearerToken()
+    {
+        if (ControllerContext.HttpContext is null) return null;
+        var header = Request.Headers.Authorization.ToString();
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? header["Bearer ".Length..].Trim()
+            : null;
     }
 
     private async Task EnsureGoogleMembershipAsync(Guid householdId, FoodManager.Shared.Models.UserAccount account)

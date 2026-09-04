@@ -4,10 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/shopping_list.dart';
+import '../services/alexa_connection_service.dart'
+    show AlexaConnectionService, DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
+import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/list_repository.dart' show DuplicateListMode;
+import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../theme.dart';
+import 'alexa_connect_launcher.dart';
 import 'list_actions_sheet.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
@@ -96,75 +101,77 @@ class _ListsHomePageState extends State<ListsHomePage> {
   }
 
   Future<void> _openActions(ShoppingList list) async {
-    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
-    final bool isSignedIn = widget.services.googleSignInService.currentAccount != null;
+    // Everything the sheet needs is already in memory — the double tap opens it with zero
+    // awaits so it feels instant. `_deviceId` is populated by `_load()` before any row is
+    // rendered (the `_isLoading` spinner is up until then). The Alexa status is the persisted
+    // single source of truth (spec 012 follow-up: `hydrate()` seeds it on cold start); a
+    // background refresh keeps it current for the *next* open without blocking this one.
+    final bool isOwner = list.isOwnedByDevice(_deviceId);
+    final AlexaConnectionService alexa = widget.services.alexaConnectionService;
+    unawaited(alexa.maybeRefresh());
 
-    // Fetched fresh on every open (not cached in page state) so it can't go stale after
-    // designating/unlinking from a different list's sheet in the same session.
-    // Guarded (FR-009): a failed/offline check must not stop the sheet from
-    // opening — non-voice-link actions (rename/duplicate/delete/share) stay
-    // available, and the voice-link row shows its own failure affordance.
-    bool isDesignatedVoiceList = false;
-    bool voiceLinkFetchFailed = false;
-    if (isSignedIn && list.householdId != null) {
-      try {
-        final String? idToken = await widget.services.googleSignInService.idToken();
-        if (idToken != null) {
-          final VoiceLinkStatus status = await widget.services.householdRepository.fetchVoiceLinkStatus(idToken);
-          isDesignatedVoiceList = status.designatedHouseholdId == list.householdId;
-        }
-      } catch (_) {
-        voiceLinkFetchFailed = true;
-      }
-    }
-    if (!mounted) {
-      return;
-    }
+    final VoiceLinkStatus? status = alexa.status.value;
+    final DrawerAlexaState alexaState = drawerAlexaState(status, list.householdId);
 
     await showListActionsSheet(
       context,
       currentName: list.name,
-      isOwner: list.isOwnedByDevice(deviceId),
-      isSignedIn: isSignedIn,
-      isDesignatedVoiceList: isDesignatedVoiceList,
-      voiceLinkFetchFailed: voiceLinkFetchFailed,
+      isOwner: isOwner,
       rename: (String name) => widget.services.listRepository.rename(list.id, name),
       generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
       delete: () => _deleteList(list),
       duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
-      designateVoiceList: isSignedIn ? () => _designateVoiceList(list) : null,
-      unlinkVoiceList: isSignedIn ? () => _unlinkVoiceList(list) : null,
-      retryVoiceLinkStatus: isSignedIn && list.householdId != null ? () => _openActions(list) : null,
+      alexaState: alexaState,
+      alexaEmail: status?.email,
+      otherListName: status?.designatedListName,
+      offline: widget.services.connectivityService.isOffline.value,
+      connectToAlexa: () => _connectToAlexa(list),
+      useThisListForAlexa: () => _designateVoiceList(list),
+      stopUsingThisListForAlexa: () => _stopUsingVoiceList(list),
     );
     await _load();
   }
 
+  Future<void> _connectToAlexa(ShoppingList list) => launchAlexaConnectFlow(
+        context,
+        services: widget.services,
+        entryPoint: ConnectEntryPoint.list,
+        originatingListId: list.householdId ?? list.id,
+        originatingListName: list.name,
+        onNeedsVoiceList: () async {
+          if (mounted) await _designateVoiceList(list);
+        },
+      );
+
   Future<void> _designateVoiceList(ShoppingList list) async {
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    if (idToken == null || !mounted) {
-      return;
+    try {
+      await widget.services.alexaConnectionService
+          .designateVoiceList(list.id, from: AnalyticsEntryPoint.listDrawer);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${list.name}" is now your Alexa voice list.')),
+      );
+    } catch (e) {
+      _showAlexaError(e);
     }
-    await widget.services.householdRepository.designateVoiceList(idToken, list.id);
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${list.name}" is now your Alexa voice list.')),
-    );
   }
 
-  Future<void> _unlinkVoiceList(ShoppingList list) async {
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    if (idToken == null || !mounted) {
-      return;
+  Future<void> _stopUsingVoiceList(ShoppingList list) async {
+    try {
+      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsEntryPoint.listDrawer);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${list.name}" is no longer your Alexa voice list.')),
+      );
+    } catch (e) {
+      _showAlexaError(e);
     }
-    await widget.services.householdRepository.unlinkVoiceList(idToken);
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${list.name}" is no longer your Alexa voice list.')),
-    );
+  }
+
+  void _showAlexaError(Object e) {
+    final String msg = friendlyAlexaError(e, where: 'ListsHomePage/Alexa');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _deleteList(ShoppingList list) async {
@@ -263,9 +270,29 @@ class _ListsHomePageState extends State<ListsHomePage> {
               ),
             ),
           ),
+          _offlineIndicator(),
           _contextMenuButton(),
         ],
       ),
+    );
+  }
+
+  /// A quiet "you're offline" glyph beside the title (spec 012 follow-up). The only surviving
+  /// signal that an Alexa-status refresh can't reach the server — the drawer no longer nags with
+  /// a "couldn't refresh" row; it just shows the last-known state.
+  Widget _offlineIndicator() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.services.connectivityService.isOffline,
+      builder: (BuildContext context, bool offline, Widget? child) {
+        if (!offline) return const SizedBox.shrink();
+        return const Padding(
+          padding: EdgeInsets.only(right: 6),
+          child: Tooltip(
+            message: 'No network connection',
+            child: Icon(Icons.cloud_off, size: 18, color: AppColors.textMuted, semanticLabel: 'No network connection'),
+          ),
+        );
+      },
     );
   }
 
