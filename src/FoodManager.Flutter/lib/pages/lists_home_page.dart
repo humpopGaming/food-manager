@@ -101,21 +101,15 @@ class _ListsHomePageState extends State<ListsHomePage> {
   }
 
   Future<void> _openActions(ShoppingList list) async {
-    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
-    if (!mounted) return;
-    final bool isOwner = list.isOwnedByDevice(deviceId);
-
-    // Open the sheet from the cached single-source-of-truth status (spec 012, research.md §7) and
-    // refresh in the background: awaiting the refresh here blocked rename/duplicate/delete for up
-    // to ~20s while offline (F, regresses FR-028). Only block when there is no cached status at all
-    // (first ever open) so the sheet has something to render; a failure then just leaves it stale.
+    // Everything the sheet needs is already in memory — the double tap opens it with zero
+    // awaits so it feels instant. `_deviceId` is populated by `_load()` before any row is
+    // rendered (the `_isLoading` spinner is up until then). The Alexa status is the persisted
+    // single source of truth (spec 012 follow-up: `hydrate()` seeds it on cold start); a
+    // background refresh keeps it current for the *next* open without blocking this one.
+    final bool isOwner = list.isOwnedByDevice(_deviceId);
     final AlexaConnectionService alexa = widget.services.alexaConnectionService;
-    if (alexa.status.value == null) {
-      await alexa.refresh();
-      if (!mounted) return;
-    } else {
-      unawaited(alexa.refresh());
-    }
+    unawaited(alexa.maybeRefresh());
+
     final VoiceLinkStatus? status = alexa.status.value;
     final DrawerAlexaState alexaState = drawerAlexaState(status, list.householdId);
 
@@ -130,11 +124,10 @@ class _ListsHomePageState extends State<ListsHomePage> {
       alexaState: alexaState,
       alexaEmail: status?.email,
       otherListName: status?.designatedListName,
-      alexaStatusStale: status?.isStale ?? false,
+      offline: widget.services.connectivityService.isOffline.value,
       connectToAlexa: () => _connectToAlexa(list),
       useThisListForAlexa: () => _designateVoiceList(list),
       stopUsingThisListForAlexa: () => _stopUsingVoiceList(list),
-      retryAlexaStatus: () => _openActions(list),
     );
     await _load();
   }
@@ -277,9 +270,29 @@ class _ListsHomePageState extends State<ListsHomePage> {
               ),
             ),
           ),
+          _offlineIndicator(),
           _contextMenuButton(),
         ],
       ),
+    );
+  }
+
+  /// A quiet "you're offline" glyph beside the title (spec 012 follow-up). The only surviving
+  /// signal that an Alexa-status refresh can't reach the server — the drawer no longer nags with
+  /// a "couldn't refresh" row; it just shows the last-known state.
+  Widget _offlineIndicator() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.services.connectivityService.isOffline,
+      builder: (BuildContext context, bool offline, Widget? child) {
+        if (!offline) return const SizedBox.shrink();
+        return const Padding(
+          padding: EdgeInsets.only(right: 6),
+          child: Tooltip(
+            message: 'No network connection',
+            child: Icon(Icons.cloud_off, size: 18, color: AppColors.textMuted, semanticLabel: 'No network connection'),
+          ),
+        );
+      },
     );
   }
 

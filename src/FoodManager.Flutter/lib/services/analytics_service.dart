@@ -29,25 +29,13 @@ class _FirebaseAnalyticsSink implements AnalyticsSink {
 
 // ── Closed parameter enums (contracts/analytics-events.md) ───────────────────
 
-/// The two places any Alexa connect/manage action can originate — a list drawer or Settings. One
-/// enum for every such parameter (`entry_point` on the connect funnel, `from` on
-/// disconnect/voice-list-change); the old identical `AnalyticsFrom` was merged in (Workstream I).
+/// The two places any Alexa connect/manage action can originate — a list drawer or Settings.
 enum AnalyticsEntryPoint { listDrawer, settings }
-
-enum A2aResult { success, cancelled, error }
-
-enum LinkConfirmedVia { redirect, resumePoll, identityPoll }
 
 enum VoiceListMode { auto, manual }
 
-enum FallbackReason { noAlexaApp, launchFailed, userCancelled, linkFailed }
-
-enum ConnectStageParam { started, intro, launched, returned, confirming, designating }
-
-enum ConnectFailureReason { expiredNonce, pkceMismatch, network, serverError, cancelled, notLinked }
-
-enum ReconciliationChoice { adoptNew, relinkCurrent }
-
+/// Why a connect attempt failed — a closed set, no free text, no PII.
+enum ConnectFailureReason { signInFailed, network, notLinked }
 
 String _snake(Enum e) => e.name.replaceAllMapped(RegExp('[A-Z]'), (Match m) => '_${m[0]!.toLowerCase()}');
 
@@ -98,46 +86,23 @@ class AnalyticsService {
     }
   }
 
-  // ── The 15 connect-journey events ──────────────────────────────────────────
+  // ── The connect-journey funnel ─────────────────────────────────────────────
 
   Future<void> connectStarted(AnalyticsEntryPoint entryPoint) =>
       _log('alexa_connect_started', <String, Object?>{'entry_point': _snake(entryPoint)});
 
-  Future<void> connectIntroContinued() => _log('alexa_connect_intro_continued');
-
-  Future<void> a2aLaunched() => _log('alexa_a2a_launched');
-
-  Future<void> a2aReturned(A2aResult result) =>
-      _log('alexa_a2a_returned', <String, Object?>{'result': _snake(result)});
-
-  Future<void> linkConfirmed(LinkConfirmedVia via) =>
-      _log('alexa_link_confirmed', <String, Object?>{'via': _snake(via)});
+  Future<void> linkConfirmed() => _log('alexa_link_confirmed');
 
   Future<void> voiceListSet(VoiceListMode mode) =>
       _log('alexa_voice_list_set', <String, Object?>{'mode': _snake(mode)});
 
-  Future<void> connectCompleted(AnalyticsEntryPoint entryPoint, {required bool usedFallback}) => _log(
-        'alexa_connect_completed',
-        <String, Object?>{'entry_point': _snake(entryPoint), 'used_fallback': usedFallback},
-      );
+  Future<void> connectCompleted(AnalyticsEntryPoint entryPoint) =>
+      _log('alexa_connect_completed', <String, Object?>{'entry_point': _snake(entryPoint)});
 
-  Future<void> fallbackShown(FallbackReason reason) =>
-      _log('alexa_fallback_shown', <String, Object?>{'reason': _snake(reason)});
+  Future<void> connectFailed(ConnectFailureReason reason) =>
+      _log('alexa_connect_failed', <String, Object?>{'reason': _snake(reason)});
 
-  Future<void> fallbackSigninDone() => _log('alexa_fallback_signin_done');
-
-  Future<void> connectFailed(ConnectStageParam stage, ConnectFailureReason reason) => _log(
-        'alexa_connect_failed',
-        <String, Object?>{'stage': _snake(stage), 'reason': _snake(reason)},
-      );
-
-  Future<void> connectAbandoned(ConnectStageParam lastStage) =>
-      _log('alexa_connect_abandoned', <String, Object?>{'last_stage': _snake(lastStage)});
-
-  Future<void> reconciliationShown() => _log('alexa_reconciliation_shown');
-
-  Future<void> reconciliationResolved(ReconciliationChoice choice) =>
-      _log('alexa_reconciliation_resolved', <String, Object?>{'choice': _snake(choice)});
+  Future<void> connectAbandoned() => _log('alexa_connect_abandoned');
 
   Future<void> disconnected(AnalyticsEntryPoint from) =>
       _log('alexa_disconnected', <String, Object?>{'from': _snake(from)});

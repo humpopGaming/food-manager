@@ -14,8 +14,9 @@ import 'share_list_sheet.dart';
 ///
 /// The Alexa state is derived by the caller from the single
 /// `AlexaConnectionService` notifier (spec 012, research.md §7) — this sheet
-/// never fetches. While [alexaStatusStale] the row shows an unobtrusive
-/// "couldn't refresh" affordance and every non-Alexa action stays enabled.
+/// never fetches. When [offline] and not yet connected, a muted "No network
+/// connection" caption sits under "Connect to Alexa"; every non-Alexa action
+/// stays enabled regardless.
 Future<void> showListActionsSheet(
   BuildContext context, {
   required String currentName,
@@ -27,11 +28,10 @@ Future<void> showListActionsSheet(
   DrawerAlexaState alexaState = DrawerAlexaState.notConnected,
   String? alexaEmail,
   String? otherListName,
-  bool alexaStatusStale = false,
+  bool offline = false,
   Future<void> Function()? connectToAlexa,
   Future<void> Function()? useThisListForAlexa,
   Future<void> Function()? stopUsingThisListForAlexa,
-  Future<void> Function()? retryAlexaStatus,
 }) async {
   final String? action = await showModalBottomSheet<String>(
     context: context,
@@ -44,7 +44,7 @@ Future<void> showListActionsSheet(
       alexaState: alexaState,
       alexaEmail: alexaEmail,
       otherListName: otherListName,
-      alexaStatusStale: alexaStatusStale,
+      offline: offline,
     ),
   );
   if (!context.mounted) {
@@ -63,8 +63,6 @@ Future<void> showListActionsSheet(
     await useThisListForAlexa?.call();
   } else if (action == 'stopUsingThisListForAlexa') {
     await stopUsingThisListForAlexa?.call();
-  } else if (action == 'retryAlexaStatus') {
-    await retryAlexaStatus?.call();
   } else if (action == 'delete') {
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -98,7 +96,7 @@ class ListActionsSheet extends StatefulWidget {
     this.alexaState = DrawerAlexaState.notConnected,
     this.alexaEmail,
     this.otherListName,
-    this.alexaStatusStale = false,
+    this.offline = false,
     super.key,
   });
 
@@ -108,7 +106,7 @@ class ListActionsSheet extends StatefulWidget {
   final DrawerAlexaState alexaState;
   final String? alexaEmail;
   final String? otherListName;
-  final bool alexaStatusStale;
+  final bool offline;
 
   @override
   State<ListActionsSheet> createState() => _ListActionsSheetState();
@@ -161,6 +159,9 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
           onPressed: () => _pop('connectToAlexa'),
           child: const Text('Connect to Alexa'),
         ));
+        if (widget.offline) {
+          rows.add(_alexaCaption('No network connection'));
+        }
       case DrawerAlexaState.thisList:
         rows.add(_alexaCaption(
           email == null ? 'Alexa connected — using this list' : 'Alexa connected · $email — using this list',
@@ -189,20 +190,6 @@ class _ListActionsSheetState extends State<ListActionsSheet> {
         }
     }
 
-    if (widget.alexaStatusStale) {
-      rows.add(Row(
-        children: <Widget>[
-          const Expanded(
-            child: Text("Couldn't refresh Alexa status",
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
-          ),
-          TextButton(
-            onPressed: () => _pop('retryAlexaStatus'),
-            child: const Text('Retry'),
-          ),
-        ],
-      ));
-    }
     return rows;
   }
 

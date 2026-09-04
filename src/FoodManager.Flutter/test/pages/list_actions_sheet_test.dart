@@ -17,11 +17,10 @@ void main() {
     DrawerAlexaState alexaState = DrawerAlexaState.notConnected,
     String? alexaEmail,
     String? otherListName,
-    bool alexaStatusStale = false,
+    bool offline = false,
     Future<void> Function()? connectToAlexa,
     Future<void> Function()? useThisListForAlexa,
     Future<void> Function()? stopUsingThisListForAlexa,
-    Future<void> Function()? retryAlexaStatus,
   }) async {
     String? result;
     await tester.pumpWidget(MaterialApp(
@@ -42,11 +41,10 @@ void main() {
                   alexaState: alexaState,
                   alexaEmail: alexaEmail,
                   otherListName: otherListName,
-                  alexaStatusStale: alexaStatusStale,
+                  offline: offline,
                   connectToAlexa: connectToAlexa,
                   useThisListForAlexa: useThisListForAlexa,
                   stopUsingThisListForAlexa: stopUsingThisListForAlexa,
-                  retryAlexaStatus: retryAlexaStatus,
                 );
                 return result;
               }(),
@@ -184,21 +182,31 @@ void main() {
     expect(find.text('Use this list instead'), findsNothing);
   });
 
-  testWidgets('while stale the menu shows a "couldn\'t refresh" affordance and keeps other actions', (tester) async {
-    bool retried = false;
+  testWidgets('offline + not connected shows a muted "No network connection" caption under Connect', (tester) async {
+    await pumpSheet(
+      tester,
+      rename: (_) async {},
+      alexaState: DrawerAlexaState.notConnected,
+      offline: true,
+    );
+
+    expect(find.text('Connect to Alexa'), findsOneWidget);
+    expect(find.text('No network connection'), findsOneWidget);
+    // Never a blocking "couldn't refresh / Retry" affordance any more.
+    expect(find.textContaining("Couldn't refresh"), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Retry'), findsNothing);
+  });
+
+  testWidgets('offline while already connected shows no extra caption — last-known state stands', (tester) async {
     await pumpSheet(
       tester,
       rename: (_) async {},
       alexaState: DrawerAlexaState.thisList,
-      alexaStatusStale: true,
-      retryAlexaStatus: () async => retried = true,
+      offline: true,
     );
 
-    expect(find.textContaining("Couldn't refresh Alexa status"), findsOneWidget);
+    expect(find.text('No network connection'), findsNothing);
     expect(find.text('Delete list'), findsOneWidget);
     expect(find.text('Share list'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Retry'));
-    await tester.pumpAndSettle();
-    expect(retried, isTrue);
   });
 }

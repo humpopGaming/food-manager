@@ -3,12 +3,11 @@ import 'dart:async';
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
 import 'alexa_connection_service.dart';
-import 'alexa_link_service.dart';
 import 'analytics_service.dart';
 import 'api_config.dart';
 import 'category_repository.dart';
+import 'connectivity_service.dart';
 import 'correction_service.dart';
-import 'deep_link_service.dart';
 import 'embedder.dart';
 import 'error_reporting_service.dart';
 import 'events_client.dart';
@@ -22,6 +21,7 @@ import 'session_token_store.dart';
 import 'settings_service.dart';
 import 'shopping_hub_client.dart';
 import 'shopping_list_repository.dart';
+import 'voice_link_status_store.dart';
 
 /// A single bundle of app-wide singletons, constructed once in `main()` and
 /// threaded down to each page. Keeps the app's plumbing simple (plain
@@ -41,11 +41,10 @@ class AppServices {
     Embedder? embedder,
     SessionTokenStore? sessionTokenStore,
     AnalyticsService? analyticsService,
-    AlexaLinkService? alexaLinkService,
     AlexaConnectionService? alexaConnectionService,
-    DeepLinkService? deepLinkService,
+    ConnectivityService? connectivityService,
+    VoiceLinkStatusStore? voiceLinkStatusStore,
   })  : listRepository = ListRepository(),
-        deepLinkService = deepLinkService ?? DeepLinkService(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
         outboxRepository = OutboxRepository(),
@@ -98,19 +97,21 @@ class AppServices {
       listRepository: listRepository,
       categoryRepository: categoryRepository,
     );
-    this.alexaLinkService = alexaLinkService ?? AlexaLinkService();
     this.alexaConnectionService = alexaConnectionService ??
         AlexaConnectionService(
           householdRepository: householdRepository,
           sessionTokenStore: this.sessionTokenStore,
           analytics: this.analyticsService,
           googleSignInService: this.googleSignInService,
-          linkService: this.alexaLinkService,
+          voiceLinkStatusStore: voiceLinkStatusStore ?? VoiceLinkStatusStore(),
         );
+    // connectivity_plus reports interface availability, not server reachability — so a return
+    // to connectivity also re-checks the Alexa link status (debounced by maybeRefresh).
+    this.connectivityService = connectivityService ??
+        ConnectivityService(onBackOnline: () => this.alexaConnectionService.maybeRefresh());
   }
 
   final ListRepository listRepository;
-  final DeepLinkService deepLinkService;
   late final CategoryRepository categoryRepository;
   final SettingsService settingsService;
   late final CorrectionService correctionService;
@@ -122,8 +123,8 @@ class AppServices {
   final GoogleSignInService googleSignInService;
   final SessionTokenStore sessionTokenStore;
   late final AnalyticsService analyticsService;
-  late final AlexaLinkService alexaLinkService;
   late final AlexaConnectionService alexaConnectionService;
+  late final ConnectivityService connectivityService;
   late final InviteService inviteService;
   late final ShoppingHubClient shoppingHubClient;
   late final HouseholdSyncService householdSyncService;

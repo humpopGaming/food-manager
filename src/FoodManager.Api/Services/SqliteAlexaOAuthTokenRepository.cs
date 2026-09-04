@@ -81,9 +81,16 @@ public class SqliteAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
     public async Task<bool> HasActiveTokenAsync(Guid userAccountId)
     {
         await EnsureInitialisedAsync();
-        var now = DateTimeOffset.UtcNow;
+        // "Linked" means an un-revoked token row exists — NOT that its access token is currently
+        // fresh. Amazon holds the refresh token and only calls /oauth/token (refresh_token grant)
+        // lazily, when the user actually speaks to the skill, so the AccessTokenExpiresAt on the
+        // row is routinely in the past for a perfectly valid link (it lapses 1h after issue /
+        // last use). Gating this on expiry made a real link read as "not connected" an hour after
+        // connecting — which surfaced as "you didn't finish connecting" on reconnect and as the
+        // link silently disappearing from the drawer. The link is gone only when the row is
+        // revoked (Disconnect, or sign-out-and-disconnect); a stale access token is not that.
         var match = await _db.Table<AlexaOAuthToken>()
-            .Where(t => t.UserAccountId == userAccountId && t.RevokedAt == null && t.AccessTokenExpiresAt > now)
+            .Where(t => t.UserAccountId == userAccountId && t.RevokedAt == null)
             .FirstOrDefaultAsync();
         return match is not null;
     }

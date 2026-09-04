@@ -258,5 +258,123 @@ On first run the user is told the app collects anonymous usage data to improve i
 ## Dependencies
 
 - Spec 007 (`007-alexa-account-linking`): this feature supersedes its User Stories 1–2 and the flow parts of FR-001/004/015/016, and depends on its server OAuth endpoints, `UserAccount`, `Alexa Account Link`, and `Voice List Designation` concepts remaining in place.
-- Spec 009 (`009-voice-link-offline-fix`): the offline/last-known-state posture for voice-link status is consistent with, and extended by, FR-023/FR-028 here.
+- Spec 009 (`009-voice-link-offline-fix`): the offline/last-known-state posture for voice-link status is consistent with, and extended by, FR-023/FR-028 here. **Partly superseded** — see "Follow-up fixes" below.
 - Constitution amendment to v2.1.0 permitting anonymous, consent-toggleable product analytics without violating Local-First (Principle IV) — list, category, and correction data still never leave the device except via explicit opt-in sharing.
+
+## Follow-up fixes (post-implementation)
+
+Changes made on the feature branch after the initial implementation, in response to on-device testing.
+
+### Instant list drawer + persisted status + offline indicator
+
+Double-tapping a list on Lists Home used to open its actions sheet only after an awaited
+`GET /users/me` refresh (blocking for up to ~20s on a slow/unreachable server) and then render a
+"Couldn't refresh Alexa status / Retry" row even for a user who had never connected Alexa.
+
+- **`_openActions` now performs zero awaits before showing the sheet.** It renders synchronously
+  from `AlexaConnectionService.status` and fires a background `maybeRefresh()` for the *next*
+  open.
+- **Last-known status is persisted locally.** New `VoiceLinkStatusStore` (`JsonStore`-backed,
+  `voice_link_status.json`; the transient `isStale` flag is never written). `AlexaConnectionService.hydrate()`
+  seeds `status` from it before the first frame (`main.dart`); `refresh()` and `markSignedOut()`
+  write through. So a cold start renders the real last-known Alexa state immediately.
+- **The "Couldn't refresh Alexa status / Retry" affordance is removed from the Lists Home drawer.**
+  A network problem now shows only as (a) a quiet `Icons.cloud_off` glyph beside the "Shopping
+  lists" title and (b) a muted "No network connection" caption under "Connect to Alexa" in the
+  sheet when not yet connected. `shopping_list_page` / `settings_page` keep their existing
+  `isStale` indicators for now — may be aligned later.
+- **New `ConnectivityService`** wraps `connectivity_plus` behind an injectable `ConnectivityProbe`
+  seam (no plugin symbol is reachable from `flutter test`), exposing `ValueNotifier<bool> isOffline`.
+  Because `connectivity_plus` reports interface availability rather than server reachability,
+  `ConnectivityService` fires `AlexaConnectionService.maybeRefresh()` on every offline→online
+  transition.
+- Both new services are test-overridable params on `AppServices`. New dependency: `connectivity_plus`.
+
+**This supersedes spec 009's "no connectivity-change listener; manual Retry only; no auto-retry
+on connectivity restoration" posture for the Alexa-status path** — reconnection now re-checks
+automatically and the manual Retry control is gone from the Lists Home drawer. Spec 009's rule
+that local list data always renders immediately and network calls never block the UI is
+unchanged and is in fact strengthened here.
+
+## Revision 2026-09-01 — App-to-App linking removed; guided redirect only
+
+On-device testing showed the primary Amazon App-to-App ("one-tap") flow could not be made to
+work: the skill's real `client_id` / ASIN were never available, the reconstructed authorize URL
+was unverified against Amazon's current docs, and the `url_launcher` hand-off to
+`alexa.amazon.com/spa/skill-account-linking-consent` was unreliable — every attempt fell through
+to the hidden fallback wizard, whose "the Alexa app isn't available for the one-tap flow" copy
+was actively misleading on a device that *did* have the Alexa app.
+
+**The one-tap flow is removed.** There is now a single guided path (what used to be the fallback,
+minus the wizard framing):
+
+1. "Connect to Alexa" from a list drawer or Settings → intro screen.
+2. Continue → the app ensures an in-app Google sign-in (silent when already signed in), then opens
+   Alexa: `alexa://` if the app is installed, else `https://www.amazon.com/alexa-skills`.
+3. The user enables the "Food Manager" skill in Alexa and signs in there with the **same** Google
+   account.
+4. Back in the app → "I've enabled it" → the app polls `POST /link-status/poll` **by Google
+   identity** (sending the originating list id + device id so an owned originating list is
+   auto-designated). Linked → connected + session token minted; still not linked → troubleshooting
+   screen. A connect that finished in the Alexa app is also picked up by the normal
+   foreground-resume `maybeRefresh()`.
+
+**Removed** (client): the authorize-URL builder, the connect nonce + PKCE, `PendingConnectAttempt`
+and its secure-storage slot, the `https://<api>/alexa/linked` App Link intent-filter +
+`DeepLinkService` + `handleIncomingLink`, the resume-poll-by-nonce path, and the identity
+**reconciliation card** (US5 / FR-033–FR-035) — with an explicit in-app sign-in *before* the
+hand-off there is no second identity to reconcile; a user who enables the skill under a different
+Google account simply gets "not linked" and retries. `crypto` and `app_links` dependencies
+dropped.
+
+**Removed / dormant** (server): the by-identity branch of `POST /link-status/poll` now applies
+designation; `GET /alexa/linked` and the nonce branch of the poll (PKCE check, `409
+identity_mismatch`, `ConnectAttempt` consumption) remain in the codebase but the client no longer
+calls them — safe to delete in a later pass along with the `ConnectAttempt` table and
+`OAuthController.ConnectNonce`.
+
+**Affected requirements**: FR-007 (App-to-App → guided redirect), FR-011/FR-013/FR-016 (nonce
+correlation → by-identity poll; the 1-hour resume window is now just the normal foreground
+refresh), FR-015 (`login_hint` carried into Amazon's flow → the user picks the account on the
+skill's own linking screen; the in-app Google chooser already defaults to their signed-in
+account), FR-033–FR-035 (reconciliation — dropped). FR-002 still holds: completing the connect
+still signs the user in, now because the in-app Google sign-in is an explicit first step rather
+than a byproduct. The analytics funnel (FR-040) is trimmed to: `alexa_connect_started`,
+`alexa_connect_intro_continued`, `alexa_connect_handoff_launched` (`web_fallback` bool),
+`alexa_link_confirmed`, `alexa_voice_list_set` (`mode`), `alexa_connect_completed`,
+`alexa_connect_failed` (`reason`: `sign_in_failed` | `launch_failed` | `network` | `not_linked`),
+`alexa_connect_abandoned`, `alexa_disconnected`, `alexa_voice_list_changed`.
+
+## Revision 2026-09-04 — No in-app Alexa launch; failure routes straight to troubleshooting
+
+On-device testing (Pixel 8 Pro) reproduced "You didn't finish connecting" with the app and the
+Alexa skill both confirmed under the same Google account — the two-screen guided journey (intro,
+then "enable the skill" with an `alexa://`/web hand-off and an "Open Alexa again" button) was more
+UI than the flow needs, and its account-mismatch safety net (a second, independently-chosen "Alexa
+account") was considered and explicitly parked as unnecessary complexity (YAGNI) rather than built.
+
+**The in-app launch of Alexa is removed.** The guided journey is now:
+
+1. "Connect to Alexa" from a list drawer or Settings → a single instructions screen: enable the
+   "Food Manager" skill yourself in the Alexa app, sign in there with the same Google account you
+   use in Food Manager, then tap "Check connection".
+2. Tapping it ensures an in-app Google sign-in (silent when already signed in), then polls
+   `POST /link-status/poll` **by Google identity** exactly as before.
+3. Linked → connected + session token minted, same as before.
+4. Still not linked (or the poll/sign-in fails) → the app pushes straight into
+   `AlexaTroubleshootingPage` instead of an inline "didn't finish" screen. That page now also
+   offers **"Try again"**, which re-runs the same check without leaving the page; success pops the
+   page to reveal the connected state underneath.
+
+**Removed** (client): the `alexa://`/web hand-off (`AlexaLinkService`, the `url_launcher`
+dependency), the intro screen, the separate "enable the skill" screen and its "Open Alexa again"
+button, and the inline "didn't finish connecting" screen. `ConnectFlowState` drops `busy` and
+`enabling` — the journey is now just `idle → confirming → succeeded | failed`.
+
+**Unchanged**: the by-identity poll itself, session-token minting, and originating-list
+designation — this revision is UI/navigation only. A real connect failure with matching Google
+accounts on both sides (as reproduced during this testing) is a separate, still-open server-side
+question, not something this revision addresses.
+
+**Affected requirements**: analytics funnel (FR-040) drops `alexa_connect_intro_continued` and
+`alexa_connect_handoff_launched` — see contracts/analytics-events.md.

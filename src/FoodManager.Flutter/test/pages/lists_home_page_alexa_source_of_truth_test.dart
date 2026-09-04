@@ -58,6 +58,10 @@ void main() {
       householdRepositoryOverride: household,
     );
     await pumpWithRealIO(tester, MaterialApp(home: ListsHomePage(services: services)));
+    // The drawer opens synchronously from the cached single source of truth (spec 012 follow-up);
+    // in a fresh test there is no cache, so prime it the way the app's background refresh would.
+    await tester.runAsync(() => services.alexaConnectionService.refresh());
+    await tester.pump();
 
     await _doubleTap(tester, find.text('My List'));
     await settleRealIO(tester);

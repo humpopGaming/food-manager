@@ -316,32 +316,9 @@ void main() {
     });
   });
 
+  // The "seeds from persisted cache" and "no-op once already set" cases are covered by
+  // alexa_connection_service_hydrate_test.dart; only the gap it doesn't cover lives here.
   group('hydrate', () {
-    test('seeds status from the persisted cache, marked stale, on cold start', () async {
-      final ctx = _Ctx();
-      await VoiceLinkStatusStore().write(_linked(listId: 'h-cached'));
-      final svc = ctx.build();
-
-      await svc.hydrate();
-
-      expect(svc.status.value, isNotNull);
-      expect(svc.status.value!.designatedHouseholdId, 'h-cached');
-      expect(svc.status.value!.isStale, isTrue);
-    });
-
-    test('is a no-op once status is already set', () async {
-      final ctx = _Ctx();
-      ctx.household.statusToReturn = _linked(listId: 'h-fresh');
-      await VoiceLinkStatusStore().write(_linked(listId: 'h-cached'));
-      final svc = ctx.build();
-      await svc.refresh();
-
-      await svc.hydrate();
-
-      expect(svc.status.value!.designatedHouseholdId, 'h-fresh',
-          reason: 'hydrate must not clobber a value refresh() already set');
-    });
-
     test('a missing or unreadable cache leaves status null, never throws', () async {
       final ctx = _Ctx();
       final svc = ctx.build();

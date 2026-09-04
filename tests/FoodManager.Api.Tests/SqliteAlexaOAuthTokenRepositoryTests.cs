@@ -135,6 +135,22 @@ public class SqliteAlexaOAuthTokenRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task HasActiveTokenAsync_AccessTokenExpired_StillReturnsTrue()
+    {
+        // Amazon refreshes the access token lazily, so an un-revoked link routinely has a
+        // long-expired AccessTokenExpiresAt. It is still linked.
+        var userAccountId = Guid.NewGuid();
+        await _sut.IssueAsync(userAccountId);
+
+        var db = new SQLiteAsyncConnection(_dbPath);
+        await db.ExecuteAsync(
+            "UPDATE AlexaOAuthToken SET AccessTokenExpiresAt = ? WHERE UserAccountId = ?",
+            DateTimeOffset.UtcNow.AddHours(-2), userAccountId);
+
+        Assert.True(await _sut.HasActiveTokenAsync(userAccountId));
+    }
+
+    [Fact]
     public async Task HasActiveTokenAsync_RevokedToken_ReturnsFalse()
     {
         var userAccountId = Guid.NewGuid();

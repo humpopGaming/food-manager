@@ -1,5 +1,11 @@
 # Contract: Amazon App-to-App Account Linking
 
+> **SUPERSEDED 2026-09-01.** App-to-App / one-tap linking was removed (see spec.md "Revision
+> 2026-09-01"). The connect flow is now a guided redirect: in-app Google sign-in → `alexa://`
+> (or `https://www.amazon.com/alexa-skills`) → user enables the skill → `POST /link-status/poll`
+> by Google identity. `AlexaLinkService` no longer builds an authorize URL or mints nonce/PKCE.
+> This document is kept for history only.
+
 The client-side half of the primary connect flow (research.md §1/§2/§4). Owned by
 `AlexaLinkService` in `lib/services` — a page never builds this URL.
 

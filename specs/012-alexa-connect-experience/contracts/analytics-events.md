@@ -1,5 +1,20 @@
 # Contract: Analytics Events (GA4)
 
+> **REVISED 2026-09-04.** With the in-app Alexa launch removed (no intro screen, no hand-off), the
+> connect funnel drops `alexa_connect_intro_continued` and `alexa_connect_handoff_launched` and the
+> `launch_failed` failure reason. It is now: `alexa_connect_started`, `alexa_link_confirmed`,
+> `alexa_voice_list_set` (`mode`), `alexa_connect_completed`, `alexa_connect_failed` (`reason`:
+> `sign_in_failed`|`network`|`not_linked`), `alexa_connect_abandoned`, `alexa_disconnected`,
+> `alexa_voice_list_changed`. See spec.md "Revision 2026-09-04".
+>
+> **REVISED 2026-09-01.** With App-to-App removed the connect funnel was (superseded above):
+> `alexa_connect_started`, `alexa_connect_intro_continued`, `alexa_connect_handoff_launched`
+> (`web_fallback` bool), `alexa_link_confirmed`, `alexa_voice_list_set` (`mode`),
+> `alexa_connect_completed`, `alexa_connect_failed` (`reason`:
+> `sign_in_failed`|`launch_failed`|`network`|`not_linked`), `alexa_connect_abandoned`,
+> `alexa_disconnected`, `alexa_voice_list_changed`. The `a2a_*`, `fallback_*` and
+> `reconciliation_*` events are gone. See spec.md "Revision 2026-09-01".
+
 Provider: **Firebase Analytics (GA4)** (research.md §9). Every call goes through
 `AnalyticsService` in `lib/services`; **no page calls `FirebaseAnalytics` directly** (constitution
 Principle II). The service takes an injectable `AnalyticsSink` so `flutter_test` asserts on

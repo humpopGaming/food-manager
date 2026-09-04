@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-18
 
-**Status**: Draft
+**Status**: Draft — partly superseded by the spec 012 follow-up (see `specs/012-alexa-connect-experience/spec.md` → "Follow-up fixes"): for the Alexa-status path, a connectivity listener now exists and reconnection auto-retries, and the manual "Retry" control is gone from the Lists Home drawer. The core rule (local data always renders immediately; network calls never block the UI) still holds.
 
 **Input**: User description: "Fix voice-link status fetch hanging offline on shared/linked lists. When a shared or voice-linked shopping list is opened (or its action menu is opened, or Settings loads Alexa status) while offline, the app currently shows an infinite loading spinner because the background voice-link-status network call is unguarded and blocks clearing the loading state. Local list data (categories/items/settings) already loads fine from on-device JSON and should always render immediately regardless of network state."
 

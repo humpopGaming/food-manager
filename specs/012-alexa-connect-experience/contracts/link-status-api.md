@@ -1,5 +1,12 @@
 # Contract: Link Status (`LinkStatusController`)
 
+> **REVISED 2026-09-01.** The client now only calls `POST /link-status/poll` in **by-identity**
+> mode (`googleIdToken` in the body, plus optional `originatingListId` + `deviceId` so an owned
+> originating list is auto-designated). The nonce/redirect/resume-poll modes, `POST /link-status`
+> (attempt creation), the PKCE check and the `409 identity_mismatch` response still exist in the
+> code but are no longer exercised — dead code pending removal with the `ConnectAttempt` table.
+> See spec.md "Revision 2026-09-01".
+
 The app-facing endpoint that turns a completed Alexa link into *identity + session + designation*.
 Deliberately separate from `OAuthController` (which serves Amazon's OAuth contract and must not
 evolve casually) — same audience-separation reasoning spec 007 used to split `OAuthController`

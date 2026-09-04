@@ -47,7 +47,17 @@ class _RealGoogleAuthClient implements GoogleAuthClient {
 
   @override
   Future<String?> idToken() async {
-    final gsi.GoogleSignInAccount? account = _googleSignIn.currentUser ?? await _googleSignIn.signInSilently();
+    // On Android `google_sign_in` has no way to refresh an ID token through
+    // `account.authentication` alone — it re-uses the token minted at the last
+    // interactive login (see the plugin's `response.idToken ??= _idToken`), which
+    // expires after ~1h and is then rejected by the server with a 401 ("Google
+    // sign-in was not accepted"). `signInSilently(reAuthenticate: true)` forces
+    // the platform to mint a fresh ID token. Falls back to `currentUser` (a
+    // possibly-stale token, but better than none) when the silent refresh can't
+    // complete — e.g. offline — so callers still degrade gracefully.
+    gsi.GoogleSignInAccount? account =
+        await _googleSignIn.signInSilently(reAuthenticate: true);
+    account ??= _googleSignIn.currentUser;
     if (account == null) return null;
     final gsi.GoogleSignInAuthentication auth = await account.authentication;
     return auth.idToken;

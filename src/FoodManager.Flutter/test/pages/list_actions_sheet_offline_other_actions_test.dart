@@ -20,7 +20,7 @@ Future<void> _pumpSheet(
               context,
               currentName: 'My List',
               isOwner: true,
-              alexaStatusStale: true,
+              offline: true,
               rename: rename,
               generateInvite:
                   generateInvite ?? (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()),

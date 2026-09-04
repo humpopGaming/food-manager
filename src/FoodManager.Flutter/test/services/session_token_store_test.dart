@@ -31,30 +31,6 @@ void main() {
     expect(await store.readSessionToken(), isNull);
   });
 
-  test('persists and clears the pending connect attempt including the PKCE verifier', () async {
-    final store = SessionTokenStore(store: _FakeSecureStore());
-    final attempt = PendingConnectAttempt(
-      nonce: 'nonce-abc',
-      codeVerifier: 'verifier-xyz',
-      entryPoint: ConnectEntryPoint.list,
-      startedAt: DateTime.utc(2026, 8, 31, 12),
-      originatingListId: 'list-1',
-      originatingListName: 'Groceries',
-    );
-
-    await store.writePendingAttempt(attempt);
-
-    final read = await store.readPendingAttempt();
-    expect(read, isNotNull);
-    expect(read!.nonce, 'nonce-abc');
-    expect(read.codeVerifier, 'verifier-xyz');
-    expect(read.entryPoint, ConnectEntryPoint.list);
-    expect(read.originatingListId, 'list-1');
-
-    await store.clearPendingAttempt();
-    expect(await store.readPendingAttempt(), isNull);
-  });
-
   test('is not backed by JsonStore', () {
     // Compile-time guarantee: SessionTokenStore's only collaborator is a
     // SecureKeyValueStore. This test documents the intent (research.md §5).

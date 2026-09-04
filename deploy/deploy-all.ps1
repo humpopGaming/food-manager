@@ -84,7 +84,10 @@ if ($SkipFlutterBuild) {
     }
 
     Push-Location $flutterProject
-    flutter build appbundle --release
+    # Must match .github/workflows/release-flutter.yml — without this the AAB ships
+    # pointing at api_config.dart's dev default (https://10.0.2.2:5001) and every
+    # server call (Alexa connect, household sync) fails on a real device.
+    flutter build appbundle --release --dart-define=API_BASE_URL=https://app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net
     $flutterBuildExitCode = $LASTEXITCODE
     Pop-Location
     if ($flutterBuildExitCode -ne 0) { Write-Error "Flutter release build failed."; exit 1 }
