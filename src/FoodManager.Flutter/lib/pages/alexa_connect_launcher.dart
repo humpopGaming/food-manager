@@ -12,10 +12,10 @@ import 'alexa_connect_flow.dart';
 ///
 /// The sequence is: tell the service a journey is starting (which resets any previous outcome),
 /// show the guided flow page, then re-read the single source of truth. If the connect finished
-/// without a designated voice list — Settings has no originating list (FR-009), and the fallback
-/// wizard's by-identity confirmation never auto-designates — [onNeedsVoiceList] is invoked so the
-/// caller can prompt. It is *not* invoked when designation was deliberately skipped because the
-/// user doesn't own the originating list (FR-010); the service already excludes that case.
+/// without a designated voice list — Settings has no originating list (FR-009) — [onNeedsVoiceList]
+/// is invoked so the caller can prompt. It is *not* invoked when designation was deliberately
+/// skipped because the user doesn't own the originating list (FR-010); the service already
+/// excludes that case.
 ///
 /// [onNeedsVoiceList] must do its own `mounted` check: it runs after two awaits.
 Future<void> launchAlexaConnectFlow(
@@ -37,9 +37,6 @@ Future<void> launchAlexaConnectFlow(
       builder: (_) => AlexaConnectFlowPage(
         connectionService: service,
         analytics: services.analyticsService,
-        entryPoint: entryPoint,
-        originatingListId: originatingListId,
-        originatingListName: originatingListName,
       ),
     ),
   );

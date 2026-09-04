@@ -30,7 +30,7 @@ public class LinkStatusControllerTests
             _attempts.Object, _sessions.Object, _accounts.Object, _alexaTokens.Object,
             _households.Object, _memberships.Object, _google.Object,
             NullLogger<LinkStatusController>.Instance);
-        _sessions.Setup(s => s.IssueAsync(It.IsAny<Guid>())).ReturnsAsync("session-token-abc");
+        _sessions.Setup(s => s.IssueAsync(It.IsAny<Guid>(), It.IsAny<string?>())).ReturnsAsync("session-token-abc");
     }
 
     private static string S256(string v)
@@ -169,6 +169,91 @@ public class LinkStatusControllerTests
         var body = Linked(result);
         Assert.Equal("linked", body.Status);
         Assert.Equal("session-token-abc", body.SessionToken);
+    }
+
+    [Fact]
+    public async Task ByIdentity_WithOwnedOriginatingList_DesignatesItAsTheVoiceList()
+    {
+        var accountId = Guid.NewGuid();
+        var listId = Guid.NewGuid();
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
+        _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync(new Household { Id = listId, Name = "Groceries", OwnerDeviceId = "device-1" });
+
+        var result = await _sut.Poll(new LinkStatusController.PollRequest
+        {
+            GoogleIdToken = "id-tok",
+            OriginatingListId = listId,
+            OriginatingListName = "Groceries",
+            DeviceId = "device-1",
+        });
+
+        var body = Linked(result);
+        Assert.Equal("auto", body.VoiceListSet);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(accountId, listId), Times.Once);
+    }
+
+    [Fact]
+    public async Task ByIdentity_WithUnownedOriginatingList_SkipsDesignation()
+    {
+        var accountId = Guid.NewGuid();
+        var listId = Guid.NewGuid();
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
+        _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync(new Household { Id = listId, Name = "Groceries", OwnerDeviceId = "someone-else" });
+
+        var result = await _sut.Poll(new LinkStatusController.PollRequest
+        {
+            GoogleIdToken = "id-tok", OriginatingListId = listId, DeviceId = "device-1",
+        });
+
+        Assert.Equal("not_owner", Linked(result).DesignationSkipped);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ByIdentity_LocalOnlyOriginatingList_ReturnsPendingLocal()
+    {
+        // The originating list is local-only — the server has never seen it (households.GetByIdAsync
+        // returns null). Must not create an empty household; the client completes designation
+        // through the normal seeding path instead (see BuildLinkedResponseAsync's remarks).
+        var accountId = Guid.NewGuid();
+        var listId = Guid.NewGuid();
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
+        _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync((Household?)null);
+
+        var result = await _sut.Poll(new LinkStatusController.PollRequest
+        {
+            GoogleIdToken = "id-tok", OriginatingListId = listId, DeviceId = "device-1",
+        });
+
+        Assert.Equal("pending_local", Linked(result).VoiceListSet);
+        Assert.Null(Linked(result).DesignationSkipped);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ByIdentity_PassesDeviceIdToIssueAsync_SoRepeatedPollsDontAccumulateTokens()
+    {
+        // Every by-identity poll (including a repeat "Check connection"/"Try again" tap on an
+        // already-linked account) mints a session token; without device-scoped revocation those
+        // pile up forever since AppSessionToken has no expiry.
+        var accountId = Guid.NewGuid();
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
+        _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+
+        await _sut.Poll(new LinkStatusController.PollRequest { GoogleIdToken = "id-tok", DeviceId = "device-1" });
+
+        _sessions.Verify(s => s.IssueAsync(accountId, "device-1"), Times.Once);
     }
 
     [Fact]

@@ -61,6 +61,48 @@ public class SqliteAppSessionTokenRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task IssueAsync_SameAccountAndDeviceId_RevokesThePriorTokenForThatDevice()
+    {
+        // Repeated polling from one device (e.g. tapping "Check connection" twice, or the
+        // by-identity poll firing again on a later foreground) must not accumulate orphaned,
+        // non-expiring live tokens for that same device.
+        var accountId = Guid.NewGuid();
+        var first = await _sut.IssueAsync(accountId, "device-1");
+
+        var second = await _sut.IssueAsync(accountId, "device-1");
+
+        Assert.Null(await _sut.ResolveAccountAsync(first));
+        Assert.Equal(accountId, await _sut.ResolveAccountAsync(second));
+    }
+
+    [Fact]
+    public async Task IssueAsync_SameAccountDifferentDeviceId_KeepsBothTokensLive()
+    {
+        var accountId = Guid.NewGuid();
+        var deviceA = await _sut.IssueAsync(accountId, "device-1");
+
+        var deviceB = await _sut.IssueAsync(accountId, "device-2");
+
+        Assert.Equal(accountId, await _sut.ResolveAccountAsync(deviceA));
+        Assert.Equal(accountId, await _sut.ResolveAccountAsync(deviceB));
+    }
+
+    [Fact]
+    public async Task IssueAsync_NoDeviceIdSupplied_NeverRevokesPriorTokens()
+    {
+        // Preserves the pre-existing "one live token per device" model when the caller doesn't
+        // supply a deviceId — the same multi-token-per-account shape RevokeAsync_RevokesThisDeviceOnly
+        // above already relies on.
+        var accountId = Guid.NewGuid();
+        var first = await _sut.IssueAsync(accountId);
+
+        var second = await _sut.IssueAsync(accountId);
+
+        Assert.Equal(accountId, await _sut.ResolveAccountAsync(first));
+        Assert.Equal(accountId, await _sut.ResolveAccountAsync(second));
+    }
+
+    [Fact]
     public async Task ResolveAccountAsync_HasNoExpirySemantics()
     {
         // No ExpiresAt column exists; a token resolves indefinitely until explicitly revoked.

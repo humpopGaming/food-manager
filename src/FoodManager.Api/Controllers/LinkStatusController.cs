@@ -135,8 +135,15 @@ public class LinkStatusController : ControllerBase
 
         /// <summary>The originating device's local <c>deviceId</c>. Bound on consumption (F012-1
         /// partial mitigation of the confused-deputy risk) so a nonce leaked to another device
-        /// can't be redeemed there. See contracts/link-status-api.md.</summary>
+        /// can't be redeemed there. See contracts/link-status-api.md. On the by-identity path it
+        /// identifies the list owner so the originating list can be auto-designated.</summary>
         public string? DeviceId { get; set; }
+
+        /// <summary>By-identity path only: the list the connect flow was started from. When the
+        /// caller owns it, the server designates it as the voice list (FR-008).</summary>
+        public Guid? OriginatingListId { get; set; }
+
+        public string? OriginatingListName { get; set; }
     }
 
     /// <summary>Reads the outcome of a connect attempt — redirect-exchange / resume-poll (by
@@ -152,7 +159,8 @@ public class LinkStatusController : ControllerBase
         var googleIdToken = request.GoogleIdToken;
 
         if (!string.IsNullOrWhiteSpace(googleIdToken) && string.IsNullOrWhiteSpace(nonce))
-            return await ByIdentityAsync(googleIdToken);
+            return await ByIdentityAsync(googleIdToken, request.OriginatingListId,
+                string.IsNullOrWhiteSpace(request.DeviceId) ? null : request.DeviceId);
 
         if (string.IsNullOrWhiteSpace(nonce))
             return Problem(title: "nonce or googleIdToken is required.", statusCode: StatusCodes.Status400BadRequest);
@@ -227,7 +235,7 @@ public class LinkStatusController : ControllerBase
         }
     }
 
-    private async Task<IActionResult> ByIdentityAsync(string googleIdToken)
+    private async Task<IActionResult> ByIdentityAsync(string googleIdToken, Guid? originatingListId, string? originatingDeviceId)
     {
         UserAccount account;
         try
@@ -245,13 +253,25 @@ public class LinkStatusController : ControllerBase
         if (!alexaLinked)
             return Ok(new LinkStatusResponse { Status = "not_linked", Email = account.Email, Name = account.Name, SignedIn = true, AlexaLinked = false, Via = "identity_poll" });
 
-        var sessionToken = await _sessionTokens.IssueAsync(account.Id);
-        return Ok(await BuildLinkedResponseAsync(account, connectAttempt: null, sessionToken, applyDesignation: false, via: "identity_poll"));
+        var sessionToken = await _sessionTokens.IssueAsync(account.Id, originatingDeviceId);
+        return Ok(await BuildLinkedResponseAsync(account, originatingListId, originatingDeviceId, initiatingGoogleSubject: null,
+            sessionToken, applyDesignation: originatingListId is not null, via: "identity_poll"));
     }
+
+    private Task<LinkStatusResponse> BuildLinkedResponseAsync(
+        UserAccount account,
+        ConnectAttempt? connectAttempt,
+        string? sessionToken,
+        bool applyDesignation,
+        string via = "redirect")
+        => BuildLinkedResponseAsync(account, connectAttempt?.OriginatingListId, connectAttempt?.OriginatingDeviceId,
+            connectAttempt?.InitiatingGoogleSubject, sessionToken, applyDesignation, via);
 
     private async Task<LinkStatusResponse> BuildLinkedResponseAsync(
         UserAccount account,
-        ConnectAttempt? connectAttempt,
+        Guid? originatingListId,
+        string? originatingDeviceId,
+        string? initiatingGoogleSubject,
         string? sessionToken,
         bool applyDesignation,
         string via = "redirect")
@@ -259,9 +279,9 @@ public class LinkStatusController : ControllerBase
         string? voiceListSet = null;
         string? designationSkipped = null;
 
-        if (applyDesignation && connectAttempt is not null)
+        if (applyDesignation)
         {
-            if (connectAttempt.OriginatingListId is Guid listId)
+            if (originatingListId is Guid listId)
             {
                 var household = await _households.GetByIdAsync(listId);
                 if (household is null)
@@ -281,7 +301,7 @@ public class LinkStatusController : ControllerBase
                     // (ListRepository.setHouseholdId). One seeding path, not two.
                     voiceListSet = "pending_local";
                 }
-                else if (household.OwnerDeviceId == connectAttempt.OriginatingDeviceId)
+                else if (household.OwnerDeviceId == originatingDeviceId)
                 {
                     await _userAccounts.SetDesignatedHouseholdAsync(account.Id, household.Id);
                     voiceListSet = "auto";
@@ -307,7 +327,7 @@ public class LinkStatusController : ControllerBase
         // signed-in email (the client never sees the peer's Google subject) — so compare against
         // both (FR-033, F3).
         var identityChanged =
-            connectAttempt?.InitiatingGoogleSubject is { Length: > 0 } initiating
+            initiatingGoogleSubject is { Length: > 0 } initiating
             && !string.Equals(initiating, account.GoogleSubject, StringComparison.Ordinal)
             && !string.Equals(initiating, account.Email, StringComparison.OrdinalIgnoreCase);
 
@@ -324,7 +344,7 @@ public class LinkStatusController : ControllerBase
             VoiceListSet = voiceListSet,
             DesignationSkipped = designationSkipped,
             IdentityChanged = identityChanged,
-            PreviousGoogleSubject = identityChanged ? connectAttempt!.InitiatingGoogleSubject : null,
+            PreviousGoogleSubject = identityChanged ? initiatingGoogleSubject : null,
             Via = via
         };
     }

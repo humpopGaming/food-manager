@@ -66,9 +66,20 @@ class VoiceLinkStatus {
         alexaLinked: (j['alexaLinked'] as bool?) ?? false,
         signedIn: (j['signedIn'] as bool?) ?? false,
       );
+
+  /// The stable fields only — [isStale] is a per-session network-health flag and is never
+  /// persisted (a rehydrated status is re-flagged stale until the first live refresh).
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'email': email,
+        'name': name,
+        'designatedHouseholdId': designatedHouseholdId,
+        'designatedListName': designatedListName,
+        'alexaLinked': alexaLinked,
+        'signedIn': signedIn,
+      };
 }
 
-/// The outcome of a `GET /link-status` call (contracts/link-status-api.md).
+/// The outcome of a `POST /link-status/poll` by-identity call (contracts/link-status-api.md).
 class LinkStatusResult {
   LinkStatusResult({
     required this.status,
@@ -76,28 +87,20 @@ class LinkStatusResult {
     this.voiceLinkStatus,
     this.voiceListSet,
     this.designationSkipped,
-    this.identityChanged = false,
-    this.previousGoogleSubject,
-    this.via,
   });
 
-  /// `linked` | `pending` | `not_linked` | `unknown` | `expired` | `invalid_grant`.
+  /// `linked` | `not_linked` | `error`.
   final String status;
   final String? sessionToken;
   final VoiceLinkStatus? voiceLinkStatus;
 
-  /// `auto` | `prompt` | null.
+  /// `auto` | `prompt` | `pending_local` | null.
   final String? voiceListSet;
 
   /// `not_owner` | null.
   final String? designationSkipped;
-  final bool identityChanged;
-  final String? previousGoogleSubject;
-
-  final String? via;
 
   bool get isLinked => status == 'linked';
-  bool get isPending => status == 'pending';
 }
 
 /// Persists this device's stable identity (`household.json`): a `deviceId`
@@ -201,87 +204,35 @@ class HouseholdRepository {
     }
   }
 
-  /// Registers a connect attempt with the server immediately before launching Amazon's authorize
-  /// URL (contracts/link-status-api.md `POST /link-status`). The PKCE verifier is *not* sent — only
-  /// the challenge (research.md §4).
-  Future<void> createConnectAttempt({
-    required String nonce,
-    required String codeChallenge,
-    required String deviceId,
+  /// Asks the server whether the signed-in Google identity now has an Alexa link
+  /// (contracts/link-status-api.md `POST /link-status/poll`, by-identity mode). Called after the
+  /// user has been sent to Alexa to enable the skill. When [originatingListId] is given and the
+  /// user owns that list, the server also designates it as the voice list. The Google ID token
+  /// travels in the JSON body, never the query string, so it is never captured in an access log /
+  /// `Referer` / browser history (F5).
+  Future<LinkStatusResult> linkStatus({
+    required String googleIdToken,
     String? originatingListId,
     String? originatingListName,
-    String? initiatingGoogleSubject,
   }) async {
-    await _send('POST', '$_baseUrl/link-status', body: <String, dynamic>{
-      'nonce': nonce,
-      'codeChallenge': codeChallenge,
-      'deviceId': deviceId,
-      'originatingListId': originatingListId,
-      'originatingListName': originatingListName,
-      'initiatingGoogleSubject': initiatingGoogleSubject,
-    });
-  }
-
-  /// Reads the outcome of a connect attempt — redirect-exchange when [code]/[codeVerifier] are
-  /// present, resume-poll otherwise, or by-identity when only [googleIdToken] is given
-  /// (contracts/link-status-api.md `POST /link-status/poll`). The PKCE verifier and the Google ID
-  /// token travel in the JSON body, never the query string, so they are never captured in an
-  /// access log / `Referer` / browser history (RFC 7636 §4.5, F5).
-  Future<LinkStatusResult> linkStatus({
-    String? nonce,
-    String? code,
-    String? codeVerifier,
-    String? googleIdToken,
-  }) async {
-    // F012-1: bind the nonce-based poll to this device — the server consumes the attempt only when
-    // OriginatingDeviceId matches, so a nonce leaked to another device can't be redeemed there.
-    final String? deviceId = nonce == null ? null : (await read()).deviceId;
     final Map<String, dynamic> body = <String, dynamic>{
-      if (nonce != null) 'nonce': nonce,
-      if (code != null) 'code': code,
-      if (codeVerifier != null) 'codeVerifier': codeVerifier,
-      if (googleIdToken != null) 'googleIdToken': googleIdToken,
-      if (deviceId != null) 'deviceId': deviceId,
+      'googleIdToken': googleIdToken,
+      if (originatingListId != null) 'originatingListId': originatingListId,
+      if (originatingListName != null) 'originatingListName': originatingListName,
+      'deviceId': (await read()).deviceId,
     };
     try {
       final Map<String, dynamic> j = await _send('POST', '$_baseUrl/link-status/poll', body: body);
-      // Default a missing status to 'pending', never 'linked' (F): an empty / partial 200 body must
-      // not be treated as a completed link — that deletes the pending attempt and never retries.
-      final String status = (j['status'] as String?) ?? 'pending';
+      final String status = (j['status'] as String?) ?? 'not_linked';
       return LinkStatusResult(
         status: status,
         sessionToken: j['sessionToken'] as String?,
         voiceListSet: j['voiceListSet'] as String?,
         designationSkipped: j['designationSkipped'] as String?,
-        identityChanged: (j['identityChanged'] as bool?) ?? false,
-        previousGoogleSubject: j['previousGoogleSubject'] as String?,
-        via: j['via'] as String?,
         voiceLinkStatus: status == 'linked' ? VoiceLinkStatus.fromJson(j) : null,
       );
-    } on HouseholdRequestException catch (e) {
-      if (e.statusCode == 409) {
-        // F012-3: the completing account differs from the initiating one — the server refused to
-        // mint a session token. The body carries only `previousGoogleSubject` (this device's own
-        // initiating identity, echoed back); it deliberately discloses nothing about the account
-        // that completed the link, so there is nothing else to read.
-        try {
-          final Map<String, dynamic> j = jsonDecode(e.body) as Map<String, dynamic>;
-          return LinkStatusResult(
-            status: 'identity_mismatch',
-            identityChanged: true,
-            previousGoogleSubject: j['previousGoogleSubject'] as String?,
-          );
-        } catch (_) {
-          return LinkStatusResult(status: 'identity_mismatch', identityChanged: true);
-        }
-      }
-      final String mapped = switch (e.statusCode) {
-        404 => 'unknown',
-        410 => 'expired',
-        400 => 'invalid_grant',
-        _ => 'error',
-      };
-      return LinkStatusResult(status: mapped);
+    } on HouseholdRequestException catch (_) {
+      return LinkStatusResult(status: 'error');
     }
   }
 

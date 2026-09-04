@@ -258,24 +258,25 @@ void main() {
     await server.close(force: true);
   });
 
-  test('linkStatus resume-poll returns pending then linked with a session token', () async {
-    bool bound = false;
+  test('linkStatus by identity returns not_linked, then linked with a session token', () async {
+    bool linked = false;
     final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 200;
       request.response.headers.contentType = ContentType.json;
-      request.response.write(jsonEncode(bound
+      request.response.write(jsonEncode(linked
           ? <String, dynamic>{'status': 'linked', 'email': 'a@b.c', 'name': 'A', 'alexaLinked': true, 'signedIn': true, 'sessionToken': 'tok-1', 'voiceListSet': 'auto'}
-          : <String, dynamic>{'status': 'pending'}));
+          : <String, dynamic>{'status': 'not_linked', 'signedIn': true, 'alexaLinked': false}));
       await request.response.close();
     });
 
     final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
 
-    final first = await withRealHttp(() => repo.linkStatus(nonce: 'n1'));
-    expect(first.isPending, isTrue);
+    final first = await withRealHttp(() => repo.linkStatus(googleIdToken: 'id-tok'));
+    expect(first.isLinked, isFalse);
+    expect(first.status, 'not_linked');
 
-    bound = true;
-    final second = await withRealHttp(() => repo.linkStatus(nonce: 'n1'));
+    linked = true;
+    final second = await withRealHttp(() => repo.linkStatus(googleIdToken: 'id-tok'));
     expect(second.isLinked, isTrue);
     expect(second.sessionToken, 'tok-1');
     expect(second.voiceListSet, 'auto');
@@ -284,7 +285,27 @@ void main() {
     await server.close(force: true);
   });
 
-  test('F: linkStatus treats a 200 body with no status field as pending, not linked', () async {
+  test('linkStatus always sends deviceId, even with no originating list, so the server can '
+      'revoke this device\'s prior session token before minting a new one', () async {
+    Map<String, dynamic>? received;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      received = body;
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{'status': 'not_linked'}));
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+    await withRealHttp(() => repo.linkStatus(googleIdToken: 'id-tok'));
+
+    expect(received!['deviceId'], isNotEmpty);
+    expect(received!.containsKey('originatingListId'), isFalse);
+
+    await server.close(force: true);
+  });
+
+  test('F: linkStatus treats a 200 body with no status field as not_linked', () async {
     final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 200;
       request.response.headers.contentType = ContentType.json;
@@ -293,10 +314,10 @@ void main() {
     });
 
     final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
-    final result = await withRealHttp(() => repo.linkStatus(nonce: 'n1', codeVerifier: 'v'));
+    final result = await withRealHttp(() => repo.linkStatus(googleIdToken: 'id-tok'));
 
     expect(result.isLinked, isFalse);
-    expect(result.status, 'pending');
+    expect(result.status, 'not_linked');
 
     await server.close(force: true);
   });
@@ -332,22 +353,22 @@ void main() {
   test('signOut clears a revoked session token and retries unauthenticated', () =>
       assertClearsTokenAndRetries((HouseholdRepository repo) => repo.signOut(googleIdToken: 'id-token')));
 
-  test('linkStatus maps a 410 to expired', () async {
+  test('linkStatus maps a transport error to status "error"', () async {
     final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
-      request.response.statusCode = 410;
-      request.response.write(jsonEncode(<String, dynamic>{'status': 'expired'}));
+      request.response.statusCode = 500;
       await request.response.close();
     });
 
     final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
-    final result = await withRealHttp(() => repo.linkStatus(nonce: 'n1', code: 'c', codeVerifier: 'v'));
+    final result = await withRealHttp(() => repo.linkStatus(googleIdToken: 'id-tok'));
 
-    expect(result.status, 'expired');
+    expect(result.status, 'error');
+    expect(result.isLinked, isFalse);
 
     await server.close(force: true);
   });
 
-  test('linkStatus POSTs secrets in the body, never the query string (F5)', () async {
+  test('linkStatus POSTs the id token in the body, never the query string (F5)', () async {
     String? method;
     String? path;
     String? query;
@@ -359,21 +380,23 @@ void main() {
       received = body;
       request.response.statusCode = 200;
       request.response.headers.contentType = ContentType.json;
-      request.response.write(jsonEncode(<String, dynamic>{'status': 'pending'}));
+      request.response.write(jsonEncode(<String, dynamic>{'status': 'not_linked'}));
       await request.response.close();
     });
 
     final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
-    await withRealHttp(() => repo.linkStatus(nonce: 'n1', code: 'c', codeVerifier: 'the-verifier', googleIdToken: 'id-tok'));
+    await withRealHttp(() => repo.linkStatus(
+          googleIdToken: 'id-tok',
+          originatingListId: 'list-1',
+          originatingListName: 'Groceries',
+        ));
 
     expect(method, 'POST');
     expect(path, '/link-status/poll');
     expect(query, isEmpty);
-    expect(received!['nonce'], 'n1');
-    expect(received!['code'], 'c');
-    expect(received!['codeVerifier'], 'the-verifier');
     expect(received!['googleIdToken'], 'id-tok');
-    // F012-1: the nonce-based poll also binds to this device.
+    expect(received!['originatingListId'], 'list-1');
+    // The owner is identified by deviceId so the originating list can be auto-designated.
     expect(received!['deviceId'], isNotEmpty);
 
     await server.close(force: true);

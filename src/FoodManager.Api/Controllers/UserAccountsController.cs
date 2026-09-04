@@ -46,7 +46,7 @@ public class UserAccountsController : ControllerBase
     private readonly IHouseholdShoppingDataFactory _dataFactory;
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
-    private readonly IAppSessionTokenRepository? _sessionTokens;
+    private readonly IAppSessionTokenRepository _sessionTokens;
     private readonly ILogger<UserAccountsController> _logger;
 
     public UserAccountsController(
@@ -57,7 +57,7 @@ public class UserAccountsController : ControllerBase
         IGoogleIdentityService googleIdentity,
         IAlexaOAuthTokenRepository alexaTokens,
         ILogger<UserAccountsController> logger,
-        IAppSessionTokenRepository? sessionTokens = null)
+        IAppSessionTokenRepository sessionTokens)
     {
         _userAccounts = userAccounts;
         _households = households;
@@ -182,7 +182,7 @@ public class UserAccountsController : ControllerBase
         }
 
         var bearer = TryGetBearerToken();
-        if (bearer is not null && _sessionTokens is not null)
+        if (bearer is not null)
             await _sessionTokens.RevokeAsync(bearer);
 
         return NoContent();
@@ -194,7 +194,7 @@ public class UserAccountsController : ControllerBase
         // the spec 007 googleIdToken path (which the fallback wizard and future in-app sign-in
         // still need). Purely additive — no existing request shape changes.
         var bearer = TryGetBearerToken();
-        if (_sessionTokens is not null && bearer is not null)
+        if (bearer is not null)
         {
             var accountId = await _sessionTokens.ResolveAccountAsync(bearer);
             if (accountId is null)

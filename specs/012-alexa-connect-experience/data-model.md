@@ -57,6 +57,7 @@ without re-authenticating each launch (FR-012).
 |---|---|---|
 | `Id` | `Guid` (PK) | |
 | `UserAccountId` | `Guid` | |
+| `DeviceId` | `string?` | The issuing device's local `deviceId`, when the caller supplied one. Lets `IssueAsync` revoke this device's own prior token before minting a new one (see rules below). Null when the caller didn't supply a deviceId. |
 | `TokenHash` | `string` | SHA-256 of the 256-bit opaque bearer, unique index. The plaintext exists only on the device (research.md §5) — same hashing posture spec 007 chose for `AlexaOAuthToken` |
 | `CreatedAt` | `DateTimeOffset` | |
 | `LastSeenAt` | `DateTimeOffset` | Touched on use; supports "refreshed opportunistically" without a fixed expiry |
@@ -68,6 +69,11 @@ without re-authenticating each launch (FR-012).
   deliberately **no `ExpiresAt`** — FR-012 requires the user not be re-authenticated each launch.
 - Multiple live tokens per account are permitted (one per device). Adopting a new identity during
   reconciliation revokes only *this device's* token, not every device's.
+- Issuing a new token for a `(UserAccountId, DeviceId)` pair that already has a live token revokes
+  that prior token first. Without this, every `/link-status/poll` by-identity call — including a
+  repeated "Check connection"/"Try again" tap on an already-linked account — minted a fresh,
+  non-expiring token with nothing ever revoking the ones it superseded, so repeated polling
+  accumulated orphaned live credentials server-side indefinitely (found in review, fixed same PR).
 - Plain **"Disconnect Alexa" does NOT revoke the session token** (FR-029: the user stays signed in).
   Only sign-out and the combined action do. This is the single most important distinction in the
   whole disconnect/sign-out design and gets its own test.

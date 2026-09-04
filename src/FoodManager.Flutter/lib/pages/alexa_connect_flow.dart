@@ -1,52 +1,67 @@
 import 'package:flutter/material.dart';
 
 import '../services/alexa_connection_service.dart';
-import '../services/alexa_link_service.dart' show LaunchOutcome;
 import '../services/analytics_service.dart';
-import '../services/session_token_store.dart';
 import '../theme.dart';
-import 'alexa_fallback_wizard_page.dart';
-import 'alexa_reconciliation_card.dart';
 import 'alexa_troubleshooting_page.dart';
 
-/// The guided connect journey (US1). Pages bind only — all linking logic *and every state
-/// transition* live in [AlexaConnectionService] (constitution Principle II): this page never
-/// assigns `flow.value`, it renders it and calls service methods. It maps the eight
-/// [ConnectFlowState]s onto four screens: intro (`idle`), in-progress (`starting` /
-/// `awaitingReturn` / `confirming`), success (`succeeded`), the reconciliation card
-/// (`needsReconciliation`), and "didn't finish" (`failed` / `abandoned`). The didn't-finish state
-/// leaves **nothing** connected or designated (FR-014).
+/// The guided connect journey (US1). Pages bind only — all linking logic and every state
+/// transition live in [AlexaConnectionService] (constitution Principle II): this page renders
+/// `flow` and calls service methods, it never assigns `flow.value`.
+///
+/// There is no in-app launch of Alexa: the user enables the "Food Manager" skill themselves in the
+/// Alexa app, then taps the check-connection action here. It maps the [ConnectFlowState]s onto
+/// three screens: instructions (`idle`), working (`confirming`), and success (`succeeded`). Reaching
+/// `failed` isn't rendered inline — it pushes [AlexaTroubleshootingPage], which offers its own retry.
 class AlexaConnectFlowPage extends StatefulWidget {
   const AlexaConnectFlowPage({
     required this.connectionService,
     required this.analytics,
-    this.entryPoint = ConnectEntryPoint.list,
-    this.originatingListId,
-    this.originatingListName,
     super.key,
   });
 
   final AlexaConnectionService connectionService;
   final AnalyticsService analytics;
-  final ConnectEntryPoint entryPoint;
-  final String? originatingListId;
-  final String? originatingListName;
 
   @override
   State<AlexaConnectFlowPage> createState() => _AlexaConnectFlowPageState();
 }
 
 class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
+  bool _troubleshootingShown = false;
+
   @override
   void initState() {
     super.initState();
-    widget.connectionService.connectFlowVisible = true;
+    widget.connectionService.flow.addListener(_onFlowChanged);
   }
 
   @override
   void dispose() {
-    widget.connectionService.connectFlowVisible = false;
+    widget.connectionService.flow.removeListener(_onFlowChanged);
     super.dispose();
+  }
+
+  /// Pushes the troubleshooting page at most once per page instance: a retry from that page calls
+  /// [AlexaConnectionService.confirmLink] on this same service, which cycles back through
+  /// `confirming`/`failed` while the troubleshooting page is already on top — this listener is
+  /// still attached (the page is merely covered, not disposed) and must not push a second copy.
+  void _onFlowChanged() {
+    final ConnectFlowState state = widget.connectionService.flow.value.state;
+    if (state == ConnectFlowState.failed && !_troubleshootingShown) {
+      _troubleshootingShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => AlexaTroubleshootingPage(
+              connectionService: widget.connectionService,
+              analytics: widget.analytics,
+            ),
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -58,15 +73,12 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         valueListenable: widget.connectionService.flow,
         builder: (BuildContext context, ConnectFlowStatus status, _) {
           return switch (status.state) {
-            ConnectFlowState.succeeded => _success(),
-            ConnectFlowState.starting ||
-            ConnectFlowState.awaitingReturn ||
-            ConnectFlowState.confirming =>
-              _inProgress(),
-            ConnectFlowState.failed || ConnectFlowState.abandoned => _didntFinish(),
-            ConnectFlowState.needsReconciliation =>
-              AlexaReconciliationCard(connectionService: widget.connectionService),
-            ConnectFlowState.idle => _intro(),
+            // `failed` renders the same instructions as `idle`: the troubleshooting page is pushed
+            // on top a moment later (see _onFlowChanged), but if the user backs out of it without
+            // succeeding, this page must still show something to retry from — not a blank screen.
+            ConnectFlowState.idle || ConnectFlowState.failed => _instructions(),
+            ConnectFlowState.confirming => _working('Checking your connection…'),
+            ConnectFlowState.succeeded => _success(context),
           };
         },
       ),
@@ -78,43 +90,45 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 
-  Widget _intro() => _pad(<Widget>[
+  Widget _instructions() => _pad(<Widget>[
         const Text('Connect Food Manager to Alexa',
             style: TextStyle(color: AppColors.textPrimary, fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
         const Text(
-          'You will be taken to the Alexa app to enable the skill and sign in with Google. '
-          'When you come back, this list becomes your Alexa voice list.',
+          'In the Alexa app, search Skills for "Food Manager", enable it, and sign in with the '
+          "same Google account you use here. Once you've enabled the skill, tap below to check "
+          'the connection.'
+          '\n\n'
+          'When it works, this list becomes your Alexa voice list.',
           style: TextStyle(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 24),
         FilledButton(
-          key: const Key('connect-flow-continue'),
-          onPressed: _startConnect,
-          child: const Text('Continue'),
+          key: const Key('connect-flow-confirm'),
+          onPressed: () => widget.connectionService.confirmLink(),
+          child: const Text('Check connection'),
         ),
       ]);
 
-  Widget _inProgress() => _pad(<Widget>[
+  Widget _working(String label) => _pad(<Widget>[
         const SizedBox(height: 40),
         const Center(child: CircularProgressIndicator()),
         const SizedBox(height: 24),
         Semantics(
           liveRegion: true,
-          child: const Text('Finishing in the Alexa app…',
-              textAlign: TextAlign.center, style: TextStyle(color: AppColors.textSecondary)),
+          child: Text(label, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary)),
         ),
       ]);
 
-  Widget _success() => _pad(<Widget>[
+  Widget _success(BuildContext context) => _pad(<Widget>[
         const Icon(Icons.check_circle, color: AppColors.primary, size: 48),
         const SizedBox(height: 16),
         const Text('Connected', style: TextStyle(color: AppColors.textPrimary, fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         Text(
           widget.connectionService.lastDesignationSkipped == 'not_owner'
-              ? "You're connected, but this list wasn't set as your Alexa voice list because you don't own it. "
-                  'Choose a list you own in Settings.'
+              ? "You're connected, but this list wasn't set as your Alexa voice list because you "
+                  "don't own it. Choose a list you own in Settings."
               : widget.connectionService.status.value?.designatedListName != null
                   ? 'Alexa is now using "${widget.connectionService.status.value!.designatedListName}".'
                   : "You're connected. Choose which list Alexa should use.",
@@ -127,54 +141,4 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
           child: const Text('Done'),
         ),
       ]);
-
-  Widget _didntFinish() => _pad(<Widget>[
-        const Icon(Icons.info_outline, color: AppColors.textMuted, size: 44),
-        const SizedBox(height: 16),
-        const Text("You didn't finish connecting",
-            style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        const Text(
-          'Nothing was connected or changed. You can try again, or see some tips for connecting.',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-        const SizedBox(height: 24),
-        FilledButton(key: const Key('connect-flow-retry'), onPressed: _startConnect, child: const Text('Try again')),
-        const SizedBox(height: 8),
-        TextButton(
-          key: const Key('connect-flow-help'),
-          onPressed: _openHelp,
-          child: const Text('Get help connecting'),
-        ),
-      ]);
-
-  Future<void> _startConnect() async {
-    await widget.analytics.connectIntroContinued();
-    // startConnect never throws and never dead-ends: any failure registering or launching the
-    // attempt lands the service in `failed`, which this page already renders with Retry/Help.
-    final LaunchOutcome outcome = await widget.connectionService.startConnect(
-      entryPoint: widget.entryPoint,
-      originatingListId: widget.originatingListId,
-      originatingListName: widget.originatingListName,
-    );
-    if (outcome == LaunchOutcome.launched || !mounted) return;
-    // The primary hand-off couldn't start (FR-017/FR-018) — enter the hidden fallback wizard,
-    // never a dead end (SC-004).
-    final Object? result = await Navigator.of(context).push<Object?>(
-      MaterialPageRoute<Object?>(
-        builder: (_) => AlexaFallbackWizardPage(
-          connectionService: widget.connectionService,
-          entryPoint: widget.entryPoint,
-        ),
-      ),
-    );
-    // Backed out of the fallback wizard without connecting. The service decides what that means —
-    // `abandonFlow` is a no-op if a confirmation landed while the wizard was closing, so this can
-    // never paint "didn't finish" over a success.
-    if (result != true) await widget.connectionService.abandonFlow();
-  }
-
-  Future<void> _openHelp() => Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
-      );
 }

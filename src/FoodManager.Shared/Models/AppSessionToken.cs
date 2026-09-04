@@ -15,6 +15,13 @@ public class AppSessionToken
     [Indexed]
     public Guid UserAccountId { get; set; }
 
+    /// <summary>The issuing device's local <c>deviceId</c>, when the caller supplied one. Lets
+    /// <see cref="FoodManager.Api.Services.IAppSessionTokenRepository.IssueAsync"/> revoke a
+    /// device's own prior token before minting a new one, so repeated polling from the same
+    /// device (e.g. "Check connection" tapped more than once) doesn't accumulate orphaned,
+    /// non-expiring live tokens. Null when the caller didn't supply a deviceId.</summary>
+    public string? DeviceId { get; set; }
+
     /// <summary>SHA-256 (hex) of the 256-bit opaque bearer token.</summary>
     [Indexed(Unique = true)]
     public string TokenHash { get; set; } = string.Empty;

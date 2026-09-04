@@ -15,9 +15,16 @@ public class SqliteAppSessionTokenRepository : IAppSessionTokenRepository
         _db = new SQLiteAsyncConnection(dbPath);
     }
 
-    public async Task<string> IssueAsync(Guid userAccountId)
+    public async Task<string> IssueAsync(Guid userAccountId, string? deviceId = null)
     {
         await EnsureInitialisedAsync();
+
+        if (!string.IsNullOrEmpty(deviceId))
+        {
+            await _db.ExecuteAsync(
+                "UPDATE AppSessionToken SET RevokedAt = ? WHERE UserAccountId = ? AND DeviceId = ? AND RevokedAt IS NULL",
+                DateTimeOffset.UtcNow, userAccountId, deviceId);
+        }
 
         var rawToken = GenerateToken();
         var now = DateTimeOffset.UtcNow;
@@ -25,6 +32,7 @@ public class SqliteAppSessionTokenRepository : IAppSessionTokenRepository
         {
             Id = Guid.NewGuid(),
             UserAccountId = userAccountId,
+            DeviceId = deviceId,
             TokenHash = Hash(rawToken),
             CreatedAt = now,
             LastSeenAt = now,

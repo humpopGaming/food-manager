@@ -25,17 +25,6 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Alexa App-to-App account-linking redirect (spec 012, contracts/app-to-app-linking.md).
-                 autoVerify against FoodManager.Api's /.well-known/assetlinks.json; on an unverified
-                 (debug) build the browser landing page + resume-poll pick the link up instead. -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https"
-                      android:host="app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net"
-                      android:path="/alexa/linked" />
-            </intent-filter>
         </activity>
         <!-- GA4 privacy posture (spec 012, contracts/analytics-events.md): no advertising id,
              no ad-personalisation signals. -->
@@ -56,15 +45,6 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
-        </intent>
-        <!-- Android 11+ package visibility (spec 012, PART 2 blocker). Without this, url_launcher's
-             resolution of an https:// VIEW intent fails for EVERY target — the Alexa app-to-app
-             authorize URL and the skill-store deep link included — so the primary connect path was
-             unreachable on any release build and every user was forced into the fallback wizard.
-             https://developer.android.com/training/package-visibility -->
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="https" />
         </intent>
     </queries>
 </manifest>
