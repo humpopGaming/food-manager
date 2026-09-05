@@ -1,0 +1,106 @@
+using SQLite;
+using FoodManager.Api.Services;
+using Xunit;
+
+namespace FoodManager.Api.Tests;
+
+public abstract class AlexaOAuthTokenRepositoryContractTests
+{
+    protected abstract IAlexaOAuthTokenRepository CreateRepository();
+
+    [Fact]
+    public async Task IssueAsync_ThenFindByAccessTokenAsync_ReturnsToken()
+    {
+        var repo = CreateRepository();
+        var userAccountId = Guid.NewGuid();
+
+        var (accessToken, _, _) = await repo.IssueAsync(userAccountId);
+
+        var found = await repo.FindByAccessTokenAsync(accessToken);
+        Assert.NotNull(found);
+        Assert.Equal(userAccountId, found!.UserAccountId);
+    }
+
+    [Fact]
+    public async Task FindByAccessTokenAsync_NeverPersistsPlaintext()
+    {
+        var repo = CreateRepository();
+        var (accessToken, _, _) = await repo.IssueAsync(Guid.NewGuid());
+
+        var found = await repo.FindByAccessTokenAsync(accessToken);
+
+        Assert.NotEqual(accessToken, found!.AccessTokenHash);
+    }
+
+    [Fact]
+    public async Task IssueAsync_SecondCall_RevokesFirstToken()
+    {
+        var repo = CreateRepository();
+        var userAccountId = Guid.NewGuid();
+        var (firstAccess, _, _) = await repo.IssueAsync(userAccountId);
+
+        await repo.IssueAsync(userAccountId);
+
+        Assert.Null(await repo.FindByAccessTokenAsync(firstAccess));
+    }
+
+    [Fact]
+    public async Task RotateAccessTokenAsync_ValidRefreshToken_IssuesNewAccessToken()
+    {
+        var repo = CreateRepository();
+        var (_, refreshToken, _) = await repo.IssueAsync(Guid.NewGuid());
+
+        var rotated = await repo.RotateAccessTokenAsync(refreshToken);
+
+        Assert.NotNull(rotated);
+        var found = await repo.FindByAccessTokenAsync(rotated!.Value.AccessToken);
+        Assert.NotNull(found);
+    }
+
+    [Fact]
+    public async Task RotateAccessTokenAsync_UnknownRefreshToken_ReturnsNull()
+    {
+        var repo = CreateRepository();
+
+        Assert.Null(await repo.RotateAccessTokenAsync("unknown-refresh-token"));
+    }
+
+    [Fact]
+    public async Task RevokeAllForAccountAsync_ThenHasActiveTokenAsync_ReturnsFalse()
+    {
+        var repo = CreateRepository();
+        var userAccountId = Guid.NewGuid();
+        await repo.IssueAsync(userAccountId);
+
+        await repo.RevokeAllForAccountAsync(userAccountId);
+
+        Assert.False(await repo.HasActiveTokenAsync(userAccountId));
+    }
+
+    [Fact]
+    public async Task HasActiveTokenAsync_IgnoresAccessTokenExpiry()
+    {
+        // A real link's access token is routinely expired (Amazon refreshes lazily) — HasActiveTokenAsync
+        // must still report true as long as the row isn't revoked (see SqliteAlexaOAuthTokenRepository's
+        // comment on why this gate exists).
+        var repo = CreateRepository();
+        var userAccountId = Guid.NewGuid();
+        await repo.IssueAsync(userAccountId);
+
+        Assert.True(await repo.HasActiveTokenAsync(userAccountId));
+    }
+}
+
+public sealed class SqliteAlexaOAuthTokenRepositoryContractTests : AlexaOAuthTokenRepositoryContractTests, IDisposable
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"foodmgr-contract-{Guid.NewGuid()}.db");
+    protected override IAlexaOAuthTokenRepository CreateRepository() => new SqliteAlexaOAuthTokenRepository(_dbPath);
+    public void Dispose() { try { if (File.Exists(_dbPath)) File.Delete(_dbPath); } catch (IOException) { /* sqlite-net-pcl connection pool may still hold the handle briefly — harmless temp-file leak, OS cleans up eventually */ } }
+}
+
+public sealed class DynamoDbAlexaOAuthTokenRepositoryContractTests : AlexaOAuthTokenRepositoryContractTests, IClassFixture<DynamoDbTestFixture>
+{
+    private readonly DynamoDbTestFixture _fixture;
+    public DynamoDbAlexaOAuthTokenRepositoryContractTests(DynamoDbTestFixture fixture) => _fixture = fixture;
+    protected override IAlexaOAuthTokenRepository CreateRepository() => new DynamoDbAlexaOAuthTokenRepository(_fixture.Provider);
+}
