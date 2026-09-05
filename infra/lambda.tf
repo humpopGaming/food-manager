@@ -1,0 +1,116 @@
+# Lambda function definitions (design doc §4). Code is deployed separately (dotnet lambda
+# package + update-function-code, see quickstart.md) — these resources own the function
+# shell/config/alias, not the deployment package itself, matching how a `filename`/
+# `s3_key` placeholder is expected to be replaced by the actual deploy step.
+
+locals {
+  region_label = replace(var.aws_region, "-", "")
+}
+
+resource "aws_lambda_function" "api" {
+  function_name = "lambda-foodmgr-api-${var.env}-${local.region_label}"
+  role          = aws_iam_role.lambda_execution.arn
+  handler       = "FoodManager.Api::FoodManager.Api.LambdaEntryPoint::FunctionHandlerAsync"
+  runtime       = "provided.al2023" # AWS has no managed "dotnet10" runtime yet (validated via terraform validate against the aws provider's schema) — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
+  timeout       = 29                # API Gateway HTTP API's fixed integration timeout ceiling (research.md)
+  memory_size   = 512
+  publish       = true # required for the CodeDeploy alias/canary shift in monitoring.tf
+
+  # Placeholder — real deploys overwrite this via `aws lambda update-function-code`
+  # (quickstart.md); Terraform only owns the function's existence/config, not its code,
+  # so `terraform apply` never clobbers a real deployment's code with an empty stub.
+  filename         = "${path.module}/placeholder.zip"
+  source_code_hash = filebase64sha256("${path.module}/placeholder.zip")
+
+  environment {
+    variables = {
+      DYNAMODB_TABLE_NAME = aws_dynamodb_table.core.name
+      Storage__Backend    = "DynamoDb"
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [filename, source_code_hash] # code lifecycle owned by the deploy pipeline, not Terraform
+  }
+}
+
+resource "aws_lambda_alias" "api_live" {
+  name             = "live"
+  function_name    = aws_lambda_function.api.function_name
+  function_version = aws_lambda_function.api.version
+
+  lifecycle {
+    ignore_changes = [function_version] # CodeDeploy shifts this during a canary rollout
+  }
+}
+
+resource "aws_lambda_function" "alexa" {
+  function_name = "lambda-foodmgr-alexa-${var.env}-${local.region_label}"
+  role          = aws_iam_role.lambda_execution.arn
+  handler       = "FoodManager.AlexaLambda::FoodManager.AlexaLambda.Function::FunctionHandler"
+  runtime       = "provided.al2023" # AWS has no managed "dotnet10" runtime yet (validated via terraform validate against the aws provider's schema) — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
+  timeout       = 7                 # well under Alexa's 8s hard deadline — this is the thin, fast-cold-start path
+  memory_size   = 256
+  publish       = true
+
+  filename         = "${path.module}/placeholder.zip"
+  source_code_hash = filebase64sha256("${path.module}/placeholder.zip")
+
+  environment {
+    variables = {
+      DYNAMODB_TABLE_NAME = aws_dynamodb_table.core.name
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [filename, source_code_hash]
+  }
+}
+
+# Alexa grants this function invoke permission scoped to the specific skill id — the
+# mechanism that makes Alexa's own signature/timestamp validation unnecessary for a
+# direct Lambda-ARN endpoint (design doc §4). Replace <alexa-skill-id> before applying.
+resource "aws_lambda_permission" "alexa_invoke" {
+  statement_id       = "AllowAlexaSkillInvoke"
+  action             = "lambda:InvokeFunction"
+  function_name      = aws_lambda_function.alexa.function_name
+  principal          = "alexa-appkit.amazon.com"
+  event_source_token = "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4" # confirmed via `ask smapi get-skill-manifest` during the eng review — already public in deploy-alexa-lambda.ps1's default param, not a secret
+}
+
+resource "aws_apigatewayv2_api" "http_api" {
+  name          = "apigw-foodmgr-${var.env}-${local.region_label}"
+  protocol_type = "HTTP"
+}
+
+resource "aws_apigatewayv2_integration" "api_lambda" {
+  api_id                 = aws_apigatewayv2_api.http_api.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_alias.api_live.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "default" {
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "$default"
+  target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
+}
+
+resource "aws_apigatewayv2_stage" "default" {
+  api_id      = aws_apigatewayv2_api.http_api.id
+  name        = "$default"
+  auto_deploy = true
+}
+
+resource "aws_lambda_permission" "apigw_invoke" {
+  statement_id  = "AllowAPIGatewayInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_alias.api_live.function_name
+  qualifier     = aws_lambda_alias.api_live.name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.http_api.execution_arn}/*/*"
+}
+
+output "api_gateway_url" {
+  value = aws_apigatewayv2_stage.default.invoke_url
+}
