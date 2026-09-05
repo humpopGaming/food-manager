@@ -3,6 +3,7 @@
     <Project Path="src/FoodManager.Api/FoodManager.Api.csproj" />
     <Project Path="src/FoodManager.Shared/FoodManager.Shared.csproj" />
     <Project Path="src/FoodManager.AlexaLambda/FoodManager.AlexaLambda.csproj" />
+    <Project Path="src/FoodManager.SmokeTest/FoodManager.SmokeTest.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj" />

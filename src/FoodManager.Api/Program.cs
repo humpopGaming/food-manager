@@ -215,6 +215,12 @@ if (File.Exists(assetLinksPath))
 {
     app.MapGet("/.well-known/assetlinks.json", () => Results.File(assetLinksPath, "application/json"));
 }
+// Post-deploy smoke test target (spec 013, design doc §9) — the capability that doesn't
+// exist today. No auth, no dependencies: a 200 here only proves the Lambda/API Gateway
+// wiring itself is alive, not that DynamoDB is reachable (the smoke Lambda's household
+// read against a dedicated synthetic household covers that separately).
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ShoppingHub>("/hubs/shopping");
