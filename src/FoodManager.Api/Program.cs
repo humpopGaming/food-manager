@@ -4,6 +4,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// AWS Lambda hosting (spec 013 migration) — a no-op everywhter except inside the actual Lambda
+// runtime (detected via the AWS_LAMBDA_FUNCTION_NAME env var Lambda sets automatically), where it
+// swaps Kestrel's own request pipeline for one fed by API Gateway HTTP API events instead. This is
+// the AWS-documented pattern for minimal-hosting-model apps: the SAME Program.cs runs unchanged
+// under `dotnet run`/Kestrel locally and under API Gateway/Lambda in production — no separate
+// Startup class or duplicated service registration (design doc §4 "[Layer 1]").
+builder.Services.AddAWSLambdaHosting(Microsoft.Extensions.DependencyInjection.LambdaEventSource.HttpApi);
+
 // Explicit URLs only for local dev (no launchSettings.json in this project) — https uses
 // the local ASP.NET Core dev cert (`dotnet dev-certs https --trust`), picked up automatically
 // by Kestrel since no certificate is configured explicitly. In Production (Azure App Service),

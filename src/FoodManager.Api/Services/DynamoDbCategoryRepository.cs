@@ -59,8 +59,9 @@ public class DynamoDbCategoryRepository : ICategoryRepository
 
     /// <summary>Writes one category — not part of <see cref="ICategoryRepository"/> (which is
     /// read-only), but needed by <see cref="DynamoDbHouseholdShoppingDataFactory.SeedAsync"/> to
-    /// actually create the rows this repository reads. Internal to this project.</summary>
-    internal async Task PutAsync(Category category)
+    /// actually create the rows this repository reads (and by contract tests, which seed data
+    /// through this same write path — see CategoryRepositoryContractTests).</summary>
+    public async Task PutAsync(Category category)
     {
         await _db.PutItemAsync(new PutItemRequest
         {

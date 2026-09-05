@@ -7,6 +7,17 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    # DynamoDB Local backs the DynamoDb*RepositoryContractTests (spec 013) — a real DynamoDB API
+    # surface, not a hand-rolled mock, so the contract tests actually prove conditional-write/
+    # transaction semantics rather than a mock's own behavior. No AWS credentials needed; the SDK
+    # client points at this container via DYNAMODB_LOCAL_URL.
+    services:
+      dynamodb-local:
+        image: amazon/dynamodb-local:latest
+        ports:
+          - 8000:8000
+    env:
+      DYNAMODB_LOCAL_URL: http://localhost:8000
     steps:
       - uses: actions/checkout@v7
 

@@ -10,7 +10,7 @@
 
   <ItemGroup>
     <PackageReference Include="Alexa.NET" Version="1.18.1" />
-    <PackageReference Include="Amazon.Lambda.AspNetCoreServer" Version="10.2.1" />
+    <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" Version="2.2.1" />
     <PackageReference Include="Amazon.Lambda.Serialization.SystemTextJson" Version="3.0.1" />
     <PackageReference Include="AWSSDK.DynamoDBv2" Version="4.0.103.6" />
     <PackageReference Include="Google.Apis.Auth" Version="1.75.0" />
