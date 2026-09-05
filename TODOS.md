@@ -18,6 +18,17 @@ removed in commit `45f78f5` and isn't referenced by any current build target.
 unrelated to it.
 **Trigger:** Any time — safe standalone deletion, keep out of the migration PR diff.
 
+## Delete orphaned ICorrectionService/SqliteCorrectionService/CategoryCorrection
+**What:** Remove `FoodManager.Shared`'s `ICorrectionService`, `SqliteCorrectionService`,
+and the `CategoryCorrection` model — verified during the AWS migration's data-model
+design that `FoodManager.Api` never registers or calls any of these (only a comment in
+`SqliteHouseholdRepository.cs` cites it as a pattern precedent). Real corrections data
+lives entirely in the Flutter client's own JSON store.
+**Why:** Dead code on the server, parallel to `ConnectAttempt` — noticed while scoping
+which entities actually need DynamoDB migration.
+**Trigger:** Any time — safe standalone deletion, keep out of the migration PR diff.
+**Source:** specs/013-aws-infra-migration/data-model.md.
+
 ## Re-evaluate Lambda provisioned concurrency
 **What:** If the CloudWatch cold-start metric (added per architecture issue 1 of the
 AWS redesign) shows the ASP.NET-Core-hosted Lambda's cold starts are actually causing
