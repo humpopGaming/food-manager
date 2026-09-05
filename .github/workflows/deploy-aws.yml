@@ -1,0 +1,85 @@
+name: Deploy to AWS
+
+# Manual trigger only — this is the cutover pipeline (spec 013 tasks.md T8/T48/T50).
+# Requires the AWS OIDC role from infra/iam.tf to already be applied, and the maintainer's
+# explicit go-ahead before the first real run (production data migration + Azure decommission
+# are separate, even-more-gated steps — this workflow only builds and deploys code).
+on:
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write   # required for OIDC — no long-lived AWS credentials in this repo (FR-011)
+  contents: read
+
+env:
+  AWS_REGION: eu-west-1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore FoodManager.slnx
+
+      - name: Test (full suite must pass before any deploy)
+        run: dotnet test tests/FoodManager.Api.Tests -c Release
+
+      - name: Install Amazon.Lambda.Tools
+        run: dotnet tool install -g Amazon.Lambda.Tools
+
+      - name: Package FoodManager.Api Lambda
+        run: dotnet lambda package -pl src/FoodManager.Api -c Release -o api.zip
+
+      - name: Package FoodManager.AlexaLambda
+        run: dotnet lambda package -pl src/FoodManager.AlexaLambda -c Release -o alexa.zip
+
+      - name: Package FoodManager.SmokeTest
+        run: dotnet lambda package -pl src/FoodManager.SmokeTest -c Release -o smoke.zip
+
+      # OIDC federation (infra/iam.tf's aws_iam_openid_connect_provider) — replace <account-id>
+      # once the Terraform in infra/ has actually been applied and the real role ARN is known.
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::<account-id>:role/role-foodmgr-deploy-prod
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy FoodManager.Api (new version, not yet live)
+        run: |
+          aws lambda update-function-code \
+            --function-name lambda-foodmgr-api-prod-euw1 \
+            --zip-file fileb://api.zip \
+            --publish
+
+      - name: Deploy FoodManager.AlexaLambda
+        run: |
+          aws lambda update-function-code \
+            --function-name lambda-foodmgr-alexa-prod-euw1 \
+            --zip-file fileb://alexa.zip \
+            --publish
+
+      - name: Deploy FoodManager.SmokeTest
+        run: |
+          aws lambda update-function-code \
+            --function-name lambda-foodmgr-smoke-prod-euw1 \
+            --zip-file fileb://smoke.zip \
+            --publish
+
+      # The actual canary/linear traffic shift onto the new FoodManager.Api version, gated by
+      # infra/monitoring.tf's api_error_rate alarm, is a CodeDeploy deployment — trigger it here
+      # once infra/ has been applied and the CodeDeploy application/deployment group exist:
+      #
+      #   aws deploy create-deployment \
+      #     --application-name foodmgr-api-prod \
+      #     --deployment-group-name foodmgr-api-prod \
+      #     --revision '{"revisionType":"AppSpecContent","appSpecContent":{"content":"..."}}'
+      #
+      # Left as a documented next step rather than a guessed AppSpec — the exact revision
+      # content depends on the alias/version values Terraform actually produces on first apply.

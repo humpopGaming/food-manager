@@ -22,12 +22,13 @@ Start with the minimum viable implementation; No premature abstractions or over-
 ## Technology Stack
 
 - **Client**: Flutter (Dart SDK ^3.3.0), Android-only for v1
-- **Server**: ASP.NET Core (.NET 10), `FoodManager.Api` — voice-assistant integrations (Alexa, Google) + SignalR (`ShoppingHub`); not a general backend for the local-only flow
+- **Server**: ASP.NET Core (.NET 10), `FoodManager.Api` — voice-assistant integrations (Alexa, Google) + SignalR (`ShoppingHub`, currently unused); not a general backend for the local-only flow. Hosted on AWS Lambda behind API Gateway HTTP API (spec 013 — migrated from Azure App Service), via `Amazon.Lambda.AspNetCoreServer.Hosting`'s `AddAWSLambdaHosting` — the same `Program.cs` runs unchanged under Kestrel locally and under Lambda in production. The Alexa skill's voice path is served by a separate, thin `FoodManager.AlexaLambda` project (direct Lambda-ARN endpoint, no ASP.NET Core host) to protect Alexa's 8-second response timeout.
 - **Shared .NET domain code**: `FoodManager.Shared` (models + services), currently consumed only by `FoodManager.Api` — the Flutter client independently reimplements the same domain in Dart rather than sharing code across the language boundary
 - **Client storage**: JSON files (shopping list, categories, corrections) via `path_provider`
-- **Server storage**: JSON files (`IShoppingListRepository`/`ICategoryRepository`); SQLite (`sqlite-net-pcl`) for `CategoryCorrection` in `FoodManager.Shared`
+- **Server storage**: DynamoDB (spec 013 — single table `ddb-foodmgr-core-*`, key schema in `specs/013-aws-infra-migration/data-model.md`), replacing the pre-migration JSON files + SQLite (`sqlite-net-pcl`) stack. `ICorrectionService`/`SqliteCorrectionService`/`CategoryCorrection` in `FoodManager.Shared` were found to be dead server-side code during the migration (never registered/called by `FoodManager.Api`) and are tracked in `TODOS.md` for deletion, not migrated.
+- **Infrastructure**: Terraform (`infra/`) — DynamoDB, both Lambda functions, API Gateway, IAM, CloudWatch, SNS, EventBridge, Secrets Manager. See `NAMING.md` for the AWS/Azure resource-naming convention.
 - **On-device AI**: ONNX Runtime sentence-embedding model (`assets/model/model.onnx`), loaded via the `onnxruntime` package
-- **Testing**: `flutter_test` (Flutter) + xUnit (.NET)
+- **Testing**: `flutter_test` (Flutter) + xUnit (.NET), including interface-level contract tests (`tests/FoodManager.Api.Tests/*ContractTests.cs`) run against both the pre-migration and DynamoDB repository implementations, backed by DynamoDB Local in CI
 
 ## Development Workflow
 
@@ -43,4 +44,6 @@ This constitution supersedes all other practices and decisions; Amendments requi
 
 **Amendment note (2026-08-31)**: v2.1.0 narrows Principle IV. The principle's guarantee is now expressed explicitly in terms of *user data* (lists, categories, items, corrections) rather than *any network call*, and a carve-out is added for anonymous, consent-toggleable product analytics that carries no user data or personal identifier. This is a MINOR bump: the principle is materially widened to permit the Alexa Connect Experience feature's Firebase Analytics (spec 012, research.md §11), not redefined — user data protections are unchanged and, if anything, stated more precisely (items are now named alongside lists/categories/corrections).
 
-**Version**: 2.1.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-08-31
+**Amendment note (2026-09-05)**: v2.2.0 updates the Technology Stack section to describe `FoodManager.Api`'s AWS hosting (Lambda + API Gateway + DynamoDB, spec 013) in place of Azure App Service + JSON/SQLite. MINOR bump: no principle changed — the migration was explicitly designed to preserve every existing capability (spec 013 FR-001) and was verified via interface-level contract tests proving behavioral parity between the old and new storage implementations; only the factual description of where the stack runs needed correcting.
+
+**Version**: 2.2.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-09-05
