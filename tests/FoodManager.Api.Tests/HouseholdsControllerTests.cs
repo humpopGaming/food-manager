@@ -185,7 +185,7 @@ public class HouseholdsControllerTests
             RedeemedByDeviceId = deviceId,
             Label = "Alex's phone"
         };
-        _mockInvites.Setup(i => i.RedeemAsync("12345", deviceId))
+        _mockInvites.Setup(i => i.RedeemAndCreateMembershipAsync("12345", deviceId))
             .ReturnsAsync(new InviteRedemptionResult(InviteRedemptionOutcome.Success, invite));
         _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
             .ReturnsAsync(new Household { Id = householdId, Name = "Hardware Store", OwnerDeviceId = "owner-device" });
@@ -211,13 +211,15 @@ public class HouseholdsControllerTests
         Assert.Equal("Milk", body.Items[0].Name);
         Assert.Single(body.Categories);
 
-        _mockMemberships.Verify(m => m.CreateAsync(householdId, deviceId, "Alex's phone"), Times.Once);
+        // Membership creation is now internal to RedeemAndCreateMembershipAsync's atomic
+        // transaction (spec 013 data-model.md), not a separate controller-issued call — nothing
+        // to verify on _mockMemberships here.
     }
 
     [Fact]
     public async Task RedeemInvite_AlreadyRedeemedCode_ReturnsConflictWithReason()
     {
-        _mockInvites.Setup(i => i.RedeemAsync("11111", It.IsAny<string>()))
+        _mockInvites.Setup(i => i.RedeemAndCreateMembershipAsync("11111", It.IsAny<string>()))
             .ReturnsAsync(new InviteRedemptionResult(InviteRedemptionOutcome.AlreadyRedeemed, null));
 
         var result = await _controller.RedeemInvite("11111", new RedeemInviteRequest { DeviceId = "device-x" });
@@ -231,7 +233,7 @@ public class HouseholdsControllerTests
     [Fact]
     public async Task RedeemInvite_ExpiredCode_ReturnsConflictWithReason()
     {
-        _mockInvites.Setup(i => i.RedeemAsync("22222", It.IsAny<string>()))
+        _mockInvites.Setup(i => i.RedeemAndCreateMembershipAsync("22222", It.IsAny<string>()))
             .ReturnsAsync(new InviteRedemptionResult(InviteRedemptionOutcome.Expired, null));
 
         var result = await _controller.RedeemInvite("22222", new RedeemInviteRequest { DeviceId = "device-x" });
@@ -245,7 +247,7 @@ public class HouseholdsControllerTests
     [Fact]
     public async Task RedeemInvite_UnknownCode_ReturnsNotFound()
     {
-        _mockInvites.Setup(i => i.RedeemAsync("33333", It.IsAny<string>()))
+        _mockInvites.Setup(i => i.RedeemAndCreateMembershipAsync("33333", It.IsAny<string>()))
             .ReturnsAsync(new InviteRedemptionResult(InviteRedemptionOutcome.NotFound, null));
 
         var result = await _controller.RedeemInvite("33333", new RedeemInviteRequest { DeviceId = "device-x" });

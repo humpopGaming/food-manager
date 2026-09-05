@@ -75,6 +75,61 @@ public class SqliteInviteRepository : IInviteRepository
         return new InviteRedemptionResult(InviteRedemptionOutcome.Expired, current);
     }
 
+    /// <summary>Same atomicity guarantee as <see cref="DynamoDbInviteRepository"/>'s
+    /// TransactWriteItems version (spec 013 data-model.md), implemented here via a real SQLite
+    /// transaction spanning both the Invite update and the Membership insert — this ALSO fixes a
+    /// pre-existing gap in the current production system, where the controller called
+    /// <see cref="RedeemAsync"/> and <c>IMembershipRepository.CreateAsync</c> as two separate,
+    /// unrelated connections/transactions with no shared atomicity (verified while building the
+    /// AWS migration's contract tests — see specs/013-aws-infra-migration/data-model.md).</summary>
+    public async Task<InviteRedemptionResult> RedeemAndCreateMembershipAsync(string code, string deviceId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.CreateTableAsync<Membership>();
+
+        var now = DateTimeOffset.UtcNow;
+        InviteRedemptionResult? result = null;
+
+        await _db.RunInTransactionAsync(conn =>
+        {
+            var current = conn.Table<Invite>().Where(i => i.Code == code).OrderByDescending(i => i.CreatedAt).FirstOrDefault();
+            if (current is null)
+            {
+                result = new InviteRedemptionResult(InviteRedemptionOutcome.NotFound, null);
+                return;
+            }
+            if (current.RedeemedAt is not null)
+            {
+                result = new InviteRedemptionResult(InviteRedemptionOutcome.AlreadyRedeemed, current);
+                return;
+            }
+            if (current.ExpiresAt <= now)
+            {
+                result = new InviteRedemptionResult(InviteRedemptionOutcome.Expired, current);
+                return;
+            }
+
+            conn.Execute(
+                "UPDATE Invite SET RedeemedAt = ?, RedeemedByDeviceId = ? WHERE Code = ? AND RedeemedAt IS NULL",
+                now, deviceId, code);
+
+            conn.Insert(new Membership
+            {
+                Id = Guid.NewGuid(),
+                HouseholdId = current.HouseholdId,
+                DeviceId = deviceId,
+                Label = current.Label,
+                JoinedAt = now,
+            });
+
+            current.RedeemedAt = now;
+            current.RedeemedByDeviceId = deviceId;
+            result = new InviteRedemptionResult(InviteRedemptionOutcome.Success, current);
+        });
+
+        return result!;
+    }
+
     private async Task EnsureInitialisedAsync()
     {
         if (_initialised) return;

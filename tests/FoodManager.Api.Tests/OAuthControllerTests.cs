@@ -21,7 +21,6 @@ public class OAuthControllerTests
     private readonly Mock<IAuthorizationCodeRepository> _mockAuthorizationCodes;
     private readonly Mock<IAlexaOAuthTokenRepository> _mockAlexaTokens;
     private readonly Mock<IGoogleIdentityService> _mockGoogleIdentity;
-    private readonly Mock<IConnectAttemptRepository> _mockConnectAttempts;
     private readonly OAuthController _controller;
 
     public OAuthControllerTests()
@@ -30,10 +29,6 @@ public class OAuthControllerTests
         _mockAuthorizationCodes = new Mock<IAuthorizationCodeRepository>();
         _mockAlexaTokens = new Mock<IAlexaOAuthTokenRepository>();
         _mockGoogleIdentity = new Mock<IGoogleIdentityService>();
-        _mockConnectAttempts = new Mock<IConnectAttemptRepository>();
-        _mockConnectAttempts
-            .Setup(c => c.TryBindUserAccountAsync(It.IsAny<string>(), It.IsAny<Guid>()))
-            .ReturnsAsync(true);
 
         _controller = new OAuthController(
             _mockUserAccounts.Object,
@@ -44,8 +39,7 @@ public class OAuthControllerTests
             alexaClientSecret: AlexaClientSecret,
             googleClientId: GoogleClientId,
             serverBaseUrl: ServerBaseUrl,
-            logger: NullLogger<OAuthController>.Instance,
-            connectAttempts: _mockConnectAttempts.Object);
+            logger: NullLogger<OAuthController>.Instance);
 
         // Token() reads Request.Headers (Authorization) unconditionally to check for HTTP
         // Basic auth, so every test needs an HttpContext even when it doesn't use Basic auth.
@@ -112,7 +106,7 @@ public class OAuthControllerTests
         var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1" };
         _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
         var mintedCode = new AuthorizationCode { Code = "our-code", UserAccountId = account.Id, RedirectUri = AmazonRedirectUri };
-        _mockAuthorizationCodes.Setup(a => a.GenerateAsync(account.Id, AmazonRedirectUri, null, "amazon-state")).ReturnsAsync(mintedCode);
+        _mockAuthorizationCodes.Setup(a => a.GenerateAsync(account.Id, AmazonRedirectUri, null)).ReturnsAsync(mintedCode);
 
         var result = await _controller.GoogleCallback(code: "google-code", state: correlationId, error: null);
 
@@ -120,88 +114,6 @@ public class OAuthControllerTests
         Assert.StartsWith(AmazonRedirectUri, redirect.Url);
         Assert.Contains("code=our-code", redirect.Url);
         Assert.Contains("state=amazon-state", redirect.Url);
-    }
-
-    // ── spec 012: app nonce pass-through + ConnectAttempt binding ──────────────
-
-    [Fact]
-    public async Task GoogleCallback_RecordsAppNonceOnMintedCode()
-    {
-        var authorizeResult = Assert.IsType<RedirectResult>(_controller.Authorize(AlexaClientId, AmazonRedirectUri, "app-nonce-123"));
-        var correlationId = ExtractGoogleState(authorizeResult.Url);
-
-        _mockGoogleIdentity.Setup(g => g.ExchangeAuthorizationCodeAsync("google-code", $"{ServerBaseUrl}/oauth/google-callback"))
-            .ReturnsAsync(("google-id-token", "google-access-token", (string?)"google-refresh-token"));
-        _mockGoogleIdentity.Setup(g => g.ValidateIdTokenAsync("google-id-token"))
-            .ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
-        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1" };
-        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
-        _mockAuthorizationCodes
-            .Setup(a => a.GenerateAsync(account.Id, AmazonRedirectUri, null, "app-nonce-123"))
-            .ReturnsAsync(new AuthorizationCode { Code = "our-code", UserAccountId = account.Id, RedirectUri = AmazonRedirectUri, ConnectNonce = "app-nonce-123" });
-
-        await _controller.GoogleCallback(code: "google-code", state: correlationId, error: null);
-
-        _mockAuthorizationCodes.Verify(a => a.GenerateAsync(account.Id, AmazonRedirectUri, null, "app-nonce-123"), Times.Once);
-    }
-
-    [Fact]
-    public async Task Token_AuthorizationCodeGrant_BindsConnectAttemptForNonce()
-    {
-        var userAccountId = Guid.NewGuid();
-        _mockAuthorizationCodes.Setup(a => a.RedeemAsync("valid-code")).ReturnsAsync(
-            new AuthorizationCodeRedemptionResult(
-                AuthorizationCodeRedemptionOutcome.Success,
-                new AuthorizationCode { Code = "valid-code", UserAccountId = userAccountId, RedirectUri = AmazonRedirectUri, ConnectNonce = "app-nonce-123" }));
-        _mockAlexaTokens.Setup(t => t.IssueAsync(userAccountId))
-            .ReturnsAsync(("access-tok", "refresh-tok", DateTimeOffset.UtcNow.AddHours(1)));
-
-        var result = await _controller.Token(
-            grant_type: "authorization_code", code: "valid-code", redirect_uri: AmazonRedirectUri,
-            client_id: AlexaClientId, client_secret: AlexaClientSecret, refresh_token: null);
-
-        Assert.IsType<OkObjectResult>(result);
-        _mockConnectAttempts.Verify(c => c.TryBindUserAccountAsync("app-nonce-123", userAccountId), Times.Once);
-    }
-
-    [Fact]
-    public async Task Token_AuthorizationCodeGrant_ExpiredConnectAttempt_StillIssuesButDoesNotBind()
-    {
-        var userAccountId = Guid.NewGuid();
-        _mockConnectAttempts
-            .Setup(c => c.TryBindUserAccountAsync("expired-nonce", userAccountId))
-            .ReturnsAsync(false);
-        _mockAuthorizationCodes.Setup(a => a.RedeemAsync("valid-code")).ReturnsAsync(
-            new AuthorizationCodeRedemptionResult(
-                AuthorizationCodeRedemptionOutcome.Success,
-                new AuthorizationCode { Code = "valid-code", UserAccountId = userAccountId, RedirectUri = AmazonRedirectUri, ConnectNonce = "expired-nonce" }));
-        _mockAlexaTokens.Setup(t => t.IssueAsync(userAccountId))
-            .ReturnsAsync(("access-tok", "refresh-tok", DateTimeOffset.UtcNow.AddHours(1)));
-
-        var result = await _controller.Token(
-            grant_type: "authorization_code", code: "valid-code", redirect_uri: AmazonRedirectUri,
-            client_id: AlexaClientId, client_secret: AlexaClientSecret, refresh_token: null);
-
-        Assert.IsType<OkObjectResult>(result);
-        _mockConnectAttempts.Verify(c => c.TryBindUserAccountAsync("expired-nonce", userAccountId), Times.Once);
-    }
-
-    [Fact]
-    public async Task Token_AuthorizationCodeGrant_NoNonce_DoesNotTouchConnectAttempts()
-    {
-        var userAccountId = Guid.NewGuid();
-        _mockAuthorizationCodes.Setup(a => a.RedeemAsync("valid-code")).ReturnsAsync(
-            new AuthorizationCodeRedemptionResult(
-                AuthorizationCodeRedemptionOutcome.Success,
-                new AuthorizationCode { Code = "valid-code", UserAccountId = userAccountId, RedirectUri = AmazonRedirectUri }));
-        _mockAlexaTokens.Setup(t => t.IssueAsync(userAccountId))
-            .ReturnsAsync(("access-tok", "refresh-tok", DateTimeOffset.UtcNow.AddHours(1)));
-
-        await _controller.Token(
-            grant_type: "authorization_code", code: "valid-code", redirect_uri: AmazonRedirectUri,
-            client_id: AlexaClientId, client_secret: AlexaClientSecret, refresh_token: null);
-
-        _mockConnectAttempts.Verify(c => c.TryBindUserAccountAsync(It.IsAny<string>(), It.IsAny<Guid>()), Times.Never);
     }
 
     [Fact]
