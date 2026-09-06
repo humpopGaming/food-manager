@@ -32,9 +32,9 @@ $region = 'eu-west-1'
 Set-Location $repo
 $env:PATH = "$HOME\.dotnet\tools;$HOME\bin;$env:PATH"   # dotnet global tools + terraform
 
+# $CmdArgs is always ONE array — call as: Invoke-Native 'aws' @('s3','ls')
 function Invoke-Native {
-  # PS 5.1: native stdout -> strings, stderr -> ErrorRecords. Split by type so stdout stays clean.
-  param([string]$Exe, [Parameter(ValueFromRemainingArguments)][string[]]$CmdArgs)
+  param([string]$Exe, [string[]]$CmdArgs)
   $raw = & $Exe @CmdArgs 2>&1
   $code = $LASTEXITCODE
   $out = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
@@ -42,22 +42,22 @@ function Invoke-Native {
   [pscustomobject]@{ Ok = ($code -eq 0); Output = $out; Err = $err }
 }
 function Assert-Native {
-  param([string]$Exe, [Parameter(ValueFromRemainingArguments)][string[]]$CmdArgs)
-  $r = Invoke-Native $Exe @CmdArgs
+  param([string]$Exe, [string[]]$CmdArgs)
+  $r = Invoke-Native $Exe $CmdArgs
   if (-not $r.Ok) { throw "$Exe $($CmdArgs -join ' ')`n$($r.Err)`n$($r.Output)" }
   $r.Output
 }
 
 # ── artifacts bucket name (from terraform output) ──────────────────────────────
 Push-Location "$repo/infra"
-$bucket = (Assert-Native terraform output -raw lambda_artifacts_bucket).Trim()
+$bucket = (Assert-Native 'terraform' @('output', '-raw', 'lambda_artifacts_bucket')).Trim()
 Pop-Location
 Write-Host "==> staging bucket: $bucket"
 
 # ── tests ─────────────────────────────────────────────────────────────────────
 if (-not $SkipTests) {
   Write-Host "==> dotnet test"
-  Assert-Native dotnet test tests/FoodManager.Api.Tests -c Release --nologo | Out-Null
+  Assert-Native 'dotnet' @('test', 'tests/FoodManager.Api.Tests', '-c', 'Release', '--nologo') | Out-Null
 }
 
 # ── package ───────────────────────────────────────────────────────────────────
@@ -67,7 +67,7 @@ foreach ($p in @('FoodManager.Api', 'FoodManager.AlexaLambda', 'FoodManager.Smok
   $short = $p.ToLower().Replace('foodmanager.', '')
   $zip = "artifacts/$short.zip"
   Write-Host "==> package $p"
-  Assert-Native dotnet lambda package --project-location "src/$p" --output-package $zip | Out-Null
+  Assert-Native 'dotnet' @('lambda', 'package', '--project-location', "src/$p", '--output-package', $zip) | Out-Null
   $zips[$short] = $zip
 }
 
@@ -77,11 +77,12 @@ function Publish-Fn {
   param([string]$FnName, [string]$Zip)
   $key = "$Env/$stamp/" + [System.IO.Path]::GetFileName($Zip)
   Write-Host "==> upload $Zip -> s3://$bucket/$key"
-  Assert-Native aws s3 cp $Zip "s3://$bucket/$key" --region $region | Out-Null
+  Assert-Native 'aws' @('s3', 'cp', $Zip, "s3://$bucket/$key", '--region', $region) | Out-Null
   Write-Host "==> update-function-code $FnName"
-  $v = Assert-Native aws lambda update-function-code --function-name $FnName `
-    --s3-bucket $bucket --s3-key $key --publish --query Version --output text --region $region
-  Assert-Native aws lambda wait function-updated --function-name $FnName --region $region | Out-Null
+  $v = Assert-Native 'aws' @('lambda', 'update-function-code', '--function-name', $FnName,
+    '--s3-bucket', $bucket, '--s3-key', $key, '--publish',
+    '--query', 'Version', '--output', 'text', '--region', $region)
+  Assert-Native 'aws' @('lambda', 'wait', 'function-updated', '--function-name', $FnName, '--region', $region) | Out-Null
   return $v.Trim()
 }
 
@@ -93,31 +94,32 @@ $newVersion = Publish-Fn $apiFn $zips['api']
 Write-Host "==> $apiFn published version $newVersion"
 
 if ($Canary) {
-  $current = (Assert-Native aws lambda get-alias --function-name $apiFn --name live `
-      --query FunctionVersion --output text --region $region).Trim()
+  $current = (Assert-Native 'aws' @('lambda', 'get-alias', '--function-name', $apiFn, '--name', 'live',
+      '--query', 'FunctionVersion', '--output', 'text', '--region', $region)).Trim()
   $appspec = @{ version = 0.0; Resources = @(@{ myfn = @{ Type = 'AWS::Lambda::Function'
         Properties = @{ Name = $apiFn; Alias = 'live'; CurrentVersion = $current; TargetVersion = $newVersion }
       }
     })
   } | ConvertTo-Json -Depth 10 -Compress
   Write-Host "==> CodeDeploy canary $current -> $newVersion"
-  Assert-Native aws deploy create-deployment --region $region `
-    --application-name "foodmgr-api-$Env" --deployment-group-name "foodmgr-api-$Env" `
-    --revision "revisionType=AppSpecContent,appSpecContent={content='$appspec'}"
+  Assert-Native 'aws' @('deploy', 'create-deployment', '--region', $region,
+    '--application-name', "foodmgr-api-$Env", '--deployment-group-name', "foodmgr-api-$Env",
+    '--revision', "revisionType=AppSpecContent,appSpecContent={content='$appspec'}")
 }
 else {
   Write-Host "==> move alias 'live' -> version $newVersion"
-  Assert-Native aws lambda update-alias --function-name $apiFn --name live `
-    --function-version $newVersion --region $region | Out-Null
+  Assert-Native 'aws' @('lambda', 'update-alias', '--function-name', $apiFn, '--name', 'live',
+    '--function-version', $newVersion, '--region', $region) | Out-Null
 }
 
 # ── smoke check ───────────────────────────────────────────────────────────────
 Write-Host "==> smoke check (invoke lambda-foodmgr-smoke-$Env-euw1)"
-Assert-Native aws lambda invoke --function-name "lambda-foodmgr-smoke-$Env-euw1" `
-  --region $region --cli-binary-format raw-in-base64-out --payload '{}' artifacts/smoke-out.json | Out-Null
+Assert-Native 'aws' @('lambda', 'invoke', '--function-name', "lambda-foodmgr-smoke-$Env-euw1",
+  '--region', $region, '--cli-binary-format', 'raw-in-base64-out', '--payload', '{}',
+  'artifacts/smoke-out.json') | Out-Null
 $smoke = Get-Content artifacts/smoke-out.json -Raw
 Write-Host $smoke
 if ($smoke -match '"errorType"') {
-  Write-Warning "smoke test reported failure (expected until SYNTHETIC_HOUSEHOLD_ID + API_BASE_URL are set on the smoke lambda)"
+  Write-Warning "smoke lambda reported an error (may just be a missing SYNTHETIC_HOUSEHOLD_ID — check the message)"
 }
 Write-Host "==> done ($Env)"
