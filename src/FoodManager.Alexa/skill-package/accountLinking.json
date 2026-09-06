@@ -1,0 +1,12 @@
+{
+  "accountLinkingRequest": {
+    "type": "AUTH_CODE",
+    "authorizationUrl": "${API_BASE_URL}/oauth/authorize",
+    "accessTokenUrl": "${API_BASE_URL}/oauth/token",
+    "accessTokenScheme": "HTTP_BASIC",
+    "clientId": "${ALEXA_OAUTH_CLIENT_ID}",
+    "clientSecret": "${ALEXA_OAUTH_CLIENT_SECRET}",
+    "skipOnEnablement": false,
+    "scopes": []
+  }
+}
