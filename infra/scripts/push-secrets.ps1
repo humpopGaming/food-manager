@@ -4,13 +4,13 @@
 
 .DESCRIPTION
   Moves the real OAuth client secrets (Google + Alexa account-linking) from the live Azure
-  app into Secrets Manager. Run by the maintainer — these values must not pass through
+  app into Secrets Manager. Run by the maintainer - these values must not pass through
   Terraform state, CI, or an agent.
 
   The Terraform stack for <Env> must already be applied (the secret containers must exist).
 
 .PARAMETER Env
-  dev | prod. dev can reuse prod's OAuth clients (same Google/Alexa app) — that's fine for
+  dev | prod. dev can reuse prod's OAuth clients (same Google/Alexa app) - that's fine for
   testing; swap in dev-specific values later if you ever register separate clients.
 
 .EXAMPLE
@@ -44,7 +44,7 @@ $r = Invoke-Native az @('webapp', 'config', 'appsettings', 'list', '-g', $AzReso
 if (-not $r.Ok) { throw "az webapp config appsettings list failed:`n$($r.Err)`n$($r.Output)" }
 
 # az can prepend a first-run "Welcome to the cool new Azure CLI!" banner to stdout. The
-# `-o json` array output begins with a line that is exactly "[" — parse from there.
+# `-o json` array output begins with a line that is exactly "[" - parse from there.
 $lines = $r.Output -split "`r?`n"
 $start = 0
 for ($i = 0; $i -lt $lines.Count; $i++) {

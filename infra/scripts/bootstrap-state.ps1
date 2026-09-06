@@ -8,7 +8,7 @@
   Also registers the account-global GitHub Actions OIDC provider that both envs' deploy roles
   trust (infra/iam.tf reads it via a data source).
 
-  ONE-OFF. Never runs in the deploy pipeline. Idempotent — safe to re-run; skips what exists.
+  ONE-OFF. Never runs in the deploy pipeline. Idempotent - safe to re-run; skips what exists.
 
   Requires: AWS CLI authenticated with permission to create S3 buckets, DynamoDB tables, and
   an IAM OIDC provider. Works on PowerShell 5.1 and 7.
@@ -44,7 +44,7 @@ Write-Host "==> Region: $Region"
 $acct = (Assert-Aws sts get-caller-identity --query Account --output text).Trim()
 Write-Host "==> AWS account: $acct"
 
-# ── S3 state bucket ─────────────────────────────────────────────────────────────
+# -- S3 state bucket -------------------------------------------------------------
 if ((Invoke-Aws s3api head-bucket --bucket $Bucket).Ok) {
   Write-Host "==> S3 bucket $Bucket already exists - skipping"
 }
@@ -61,7 +61,7 @@ else {
   Write-Host "    versioning + AES256 encryption + public-access block enabled"
 }
 
-# ── DynamoDB lock table ────────────────────────────────────────────────────────
+# -- DynamoDB lock table --------------------------------------------------------
 if ((Invoke-Aws dynamodb describe-table --table-name $LockTable --region $Region).Ok) {
   Write-Host "==> DynamoDB lock table $LockTable already exists - skipping"
 }
@@ -74,7 +74,7 @@ else {
   Assert-Aws dynamodb wait table-exists --table-name $LockTable --region $Region | Out-Null
 }
 
-# ── GitHub Actions OIDC provider (account-global singleton) ─────────────────────
+# -- GitHub Actions OIDC provider (account-global singleton) ---------------------
 $oidcArn = "arn:aws:iam::${acct}:oidc-provider/token.actions.githubusercontent.com"
 if ((Invoke-Aws iam get-open-id-connect-provider --open-id-connect-provider-arn $oidcArn).Ok) {
   Write-Host "==> GitHub OIDC provider already exists - skipping"

@@ -32,7 +32,7 @@ $region = 'eu-west-1'
 Set-Location $repo
 $env:PATH = "$HOME\.dotnet\tools;$HOME\bin;$env:PATH"   # dotnet global tools + terraform
 
-# $CmdArgs is always ONE array — call as: Invoke-Native 'aws' @('s3','ls')
+# $CmdArgs is always ONE array - call as: Invoke-Native 'aws' @('s3','ls')
 function Invoke-Native {
   param([string]$Exe, [string[]]$CmdArgs)
   $raw = & $Exe @CmdArgs 2>&1
@@ -48,19 +48,19 @@ function Assert-Native {
   $r.Output
 }
 
-# ── artifacts bucket name (from terraform output) ──────────────────────────────
+# -- artifacts bucket name (from terraform output) ------------------------------
 Push-Location "$repo/infra"
 $bucket = (Assert-Native 'terraform' @('output', '-raw', 'lambda_artifacts_bucket')).Trim()
 Pop-Location
 Write-Host "==> staging bucket: $bucket"
 
-# ── tests ─────────────────────────────────────────────────────────────────────
+# -- tests ---------------------------------------------------------------------
 if (-not $SkipTests) {
   Write-Host "==> dotnet test"
   Assert-Native 'dotnet' @('test', 'tests/FoodManager.Api.Tests', '-c', 'Release', '--nologo') | Out-Null
 }
 
-# ── package ───────────────────────────────────────────────────────────────────
+# -- package -------------------------------------------------------------------
 New-Item -ItemType Directory -Path artifacts -Force | Out-Null
 $zips = @{}
 foreach ($p in @('FoodManager.Api', 'FoodManager.AlexaLambda', 'FoodManager.SmokeTest')) {
@@ -71,7 +71,7 @@ foreach ($p in @('FoodManager.Api', 'FoodManager.AlexaLambda', 'FoodManager.Smok
   $zips[$short] = $zip
 }
 
-# ── deploy: upload to S3 (zips are >50MB), then update-function-code ────────────
+# -- deploy: upload to S3 (zips are >50MB), then update-function-code ------------
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 function Publish-Fn {
   param([string]$FnName, [string]$Zip)
@@ -112,7 +112,7 @@ else {
     '--function-version', $newVersion, '--region', $region) | Out-Null
 }
 
-# ── smoke check ───────────────────────────────────────────────────────────────
+# -- smoke check ---------------------------------------------------------------
 Write-Host "==> smoke check (invoke lambda-foodmgr-smoke-$Env-euw1)"
 Assert-Native 'aws' @('lambda', 'invoke', '--function-name', "lambda-foodmgr-smoke-$Env-euw1",
   '--region', $region, '--cli-binary-format', 'raw-in-base64-out', '--payload', '{}',
@@ -120,6 +120,6 @@ Assert-Native 'aws' @('lambda', 'invoke', '--function-name', "lambda-foodmgr-smo
 $smoke = Get-Content artifacts/smoke-out.json -Raw
 Write-Host $smoke
 if ($smoke -match '"errorType"') {
-  Write-Warning "smoke lambda reported an error (may just be a missing SYNTHETIC_HOUSEHOLD_ID — check the message)"
+  Write-Warning "smoke lambda reported an error (may just be a missing SYNTHETIC_HOUSEHOLD_ID - check the message)"
 }
 Write-Host "==> done ($Env)"

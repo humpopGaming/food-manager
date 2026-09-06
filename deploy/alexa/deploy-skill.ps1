@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
   Deploy the source-controlled Alexa skill package (src/FoodManager.Alexa/skill-package)
-  to the dev or prod skill. Spec 013 — the skill config lives in git, not the console.
+  to the dev or prod skill. Spec 013 - the skill config lives in git, not the console.
 
 .DESCRIPTION
   Renders the ${...} placeholders in skill.json / accountLinking.json from environment-
   specific values + secrets, then pushes them via the ASK CLI (`ask smapi`). Idempotent.
 
   Secrets (ALEXA_OAUTH_CLIENT_ID / ALEXA_OAUTH_CLIENT_SECRET) are read from AWS Secrets
-  Manager (secret-foodmgr-alexa-oauth-<env>) unless already set as environment variables —
+  Manager (secret-foodmgr-alexa-oauth-<env>) unless already set as environment variables -
   they are never stored in the repo.
 
 .PARAMETER Env
@@ -24,7 +24,7 @@
 
 .PARAMETER Create
   Create a new skill for the vendor instead of updating an existing one (first-time dev setup).
-  Prints the new skill id — put it in infra/dev.tfvars.
+  Prints the new skill id - put it in infra/dev.tfvars.
 
 .PARAMETER SkipAccountLinking
   Skip the account-linking update (useful before the API is deployed / secrets exist).
@@ -67,7 +67,7 @@ if (-not $SkillId -and -not $Create) {
   }
 }
 
-# ── Render skill.json ────────────────────────────────────────────────────────────
+# -- Render skill.json ------------------------------------------------------------
 $work = Join-Path ([System.IO.Path]::GetTempPath()) "fm-skill-$Env-$(Get-Random)"
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 try {
