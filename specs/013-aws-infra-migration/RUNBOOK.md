@@ -8,7 +8,7 @@ below**; the agent prepared and tested every script.
 
 Prereqs on your machine (all already present & authenticated): `aws` (user
 `food-manager-deploy`), `az`, `ask`, `gh`, `dotnet`, Docker, `terraform`
-(`~/bin/terraform.exe`), `sam` (`%APPDATA%\Python\Python313\Scripts`).
+(`terraform`), `sam` (`%APPDATA%\Python\Python313\Scripts`).
 
 Legend: 🟢 safe/reversible · 🟡 billable but small & reversible · 🔴 **GATE — irreversible / production**
 
@@ -23,7 +23,7 @@ pwsh infra/scripts/bootstrap-state.ps1        # or: bash infra/scripts/bootstrap
 
 # A2. Provider plugins + dev state
 cd infra
-~/bin/terraform.exe init -backend-config=backend-dev.hcl
+terraform init -backend-config=backend-dev.hcl
 ```
 
 ---
@@ -33,12 +33,12 @@ cd infra
 ```bash
 # B1. Review, then create the dev stack
 cd infra
-~/bin/terraform.exe plan  -var-file=dev.tfvars -out=dev.tfplan
-~/bin/terraform.exe apply dev.tfplan
-~/bin/terraform.exe output          # note api_gateway_url
+terraform plan  -var-file=dev.tfvars -out=dev.tfplan
+terraform apply dev.tfplan
+terraform output          # note api_gateway_url
 
 # B2. Push the OAuth secrets into Secrets Manager (reads them from the Azure app)
-bash infra/scripts/push-secrets.sh dev
+pwsh infra/scripts/push-secrets.ps1 -Env dev
 
 # B3. Deploy the Lambda code (local creds, immediate alias move — no canary for first deploy)
 pwsh deploy/aws/deploy-code.ps1 -Env dev
@@ -47,7 +47,7 @@ pwsh deploy/aws/deploy-code.ps1 -Env dev
 pwsh deploy/alexa/deploy-skill.ps1 -Env dev
 
 # B5. Verify
-curl "$(cd infra && ~/bin/terraform.exe output -raw api_gateway_url)/health"     # -> {"status":"ok"}
+curl "$(cd infra && terraform output -raw api_gateway_url)/health"     # -> {"status":"ok"}
 aws lambda invoke --function-name lambda-foodmgr-smoke-dev-euw1 --payload '{}' /tmp/s.json --region eu-west-1 && cat /tmp/s.json
 ```
 
@@ -67,8 +67,8 @@ flutter test integration_test/ --dart-define=API_BASE_URL=<dev api url> -d emula
 
 ```bash
 cd infra
-~/bin/terraform.exe init -reconfigure -backend-config=backend-prod.hcl
-~/bin/terraform.exe plan -var-file=prod.tfvars -out=prod.tfplan   # REVIEW EVERY RESOURCE
+terraform init -reconfigure -backend-config=backend-prod.hcl
+terraform plan -var-file=prod.tfvars -out=prod.tfplan   # REVIEW EVERY RESOURCE
 ```
 
 Set GitHub Actions to use OIDC for future deploys (optional now, required to retire the
@@ -84,11 +84,11 @@ gh secret delete AWS_ACCESS_KEY_ID   ;  gh secret delete AWS_SECRET_ACCESS_KEY  
 
 ```bash
 # D1. 🔴 GATE — create real prod infrastructure (runs ALONGSIDE Azure; non-destructive)
-cd infra && ~/bin/terraform.exe apply prod.tfplan
-~/bin/terraform.exe output          # note prod api_gateway_url
+cd infra && terraform apply prod.tfplan
+terraform output          # note prod api_gateway_url
 
 # D2. Secrets
-bash infra/scripts/push-secrets.sh prod
+pwsh infra/scripts/push-secrets.ps1 -Env prod
 
 # D3. 🔴 GATE — migrate production data (DRY RUN FIRST)
 #   Download live data from Azure App Service (Kudu):
