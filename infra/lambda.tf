@@ -10,11 +10,11 @@ locals {
 resource "aws_lambda_function" "api" {
   function_name = "lambda-foodmgr-api-${var.env}-${local.region_label}"
   role          = aws_iam_role.lambda_execution.arn
-  handler       = "FoodManager.Api::FoodManager.Api.LambdaEntryPoint::FunctionHandlerAsync"
-  runtime       = "provided.al2023" # AWS has no managed "dotnet10" runtime yet (validated via terraform validate against the aws provider's schema) — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
+  handler       = "FoodManager.Api" # provided.al2023 custom runtime: handler is the bootstrap assembly. FoodManager.Api uses AddAWSLambdaHosting (Amazon.Lambda.AspNetCoreServer.Hosting), not a LambdaEntryPoint class.
+  runtime       = "provided.al2023" # AWS has no managed "dotnet10" runtime yet — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
   timeout       = 29                # API Gateway HTTP API's fixed integration timeout ceiling (research.md)
-  memory_size   = 512
-  publish       = true # required for the CodeDeploy alias/canary shift in monitoring.tf
+  memory_size   = 1024              # ASP.NET Core cold start maxed 512MB under `sam local invoke` (T039); 1024 also raises the CPU share, cutting cold-start latency
+  publish       = true              # required for the CodeDeploy alias/canary shift in monitoring.tf
 
   # Placeholder — real deploys overwrite this via `aws lambda update-function-code`
   # (quickstart.md); Terraform only owns the function's existence/config, not its code,
@@ -24,8 +24,17 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      DYNAMODB_TABLE_NAME = aws_dynamodb_table.core.name
-      Storage__Backend    = "DynamoDb"
+      ASPNETCORE_ENVIRONMENT     = "Production"
+      DYNAMODB_TABLE_NAME        = aws_dynamodb_table.core.name
+      Storage__Backend           = "DynamoDb"
+      Storage__DynamoDbTableName = aws_dynamodb_table.core.name
+      # api_endpoint (not the stage's invoke_url) to avoid a dependency cycle: the stage
+      # depends on the integration -> alias -> this function. For the $default stage the two
+      # URLs are identical (https://{api-id}.execute-api.{region}.amazonaws.com).
+      Server__BaseUrl              = aws_apigatewayv2_api.http_api.api_endpoint
+      Alexa__SkillId               = var.alexa_skill_id
+      Secrets__GoogleOAuthSecretId = aws_secretsmanager_secret.google_oauth.arn
+      Secrets__AlexaOAuthSecretId  = aws_secretsmanager_secret.alexa_oauth.arn
     }
   }
 
@@ -47,9 +56,9 @@ resource "aws_lambda_alias" "api_live" {
 resource "aws_lambda_function" "alexa" {
   function_name = "lambda-foodmgr-alexa-${var.env}-${local.region_label}"
   role          = aws_iam_role.lambda_execution.arn
-  handler       = "FoodManager.AlexaLambda::FoodManager.AlexaLambda.Function::FunctionHandler"
-  runtime       = "provided.al2023" # AWS has no managed "dotnet10" runtime yet (validated via terraform validate against the aws provider's schema) — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
-  timeout       = 7                 # well under Alexa's 8s hard deadline — this is the thin, fast-cold-start path
+  handler       = "FoodManager.AlexaLambda" # provided.al2023 custom runtime: bootstrap assembly (see src/FoodManager.AlexaLambda/Bootstrap.cs)
+  runtime       = "provided.al2023"         # AWS has no managed "dotnet10" runtime yet — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
+  timeout       = 7                         # well under Alexa's 8s hard deadline — this is the thin, fast-cold-start path
   memory_size   = 256
   publish       = true
 
@@ -75,7 +84,7 @@ resource "aws_lambda_permission" "alexa_invoke" {
   action             = "lambda:InvokeFunction"
   function_name      = aws_lambda_function.alexa.function_name
   principal          = "alexa-appkit.amazon.com"
-  event_source_token = "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4" # confirmed via `ask smapi get-skill-manifest` during the eng review — already public in deploy-alexa-lambda.ps1's default param, not a secret
+  event_source_token = var.alexa_skill_id # public skill id, not a secret; per-env (dev skill vs. prod skill)
 }
 
 resource "aws_apigatewayv2_api" "http_api" {

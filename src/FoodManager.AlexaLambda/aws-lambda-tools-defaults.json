@@ -1,0 +1,13 @@
+{
+  "Information": [
+    "spec 013 — thin Alexa-ARN handler. Self-contained on provided.al2023 (no managed",
+    "dotnet10 runtime); bootstrap entrypoint is src/FoodManager.AlexaLambda/Bootstrap.cs."
+  ],
+  "profile": "",
+  "region": "eu-west-1",
+  "configuration": "Release",
+  "function-architecture": "x86_64",
+  "function-runtime": "provided.al2023",
+  "function-handler": "bootstrap",
+  "msbuild-parameters": "--self-contained true"
+}

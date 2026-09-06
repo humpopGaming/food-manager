@@ -4,10 +4,26 @@
 
 data "aws_caller_identity" "current" {}
 
+# The GitHub Actions OIDC provider is an AWS-account-global singleton (one per issuer URL).
+# Exactly one environment must own it (prod, via create_github_oidc_provider = true); the
+# other looks it up. `local.github_oidc_arn` resolves to whichever exists.
 resource "aws_iam_openid_connect_provider" "github_actions" {
-  url             = "https://token.actions.githubusercontent.com"
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"] # GitHub's own OIDC root CA thumbprint
+  count          = var.create_github_oidc_provider ? 1 : 0
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+  thumbprint_list = [
+    "6938fd4d98bab03faadb97b34396831e3780aea1", # legacy GitHub OIDC root CA thumbprint
+    "1c58a3a8518e8759bf075b76b750d4f2df264fcd", # current GitHub OIDC root CA thumbprint
+  ]
+}
+
+data "aws_iam_openid_connect_provider" "github_actions" {
+  count = var.create_github_oidc_provider ? 0 : 1
+  url   = "https://token.actions.githubusercontent.com"
+}
+
+locals {
+  github_oidc_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github_actions[0].arn : data.aws_iam_openid_connect_provider.github_actions[0].arn
 }
 
 data "aws_iam_policy_document" "github_actions_trust" {
@@ -17,7 +33,7 @@ data "aws_iam_policy_document" "github_actions_trust" {
 
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github_actions.arn]
+      identifiers = [local.github_oidc_arn]
     }
 
     condition {
@@ -26,11 +42,11 @@ data "aws_iam_policy_document" "github_actions_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Restrict to this repo's own branch/PR refs — replace <github-org> before applying.
+    # Restrict to this repo's own branch/PR refs.
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:<github-org>/food-manager:*"]
+      values   = ["repo:${var.github_repo}:*"]
     }
   }
 }
@@ -82,11 +98,61 @@ data "aws_iam_policy_document" "deploy_permissions" {
   }
 
   statement {
+    sid       = "PassRoleToCodeDeploy"
+    effect    = "Allow"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.codedeploy.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["codedeploy.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid    = "CodeDeployCanaryShift"
+    effect = "Allow"
+    actions = [
+      "codedeploy:CreateDeployment",
+      "codedeploy:GetDeployment",
+      "codedeploy:GetDeploymentConfig",
+      "codedeploy:GetApplicationRevision",
+      "codedeploy:RegisterApplicationRevision",
+      "codedeploy:GetDeploymentGroup",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
     sid       = "CloudWatchAndSns"
     effect    = "Allow"
     actions   = ["cloudwatch:PutMetricAlarm", "cloudwatch:DescribeAlarms", "sns:Publish"]
     resources = ["*"]
   }
+}
+
+# CodeDeploy's own service role — assumed by CodeDeploy (NOT by GitHub Actions) to perform
+# the Lambda alias traffic shift. The GitHub-OIDC deploy role above cannot serve this
+# purpose: CodeDeploy requires a role it can assume via codedeploy.amazonaws.com.
+data "aws_iam_policy_document" "codedeploy_trust" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["codedeploy.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "codedeploy" {
+  name               = "role-foodmgr-codedeploy-${var.env}"
+  assume_role_policy = data.aws_iam_policy_document.codedeploy_trust.json
+}
+
+resource "aws_iam_role_policy_attachment" "codedeploy_lambda" {
+  role       = aws_iam_role.codedeploy.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSCodeDeployRoleForLambdaLimited"
 }
 
 resource "aws_iam_role_policy" "deploy_permissions" {
@@ -155,6 +221,10 @@ resource "aws_iam_role_policy" "lambda_runtime_permissions" {
 
 output "deploy_role_arn" {
   value = aws_iam_role.deploy.arn
+}
+
+output "codedeploy_role_arn" {
+  value = aws_iam_role.codedeploy.arn
 }
 
 output "lambda_execution_role_arn" {

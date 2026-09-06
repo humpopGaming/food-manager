@@ -7,7 +7,8 @@ using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
-[assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
+// The Lambda serializer is registered in Bootstrap.cs (Newtonsoft-based — required by
+// Alexa.NET's model types), not via an assembly attribute.
 
 namespace FoodManager.AlexaLambda;
 

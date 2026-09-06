@@ -11,18 +11,13 @@ resource "aws_sns_topic_subscription" "alerts_email" {
   endpoint  = var.alert_email
 }
 
-variable "alert_email" {
-  description = "Email address for deploy-failure/error-rate alerts."
-  type        = string
-}
-
 # Smoke-test Lambda: EventBridge-scheduled, not CloudWatch Synthetics (performance issue
 # 1 — near-$0 vs. ~$10/mo at a useful cadence for a check that doesn't need a managed UI).
 resource "aws_lambda_function" "smoke_test" {
   function_name = "lambda-foodmgr-smoke-${var.env}-${local.region_label}"
   role          = aws_iam_role.lambda_execution.arn
-  handler       = "FoodManager.SmokeTest::FoodManager.SmokeTest.Function::FunctionHandler"
-  runtime       = "provided.al2023" # AWS has no managed "dotnet10" runtime yet (validated via terraform validate against the aws provider's schema) — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
+  handler       = "FoodManager.SmokeTest" # provided.al2023 custom runtime: bootstrap assembly (see src/FoodManager.SmokeTest/Bootstrap.cs)
+  runtime       = "provided.al2023"       # AWS has no managed "dotnet10" runtime yet — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
   timeout       = 30
   memory_size   = 256
 
@@ -33,7 +28,7 @@ resource "aws_lambda_function" "smoke_test" {
     variables = {
       API_BASE_URL   = aws_apigatewayv2_stage.default.invoke_url
       ALARM_SNS_ARN  = aws_sns_topic.alerts.arn
-      ALEXA_SKILL_ID = "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4"
+      ALEXA_SKILL_ID = var.alexa_skill_id
     }
   }
 
@@ -120,7 +115,7 @@ resource "aws_codedeploy_app" "api" {
 resource "aws_codedeploy_deployment_group" "api" {
   app_name               = aws_codedeploy_app.api.name
   deployment_group_name  = "foodmgr-api-${var.env}"
-  service_role_arn       = aws_iam_role.deploy.arn
+  service_role_arn       = aws_iam_role.codedeploy.arn
   deployment_config_name = "CodeDeployDefault.LambdaCanary10Percent5Minutes"
 
   auto_rollback_configuration {

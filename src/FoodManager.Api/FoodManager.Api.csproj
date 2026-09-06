@@ -6,6 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>FoodManager.Api</RootNamespace>
     <UserSecretsId>0c0776d1-4622-49ed-9c40-15c170b3b767</UserSecretsId>
+    <!-- AWS Lambda provided.al2023 has no ICU — self-contained .NET must run invariant
+         (spec 013). The app does no culture-sensitive parsing/formatting on user data. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,11 +16,23 @@
     <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" Version="2.2.1" />
     <PackageReference Include="Amazon.Lambda.Serialization.SystemTextJson" Version="3.0.1" />
     <PackageReference Include="AWSSDK.DynamoDBv2" Version="4.0.103.6" />
+    <PackageReference Include="AWSSDK.SecretsManager" Version="4.0.100.12" />
     <PackageReference Include="Google.Apis.Auth" Version="1.75.0" />
     <PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" Version="3.1.2" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.9" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="7.3.1" />
     <ProjectReference Include="..\FoodManager.Shared\FoodManager.Shared.csproj" />
   </ItemGroup>
+
+  <!-- provided.al2023 custom runtime: AWS Lambda executes a file named `bootstrap` at the
+       package root. FoodManager.Api's assembly keeps its own name (AlexaLambda references
+       this project and is itself `bootstrap`, so this one can't also be), so drop a tiny
+       shell wrapper into the publish output that execs the real self-contained host.
+       Done as a post-Publish target rather than a Content item so it does NOT flow into
+       the publish of projects that reference FoodManager.Api (which would collide with
+       their own `bootstrap`). `dotnet lambda package` sets +x on any file named `bootstrap`. -->
+  <Target Name="CopyLambdaBootstrap" AfterTargets="Publish">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/bootstrap" DestinationFiles="$(PublishDir)bootstrap" />
+  </Target>
 
 </Project>

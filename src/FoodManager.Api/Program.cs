@@ -12,6 +12,11 @@ var builder = WebApplication.CreateBuilder(args);
 // Startup class or duplicated service registration (design doc §4 "[Layer 1]").
 builder.Services.AddAWSLambdaHosting(Microsoft.Extensions.DependencyInjection.LambdaEventSource.HttpApi);
 
+// AWS Secrets Manager (spec 013 T47) — folds the Google/Alexa OAuth client secrets into
+// configuration when running on Lambda (infra/lambda.tf sets Secrets__GoogleOAuthSecretId /
+// Secrets__AlexaOAuthSecretId). A no-op locally/in CI where those keys are unset.
+builder.AddAwsOAuthSecrets();
+
 // Explicit URLs only for local dev (no launchSettings.json in this project) — https uses
 // the local ASP.NET Core dev cert (`dotnet dev-certs https --trust`), picked up automatically
 // by Kestrel since no certificate is configured explicitly. In Production (Azure App Service),

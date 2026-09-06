@@ -84,3 +84,11 @@ src/FoodManager.Mobile/Resources/Data/model/vocab.txt
 # ── Python tooling (tools/categorization) ─────────────────────────────────────
 tools/categorization/.venv/
 tools/categorization/__pycache__/
+
+# ── AWS Lambda / SAM (spec 013) ──────────────────────────────────────────────
+.aws-sam/
+infra/.terraform/
+infra/*.tfplan
+infra/tfplan
+infra/terraform.tfstate*
+# .terraform.lock.hcl IS committed (pins provider versions) — do not ignore it.

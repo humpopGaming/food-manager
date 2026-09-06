@@ -1,10 +1,12 @@
 # Terraform + AWS provider setup for the FoodManager AWS migration (spec 013).
 #
-# Remote state: S3 bucket + DynamoDB lock table, matching the "idempotent, safe to
-# re-run" property this repo's existing deploy-api.ps1/main.bicep already document for
-# the Azure side (design doc §9). The backend bucket/table themselves are bootstrapped
-# once, out of band (chicken-and-egg: Terraform can't manage the state store it reads
-# its own state from on the very first run) — see infra/README.md.
+# Remote state: S3 bucket + DynamoDB lock table, bootstrapped once, out of band
+# (chicken-and-egg: Terraform can't manage the state store it reads its own state from on
+# the very first run) — see infra/scripts/bootstrap-state.sh and infra/README.md.
+#
+# The backend block is PARTIAL (no bucket/key/region here) so one config can serve both
+# environments — `terraform init -backend-config=backend-<env>.hcl` supplies the per-env
+# state key. dev and prod keep entirely separate state files in the same bucket.
 
 terraform {
   required_version = ">= 1.9.0"
@@ -17,11 +19,8 @@ terraform {
   }
 
   backend "s3" {
-    bucket         = "s3-foodmgr-tfstate-prod" # bootstrapped once, see infra/README.md
-    key            = "foodmgr/terraform.tfstate"
-    region         = "eu-west-1"
-    dynamodb_table = "ddb-foodmgr-tflock-prod"
-    encrypt        = true
+    encrypt = true
+    # bucket / key / region / dynamodb_table come from backend-<env>.hcl
   }
 }
 
@@ -35,16 +34,4 @@ provider "aws" {
       Env       = var.env
     }
   }
-}
-
-variable "aws_region" {
-  description = "AWS region for all resources (design doc: eu-west-1, matching the existing Alexa proxy Lambda)."
-  type        = string
-  default     = "eu-west-1"
-}
-
-variable "env" {
-  description = "Environment label, following NAMING.md."
-  type        = string
-  default     = "prod"
 }
