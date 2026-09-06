@@ -17,8 +17,9 @@ Legend: 🟢 safe/reversible · 🟡 billable but small & reversible · 🔴 **G
 ## Phase A — bootstrap (🟢 / 🟡)
 
 ```bash
-# A1. State bucket + lock table + GitHub OIDC provider (idempotent, ~$0)
-bash infra/scripts/bootstrap-state.sh
+# A1. State bucket + lock table + GitHub OIDC provider (idempotent, ~$0). ONE-OFF — never
+#     runs in the deploy pipeline; the pipeline assumes these already exist.
+pwsh infra/scripts/bootstrap-state.ps1        # or: bash infra/scripts/bootstrap-state.sh
 
 # A2. Provider plugins + dev state
 cd infra
