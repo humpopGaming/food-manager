@@ -39,4 +39,19 @@ else
   aws dynamodb wait table-exists --table-name "$LOCK_TABLE" --region "$REGION"
 fi
 
+# GitHub Actions OIDC provider — account-global singleton shared by every environment's
+# deploy role (infra/iam.tf reads it via a data source). Created here rather than in either
+# env's Terraform state so neither env owns it.
+OIDC_URL="token.actions.githubusercontent.com"
+OIDC_ARN="arn:aws:iam::$(aws sts get-caller-identity --query Account --output text):oidc-provider/${OIDC_URL}"
+if aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$OIDC_ARN" >/dev/null 2>&1; then
+  echo "==> GitHub OIDC provider already exists — skipping"
+else
+  echo "==> Creating GitHub Actions OIDC provider"
+  aws iam create-open-id-connect-provider \
+    --url "https://${OIDC_URL}" \
+    --client-id-list "sts.amazonaws.com" \
+    --thumbprint-list "6938fd4d98bab03faadb97b34396831e3780aea1" "1c58a3a8518e8759bf075b76b750d4f2df264fcd"
+fi
+
 echo "==> Done. Next: cd infra && terraform init -backend-config=backend-dev.hcl"

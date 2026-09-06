@@ -33,16 +33,6 @@ variable "alexa_skill_id" {
   type        = string
 }
 
-variable "create_github_oidc_provider" {
-  description = <<-EOT
-    Whether this environment creates the account-global GitHub Actions OIDC provider.
-    It is a singleton per AWS account — exactly one environment (prod) must own it;
-    the other (dev) looks it up via a data source. Set true only in prod.tfvars.
-  EOT
-  type        = bool
-  default     = false
-}
-
 variable "enable_pitr" {
   description = "DynamoDB point-in-time recovery. On in prod; off in dev to trim cost."
   type        = bool

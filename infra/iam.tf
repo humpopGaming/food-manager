@@ -4,26 +4,16 @@
 
 data "aws_caller_identity" "current" {}
 
-# The GitHub Actions OIDC provider is an AWS-account-global singleton (one per issuer URL).
-# Exactly one environment must own it (prod, via create_github_oidc_provider = true); the
-# other looks it up. `local.github_oidc_arn` resolves to whichever exists.
-resource "aws_iam_openid_connect_provider" "github_actions" {
-  count          = var.create_github_oidc_provider ? 1 : 0
-  url            = "https://token.actions.githubusercontent.com"
-  client_id_list = ["sts.amazonaws.com"]
-  thumbprint_list = [
-    "6938fd4d98bab03faadb97b34396831e3780aea1", # legacy GitHub OIDC root CA thumbprint
-    "1c58a3a8518e8759bf075b76b750d4f2df264fcd", # current GitHub OIDC root CA thumbprint
-  ]
-}
-
+# The GitHub Actions OIDC provider is an AWS-account-global singleton (one per issuer URL),
+# shared by every environment — so it's account plumbing, created once by
+# infra/scripts/bootstrap-state.sh (alongside the Terraform state bucket), not owned by
+# either env's state. Both dev and prod just look it up.
 data "aws_iam_openid_connect_provider" "github_actions" {
-  count = var.create_github_oidc_provider ? 0 : 1
-  url   = "https://token.actions.githubusercontent.com"
+  url = "https://token.actions.githubusercontent.com"
 }
 
 locals {
-  github_oidc_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github_actions[0].arn : data.aws_iam_openid_connect_provider.github_actions[0].arn
+  github_oidc_arn = data.aws_iam_openid_connect_provider.github_actions.arn
 }
 
 data "aws_iam_policy_document" "github_actions_trust" {

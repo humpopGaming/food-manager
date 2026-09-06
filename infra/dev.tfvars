@@ -14,5 +14,4 @@ github_repo = "humpopGaming/food-manager"
 # Filled in once that skill exists — see specs/013-aws-infra-migration/AUTONOMY-REQUIREMENTS.md.
 alexa_skill_id = "REPLACE_WITH_DEV_SKILL_ID"
 
-create_github_oidc_provider = false # prod owns the account-global OIDC provider
-enable_pitr                 = false # trim cost in dev
+enable_pitr = false # trim cost in dev
