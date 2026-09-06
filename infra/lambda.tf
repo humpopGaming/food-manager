@@ -85,13 +85,19 @@ resource "aws_lambda_function" "alexa" {
 
 # Alexa grants this function invoke permission scoped to the specific skill id — the
 # mechanism that makes Alexa's own signature/timestamp validation unnecessary for a
-# direct Lambda-ARN endpoint (design doc §4). Replace <alexa-skill-id> before applying.
+# direct Lambda-ARN endpoint (design doc §4).
+#
+# The scoping (event_source_token) is prod-only. In dev it is omitted: skill *creation*
+# validates that the target Lambda already grants the new skill invoke permission, but
+# that permission can't name the skill id until the skill exists — a deadlock. An unscoped
+# dev permission breaks it; runtime access still requires a valid linked-account token, so
+# an unrelated Alexa skill hitting the dev Lambda gets nothing.
 resource "aws_lambda_permission" "alexa_invoke" {
   statement_id       = "AllowAlexaSkillInvoke"
   action             = "lambda:InvokeFunction"
   function_name      = aws_lambda_function.alexa.function_name
   principal          = "alexa-appkit.amazon.com"
-  event_source_token = var.alexa_skill_id # public skill id, not a secret; per-env (dev skill vs. prod skill)
+  event_source_token = var.env == "prod" ? var.alexa_skill_id : null
 }
 
 resource "aws_apigatewayv2_api" "http_api" {
