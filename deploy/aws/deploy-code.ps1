@@ -33,15 +33,12 @@ Set-Location $repo
 $env:PATH = "$HOME\.dotnet\tools;$HOME\bin;$env:PATH"   # dotnet global tools + terraform
 
 function Invoke-Native {
-  # stdout stays clean; stderr to a temp file, surfaced only on failure.
+  # PS 5.1: native stdout -> strings, stderr -> ErrorRecords. Split by type so stdout stays clean.
   param([string]$Exe, [Parameter(ValueFromRemainingArguments)][string[]]$CmdArgs)
-  $errFile = New-TemporaryFile
-  try {
-    $out = (& $Exe @CmdArgs 2>$errFile.FullName) -join "`n"
-    $code = $LASTEXITCODE
-    $err = Get-Content $errFile.FullName -Raw
-  }
-  finally { Remove-Item $errFile.FullName -Force -ErrorAction SilentlyContinue }
+  $raw = & $Exe @CmdArgs 2>&1
+  $code = $LASTEXITCODE
+  $out = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+  $err = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
   [pscustomobject]@{ Ok = ($code -eq 0); Output = $out; Err = $err }
 }
 function Assert-Native {

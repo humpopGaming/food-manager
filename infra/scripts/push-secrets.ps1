@@ -29,24 +29,33 @@ $AzApp = 'app-foodmanager-prod-42pt3vaj7pm3u'
 $Region = 'eu-west-1'
 
 function Invoke-Native {
-  # Keeps stdout clean (JSON etc.) — stderr goes to a temp file, surfaced only on failure.
+  # PS 5.1: native stdout comes through as strings, stderr as ErrorRecords. Split by type
+  # so JSON on stdout is never polluted by az/aws warnings on stderr.
   param([string]$Exe, [string[]]$Args)
-  $errFile = New-TemporaryFile
-  try {
-    $out = (& $Exe @Args 2>$errFile.FullName) -join "`n"
-    $code = $LASTEXITCODE
-    $err = Get-Content $errFile.FullName -Raw
-  }
-  finally { Remove-Item $errFile.FullName -Force -ErrorAction SilentlyContinue }
+  $raw = & $Exe @Args 2>&1
+  $code = $LASTEXITCODE
+  $out = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+  $err = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
   return [pscustomobject]@{ Ok = ($code -eq 0); Output = $out; Err = $err }
 }
 
 Write-Host "==> Reading OAuth config from Azure App Service $AzApp"
-$r = Invoke-Native az @('webapp', 'config', 'appsettings', 'list', '-g', $AzResourceGroup, '-n', $AzApp, '-o', 'json')
+$r = Invoke-Native az @('webapp', 'config', 'appsettings', 'list', '-g', $AzResourceGroup, '-n', $AzApp, '-o', 'json', '--only-show-errors')
 if (-not $r.Ok) { throw "az webapp config appsettings list failed:`n$($r.Err)`n$($r.Output)" }
 
+# az can prepend a first-run "Welcome to the cool new Azure CLI!" banner to stdout. The
+# `-o json` array output begins with a line that is exactly "[" — parse from there.
+$lines = $r.Output -split "`r?`n"
+$start = 0
+for ($i = 0; $i -lt $lines.Count; $i++) {
+  if ($lines[$i].Trim() -in @('[', '{')) { $start = $i; break }
+}
+$jsonText = ($lines[$start..($lines.Count - 1)] -join "`n")
+try { $parsed = $jsonText | ConvertFrom-Json }
+catch { throw "Could not parse az output as JSON. Raw output:`n$($r.Output)" }
+
 $settings = @{}
-($r.Output | ConvertFrom-Json) | ForEach-Object { $settings[$_.name] = $_.value }
+$parsed | ForEach-Object { $settings[$_.name] = $_.value }
 
 function Get-Setting([string]$name) {
   $v = $settings[$name]
