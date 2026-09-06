@@ -31,8 +31,8 @@ $Region = 'eu-west-1'
 function Invoke-Native {
   # PS 5.1: native stdout comes through as strings, stderr as ErrorRecords. Split by type
   # so JSON on stdout is never polluted by az/aws warnings on stderr.
-  param([string]$Exe, [string[]]$Args)
-  $raw = & $Exe @Args 2>&1
+  param([string]$Exe, [string[]]$CmdArgs)
+  $raw = & $Exe @CmdArgs 2>&1
   $code = $LASTEXITCODE
   $out = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
   $err = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
