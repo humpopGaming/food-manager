@@ -87,30 +87,36 @@ data "aws_iam_policy_document" "deploy_permissions" {
     }
   }
 
-  statement {
-    sid       = "PassRoleToCodeDeploy"
-    effect    = "Allow"
-    actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.codedeploy.arn]
-    condition {
-      test     = "StringEquals"
-      variable = "iam:PassedToService"
-      values   = ["codedeploy.amazonaws.com"]
+  dynamic "statement" {
+    for_each = var.enable_canary_deploy ? [1] : []
+    content {
+      sid       = "PassRoleToCodeDeploy"
+      effect    = "Allow"
+      actions   = ["iam:PassRole"]
+      resources = [aws_iam_role.codedeploy[0].arn]
+      condition {
+        test     = "StringEquals"
+        variable = "iam:PassedToService"
+        values   = ["codedeploy.amazonaws.com"]
+      }
     }
   }
 
-  statement {
-    sid    = "CodeDeployCanaryShift"
-    effect = "Allow"
-    actions = [
-      "codedeploy:CreateDeployment",
-      "codedeploy:GetDeployment",
-      "codedeploy:GetDeploymentConfig",
-      "codedeploy:GetApplicationRevision",
-      "codedeploy:RegisterApplicationRevision",
-      "codedeploy:GetDeploymentGroup",
-    ]
-    resources = ["*"]
+  dynamic "statement" {
+    for_each = var.enable_canary_deploy ? [1] : []
+    content {
+      sid    = "CodeDeployCanaryShift"
+      effect = "Allow"
+      actions = [
+        "codedeploy:CreateDeployment",
+        "codedeploy:GetDeployment",
+        "codedeploy:GetDeploymentConfig",
+        "codedeploy:GetApplicationRevision",
+        "codedeploy:RegisterApplicationRevision",
+        "codedeploy:GetDeploymentGroup",
+      ]
+      resources = ["*"]
+    }
   }
 
   statement {
@@ -136,12 +142,14 @@ data "aws_iam_policy_document" "codedeploy_trust" {
 }
 
 resource "aws_iam_role" "codedeploy" {
+  count              = var.enable_canary_deploy ? 1 : 0
   name               = "role-foodmgr-codedeploy-${var.env}"
   assume_role_policy = data.aws_iam_policy_document.codedeploy_trust.json
 }
 
 resource "aws_iam_role_policy_attachment" "codedeploy_lambda" {
-  role       = aws_iam_role.codedeploy.name
+  count      = var.enable_canary_deploy ? 1 : 0
+  role       = aws_iam_role.codedeploy[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSCodeDeployRoleForLambdaLimited"
 }
 
@@ -214,7 +222,7 @@ output "deploy_role_arn" {
 }
 
 output "codedeploy_role_arn" {
-  value = aws_iam_role.codedeploy.arn
+  value = var.enable_canary_deploy ? aws_iam_role.codedeploy[0].arn : null
 }
 
 output "lambda_execution_role_arn" {

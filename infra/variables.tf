@@ -38,3 +38,13 @@ variable "enable_pitr" {
   type        = bool
   default     = false
 }
+
+variable "enable_canary_deploy" {
+  description = <<-EOT
+    Create the CodeDeploy app + deployment group + service role for canary/linear API
+    traffic shifting with auto-rollback. prod only — dev deploys move the `live` alias
+    directly. (CodeDeploy must also be activated on the AWS account.)
+  EOT
+  type        = bool
+  default     = false
+}

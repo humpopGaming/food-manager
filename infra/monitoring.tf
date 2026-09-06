@@ -108,14 +108,16 @@ resource "aws_cloudwatch_metric_alarm" "api_init_duration_watch" {
 # CodeDeploy canary/linear traffic shift, auto-rollback on the api_error_rate alarm
 # (design doc §9 — "[Layer 1]", AWS's own built-in Lambda deployment mechanism).
 resource "aws_codedeploy_app" "api" {
+  count            = var.enable_canary_deploy ? 1 : 0
   name             = "foodmgr-api-${var.env}"
   compute_platform = "Lambda"
 }
 
 resource "aws_codedeploy_deployment_group" "api" {
-  app_name               = aws_codedeploy_app.api.name
+  count                  = var.enable_canary_deploy ? 1 : 0
+  app_name               = aws_codedeploy_app.api[0].name
   deployment_group_name  = "foodmgr-api-${var.env}"
-  service_role_arn       = aws_iam_role.codedeploy.arn
+  service_role_arn       = aws_iam_role.codedeploy[0].arn
   deployment_config_name = "CodeDeployDefault.LambdaCanary10Percent5Minutes"
 
   auto_rollback_configuration {

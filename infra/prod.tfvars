@@ -13,4 +13,5 @@ github_repo = "humpopGaming/food-manager"
 # `ask smapi list-skills-for-vendor`.
 alexa_skill_id = "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4"
 
-enable_pitr = true
+enable_pitr          = true
+enable_canary_deploy = true # NOTE: CodeDeploy must be activated on the AWS account first
