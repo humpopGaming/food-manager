@@ -13,5 +13,8 @@ github_repo = "humpopGaming/food-manager"
 # `ask smapi list-skills-for-vendor`.
 alexa_skill_id = "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4"
 
-enable_pitr          = true
-enable_canary_deploy = true # NOTE: CodeDeploy must be activated on the AWS account first
+enable_pitr = true
+# Immediate alias deploys (like dev) until CodeDeploy is activated on the account — the
+# smoke Lambda + CloudWatch alarms still catch a bad deploy within ~15 min. Flip to true
+# (and activate CodeDeploy) to get canary traffic-shifting + auto-rollback.
+enable_canary_deploy = false
