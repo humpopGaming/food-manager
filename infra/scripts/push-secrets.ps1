@@ -29,14 +29,21 @@ $AzApp = 'app-foodmanager-prod-42pt3vaj7pm3u'
 $Region = 'eu-west-1'
 
 function Invoke-Native {
+  # Keeps stdout clean (JSON etc.) — stderr goes to a temp file, surfaced only on failure.
   param([string]$Exe, [string[]]$Args)
-  $out = & $Exe @Args 2>&1 | ForEach-Object { "$_" }
-  return [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Output = ($out -join "`n") }
+  $errFile = New-TemporaryFile
+  try {
+    $out = (& $Exe @Args 2>$errFile.FullName) -join "`n"
+    $code = $LASTEXITCODE
+    $err = Get-Content $errFile.FullName -Raw
+  }
+  finally { Remove-Item $errFile.FullName -Force -ErrorAction SilentlyContinue }
+  return [pscustomobject]@{ Ok = ($code -eq 0); Output = $out; Err = $err }
 }
 
 Write-Host "==> Reading OAuth config from Azure App Service $AzApp"
 $r = Invoke-Native az @('webapp', 'config', 'appsettings', 'list', '-g', $AzResourceGroup, '-n', $AzApp, '-o', 'json')
-if (-not $r.Ok) { throw "az webapp config appsettings list failed:`n$($r.Output)" }
+if (-not $r.Ok) { throw "az webapp config appsettings list failed:`n$($r.Err)`n$($r.Output)" }
 
 $settings = @{}
 ($r.Output | ConvertFrom-Json) | ForEach-Object { $settings[$_.name] = $_.value }
@@ -62,7 +69,7 @@ function Set-Secret([string]$secretId, [hashtable]$payload) {
     Write-Host "==> Writing $secretId"
     $res = Invoke-Native aws @('secretsmanager', 'put-secret-value', '--region', $Region,
       '--secret-id', $secretId, '--secret-string', $fileUri)
-    if (-not $res.Ok) { throw "put-secret-value failed for ${secretId}:`n$($res.Output)" }
+    if (-not $res.Ok) { throw "put-secret-value failed for ${secretId}:`n$($res.Err)`n$($res.Output)" }
   }
   finally { Remove-Item $tmp.FullName -Force -ErrorAction SilentlyContinue }
 }
