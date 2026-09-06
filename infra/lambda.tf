@@ -4,7 +4,14 @@
 # `s3_key` placeholder is expected to be replaced by the actual deploy step.
 
 locals {
-  region_label = replace(var.aws_region, "-", "")
+  # NAMING.md short region codes (euw1 / use1 / uks1 …), not the "euwest1" that a naive
+  # replace(region, "-", "") produces. Falls back to the stripped form for regions not listed.
+  region_labels = {
+    "eu-west-1" = "euw1"
+    "eu-west-2" = "euw2"
+    "us-east-1" = "use1"
+  }
+  region_label = lookup(local.region_labels, var.aws_region, replace(var.aws_region, "-", ""))
 }
 
 resource "aws_lambda_function" "api" {

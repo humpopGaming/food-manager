@@ -2,7 +2,7 @@
 # scale-to-zero for household-app traffic volume (design doc §4/§7).
 
 resource "aws_dynamodb_table" "core" {
-  name         = "ddb-foodmgr-core-${var.env}-${replace(var.aws_region, "-", "")}"
+  name         = "ddb-foodmgr-core-${var.env}-${local.region_label}"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "PK"
   range_key    = "SK"

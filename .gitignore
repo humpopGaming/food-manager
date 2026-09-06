@@ -92,3 +92,7 @@ infra/*.tfplan
 infra/tfplan
 infra/terraform.tfstate*
 # .terraform.lock.hcl IS committed (pins provider versions) — do not ignore it.
+
+infra/scripts/temp-*.txt
+infra/dev.tfplan
+infra/prod.tfplan
