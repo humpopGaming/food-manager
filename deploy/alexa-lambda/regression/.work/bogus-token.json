@@ -1,0 +1,42 @@
+{
+    "version":  "1.0",
+    "session":  {
+                    "new":  true,
+                    "sessionId":  "amzn1.echo-api.session.regression",
+                    "application":  {
+                                        "applicationId":  "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4"
+                                    },
+                    "user":  {
+                                 "userId":  "amzn1.ask.account.regression",
+                                 "accessToken":  "totally-bogus-token-does-not-exist"
+                             }
+                },
+    "context":  {
+                    "System":  {
+                                   "application":  {
+                                                       "applicationId":  "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4"
+                                                   },
+                                   "user":  {
+                                                "userId":  "amzn1.ask.account.regression",
+                                                "accessToken":  "totally-bogus-token-does-not-exist"
+                                            }
+                               }
+                },
+    "request":  {
+                    "type":  "IntentRequest",
+                    "requestId":  "amzn1.echo-api.request.regression-no-token",
+                    "timestamp":  "2026-09-06T22:15:12Z",
+                    "locale":  "en-GB",
+                    "intent":  {
+                                   "name":  "AddItemIntent",
+                                   "confirmationStatus":  "NONE",
+                                   "slots":  {
+                                                 "item":  {
+                                                              "name":  "item",
+                                                              "value":  "milk",
+                                                              "confirmationStatus":  "NONE"
+                                                          }
+                                             }
+                               }
+                }
+}

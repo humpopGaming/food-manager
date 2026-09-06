@@ -96,3 +96,5 @@ infra/terraform.tfstate*
 infra/scripts/temp-*.txt
 infra/dev.tfplan
 infra/prod.tfplan
+
+prod-data/

@@ -1,0 +1,1 @@
+{"version":"1.0","response":{"outputSpeech":{"type":"PlainText","text":"You'll need to link your Food Manager account in the Alexa app before I can help with your shopping list."},"card":{"type":"LinkAccount"},"shouldEndSession":true}}
