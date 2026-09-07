@@ -20,6 +20,8 @@ Food Manager collects anonymous usage data (app interactions and diagnostics) to
 
 ## Privacy policy URL
 
-https://app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net/privacy-policy.html
+https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com/privacy-policy.html
 
-(requires `src/FoodManager.Api/wwwroot/privacy-policy.html` to be deployed — see deploy-api.ps1 / the deploy-api.yml GitHub Actions workflow)
+Served by the AWS prod API from `src/FoodManager.Api/wwwroot/privacy-policy.html` (spec 013).
+This URL is stable across the Azure decommission. Verified reachable 2026-09-07.
+Replace with a custom-domain URL here once one exists.

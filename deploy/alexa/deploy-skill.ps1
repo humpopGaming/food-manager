@@ -83,7 +83,10 @@ if (-not $ApiBaseUrl -and -not $SkipAccountLinking) {
 $invocationName = if ($Env -eq 'prod') { 'food manager' } else { 'food manager dev' }
 $displayName = if ($Env -eq 'prod') { 'Food manager' } else { 'Food Manager (dev)' }
 $endpointUri = "arn:aws:lambda:eu-west-1:328996809020:function:lambda-foodmgr-alexa-$Env-euw1"
-$privacyPolicyUrl = 'https://www.humpop.co.uk/food-manager/privacy-policy.html'  # TODO confirm final URL
+# Privacy policy is served by the API itself (src/FoodManager.Api/wwwroot/privacy-policy.html),
+# so the URL survives the Azure decommission (spec 013). Falls back to the prod API Gateway.
+$privacyPolicyBase = if ($ApiBaseUrl) { $ApiBaseUrl.TrimEnd('/') } else { 'https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com' }
+$privacyPolicyUrl = "$privacyPolicyBase/privacy-policy.html"
 
 Write-Host "==> skill $SkillId ($Env), endpoint $endpointUri"
 $work = Join-Path ([System.IO.Path]::GetTempPath()) "fm-skill-$Env-$(Get-Random)"
