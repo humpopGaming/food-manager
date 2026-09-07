@@ -18,11 +18,4 @@ public class AuthorizationCode
     public DateTimeOffset ExpiresAt { get; set; }
 
     public DateTimeOffset? RedeemedAt { get; set; }
-
-    /// <summary>The Alexa Connect Experience app nonce (spec 012), carried through the
-    /// Amazon → Google → Amazon hop so <c>POST /oauth/token</c> can bind the resulting
-    /// <see cref="ConnectAttempt"/> to the account on redemption. Null for a plain spec 007 link
-    /// with no app-initiated connect attempt. Added as a nullable column — sqlite-net's
-    /// <c>CreateTableAsync</c> adds it in place, no migration (FR-045).</summary>
-    public string? ConnectNonce { get; set; }
 }

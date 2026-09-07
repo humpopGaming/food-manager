@@ -114,7 +114,12 @@ public class HouseholdsController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.DeviceId))
             return Problem(title: "deviceId is required.", statusCode: StatusCodes.Status400BadRequest);
 
-        var result = await _invites.RedeemAsync(code, request.DeviceId);
+        // Redeems the invite AND creates the resulting Membership (labeled from the owner-assigned
+        // name at invite-generation time, spec 006 FR-029/FR-030) as one atomic operation — spec 013
+        // data-model.md. Previously these were two separate repository calls with no shared
+        // transaction; that gap (a crash between them could leave a consumed invite with no
+        // membership) is what this single call closes.
+        var result = await _invites.RedeemAndCreateMembershipAsync(code, request.DeviceId);
 
         switch (result.Outcome)
         {
@@ -133,9 +138,6 @@ public class HouseholdsController : ControllerBase
         }
 
         var householdId = result.Invite!.HouseholdId;
-        // The redeeming device's Membership is labeled with whatever name the owner assigned to
-        // this specific code at generation time (spec 006, FR-029/FR-030).
-        await _memberships.CreateAsync(householdId, request.DeviceId, result.Invite!.Label);
 
         var household = await _households.GetByIdAsync(householdId);
         var shoppingListRepository = _dataFactory.CreateShoppingListRepository(householdId);

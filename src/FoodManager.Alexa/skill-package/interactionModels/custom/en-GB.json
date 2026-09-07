@@ -1,0 +1,260 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "slots": [
+            {
+              "name": "item",
+              "type": "ItemName"
+            },
+            {
+              "name": "quantity",
+              "type": "AMAZON.NUMBER"
+            },
+            {
+              "name": "unit",
+              "type": "UnitType"
+            }
+          ],
+          "name": "AddItemIntent",
+          "samples": [
+            "add {quantity} {item}",
+            "add {quantity} {unit} of {item}",
+            "add {item}"
+          ]
+        },
+        {
+          "slots": [
+            {
+              "name": "item",
+              "type": "ItemName"
+            },
+            {
+              "name": "newItem",
+              "type": "ItemName"
+            },
+            {
+              "name": "quantity",
+              "type": "AMAZON.NUMBER"
+            },
+            {
+              "name": "unit",
+              "type": "UnitType"
+            }
+          ],
+          "name": "EditItemIntent",
+          "samples": [
+            "update {item} to {quantity}",
+            "change {item} to {quantity}",
+            "update {item} to {newItem}",
+            "update {item} to {quantity} {unit}",
+            "change {item} to {quantity} {unit}",
+            "change {item} to {newItem}"
+          ]
+        },
+        {
+          "slots": [
+            {
+              "name": "item",
+              "type": "ItemName"
+            }
+          ],
+          "name": "DeleteItemIntent",
+          "samples": [
+            "delete {item}",
+            "remove {item}"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "values": [
+            {
+              "name": {
+                "synonyms": [
+                  "box"
+                ],
+                "value": "boxes"
+              }
+            },
+            {
+              "name": {
+                "synonyms": [
+                  "bottle"
+                ],
+                "value": "bottles"
+              }
+            },
+            {
+              "name": {
+                "synonyms": [
+                  "pack"
+                ],
+                "value": "packs"
+              }
+            },
+            {
+              "name": {
+                "synonyms": [
+                  "can"
+                ],
+                "value": "cans"
+              }
+            },
+            {
+              "name": {
+                "synonyms": [
+                  "gram"
+                ],
+                "value": "grams"
+              }
+            },
+            {
+              "name": {
+                "synonyms": [
+                  "kilo",
+                  "kilos",
+                  "kilograms"
+                ],
+                "value": "kg"
+              }
+            },
+            {
+              "name": {
+                "synonyms": [
+                  "liter",
+                  "litre",
+                  "liters"
+                ],
+                "value": "litres"
+              }
+            }
+          ],
+          "name": "UnitType"
+        },
+        {
+          "values": [
+            {
+              "name": {
+                "value": "flour"
+              }
+            },
+            {
+              "name": {
+                "value": "sugar"
+              }
+            },
+            {
+              "name": {
+                "value": "tea"
+              }
+            },
+            {
+              "name": {
+                "value": "coffee"
+              }
+            },
+            {
+              "name": {
+                "value": "cereal"
+              }
+            },
+            {
+              "name": {
+                "value": "yogurt"
+              }
+            },
+            {
+              "name": {
+                "value": "tomatoes"
+              }
+            },
+            {
+              "name": {
+                "value": "onions"
+              }
+            },
+            {
+              "name": {
+                "value": "potatoes"
+              }
+            },
+            {
+              "name": {
+                "value": "pasta"
+              }
+            },
+            {
+              "name": {
+                "value": "rice"
+              }
+            },
+            {
+              "name": {
+                "value": "chicken"
+              }
+            },
+            {
+              "name": {
+                "value": "bananas"
+              }
+            },
+            {
+              "name": {
+                "value": "apples"
+              }
+            },
+            {
+              "name": {
+                "value": "butter"
+              }
+            },
+            {
+              "name": {
+                "value": "cheese"
+              }
+            },
+            {
+              "name": {
+                "value": "bread"
+              }
+            },
+            {
+              "name": {
+                "value": "eggs"
+              }
+            },
+            {
+              "name": {
+                "value": "milk"
+              }
+            }
+          ],
+          "name": "ItemName"
+        }
+      ],
+      "invocationName": "food manager"
+    }
+  }
+}

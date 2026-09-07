@@ -1,0 +1,14 @@
+{
+  "Information": [
+    "spec 013 — packaged by `dotnet lambda package` in .github/workflows/deploy-aws.yml.",
+    ".NET 10 has no managed AWS Lambda runtime, so this ships as a self-contained",
+    "executable on the provided.al2023 custom runtime."
+  ],
+  "profile": "",
+  "region": "eu-west-1",
+  "configuration": "Release",
+  "function-architecture": "x86_64",
+  "function-runtime": "provided.al2023",
+  "function-handler": "FoodManager.Api",
+  "msbuild-parameters": "--self-contained true"
+}

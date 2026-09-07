@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "session": {
+    "new": true,
+    "sessionId": "amzn1.echo-api.session.local-smoke",
+    "application": { "applicationId": "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4" },
+    "user": { "userId": "amzn1.ask.account.local-smoke" }
+  },
+  "context": {
+    "System": {
+      "application": { "applicationId": "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4" },
+      "user": { "userId": "amzn1.ask.account.local-smoke" },
+      "apiEndpoint": "https://api.eu.amazonalexa.com"
+    }
+  },
+  "request": {
+    "type": "LaunchRequest",
+    "requestId": "amzn1.echo-api.request.local-smoke-launch",
+    "timestamp": "2026-09-06T00:00:00Z",
+    "locale": "en-GB"
+  }
+}

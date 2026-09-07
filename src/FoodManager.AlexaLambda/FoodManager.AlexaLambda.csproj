@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>FoodManager.AlexaLambda</RootNamespace>
+    <AWSProjectType>Lambda</AWSProjectType>
+    <GenerateRuntimeConfigDevFile>true</GenerateRuntimeConfigDevFile>
+    <!-- provided.al2023 custom runtime (AWS has no managed dotnet10): a self-contained
+         executable with an Amazon.Lambda.RuntimeSupport bootstrap (see Bootstrap.cs). -->
+    <OutputType>Exe</OutputType>
+    <AssemblyName>bootstrap</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Alexa.NET" Version="1.19.0" />
+    <PackageReference Include="Amazon.Lambda.Core" Version="3.3.0" />
+    <PackageReference Include="Amazon.Lambda.RuntimeSupport" Version="2.2.0" />
+    <!-- Alexa.NET 1.x models (SkillRequest.Request is an abstract type resolved by
+         Newtonsoft converters) do NOT round-trip through System.Text.Json — the Lambda
+         serializer must be the Newtonsoft-based one, matching how Program.cs hosts
+         AlexaController via AddNewtonsoftJson. -->
+    <PackageReference Include="Amazon.Lambda.Serialization.Json" Version="2.2.4" />
+    <PackageReference Include="AWSSDK.DynamoDBv2" Version="4.0.103.6" />
+    <ProjectReference Include="..\FoodManager.Api\FoodManager.Api.csproj" />
+    <ProjectReference Include="..\FoodManager.Shared\FoodManager.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

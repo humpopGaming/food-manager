@@ -4,6 +4,19 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// AWS Lambda hosting (spec 013 migration) — a no-op everywhter except inside the actual Lambda
+// runtime (detected via the AWS_LAMBDA_FUNCTION_NAME env var Lambda sets automatically), where it
+// swaps Kestrel's own request pipeline for one fed by API Gateway HTTP API events instead. This is
+// the AWS-documented pattern for minimal-hosting-model apps: the SAME Program.cs runs unchanged
+// under `dotnet run`/Kestrel locally and under API Gateway/Lambda in production — no separate
+// Startup class or duplicated service registration (design doc §4 "[Layer 1]").
+builder.Services.AddAWSLambdaHosting(Microsoft.Extensions.DependencyInjection.LambdaEventSource.HttpApi);
+
+// AWS Secrets Manager (spec 013 T47) — folds the Google/Alexa OAuth client secrets into
+// configuration when running on Lambda (infra/lambda.tf sets Secrets__GoogleOAuthSecretId /
+// Secrets__AlexaOAuthSecretId). A no-op locally/in CI where those keys are unset.
+builder.AddAwsOAuthSecrets();
+
 // Explicit URLs only for local dev (no launchSettings.json in this project) — https uses
 // the local ASP.NET Core dev cert (`dotnet dev-certs https --trust`), picked up automatically
 // by Kestrel since no certificate is configured explicitly. In Production (Azure App Service),
@@ -79,32 +92,51 @@ if (!Directory.Exists(dataDir))
     }
 }
 
-builder.Services.AddSingleton<IShoppingListRepository>(_ => new JsonShoppingListRepository(dataDir));
-builder.Services.AddSingleton<ICategoryRepository>(_ => new JsonCategoryRepository(dataDir));
 builder.Services.AddSingleton<IAiCategorizationService, MockAiCategorizationService>();
 builder.Services.AddSingleton<ServerErrorEventLogger>();
-
-// Sharing metadata (Household/Membership/Invite) — small relational tables via the
-// existing sqlite-net-pcl pattern (SqliteCorrectionService), not the JSON repos above.
-var householdsDbPath = Path.Combine(dataDir, "households.db");
-builder.Services.AddSingleton<IHouseholdRepository>(_ => new SqliteHouseholdRepository(householdsDbPath));
-builder.Services.AddSingleton<IMembershipRepository>(_ => new SqliteMembershipRepository(householdsDbPath));
-builder.Services.AddSingleton<IInviteRepository>(_ => new SqliteInviteRepository(householdsDbPath));
-builder.Services.AddSingleton<IHouseholdShoppingDataFactory>(_ => new HouseholdShoppingDataFactory(dataDir));
-
-// Alexa account linking (spec 007) — signed-in identity + issued OAuth tokens, same households.db
-// file and sqlite-net-pcl pattern as the sharing tables above.
-builder.Services.AddSingleton<IUserAccountRepository>(_ => new SqliteUserAccountRepository(householdsDbPath));
-builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(_ => new SqliteAlexaOAuthTokenRepository(householdsDbPath));
 builder.Services.AddSingleton<IGoogleIdentityService>(_ => new GoogleIdentityService(
     builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
     builder.Configuration["GoogleSignIn:ClientSecret"] ?? string.Empty));
-builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAuthorizationCodeRepository(householdsDbPath));
 
-// Alexa connect experience (spec 012) — one-time connect-attempt correlation (nonce + PKCE) and
-// the app's long-lived opaque session token, same households.db file and sqlite-net-pcl pattern.
-builder.Services.AddSingleton<IConnectAttemptRepository>(_ => new SqliteConnectAttemptRepository(householdsDbPath));
-builder.Services.AddSingleton<IAppSessionTokenRepository>(_ => new SqliteAppSessionTokenRepository(householdsDbPath));
+// Storage backend: "DynamoDb" (spec 013 — AWS migration) or "Local" (JSON files + SQLite,
+// the pre-migration stack). Defaults to Local so `dotnet run` without AWS credentials/DynamoDB
+// Local still works for anyone iterating on non-storage-layer code; set Storage:Backend to
+// "DynamoDb" (and Storage:DynamoDbTableName / Storage:DynamoDbServiceUrl for local endpoint
+// overrides, e.g. DynamoDB Local at http://localhost:8000) to run against DynamoDB.
+var storageBackend = builder.Configuration["Storage:Backend"] ?? "Local";
+if (string.Equals(storageBackend, "DynamoDb", StringComparison.OrdinalIgnoreCase))
+{
+    var tableName = builder.Configuration["Storage:DynamoDbTableName"] ?? "ddb-foodmgr-core-prod-euw1";
+    var serviceUrl = builder.Configuration["Storage:DynamoDbServiceUrl"]; // e.g. http://localhost:8000 for DynamoDB Local
+    builder.Services.AddSingleton(new DynamoDbClientProvider(tableName, serviceUrl));
+
+    builder.Services.AddSingleton<IHouseholdShoppingDataFactory>(sp => new DynamoDbHouseholdShoppingDataFactory(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IHouseholdRepository>(sp => new DynamoDbHouseholdRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IMembershipRepository>(sp => new DynamoDbMembershipRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IInviteRepository>(sp => new DynamoDbInviteRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IUserAccountRepository>(sp => new DynamoDbUserAccountRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(sp => new DynamoDbAlexaOAuthTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IAuthorizationCodeRepository>(sp => new DynamoDbAuthorizationCodeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IAppSessionTokenRepository>(sp => new DynamoDbAppSessionTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+}
+else
+{
+    builder.Services.AddSingleton<IShoppingListRepository>(_ => new JsonShoppingListRepository(dataDir));
+    builder.Services.AddSingleton<ICategoryRepository>(_ => new JsonCategoryRepository(dataDir));
+    builder.Services.AddSingleton<IHouseholdShoppingDataFactory>(_ => new HouseholdShoppingDataFactory(dataDir));
+
+    // Sharing metadata (Household/Membership/Invite) + Alexa account linking (spec 007) + the
+    // app's session token (spec 012) — small relational tables via sqlite-net-pcl, same
+    // households.db file.
+    var householdsDbPath = Path.Combine(dataDir, "households.db");
+    builder.Services.AddSingleton<IHouseholdRepository>(_ => new SqliteHouseholdRepository(householdsDbPath));
+    builder.Services.AddSingleton<IMembershipRepository>(_ => new SqliteMembershipRepository(householdsDbPath));
+    builder.Services.AddSingleton<IInviteRepository>(_ => new SqliteInviteRepository(householdsDbPath));
+    builder.Services.AddSingleton<IUserAccountRepository>(_ => new SqliteUserAccountRepository(householdsDbPath));
+    builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(_ => new SqliteAlexaOAuthTokenRepository(householdsDbPath));
+    builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAuthorizationCodeRepository(householdsDbPath));
+    builder.Services.AddSingleton<IAppSessionTokenRepository>(_ => new SqliteAppSessionTokenRepository(householdsDbPath));
+}
 
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on
@@ -121,8 +153,7 @@ builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OA
     alexaClientSecret: builder.Configuration["Alexa:OAuthClientSecret"] ?? string.Empty,
     googleClientId: builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
     serverBaseUrl: builder.Configuration["Server:BaseUrl"] ?? "https://localhost:5001",
-    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>(),
-    connectAttempts: sp.GetRequiredService<IConnectAttemptRepository>())));
+    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>())));
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
@@ -189,6 +220,12 @@ if (File.Exists(assetLinksPath))
 {
     app.MapGet("/.well-known/assetlinks.json", () => Results.File(assetLinksPath, "application/json"));
 }
+// Post-deploy smoke test target (spec 013, design doc §9) — the capability that doesn't
+// exist today. No auth, no dependencies: a 200 here only proves the Lambda/API Gateway
+// wiring itself is alive, not that DynamoDB is reachable (the smoke Lambda's household
+// read against a dedicated synthetic household covers that separately).
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ShoppingHub>("/hubs/shopping");

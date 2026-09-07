@@ -1,0 +1,45 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Local-invoke harness for the spec 013 Lambda entrypoints. This template is NOT the
+  deployment mechanism (that is infra/*.tf + the deploy-aws.yml pipeline) — it exists so
+  `sam local invoke` can exercise the API Gateway proxy and Alexa SkillRequest paths
+  against the real handlers before any AWS deploy (tasks.md T039).
+
+Globals:
+  Function:
+    Runtime: provided.al2023
+    Architectures: [x86_64]
+    Timeout: 30
+    MemorySize: 512
+    Environment:
+      Variables:
+        # Point at DynamoDB Local (docker container `dynamodb-local` on :8000). From inside
+        # the SAM Lambda container, the host is reachable as host.docker.internal.
+        Storage__Backend: DynamoDb
+        Storage__DynamoDbTableName: ddb-foodmgr-core-local
+        Storage__DynamoDbServiceUrl: http://host.docker.internal:8000
+        DYNAMODB_TABLE_NAME: ddb-foodmgr-core-local
+        DYNAMODB_SERVICE_URL: http://host.docker.internal:8000
+        AWS_ACCESS_KEY_ID: local
+        AWS_SECRET_ACCESS_KEY: local
+        AWS_REGION: eu-west-1
+
+Resources:
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: dotnet10
+    Properties:
+      CodeUri: src/FoodManager.Api/
+      Handler: FoodManager.Api::FoodManager.Api.LambdaEntryPoint::FunctionHandlerAsync
+
+  AlexaFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: dotnet10
+    Properties:
+      CodeUri: src/FoodManager.AlexaLambda/
+      Handler: FoodManager.AlexaLambda::FoodManager.AlexaLambda.Function::FunctionHandler
+      Timeout: 7
+      MemorySize: 256
