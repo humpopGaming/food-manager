@@ -2,7 +2,7 @@
 .SYNOPSIS
   Regression check for the Food Manager Alexa voice pipeline (AddItemIntent /
   EditItemIntent / DeleteItemIntent), invoked directly against the deployed
-  Lambda proxy — no Alexa device or app UI needed.
+  Lambda proxy - no Alexa device or app UI needed.
 
 .DESCRIPTION
   Always runs (no token required):
@@ -11,7 +11,7 @@
     - out-of-slot-item    -> AddItemIntent with an item name outside the ~19-word
                              closed ItemName slot list (e.g. "beans"). Confirms the
                              literal slot value still reaches the controller instead
-                             of being blocked — see README for why this needs a real
+                             of being blocked - see README for why this needs a real
                              NLU pass (ask smapi simulate-skill) to fully validate,
                              not just a direct Lambda invoke.
 
@@ -28,14 +28,14 @@
   token-independent checks run.
 
 .PARAMETER FunctionName
-  Lambda function name. Defaults to food-manager-alexa-proxy.
+  Lambda function name. Defaults to lambda-foodmgr-alexa-prod-euw1 (pass
+  lambda-foodmgr-alexa-dev-euw1 to hit dev).
 
 .PARAMETER Region
   AWS region. Defaults to eu-west-1.
 
 .PARAMETER AwsCliPath
-  Full path to aws.exe. Defaults to the known install path used by this repo's
-  deploy scripts.
+  aws executable. Defaults to "aws" (on PATH).
 
 .EXAMPLE
   ./run-regression.ps1
@@ -47,9 +47,9 @@
 #>
 param(
     [string]$AccessToken = "",
-    [string]$FunctionName = "food-manager-alexa-proxy",
+    [string]$FunctionName = "lambda-foodmgr-alexa-prod-euw1",
     [string]$Region = "eu-west-1",
-    [string]$AwsCliPath = "C:\Program Files\Amazon\AWSCLIV2\aws.exe"
+    [string]$AwsCliPath = "aws"
 )
 
 $ErrorActionPreference = "Stop"
@@ -160,7 +160,7 @@ else {
     Invoke-AlexaFixture -Name "delete-item" -PayloadPath $deletePath -ExpectedSubstring "I've removed"
 
     # Out-of-slot item name. NOTE: this only proves the controller accepts an
-    # arbitrary literal slot value when called directly — it does NOT prove
+    # arbitrary literal slot value when called directly - it does NOT prove
     # real voice recognition resolves an unlisted grocery word to this slot
     # at all. Use ask smapi simulate-skill (see README) to test that half.
     $slotPath = New-FixtureFile -TemplateName "add-item.template.json" -Substitutions @{

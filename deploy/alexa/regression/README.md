@@ -19,8 +19,7 @@ With no arguments this only runs the checks that don't need a linked account:
   must behave identically — confirms an unknown/expired/revoked token fails
   closed with a normal voice prompt, not a 500 or a crash.
 
-Both currently pass against the live `food-manager-alexa-proxy` Lambda /
-Azure API.
+Both currently pass against the live `lambda-foodmgr-alexa-prod-euw1` Lambda (AWS).
 
 ## Running the full suite (add/edit/delete)
 
@@ -48,7 +47,7 @@ Access tokens from this flow expire after ~1 hour, so there's no fixture for
 "the token" — you have to mint one per run:
 
 1. On the emulator/device, open Chrome and start the OAuth authorize flow:
-   `https://app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net/oauth/authorize?...`
+   `https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com/oauth/authorize?...`
    (see `AlexaController`/`OAuthController` and the Alexa skill's account
    linking config in the developer console for the exact client id/redirect
    URI — the skill's account linking screen shows the authorize/token URLs
@@ -62,7 +61,7 @@ Access tokens from this flow expire after ~1 hour, so there's no fixture for
    `adb shell uiautomator dump //sdcard/ui.xml && adb pull //sdcard/ui.xml`.
 4. Exchange the code for an access token:
    ```powershell
-   curl -X POST https://app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net/oauth/token `
+   curl -X POST https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com/oauth/token `
      -d "grant_type=authorization_code&code=<CODE>&client_id=fm-alexa-e2fb2a5c3d0354f2&client_secret=<Alexa__OAuthClientSecret>"
    ```
 5. Take the `access_token` from the response and pass it as `-AccessToken`.

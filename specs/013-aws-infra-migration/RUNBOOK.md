@@ -1,114 +1,98 @@
-# Cutover runbook - spec 013 (dev first, then prod)
+# Cutover runbook - spec 013
 
-## Where we are (2026-09-06)
+## Status (2026-09-07): prod cutover done, 3 steps remain
 
-**Phase A (bootstrap) - DONE.** State bucket, lock table, GitHub OIDC provider created.
+Everything through D6 is **done and verified**:
 
-**Phase B (dev environment) - DONE and verified:**
-- `terraform apply -var-file=dev.tfvars` - full dev stack live in eu-west-1
-- `push-secrets.ps1 -Env dev` - Google/Alexa OAuth secrets in Secrets Manager
-- `deploy-code.ps1 -Env dev` - all 3 Lambdas on real code
-- Verified: `GET /health` -> ok; `GET /households/{id}/items` -> clean 404 (DynamoDB read + IAM work);
-  API cold start ~1.7s / warm 4-26ms
-- Dev Alexa skill `amzn1.ask.skill.b15064ad-3808-4646-bff1-c3d6f31d74a6` ("Food Manager (dev)"):
-  manifest + interaction model + account linking all SUCCEEDED, pointed at the dev API
-- `deploy/alexa-lambda/regression/run-regression.ps1 -FunctionName lambda-foodmgr-alexa-dev-euw1`:
-  no-token + bogus-token checks PASS (exercises the Alexa Lambda's DynamoDB token lookup)
-- `dotnet test` 314/314, `flutter test` 546/546
+| Phase | State |
+|---|---|
+| A - bootstrap (state bucket, lock table, OIDC provider) | done |
+| B - dev environment | done; verified (health, DynamoDB read, Alexa regression) |
+| C - prod prep (`terraform init -reconfigure backend-prod`, plan) | done |
+| D1 - `terraform apply prod.tfplan` (30 resources) | done |
+| D2 - `push-secrets.ps1 -Env prod` | done |
+| D3 - production data migration | done; **125 items in `ddb-foodmgr-core-prod-euw1`** (7 households, 2 users, 70 categories, 25 items, 16 memberships, 3 Alexa tokens; 9 expired authcodes TTL-reaped) |
+| D4 - `deploy-code.ps1 -Env prod` | done; API version live on the `live` alias |
+| D5 - Google OAuth redirect URIs (prod + dev `/oauth/google-callback`) | done (by maintainer) |
+| D5 - `deploy-skill.ps1 -Env prod` (live Alexa skill -> prod Lambda + prod account linking) | done; manifest + model SUCCEEDED |
+| D6 - verify prod | done: `/health` ok, DynamoDB read path, Alexa regression PASS, `/oauth/authorize` -> 302 to Google with the prod callback + real Google client_id |
 
-**Phase B leftovers (optional, low priority):**
+Prod API: `https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com`
+Dev API:  `https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com`
+
+**Azure App Service is still up** and is still the backend for existing installed app
+copies (they point at the Azure URL until a new release ships). It receives no new Alexa
+or OAuth traffic.
+
+---
+
+## Remaining
+
+### 1. Land the branch (do first)
+
+`013-aws-infra-migration` is ~35 commits ahead of `main` with no PR. Merge it before
+tagging a release. The Phase E cleanup (below) is already folded into this branch so the
+merge does NOT trigger an Azure deploy (`.github/workflows/deploy-api.yml` is deleted).
+
+### 2. D8 - Flutter release
+
+The release pipeline (`.github/workflows/release-flutter.yml`) is now pointed at AWS (via
+the `API_BASE_URL` repo variable, default = the prod API Gateway). To ship:
+
 ```powershell
-# pick up the recreated dev skill id on the smoke lambda
-cd C:\repos\food-manager\infra ; terraform apply "-var-file=dev.tfvars" -auto-approve
+# optional: make it explicit
+gh variable set API_BASE_URL --body "https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com"
 
-# synthetic test household for the smoke lambda's data-path check (T44) - after you have a
-# real household id in dev: aws lambda update-function-configuration --function-name
-# lambda-foodmgr-smoke-dev-euw1 --environment Variables={SYNTHETIC_HOUSEHOLD_ID=...,...}
-
-# offline app regression (boots the emulator)
-C:\repos\food-manager\deploy\run.ps1        # then: cd src\FoodManager.Flutter ; flutter test integration_test/
+# bump src/FoodManager.Flutter/pubspec.yaml `version:` (e.g. 0.1.010+5), commit on main, then:
+git tag v0.1.010+5
+git push origin v0.1.010+5
 ```
 
----
+The pipeline runs tests, signs, builds the AAB (baked with the prod API URL), publishes a
+GitHub Release, and uploads to the Play Store **internal track as a draft**. Promote the
+draft to release in the Play Console.
 
-## DECISION NEEDED before Phase C: prod deploy style
+**Real-device check** (optional): on a phone whose account is linked to Alexa, say
+"Alexa, ask food manager to add milk". Works without re-linking => the Alexa token
+migration succeeded.
 
-prod.tfvars currently has `enable_canary_deploy = true`, which needs **AWS CodeDeploy
-activated on the account**. Dev hit `SubscriptionRequiredException` - CodeDeploy has never
-been used on this account.
+### 3. D7 - GATE: decommission Azure
 
-- **Option A (recommended for now):** set `enable_canary_deploy = false` in prod.tfvars too.
-  Prod deploys move the `live` alias immediately (same as dev). No canary auto-rollback, but
-  the smoke Lambda + CloudWatch alarms still catch a bad deploy within ~15 min, and with ~0
-  real users today the risk window is tiny. Add canary later once CodeDeploy is sorted.
-- **Option B:** activate CodeDeploy first (open the CodeDeploy console in eu-west-1; if it
-  still errors, raise an AWS support case to enable it), then keep `= true`.
-
----
-
-## Phase C - prod prep
+Only after D8 has shipped and you've had a stability window (a day+). Irreversible.
 
 ```powershell
-cd C:\repos\food-manager\infra
-terraform init -reconfigure "-backend-config=backend-prod.hcl"
-terraform plan "-var-file=prod.tfvars" "-out=prod.tfplan"     # REVIEW EVERY RESOURCE
-```
-
----
-
-## Phase D - prod cutover
-
-```powershell
-# D1. GATE - create prod infra (runs ALONGSIDE Azure; nothing user-facing changes)
-cd C:\repos\food-manager\infra ; terraform apply "prod.tfplan"
-terraform output           # note the prod api_gateway_url
-
-# D2. Secrets
-C:\repos\food-manager\infra\scripts\push-secrets.ps1 -Env prod
-
-# D3. GATE - migrate production data
-#   Download live data from Azure (Kudu). $APP.scm.azurewebsites.net/api/vfs/ , path = DataStore__BasePath.
-#   Pull households.db + households/ into .\prod-data\ then:
-dotnet run --project tools/migrate-to-dynamodb -- --source .\prod-data --table ddb-foodmgr-core-prod-euw1 --dry-run
-#   review row counts, then for real (drop --dry-run)
-
-# D4. Deploy prod code
-C:\repos\food-manager\deploy\aws\deploy-code.ps1 -Env prod
-
-# D5. Repoint the front doors
-#   Google OAuth: add <prod api url>/oauth/callback (+ the dev url) to the OAuth 2.0 client
-#     in console.cloud.google.com (project "food-manager"). The agent can drive this in a
-#     browser you're logged into.
-#   Alexa: point the LIVE skill at the prod Lambda + account linking at the prod API:
-C:\repos\food-manager\deploy\alexa\deploy-skill.ps1 -Env prod
-
-# D6. Verify prod
-Invoke-RestMethod <prod api url>/health
-C:\repos\food-manager\deploy\alexa-lambda\regression\run-regression.ps1 -FunctionName lambda-foodmgr-alexa-prod-euw1
-
-# D7. GATE - decommission Azure (only after D6 green + stable)
 az group delete -n rg-foodmanager-prod-uksouth --yes
 az group delete -n ai_appi-foodmanager-prod-uksouth_8354a6b7-9224-47d1-bc66-a2736ed54d8a_managed --yes
-
-# D8. Cut the Flutter release (T057)
-cd C:\repos\food-manager\src\FoodManager.Flutter
-flutter build appbundle --release --dart-define=API_BASE_URL=<prod api url>
-#   -> upload build\app\outputs\bundle\release\app-release.aab to the Play Console (manual)
 ```
 
----
+Then remove the leftover Azure redirect URI from the Google OAuth client, and the
+`AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID` repo secrets.
 
-## Phase E - cleanup
+### 4. Follow-ups (any time)
 
-- Retire `deploy/deploy-api.ps1`, `deploy/main.bicep`, `deploy/deploy-alexa-lambda.ps1`,
-  `deploy/alexa-lambda/` (keep the regression/ folder - repoint its default FunctionName),
-  `.github/workflows/deploy-api.yml` (T053).
-- Follow-up PR: delete `ICorrectionService`/`SqliteCorrectionService`/`CategoryCorrection` (T060).
-- After ~1 week: AWS Cost Explorer vs the last Azure bill, record in the design doc (T052).
+- Follow-up PR: delete `ICorrectionService`/`SqliteCorrectionService`/`CategoryCorrection`
+  (dead code, `TODOS.md` T060).
+- After ~1 week: AWS Cost Explorer vs the last Azure bill; record actual vs projected
+  saving in `docs/designs/2026-09-05-aws-architecture-redesign.md`.
+- `enable_canary_deploy` is `false` (CodeDeploy not activated on the account). To add
+  canary + auto-rollback later: activate CodeDeploy in the eu-west-1 console, flip
+  `prod.tfvars`, `terraform apply`.
+- Optional: a custom domain for the API Gateway so the URL is stable/pretty, then update
+  the `API_BASE_URL` repo variable + the Google/Alexa configs once.
 
-## Firebase / analytics backlog (deferred - post-launch)
+### 5. Firebase / analytics backlog (deferred - post-launch)
 
 - [ ] Create a Firebase project (dev + prod), add an Android app for the package name.
 - [ ] Download `google-services.json` into `src/FoodManager.Flutter/android/app/`.
 - [ ] Verify GA4 connect-funnel events land (spec 012 `AnalyticsService`).
 - [ ] Add `google-services.json` to the release runbook / CI secrets.
+
+---
+
+## Phase E cleanup - DONE on this branch
+
+Retired: `.github/workflows/deploy-api.yml`, `deploy/deploy-api.ps1`, `deploy/main.bicep`,
+`deploy/deploy-alexa-lambda.ps1`, `deploy/alexa-lambda/index.mjs`. The Alexa voice
+regression moved to `deploy/alexa/regression/` with its default `-FunctionName` now
+`lambda-foodmgr-alexa-prod-euw1`. `deploy/deploy-all.ps1` no longer deploys to Azure (just
+gates a release build on green tests). CLAUDE.md + the constitution describe the AWS stack.
