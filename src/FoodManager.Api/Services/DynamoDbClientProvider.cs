@@ -1,4 +1,5 @@
 using Amazon.DynamoDBv2;
+using Amazon.Runtime;
 
 namespace FoodManager.Api.Services;
 
@@ -19,8 +20,17 @@ public sealed class DynamoDbClientProvider
         var config = new AmazonDynamoDBConfig();
         if (!string.IsNullOrWhiteSpace(serviceUrl))
         {
+            // DynamoDB Local (dev/test/CI). The SDK still signs every request, so it needs
+            // *some* credentials even though the local endpoint ignores them — supply dummy
+            // ones so the tests don't require a configured AWS profile / CI secrets.
             config.ServiceURL = serviceUrl;
+            Client = new AmazonDynamoDBClient(new BasicAWSCredentials("dummy", "dummy"), config);
         }
-        Client = new AmazonDynamoDBClient(config);
+        else
+        {
+            // Production: the SDK resolves the real regional endpoint + IAM credentials from
+            // the Lambda execution environment.
+            Client = new AmazonDynamoDBClient(config);
+        }
     }
 }
