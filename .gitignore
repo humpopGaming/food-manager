@@ -98,3 +98,4 @@ infra/dev.tfplan
 infra/prod.tfplan
 
 prod-data/
+deploy/alexa-lambda/regression/.work/
