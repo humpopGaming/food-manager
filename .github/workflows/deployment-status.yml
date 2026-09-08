@@ -1,0 +1,166 @@
+name: Deployment status
+
+# Introspects what is ACTUALLY live in each environment (API Lambdas, Alexa skill,
+# Play Store tracks) and renders a drift report:
+#   - a table in this run's job summary
+#   - docs/DEPLOYMENTS.md (table + Mermaid topology), committed back to main
+#
+# Read-only. Reuses the same OIDC deploy roles and ASK / Play secrets as the deploy
+# pipelines. Runs daily and on demand.
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: '17 6 * * *'   # 06:17 UTC daily
+
+permissions:
+  contents: write   # the report job commits docs/DEPLOYMENTS.md
+  id-token: write   # OIDC for the AWS collectors
+
+env:
+  AWS_REGION: eu-west-1
+  AWS_ACCOUNT_ID: "328996809020"
+  PLAY_PACKAGE: com.humpopgaming.foodmanager
+
+jobs:
+  collect-aws:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    steps:
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/role-foodmgr-deploy-${{ matrix.env }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Query Lambda state
+        env:
+          FM_ENV: ${{ matrix.env }}
+        run: |
+          set -uo pipefail
+          out="aws-${FM_ENV}.json"
+          funcs='{}'
+          ok=true
+
+          collect() {
+            local key="$1" fn="$2" qual="$3"
+            local args=(--function-name "$fn")
+            [ -n "$qual" ] && args+=(--qualifier "$qual")
+            if data=$(aws lambda get-function "${args[@]}" 2>err.txt); then
+              funcs=$(jq -n --argjson f "$funcs" --arg k "$key" \
+                --arg v "$(jq -r '.Configuration.Version' <<<"$data")" \
+                --arg s "$(jq -r '.Configuration.CodeSha256' <<<"$data")" \
+                --arg l "$(jq -r '.Configuration.LastModified' <<<"$data")" \
+                --arg d "$(jq -r '.Configuration.LastUpdateStatus // "n/a"' <<<"$data")" \
+                '$f + {($k): {version:$v, codeSha256:$s, lastModified:$l, lastUpdateStatus:$d}}')
+            else
+              ok=false
+              funcs=$(jq -n --argjson f "$funcs" --arg k "$key" --arg e "$(cat err.txt)" \
+                '$f + {($k): {error:$e}}')
+            fi
+          }
+
+          collect api   "lambda-foodmgr-api-${FM_ENV}-euw1"   live
+          collect alexa "lambda-foodmgr-alexa-${FM_ENV}-euw1" ""
+          collect smoke "lambda-foodmgr-smoke-${FM_ENV}-euw1" ""
+
+          jq -n --arg env "$FM_ENV" --argjson ok "$ok" --argjson f "$funcs" \
+            '{component:"aws", env:$env, ok:$ok, functions:$f}' | tee "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: status-aws-${{ matrix.env }}
+          path: aws-${{ matrix.env }}.json
+          retention-days: 7
+
+  collect-alexa:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - run: npm install -g ask-cli
+
+      - name: Query Alexa skill status
+        env:
+          FM_ENV: ${{ matrix.env }}
+          ASK_REFRESH_TOKEN: ${{ secrets.ASK_REFRESH_TOKEN }}
+          ASK_VENDOR_ID: ${{ secrets.ASK_VENDOR_ID }}
+          ASK_LWA_CLIENT_ID: ${{ secrets.ASK_LWA_CLIENT_ID }}
+          ASK_LWA_CLIENT_SECRET: ${{ secrets.ASK_LWA_CLIENT_SECRET }}
+        run: |
+          set -uo pipefail
+          out="alexa-${FM_ENV}.json"
+          skill_id=$(grep -oP 'alexa_skill_id\s*=\s*"\K[^"]+' "infra/${FM_ENV}.tfvars" || true)
+
+          if [ -z "$skill_id" ]; then
+            jq -n --arg env "$FM_ENV" '{component:"alexa", env:$env, ok:false, error:"no alexa_skill_id in tfvars"}' | tee "$out"
+            exit 0
+          fi
+
+          if status=$(ask smapi get-skill-status --skill-id "$skill_id" 2>err.txt); then
+            jq -n --arg env "$FM_ENV" --arg id "$skill_id" --argjson s "$status" '
+              {component:"alexa", env:$env, ok:true, skillId:$id,
+               manifestStatus: ($s.manifest.lastUpdateRequest.status // "UNKNOWN"),
+               interactionModelStatus: ([$s.interactionModel[]?.eTag] | length | tostring),
+               lastModified: ($s.manifest.lastUpdateRequest.lastUpdateRequestId // null)}' | tee "$out"
+          else
+            jq -n --arg env "$FM_ENV" --arg id "$skill_id" --arg e "$(cat err.txt)" \
+              '{component:"alexa", env:$env, ok:false, skillId:$id, error:$e}' | tee "$out"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: status-alexa-${{ matrix.env }}
+          path: alexa-${{ matrix.env }}.json
+          retention-days: 7
+
+  report:
+    needs: [collect-aws, collect-alexa]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install --quiet google-auth requests
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: status-artifacts
+          pattern: status-*
+          merge-multiple: true
+
+      - name: Render report
+        env:
+          PLAY_SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          PLAY_PACKAGE: ${{ env.PLAY_PACKAGE }}
+        run: python tools/deployment-status/report.py status-artifacts docs/DEPLOYMENTS.md
+
+      - name: Commit report
+        run: |
+          set -e
+          if git diff --quiet -- docs/DEPLOYMENTS.md; then
+            echo "No change to docs/DEPLOYMENTS.md"
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/DEPLOYMENTS.md
+          git commit -m "chore(status): refresh deployment status report [skip ci]"
+          git pull --rebase --autostash origin ${{ github.ref_name }}
+          git push origin HEAD:${{ github.ref_name }}
