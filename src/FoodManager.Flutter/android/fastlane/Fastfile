@@ -19,18 +19,16 @@ default_platform(:android)
 platform :android do
   desc "Push store listing text + images (no binary, no release)"
   lane :listing do
+    # NOTE: fastlane/fastlane#21007 - supply ignores skip_upload_changelogs and
+    # still tries to attach a changelog to the current version code, so this lane
+    # needs a NON-DRAFT release to exist on some track (release-flutter.yml now
+    # uploads the internal release with status: completed).
     upload_to_play_store(
       skip_upload_apk: true,
       skip_upload_aab: true,
-      skip_upload_metadata: false,
-      skip_upload_images: false,
-      skip_upload_screenshots: false,
-      skip_upload_changelogs: true, # changelogs attach to a release, not the listing
+      skip_upload_changelogs: true,
       sync_image_upload: true,
-      changes_not_sent_for_review: true,
-      # supply still resolves a version code even for a metadata-only run; point it
-      # at the build already sitting on the internal track (v0.1.010+5 -> code 5).
-      version_code: (ENV["SUPPLY_VERSION_CODE"] || "5").to_i
+      changes_not_sent_for_review: true
     )
   end
 

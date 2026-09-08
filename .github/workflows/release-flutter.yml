@@ -88,5 +88,9 @@ jobs:
           packageName: com.humpopgaming.foodmanager
           releaseFiles: src/FoodManager.Flutter/build/app/outputs/bundle/release/app-release.aab
           tracks: internal
-          status: draft
+          # "completed" (not "draft"): the internal track has no testers, so this
+          # is still private, but it makes the release discoverable to the Play
+          # Developer API - fastlane's promote lane and the listing lane both need
+          # a non-draft release for the version code to exist.
+          status: completed
           whatsNewDirectory: src/FoodManager.Flutter/android/fastlane/whatsnew
