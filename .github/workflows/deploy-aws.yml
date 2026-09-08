@@ -113,6 +113,22 @@ jobs:
 
       - name: Post-deploy smoke check
         run: |
-          aws lambda invoke --function-name lambda-foodmgr-smoke-${{ inputs.env }}-euw1 --payload '{}' /tmp/smoke-out.json
-          cat /tmp/smoke-out.json
-          grep -q '"errorType"' /tmp/smoke-out.json && { echo "smoke test reported failure"; exit 1; } || echo "smoke ok"
+          set -uo pipefail
+          # Preferred: invoke the synthetic smoke Lambda. Needs lambda:InvokeFunction on the
+          # deploy role (infra/iam.tf) — if that isn't applied yet, fall back to a direct
+          # /health probe against the API Gateway so the deploy still gets verified.
+          if aws lambda invoke --function-name lambda-foodmgr-smoke-${{ inputs.env }}-euw1 --payload '{}' smoke-out.json 2>invoke-err.txt; then
+            cat smoke-out.json
+            grep -q '"errorType"' smoke-out.json && { echo "::error::smoke Lambda reported failure"; exit 1; }
+            echo "smoke Lambda ok"
+          else
+            echo "::warning::could not invoke smoke Lambda ($(cat invoke-err.txt)); falling back to /health"
+            case "${{ inputs.env }}" in
+              prod) BASE=https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com ;;
+              dev)  BASE=https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com ;;
+            esac
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/health")
+            echo "GET $BASE/health -> $code"
+            [ "$code" = "200" ] || { echo "::error::/health returned $code"; exit 1; }
+            echo "health ok"
+          fi

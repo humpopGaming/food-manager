@@ -58,6 +58,7 @@ data "aws_iam_policy_document" "deploy_permissions" {
       "lambda:CreateAlias",
       "lambda:UpdateAlias",
       "lambda:GetAlias",
+      "lambda:InvokeFunction", # deploy-aws.yml post-deploy smoke check
     ]
     resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:lambda-foodmgr-*"]
   }
