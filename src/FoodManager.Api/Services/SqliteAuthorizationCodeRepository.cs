@@ -39,22 +39,41 @@ public class SqliteAuthorizationCodeRepository : IAuthorizationCodeRepository
         await EnsureInitialisedAsync();
 
         var now = DateTimeOffset.UtcNow;
-        var rowsAffected = await _db.ExecuteAsync(
-            "UPDATE AuthorizationCode SET RedeemedAt = ? WHERE Code = ? AND RedeemedAt IS NULL AND ExpiresAt > ?",
-            now, code, now);
+        AuthorizationCodeRedemptionResult? result = null;
 
-        var current = await _db.Table<AuthorizationCode>().Where(c => c.Code == code).FirstOrDefaultAsync();
+        // A real transaction, not an UPDATE + rowsAffected check: SQLiteAsyncConnection funnels
+        // every caller onto one connection and sqlite3_changes() is connection-global, so two
+        // concurrent RedeemAsync calls can both read rowsAffected == 0 and both return
+        // AlreadyRedeemed. RunInTransactionAsync serialises the read+update as one unit, so
+        // exactly one attempt sees RedeemedAt == null and wins. (Same fix as
+        // SqliteInviteRepository.RedeemAndCreateMembershipAsync.)
+        await _db.RunInTransactionAsync(conn =>
+        {
+            var current = conn.Table<AuthorizationCode>().Where(c => c.Code == code).FirstOrDefault();
+            if (current is null)
+            {
+                result = new AuthorizationCodeRedemptionResult(AuthorizationCodeRedemptionOutcome.NotFound, null);
+                return;
+            }
+            if (current.RedeemedAt is not null)
+            {
+                result = new AuthorizationCodeRedemptionResult(AuthorizationCodeRedemptionOutcome.AlreadyRedeemed, current);
+                return;
+            }
+            if (current.ExpiresAt <= now)
+            {
+                result = new AuthorizationCodeRedemptionResult(AuthorizationCodeRedemptionOutcome.Expired, current);
+                return;
+            }
 
-        if (rowsAffected == 1 && current is not null)
-            return new AuthorizationCodeRedemptionResult(AuthorizationCodeRedemptionOutcome.Success, current);
+            conn.Execute(
+                "UPDATE AuthorizationCode SET RedeemedAt = ? WHERE Code = ? AND RedeemedAt IS NULL",
+                now, code);
+            current.RedeemedAt = now;
+            result = new AuthorizationCodeRedemptionResult(AuthorizationCodeRedemptionOutcome.Success, current);
+        });
 
-        if (current is null)
-            return new AuthorizationCodeRedemptionResult(AuthorizationCodeRedemptionOutcome.NotFound, null);
-
-        if (current.RedeemedAt is not null)
-            return new AuthorizationCodeRedemptionResult(AuthorizationCodeRedemptionOutcome.AlreadyRedeemed, current);
-
-        return new AuthorizationCodeRedemptionResult(AuthorizationCodeRedemptionOutcome.Expired, current);
+        return result!;
     }
 
     private async Task EnsureInitialisedAsync()
