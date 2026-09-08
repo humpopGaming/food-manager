@@ -91,13 +91,16 @@ def play_tracks() -> dict:
                 continue
             tr.raise_for_status()
             releases = tr.json().get("releases", [])
-            # newest non-empty release
-            rel = next((x for x in releases if x.get("versionCodes")), releases[0] if releases else None)
-            if rel:
+            best, best_vc = None, -1
+            for x in releases:
+                vcs = [int(c) for c in x.get("versionCodes", []) if str(c).isdigit()]
+                if vcs and max(vcs) > best_vc:
+                    best, best_vc = x, max(vcs)
+            if best:
                 tracks[track] = {
-                    "versionCodes": rel.get("versionCodes", []),
-                    "status": rel.get("status", "?"),
-                    "name": rel.get("name", ""),
+                    "versionCodes": [int(c) for c in best.get("versionCodes", [])],
+                    "status": best.get("status", "?"),
+                    "name": best.get("name", ""),
                 }
             else:
                 tracks[track] = {"empty": True}

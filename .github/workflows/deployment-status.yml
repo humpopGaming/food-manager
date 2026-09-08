@@ -91,6 +91,29 @@ jobs:
 
       - run: npm install -g ask-cli
 
+      - name: Prime ASK CLI config
+        env:
+          ASK_REFRESH_TOKEN: ${{ secrets.ASK_REFRESH_TOKEN }}
+          ASK_VENDOR_ID: ${{ secrets.ASK_VENDOR_ID }}
+        run: |
+          mkdir -p "$HOME/.ask"
+          cat > "$HOME/.ask/cli_config" <<EOF
+          {
+            "profiles": {
+              "default": {
+                "token": {
+                  "access_token": "",
+                  "refresh_token": "${ASK_REFRESH_TOKEN}",
+                  "token_type": "bearer",
+                  "expires_in": 3600,
+                  "expires_at": "2000-01-01T00:00:00.000Z"
+                },
+                "vendor_id": "${ASK_VENDOR_ID}"
+              }
+            }
+          }
+          EOF
+
       - name: Query Alexa skill status
         env:
           FM_ENV: ${{ matrix.env }}
@@ -131,6 +154,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # tags, for the git baseline
 
       - uses: actions/setup-python@v5
         with:
@@ -154,13 +179,13 @@ jobs:
       - name: Commit report
         run: |
           set -e
-          if git diff --quiet -- docs/DEPLOYMENTS.md; then
+          git add docs/DEPLOYMENTS.md
+          if git diff --cached --quiet; then
             echo "No change to docs/DEPLOYMENTS.md"
             exit 0
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/DEPLOYMENTS.md
           git commit -m "chore(status): refresh deployment status report [skip ci]"
           git pull --rebase --autostash origin ${{ github.ref_name }}
           git push origin HEAD:${{ github.ref_name }}
