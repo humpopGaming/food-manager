@@ -45,8 +45,23 @@ jobs:
           SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
         run: fastlane listing
 
+  promote:
+    if: ${{ inputs.promote_to_production }}
+    runs-on: ubuntu-latest
+    environment: android-app-prod
+    defaults:
+      run:
+        working-directory: src/FoodManager.Flutter/android
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - run: gem install fastlane -v '~> 2.222'
+
       - name: Promote to production
-        if: ${{ inputs.promote_to_production }}
         env:
           SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
         run: fastlane promote track:production release_status:${{ inputs.production_status }}

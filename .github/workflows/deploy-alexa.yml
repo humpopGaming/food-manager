@@ -1,0 +1,90 @@
+name: Deploy Alexa Skill
+
+# Manual trigger — pushes src/FoodManager.Alexa/skill-package to the dev or prod
+# skill via the ASK CLI (mirrors deploy/alexa/deploy-skill.ps1, which still works
+# locally). Records a GitHub deployment against the alexa-<env> environment.
+#
+# Prerequisites (one-time):
+#   - Environment secrets on alexa-dev / alexa-prod:
+#       ASK_REFRESH_TOKEN  ASK_VENDOR_ID
+#       ASK_LWA_CLIENT_ID  ASK_LWA_CLIENT_SECRET   (only if `ask configure` used a
+#                                                   custom LWA security profile)
+#     Get these from ~/.ask/cli_config on a machine where `ask configure` has run.
+#   - Environment variable ALEXA_API_BASE_URL on each env (the API Gateway base
+#     URL for that env) — needed for the account-linking update. prod defaults
+#     below; set dev's explicitly.
+#   - role-foodmgr-deploy-<env> must allow secretsmanager:GetSecretValue on
+#     secret-foodmgr-alexa-oauth-<env> (the script reads the OAuth client from it).
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Target environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+      skip_account_linking:
+        description: Skip the account-linking update (manifest + interaction model only)
+        type: boolean
+        default: false
+      api_base_url:
+        description: Override API base URL (default = the env's ALEXA_API_BASE_URL variable)
+        type: string
+        default: ''
+
+permissions:
+  id-token: write   # OIDC — no long-lived AWS credentials in this repo
+  contents: read
+
+env:
+  AWS_REGION: eu-west-1
+  AWS_ACCOUNT_ID: "328996809020"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: alexa-${{ inputs.env }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - run: npm install -g ask-cli
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/role-foodmgr-deploy-${{ inputs.env }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy skill package
+        shell: pwsh
+        env:
+          ASK_REFRESH_TOKEN: ${{ secrets.ASK_REFRESH_TOKEN }}
+          ASK_VENDOR_ID: ${{ secrets.ASK_VENDOR_ID }}
+          ASK_LWA_CLIENT_ID: ${{ secrets.ASK_LWA_CLIENT_ID }}
+          ASK_LWA_CLIENT_SECRET: ${{ secrets.ASK_LWA_CLIENT_SECRET }}
+        run: |
+          $skip = '${{ inputs.skip_account_linking }}' -eq 'true'
+          $apiUrl = '${{ inputs.api_base_url }}'
+          if (-not $apiUrl) { $apiUrl = '${{ vars.ALEXA_API_BASE_URL }}' }
+          if (-not $apiUrl -and '${{ inputs.env }}' -eq 'prod') {
+            $apiUrl = 'https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com'
+          }
+
+          $skillArgs = @('-Env', '${{ inputs.env }}')
+          if ($skip) {
+            $skillArgs += '-SkipAccountLinking'
+          }
+          elseif ($apiUrl) {
+            $skillArgs += @('-ApiBaseUrl', $apiUrl)
+          }
+          else {
+            throw "No API base URL. Set the ALEXA_API_BASE_URL variable on the alexa-${{ inputs.env }} environment, pass api_base_url, or run with skip_account_linking."
+          }
+
+          Write-Host "ask version: $(ask --version)"
+          ./deploy/alexa/deploy-skill.ps1 @skillArgs

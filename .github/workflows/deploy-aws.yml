@@ -28,6 +28,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: api-${{ inputs.env }}
     steps:
       - uses: actions/checkout@v7
 

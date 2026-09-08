@@ -125,6 +125,16 @@ data "aws_iam_policy_document" "deploy_permissions" {
     actions   = ["cloudwatch:PutMetricAlarm", "cloudwatch:DescribeAlarms", "sns:Publish"]
     resources = ["*"]
   }
+
+  # The Alexa skill deploy (deploy/alexa/deploy-skill.ps1, run by .github/workflows/deploy-alexa.yml)
+  # reads the OAuth client for the account-linking update from Secrets Manager rather than
+  # from repo secrets.
+  statement {
+    sid       = "AlexaOAuthSecretRead"
+    effect    = "Allow"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:secret-foodmgr-alexa-oauth-*"]
+  }
 }
 
 # CodeDeploy's own service role — assumed by CodeDeploy (NOT by GitHub Actions) to perform
