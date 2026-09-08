@@ -54,7 +54,7 @@ public class SqliteInviteRepository : IInviteRepository
         await EnsureInitialisedAsync();
 
         var now = DateTimeOffset.UtcNow;
-        var rowsAffected = await _db.ExecuteAsync(
+        await _db.ExecuteAsync(
             "UPDATE Invite SET RedeemedAt = ?, RedeemedByDeviceId = ? WHERE Code = ? AND RedeemedAt IS NULL AND ExpiresAt > ?",
             now, deviceId, code, now);
 
@@ -63,14 +63,17 @@ public class SqliteInviteRepository : IInviteRepository
             .OrderByDescending(i => i.CreatedAt)
             .FirstOrDefaultAsync();
 
-        if (rowsAffected == 1 && current is not null)
-            return new InviteRedemptionResult(InviteRedemptionOutcome.Success, current);
-
         if (current is null)
             return new InviteRedemptionResult(InviteRedemptionOutcome.NotFound, null);
 
+        // Decide from the persisted row, not the UPDATE's rowsAffected: SQLiteAsyncConnection
+        // serialises all callers onto one connection, and sqlite3_changes() is connection-global
+        // and last-statement-scoped, so a concurrent redeem clobbers the count. Whoever's deviceId
+        // actually landed in the row is the redeemer — that check is race-proof.
         if (current.RedeemedAt is not null)
-            return new InviteRedemptionResult(InviteRedemptionOutcome.AlreadyRedeemed, current);
+            return current.RedeemedByDeviceId == deviceId
+                ? new InviteRedemptionResult(InviteRedemptionOutcome.Success, current)
+                : new InviteRedemptionResult(InviteRedemptionOutcome.AlreadyRedeemed, current);
 
         return new InviteRedemptionResult(InviteRedemptionOutcome.Expired, current);
     }
