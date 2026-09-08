@@ -1,8 +1,7 @@
 # Deployment status
 
-_Generated 2026-09-08 20:07 UTC by [`deployment-status.yml`](../.github/workflows/deployment-status.yml)_ 
+_Regenerated on every run of [`deployment-status.yml`](../.github/workflows/deployment-status.yml) (daily + on demand); this file changes only when live state changes._
 
-**Git baseline:** `070f699` — fix(ci): deployment-status — prime ASK config, fetch tags, stage new report file  
 **pubspec version:** `0.1.010+5`  ·  **latest tag:** `v0.1.010+5`
 
 | Component | dev | prod | baseline | |
