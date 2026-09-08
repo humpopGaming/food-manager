@@ -1,5 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- firebase_analytics pulls in com.google.android.gms.permission.AD_ID transitively.
+         The app collects no advertising id (see the google_analytics_adid_collection_enabled
+         meta-data below and deploy/store-listing/data_safety_export.csv), so strip the
+         permission to match the Play Console "no advertising ID" data-safety declaration. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
     <application
         android:label="Food Manager"
         android:name="${applicationName}"
