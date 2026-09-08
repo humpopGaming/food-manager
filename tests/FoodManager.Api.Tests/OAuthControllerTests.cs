@@ -19,6 +19,7 @@ public class OAuthControllerTests
 
     private readonly Mock<IUserAccountRepository> _mockUserAccounts;
     private readonly Mock<IAuthorizationCodeRepository> _mockAuthorizationCodes;
+    private readonly IPendingAuthorizationRepository _pendingAuthorizations;
     private readonly Mock<IAlexaOAuthTokenRepository> _mockAlexaTokens;
     private readonly Mock<IGoogleIdentityService> _mockGoogleIdentity;
     private readonly OAuthController _controller;
@@ -27,12 +28,14 @@ public class OAuthControllerTests
     {
         _mockUserAccounts = new Mock<IUserAccountRepository>();
         _mockAuthorizationCodes = new Mock<IAuthorizationCodeRepository>();
+        _pendingAuthorizations = new InMemoryPendingAuthorizationRepository();
         _mockAlexaTokens = new Mock<IAlexaOAuthTokenRepository>();
         _mockGoogleIdentity = new Mock<IGoogleIdentityService>();
 
         _controller = new OAuthController(
             _mockUserAccounts.Object,
             _mockAuthorizationCodes.Object,
+            _pendingAuthorizations,
             _mockAlexaTokens.Object,
             _mockGoogleIdentity.Object,
             alexaClientId: AlexaClientId,
@@ -49,27 +52,27 @@ public class OAuthControllerTests
     // ── GET /oauth/authorize ─────────────────────────────────────────────────
 
     [Fact]
-    public void Authorize_UnknownClientId_Returns400NoRedirect()
+    public async Task Authorize_UnknownClientId_Returns400NoRedirect()
     {
-        var result = _controller.Authorize("wrong-client", AmazonRedirectUri, "amazon-state");
+        var result = await _controller.Authorize("wrong-client", AmazonRedirectUri, "amazon-state");
 
         var problem = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
     }
 
     [Fact]
-    public void Authorize_UnrecognizedRedirectUri_Returns400NoRedirect()
+    public async Task Authorize_UnrecognizedRedirectUri_Returns400NoRedirect()
     {
-        var result = _controller.Authorize(AlexaClientId, "https://evil.example.com/callback", "amazon-state");
+        var result = await _controller.Authorize(AlexaClientId, "https://evil.example.com/callback", "amazon-state");
 
         var problem = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
     }
 
     [Fact]
-    public void Authorize_ValidRequest_RedirectsToGoogleWithCorrelatedState()
+    public async Task Authorize_ValidRequest_RedirectsToGoogleWithCorrelatedState()
     {
-        var result = _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state");
+        var result = await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state");
 
         var redirect = Assert.IsType<RedirectResult>(result);
         Assert.StartsWith("https://accounts.google.com/o/oauth2/v2/auth", redirect.Url);
@@ -82,7 +85,7 @@ public class OAuthControllerTests
     [Fact]
     public async Task GoogleCallback_ErrorParam_RedirectsToAmazonWithAccessDenied()
     {
-        var authorizeResult = Assert.IsType<RedirectResult>(_controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state"));
+        var authorizeResult = Assert.IsType<RedirectResult>(await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state"));
         var correlationId = ExtractGoogleState(authorizeResult.Url);
 
         var result = await _controller.GoogleCallback(code: null, state: correlationId, error: "access_denied");
@@ -96,7 +99,7 @@ public class OAuthControllerTests
     [Fact]
     public async Task GoogleCallback_Success_UpsertsAccountMintsCodeAndRedirectsToAmazon()
     {
-        var authorizeResult = Assert.IsType<RedirectResult>(_controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state"));
+        var authorizeResult = Assert.IsType<RedirectResult>(await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state"));
         var correlationId = ExtractGoogleState(authorizeResult.Url);
 
         _mockGoogleIdentity.Setup(g => g.ExchangeAuthorizationCodeAsync("google-code", $"{ServerBaseUrl}/oauth/google-callback"))

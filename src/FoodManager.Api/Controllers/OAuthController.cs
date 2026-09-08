@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using FoodManager.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,14 +19,9 @@ public class OAuthController : ControllerBase
         "alexa.amazon.co.jp"
     };
 
-    // Correlates the in-flight Amazon -> Google -> Amazon redirect chain (a handful of minutes
-    // at most, per real user). Deliberately in-memory, not a SQLite table: this is transient
-    // hand-off data with no value once the flow completes or is abandoned, unlike AuthorizationCode
-    // itself (which callers redeem later, from a different request).
-    private static readonly ConcurrentDictionary<string, (string RedirectUri, string? State)> PendingAuthorizations = new();
-
     private readonly IUserAccountRepository _userAccounts;
     private readonly IAuthorizationCodeRepository _authorizationCodes;
+    private readonly IPendingAuthorizationRepository _pendingAuthorizations;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly string _alexaClientId;
@@ -39,6 +33,7 @@ public class OAuthController : ControllerBase
     public OAuthController(
         IUserAccountRepository userAccounts,
         IAuthorizationCodeRepository authorizationCodes,
+        IPendingAuthorizationRepository pendingAuthorizations,
         IAlexaOAuthTokenRepository alexaTokens,
         IGoogleIdentityService googleIdentity,
         string alexaClientId,
@@ -49,6 +44,7 @@ public class OAuthController : ControllerBase
     {
         _userAccounts = userAccounts;
         _authorizationCodes = authorizationCodes;
+        _pendingAuthorizations = pendingAuthorizations;
         _alexaTokens = alexaTokens;
         _googleIdentity = googleIdentity;
         _alexaClientId = alexaClientId;
@@ -59,7 +55,7 @@ public class OAuthController : ControllerBase
     }
 
     [HttpGet("/oauth/authorize")]
-    public IActionResult Authorize(
+    public async Task<IActionResult> Authorize(
         [FromQuery] string? client_id,
         [FromQuery] string? redirect_uri,
         [FromQuery] string? state,
@@ -76,7 +72,7 @@ public class OAuthController : ControllerBase
         }
 
         var correlationId = Guid.NewGuid().ToString("N");
-        PendingAuthorizations[correlationId] = (redirect_uri, state);
+        await _pendingAuthorizations.SaveAsync(correlationId, redirect_uri, state);
 
         var googleRedirectUri = $"{_serverBaseUrl}/oauth/google-callback";
         var googleAuthorizeUrl =
@@ -96,7 +92,8 @@ public class OAuthController : ControllerBase
         [FromQuery] string? state,
         [FromQuery] string? error)
     {
-        if (state is null || !PendingAuthorizations.TryRemove(state, out var pending))
+        var pending = state is null ? null : await _pendingAuthorizations.ConsumeAsync(state);
+        if (pending is null)
             return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
 
         if (error is not null)

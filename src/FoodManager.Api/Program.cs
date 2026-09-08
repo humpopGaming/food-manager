@@ -117,6 +117,7 @@ if (string.Equals(storageBackend, "DynamoDb", StringComparison.OrdinalIgnoreCase
     builder.Services.AddSingleton<IUserAccountRepository>(sp => new DynamoDbUserAccountRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(sp => new DynamoDbAlexaOAuthTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IAuthorizationCodeRepository>(sp => new DynamoDbAuthorizationCodeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IPendingAuthorizationRepository>(sp => new DynamoDbPendingAuthorizationRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IAppSessionTokenRepository>(sp => new DynamoDbAppSessionTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
 }
 else
@@ -135,6 +136,9 @@ else
     builder.Services.AddSingleton<IUserAccountRepository>(_ => new SqliteUserAccountRepository(householdsDbPath));
     builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(_ => new SqliteAlexaOAuthTokenRepository(householdsDbPath));
     builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAuthorizationCodeRepository(householdsDbPath));
+    // Transient redirect-chain hand-off only — no durable value once the flow ends, so a
+    // process-memory store is fine for the single-process Local backend (unlike DynamoDb/Lambda).
+    builder.Services.AddSingleton<IPendingAuthorizationRepository, InMemoryPendingAuthorizationRepository>();
     builder.Services.AddSingleton<IAppSessionTokenRepository>(_ => new SqliteAppSessionTokenRepository(householdsDbPath));
 }
 
@@ -147,6 +151,7 @@ else
 builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OAuthController, FoodManager.Api.Controllers.OAuthController>(sp => new FoodManager.Api.Controllers.OAuthController(
     sp.GetRequiredService<IUserAccountRepository>(),
     sp.GetRequiredService<IAuthorizationCodeRepository>(),
+    sp.GetRequiredService<IPendingAuthorizationRepository>(),
     sp.GetRequiredService<IAlexaOAuthTokenRepository>(),
     sp.GetRequiredService<IGoogleIdentityService>(),
     alexaClientId: builder.Configuration["Alexa:OAuthClientId"] ?? string.Empty,
