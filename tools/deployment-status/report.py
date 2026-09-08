@@ -205,17 +205,15 @@ def build_rows(frags: dict, play: dict, git: dict) -> list[dict]:
 
 
 def render(rows: list[dict], git: dict, play: dict) -> str:
-    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-
     def badge(s: str) -> str:
         return "✅" if s == "OK" else "⚠️"
 
     lines = [
         "# Deployment status",
         "",
-        f"_Generated {now} by [`deployment-status.yml`](../.github/workflows/deployment-status.yml)_ ",
+        "_Regenerated on every run of [`deployment-status.yml`](../.github/workflows/deployment-status.yml)"
+        " (daily + on demand); this file changes only when live state changes._",
         "",
-        f"**Git baseline:** `{git.get('headSha')}` — {git.get('headSubject')}  ",
         f"**pubspec version:** `{git.get('pubspecVersion') or '?'}`  ·  **latest tag:** `{git.get('latestTag') or '?'}`",
         "",
         "| Component | dev | prod | baseline | |",
@@ -288,8 +286,10 @@ def main() -> int:
 
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
+        now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        header = f"_Generated {now} · baseline `{git.get('headSha')}` — {git.get('headSubject')}_\n\n"
         with open(summary, "a", encoding="utf-8") as fh:
-            fh.write(md + "\n")
+            fh.write(header + md + "\n")
 
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print(md)
