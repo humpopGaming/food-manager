@@ -89,3 +89,4 @@ jobs:
           releaseFiles: src/FoodManager.Flutter/build/app/outputs/bundle/release/app-release.aab
           tracks: internal
           status: draft
+          whatsNewDirectory: src/FoodManager.Flutter/android/fastlane/whatsnew
