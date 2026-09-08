@@ -75,16 +75,16 @@ jobs:
             $apiUrl = 'https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com'
           }
 
-          $skillArgs = @('-Env', '${{ inputs.env }}')
+          $splat = @{ Env = '${{ inputs.env }}' }
           if ($skip) {
-            $skillArgs += '-SkipAccountLinking'
+            $splat.SkipAccountLinking = $true
           }
           elseif ($apiUrl) {
-            $skillArgs += @('-ApiBaseUrl', $apiUrl)
+            $splat.ApiBaseUrl = $apiUrl
           }
           else {
             throw "No API base URL. Set the ALEXA_API_BASE_URL variable on the alexa-${{ inputs.env }} environment, pass api_base_url, or run with skip_account_linking."
           }
 
           Write-Host "ask version: $(ask --version)"
-          ./deploy/alexa/deploy-skill.ps1 @skillArgs
+          ./deploy/alexa/deploy-skill.ps1 @splat
