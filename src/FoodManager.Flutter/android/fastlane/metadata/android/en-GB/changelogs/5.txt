@@ -1,0 +1,6 @@
+First public release.
+
+- Grouped shopping list with on-device AI categorization
+- Multiple lists and one-time-code list sharing
+- Optional Alexa voice support
+- Backend moved to AWS

@@ -1,0 +1,45 @@
+# Play Store metadata + track management via the Google Play Developer API.
+#
+# What this CAN do (Android Publisher API v3):
+#   - push the store listing text + graphics/screenshots (lane :listing)
+#   - promote an already-uploaded build between tracks, e.g. internal -> production (lane :promote)
+#
+# What it CANNOT do (Play Console UI only, one-time):
+#   - content rating (IARC) questionnaire, data safety form, target audience,
+#     ads declaration, app access. Google blocks the first production release
+#     until these are filled in by hand.
+#
+# Auth: set SUPPLY_JSON_KEY_DATA to the service account JSON
+# (PLAY_STORE_SERVICE_ACCOUNT_JSON). The service account needs the
+# "Edit store listing" and "Release to production" permissions in
+# Play Console -> Users and permissions.
+
+default_platform(:android)
+
+platform :android do
+  desc "Push store listing text + images (no binary, no release)"
+  lane :listing do
+    upload_to_play_store(
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_changelogs: false,
+      sync_image_upload: true,
+      changes_not_sent_for_review: true
+    )
+  end
+
+  desc "Promote the latest build to a target track. Pass track:production release_status:draft"
+  lane :promote do |options|
+    upload_to_play_store(
+      track: options[:from] || "internal",
+      track_promote_to: options[:track] || "production",
+      track_promote_release_status: options[:release_status] || "draft",
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: true
+    )
+  end
+end

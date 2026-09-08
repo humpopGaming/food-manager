@@ -1,0 +1,1 @@
+Shopping lists with on-device AI categorization and Alexa voice support.

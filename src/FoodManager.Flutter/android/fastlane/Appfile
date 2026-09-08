@@ -1,0 +1,3 @@
+package_name("com.humpopgaming.foodmanager")
+# Service account JSON is passed at runtime via SUPPLY_JSON_KEY_DATA
+# (the PLAY_STORE_SERVICE_ACCOUNT_JSON repo secret) - never committed.

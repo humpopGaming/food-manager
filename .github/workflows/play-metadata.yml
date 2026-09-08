@@ -1,0 +1,52 @@
+name: Play Store metadata
+
+# Pushes the store listing (text + graphics) via the Google Play Developer API,
+# and can optionally promote the current build internal -> production.
+#
+# One-time Play Console forms this CANNOT set (API has no endpoint): content
+# rating, data safety, target audience, ads declaration, app access. Do those
+# once by hand; after that every release is pipeline-only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      push_listing:
+        description: 'Push store listing text + images'
+        type: boolean
+        default: true
+      promote_to_production:
+        description: 'Promote the latest internal build to the production track'
+        type: boolean
+        default: false
+      production_status:
+        description: 'Release status when promoting (draft = still needs a manual submit in the console)'
+        type: choice
+        options: [draft, completed]
+        default: draft
+
+jobs:
+  play-metadata:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/FoodManager.Flutter/android
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - run: gem install fastlane -v '~> 2.222'
+
+      - name: Push store listing
+        if: ${{ inputs.push_listing }}
+        env:
+          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        run: fastlane listing
+
+      - name: Promote to production
+        if: ${{ inputs.promote_to_production }}
+        env:
+          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        run: fastlane promote track:production release_status:${{ inputs.production_status }}
