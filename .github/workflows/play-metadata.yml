@@ -88,8 +88,9 @@ jobs:
                           media_body=MediaFileUpload(p, mimetype="image/png")).execute()
                   print(f"{kind}: uploaded {len(paths)} image(s)")
 
-              # An unpublished app can't send listing changes "for review", so this must be true.
-              svc.edits().commit(packageName=pkg, editId=eid, changesNotSentForReview=True).execute()
+              # This app auto-submits edits for review; the API rejects an explicit
+              # changesNotSentForReview here, so omit it.
+              svc.edits().commit(packageName=pkg, editId=eid).execute()
               print("committed")
           except Exception:
               svc.edits().delete(packageName=pkg, editId=eid).execute()
@@ -141,8 +142,7 @@ jobs:
               svc.edits().tracks().update(
                   packageName=pkg, editId=eid, track="production",
                   body={"track": "production", "releases": [release]}).execute()
-              svc.edits().commit(packageName=pkg, editId=eid,
-                                 changesNotSentForReview=(status == "draft")).execute()
+              svc.edits().commit(packageName=pkg, editId=eid).execute()
               print("committed")
           except Exception:
               svc.edits().delete(packageName=pkg, editId=eid).execute()
