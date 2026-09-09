@@ -64,3 +64,7 @@ This repo follows a spec-driven workflow (spec-kit: `.specify/`, `specs/00N-*/{s
 
 When starting a new feature, follow the existing `specs/00N-feature-name/` pattern (spec.md → plan.md → tasks.md) rather than inventing a different structure.
 
+## Design System
+
+Always read `DESIGN.md` before making any visual or UI decisions. All font choices, colours, spacing, radii, and aesthetic direction are defined there — it is the source of truth and **supersedes** the `Food Manager.dc.html` Claude Design prototype (project `766524e8-…`) that `lib/design/tokens/*` were originally traced from. The token *architecture* (`FmColorScheme`, `FmDensity`, the `lib/design/` component library + widgetbook) stays; the values are being re-tuned to `DESIGN.md` (spec 014 / MVP polish). Do not deviate from `DESIGN.md` without explicit user approval. In QA / review mode, flag any code that doesn't match it.
+
