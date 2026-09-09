@@ -1,7 +1,9 @@
 name: Play Store metadata
 
 # Pushes the store listing (text + graphics) via the Google Play Developer API,
-# and can optionally promote the current build internal -> production.
+# and can optionally promote the current internal build to the production track.
+# Uses the raw Android Publisher API (google-api-python-client) rather than
+# fastlane supply, which mishandles metadata-only edits (fastlane/fastlane#21007).
 #
 # One-time Play Console forms this CANNOT set (API has no endpoint): content
 # rating, data safety, target audience, ads declaration, app access. Do those
@@ -19,49 +21,130 @@ on:
         type: boolean
         default: false
       production_status:
-        description: 'Release status when promoting (draft = still needs a manual submit in the console)'
+        description: 'Release status when promoting (draft = stage it, then Send for review in the console)'
         type: choice
         options: [draft, completed]
         default: draft
 
+env:
+  PLAY_PACKAGE: com.humpopgaming.foodmanager
+  LANG_CODE: en-GB
+  METADATA_DIR: src/FoodManager.Flutter/android/fastlane/metadata/android/en-GB
+
 jobs:
-  play-metadata:
+  listing:
+    if: ${{ inputs.push_listing }}
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src/FoodManager.Flutter/android
     steps:
       - uses: actions/checkout@v7
-
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/setup-python@v5
         with:
-          ruby-version: '3.3'
-
-      - run: gem install fastlane -v '~> 2.222'
-
+          python-version: '3.12'
+      - run: pip install --quiet google-auth google-api-python-client
       - name: Push store listing
-        if: ${{ inputs.push_listing }}
         env:
-          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
-        run: fastlane listing
+          SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python - <<'PY'
+          import json, os, glob
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+
+          pkg = os.environ["PLAY_PACKAGE"]; lang = os.environ["LANG_CODE"]; md = os.environ["METADATA_DIR"]
+          creds = service_account.Credentials.from_service_account_info(
+              json.loads(os.environ["SA_JSON"]),
+              scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          svc = build("androidpublisher", "v3", credentials=creds, cache_discovery=False)
+
+          def rd(name): return open(os.path.join(md, name), encoding="utf-8").read().strip()
+
+          eid = svc.edits().insert(packageName=pkg, body={}).execute()["id"]
+          try:
+              listing = {
+                  "language": lang,
+                  "title": rd("title.txt"),
+                  "shortDescription": rd("short_description.txt"),
+                  "fullDescription": rd("full_description.txt"),
+              }
+              svc.edits().listings().update(
+                  packageName=pkg, editId=eid, language=lang, body=listing).execute()
+              print(f"listing text updated: title={listing['title']!r}")
+
+              img = {
+                  "icon": [os.path.join(md, "images/icon.png")],
+                  "featureGraphic": [os.path.join(md, "images/featureGraphic.png")],
+                  "phoneScreenshots": sorted(glob.glob(os.path.join(md, "images/phoneScreenshots/*"))),
+              }
+              for kind, paths in img.items():
+                  paths = [p for p in paths if os.path.isfile(p)]
+                  if not paths:
+                      continue
+                  svc.edits().images().deleteall(
+                      packageName=pkg, editId=eid, language=lang, imageType=kind).execute()
+                  for p in paths:
+                      svc.edits().images().upload(
+                          packageName=pkg, editId=eid, language=lang, imageType=kind,
+                          media_body=MediaFileUpload(p, mimetype="image/png")).execute()
+                  print(f"{kind}: uploaded {len(paths)} image(s)")
+
+              # An unpublished app can't send listing changes "for review", so this must be true.
+              svc.edits().commit(packageName=pkg, editId=eid, changesNotSentForReview=True).execute()
+              print("committed")
+          except Exception:
+              svc.edits().delete(packageName=pkg, editId=eid).execute()
+              raise
+          PY
 
   promote:
     if: ${{ inputs.promote_to_production }}
     runs-on: ubuntu-latest
     environment: android-app-prod
-    defaults:
-      run:
-        working-directory: src/FoodManager.Flutter/android
     steps:
       - uses: actions/checkout@v7
-
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/setup-python@v5
         with:
-          ruby-version: '3.3'
-
-      - run: gem install fastlane -v '~> 2.222'
-
-      - name: Promote to production
+          python-version: '3.12'
+      - run: pip install --quiet google-auth google-api-python-client
+      - name: Promote internal -> production
         env:
-          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
-        run: fastlane promote track:production release_status:${{ inputs.production_status }}
+          SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          STATUS: ${{ inputs.production_status }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+
+          pkg = os.environ["PLAY_PACKAGE"]; status = os.environ["STATUS"]
+          creds = service_account.Credentials.from_service_account_info(
+              json.loads(os.environ["SA_JSON"]),
+              scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          svc = build("androidpublisher", "v3", credentials=creds, cache_discovery=False)
+
+          eid = svc.edits().insert(packageName=pkg, body={}).execute()["id"]
+          try:
+              internal = svc.edits().tracks().get(
+                  packageName=pkg, editId=eid, track="internal").execute()
+              codes = sorted({c for r in internal.get("releases", [])
+                                for c in (r.get("versionCodes") or [])}, key=int)
+              if not codes:
+                  raise SystemExit("no version codes on the internal track to promote")
+              print(f"promoting version codes {codes} -> production ({status})")
+
+              release = {"status": status, "versionCodes": codes}
+              notes_path = "src/FoodManager.Flutter/android/fastlane/whatsnew/whatsnew-en-GB"
+              if os.path.isfile(notes_path):
+                  release["releaseNotes"] = [{"language": "en-GB",
+                                              "text": open(notes_path, encoding="utf-8").read().strip()}]
+
+              svc.edits().tracks().update(
+                  packageName=pkg, editId=eid, track="production",
+                  body={"track": "production", "releases": [release]}).execute()
+              svc.edits().commit(packageName=pkg, editId=eid,
+                                 changesNotSentForReview=(status == "draft")).execute()
+              print("committed")
+          except Exception:
+              svc.edits().delete(packageName=pkg, editId=eid).execute()
+              raise
+          PY
