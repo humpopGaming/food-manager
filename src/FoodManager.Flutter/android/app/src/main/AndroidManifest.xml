@@ -1,11 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- firebase_analytics pulls in com.google.android.gms.permission.AD_ID transitively.
-         The app collects no advertising id (see the google_analytics_adid_collection_enabled
-         meta-data below and deploy/store-listing/data_safety_export.csv), so strip the
-         permission to match the Play Console "no advertising ID" data-safety declaration. -->
+    <!-- firebase_analytics -> play-services-measurement pulls in these ad-framework
+         permissions transitively. The app has no ads and collects no advertising id
+         (google_analytics_adid_collection_enabled=false below;
+         deploy/store-listing/data_safety_export.csv), and Play rejects a "completed"
+         release whose AD_ID permission contradicts the "no advertising ID" data-safety
+         declaration — so strip all three. -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
     <application
         android:label="Food Manager"
         android:name="${applicationName}"
