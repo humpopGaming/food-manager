@@ -1,0 +1,53 @@
+name: _play-inspect
+
+# Throwaway read-only diagnostic: dumps every Play track and its releases
+# (name, status, version codes) so we can see what the Android Publisher API
+# actually holds vs what the console shows. Delete once the release state is sorted.
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet google-auth google-auth-httplib2 google-api-python-client
+      - name: Dump tracks
+        env:
+          SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+
+          creds = service_account.Credentials.from_service_account_info(
+              json.loads(os.environ["SA_JSON"]),
+              scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          svc = build("androidpublisher", "v3", credentials=creds, cache_discovery=False)
+          pkg = "com.humpopgaming.foodmanager"
+
+          edit = svc.edits().insert(packageName=pkg, body={}).execute()
+          eid = edit["id"]
+          try:
+              tracks = svc.edits().tracks().list(packageName=pkg, editId=eid).execute()
+              for t in tracks.get("track", []):
+                  print(f"\n=== TRACK: {t['track']} ===")
+                  for r in t.get("releases", []):
+                      print(f"  name={r.get('name')!r} status={r.get('status')!r} "
+                            f"versionCodes={r.get('versionCodes')} "
+                            f"userFraction={r.get('userFraction')}")
+                      for note in r.get("releaseNotes", []):
+                          print(f"    notes[{note.get('language')}]: {note.get('text','')[:60]!r}")
+
+              bundles = svc.edits().bundles().list(packageName=pkg, editId=eid).execute()
+              print("\n=== BUNDLES uploaded ===")
+              for b in bundles.get("bundles", []):
+                  print(f"  versionCode={b['versionCode']} sha256={b.get('sha256','')[:12]}")
+          finally:
+              svc.edits().delete(packageName=pkg, editId=eid).execute()
+          PY
