@@ -81,10 +81,22 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
 
   bool get _canSubmit => _nameController.text.trim().isNotEmpty;
 
-  int get _qty => int.tryParse(_qtyController.text) ?? 0;
+  /// Whole numbers only, floored at 1 (spec 015 US3 — a shopping-list item
+  /// is inherently "at least one"; never 0). Invalid/empty/decimal manual
+  /// entry (e.g. a bare `int.tryParse` failure, or a decimal that parses as
+  /// 0 via `int.tryParse`) also falls back to 1, not 0.
+  int get _qty {
+    final int? parsed = int.tryParse(_qtyController.text);
+    if (parsed == null || parsed < 1) {
+      return 1;
+    }
+    return parsed;
+  }
+
+  bool get _canDecrement => _qty > 1;
 
   void _adjustQty(int delta) {
-    setState(() => _qtyController.text = (_qty + delta).clamp(0, 1 << 30).toString());
+    setState(() => _qtyController.text = (_qty + delta).clamp(1, 1 << 30).toString());
   }
 
   void _submit() {
@@ -241,7 +253,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
                       _miniStepButton(
                         colors,
                         key: const Key('fm-add-item-bar-qty-dec'),
-                        enabled: enabled,
+                        enabled: enabled && _canDecrement,
                         up: false,
                         onTap: () => _adjustQty(-1),
                       ),

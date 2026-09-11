@@ -76,8 +76,6 @@ class ShoppingListPage extends StatefulWidget {
 }
 
 class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerProviderStateMixin {
-  final TextEditingController _addController = TextEditingController();
-
   late final ShoppingListRepository _shoppingListRepository =
       widget.services.shoppingListRepositoryFor(widget.list);
 
@@ -157,7 +155,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     for (final Timer timer in _pendingSingleTaps.values) {
       timer.cancel();
     }
-    _addController.dispose();
     widget.services.alexaConnectionService.status.removeListener(_onAlexaStatusChanged);
     widget.services.shoppingHubClient.onListDeleted = null;
     widget.services.shoppingHubClient.onReconciled = null;
@@ -172,6 +169,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     await widget.services.settingsService.getListItemSize();
     final String deviceId = (await widget.services.householdRepository.read()).deviceId;
     final String? householdId = _householdId ?? widget.list.householdId;
+    // Re-read this list's own categoryOrder from disk rather than trusting
+    // `widget.list.categoryOrder` — a snapshot taken when this page was
+    // pushed. Manage Categories persists a reorder to a freshly
+    // deserialized copy of the list (ListRepository.setCategoryOrder), so
+    // `widget.list` itself never sees that change in place; without this
+    // re-fetch, returning from Manage Categories after a reorder left the
+    // shopping list showing the stale order until a full app restart
+    // (spec 015, US1).
+    final List<String> categoryOrder = (await widget.services.listRepository.getById(widget.list.id)).categoryOrder;
 
     if (!mounted) {
       return;
@@ -180,7 +186,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     // below is a separate, unawaited background operation (FR-002) so a
     // network failure there can never leave `_isLoading` stuck at true.
     setState(() {
-      _categories = orderCategoriesForList(allCategories, widget.list.categoryOrder);
+      _categories = orderCategoriesForList(allCategories, categoryOrder);
       _allItems = items;
       _autoDeleteMinutes = autoDelete;
       _isOwner = widget.list.isOwnedByDevice(deviceId);
@@ -325,13 +331,20 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     });
   }
 
-  Future<void> _commitAddItem() async {
-    final String raw = _addController.text.trim();
-    _addController.clear();
+  /// [rawQuantity] is expected to be [FmAddItemBar]'s already-coerced whole
+  /// number (min 1, default 1 — spec 015 US3, FR-008/FR-009): every item
+  /// added from here on always carries a quantity, so it's always shown on
+  /// its row (`_qtyLabel` already renders whenever `quantity != null`,
+  /// unchanged). Floored again here, not just trusted from the caller
+  /// (pre-landing review) — this method's own invariant shouldn't depend on
+  /// every future caller re-deriving the same floor.
+  Future<void> _commitAddItem(String rawName, int rawQuantity) async {
+    final String raw = rawName.trim();
     if (raw.isEmpty) {
       return;
     }
     final String name = raw[0].toUpperCase() + raw.substring(1);
+    final int quantity = rawQuantity < 1 ? 1 : rawQuantity;
     final String categoryId = await widget.services.aiCategorizationService.suggestCategory(name, _categories);
 
     try {
@@ -340,6 +353,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           id: '',
           name: name,
           categoryId: categoryId,
+          quantity: quantity.toDouble(),
           createdAt: DateTime.now().toUtc(),
           updatedAt: DateTime.now().toUtc(),
         ),
@@ -380,17 +394,33 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   Future<void> _handleNameDoubleTap(ShoppingItem item) async {
     _pendingSingleTaps[item.id]?.cancel();
     _pendingSingleTaps.remove(item.id);
-    final EditItemResult? result = await showEditItemSheet(context, item);
+    final String originalCategoryId = item.categoryId;
+    final EditItemResult? result = await showEditItemSheet(context, item, categories: _categories);
     if (result == null) {
       return;
     }
     setState(() {
       item.name = result.name;
+      item.categoryId = result.categoryId;
       item.quantity = result.quantity;
       item.unit = result.unit;
       item.note = result.note;
     });
     await _shoppingListRepository.update(item);
+    // Recategorising via the dropdown is the same user intent as
+    // drag-to-recategorise ("this item belongs in category X") — record it
+    // the same way, only when the category actually changed (spec 015 US2,
+    // FR-004/FR-005).
+    if (result.categoryId != originalCategoryId) {
+      await widget.services.correctionService.record(
+        CategoryCorrection(
+          itemName: item.name,
+          originalCategoryId: originalCategoryId,
+          correctedCategoryId: result.categoryId,
+          timestamp: DateTime.now().toUtc(),
+        ),
+      );
+    }
   }
 
   void _clearPendingUndo() {
@@ -556,11 +586,16 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           PopupMenuButton<String>(
             onSelected: (String value) {
               if (value == 'manage-categories') {
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
-                  ),
-                );
+                Navigator.of(context)
+                    .push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
+                      ),
+                    )
+                    // The pushed page may have reordered (or renamed/added/
+                    // deleted) categories — reload so this page reflects it
+                    // the instant it regains focus, not just on next launch.
+                    .then((_) => unawaited(_load()));
               } else if (value == 'delete-list') {
                 unawaited(_deleteList());
               } else if (value == 'connect-to-alexa') {
@@ -921,76 +956,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return const SizedBox.shrink();
   }
 
+  /// Spec 015 US3: the design-system `FmAddItemBar` (72dp bar, whole-number
+  /// quantity stepper min-1/default-1, icon-only submit) replaces the
+  /// former ad-hoc add row — see research.md §5/§6. `resizeToAvoidBottomInset`
+  /// (Scaffold's default) already keeps this bar above the keyboard since
+  /// it sits in the `Column`'s last slot inside `SafeArea`; nothing extra
+  /// is needed here for keyboard anchoring (FR-011).
   Widget _addItemBar() {
-    final bool canAdd = _addController.text.trim().isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(
-        color: AppColors.appBackground,
-        border: Border(top: BorderSide(color: AppColors.borderStrong, width: 1)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          Expanded(
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(border: Border.all(color: AppColors.borderStrong), color: AppColors.surfaceCard),
-              child: TextField(
-                controller: _addController,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _commitAddItem(),
-                textInputAction: TextInputAction.done,
-                style: const TextStyle(color: Colors.white, fontSize: 15),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Add an item…',
-                  hintStyle: TextStyle(color: AppColors.textFaint),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: canAdd ? _commitAddItem : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              curve: Curves.easeInOut,
-              width: 56,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: canAdd ? AppColors.primary : AppColors.addDisabled,
-                borderRadius: BorderRadius.circular(9999),
-              ),
-              child: const CustomPaint(size: Size(22, 22), painter: _PlusIconPainter()),
-            ),
-          ),
-        ],
-      ),
+    return FmAddItemBar(
+      onSubmit: (String name, int quantity) => unawaited(_commitAddItem(name, quantity)),
     );
   }
-}
-
-/// Two-stroke plus glyph: 22x22, stroke #181a20, stroke-width 2.4, round caps/joins.
-class _PlusIconPainter extends CustomPainter {
-  const _PlusIconPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = AppColors.onAccentText
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final Offset center = Offset(size.width / 2, size.height / 2);
-    canvas.drawLine(Offset(center.dx, 0), Offset(center.dx, size.height), paint);
-    canvas.drawLine(Offset(0, center.dy), Offset(size.width, center.dy), paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
