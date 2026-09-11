@@ -68,3 +68,22 @@ When starting a new feature, follow the existing `specs/00N-feature-name/` patte
 
 Always read `DESIGN.md` before making any visual or UI decisions. All font choices, colours, spacing, radii, and aesthetic direction are defined there — it is the source of truth and **supersedes** the `Food Manager.dc.html` Claude Design prototype (project `766524e8-…`) that `lib/design/tokens/*` were originally traced from. The token *architecture* (`FmColorScheme`, `FmDensity`, the `lib/design/` component library + widgetbook) stays; the values are being re-tuned to `DESIGN.md` (spec 014 / MVP polish). Do not deviate from `DESIGN.md` without explicit user approval. In QA / review mode, flag any code that doesn't match it.
 
+## Skill routing
+
+When the user's request matches an available skill, invoke it via the Skill tool. When in doubt, invoke the skill.
+
+Key routing rules:
+- Product ideas/brainstorming → invoke /office-hours
+- Strategy/scope → invoke /plan-ceo-review
+- Architecture → invoke /plan-eng-review
+- Design system/plan review → invoke /design-consultation or /plan-design-review
+- Full review pipeline → invoke /autoplan
+- Bugs/errors → invoke /investigate
+- QA/testing site behavior → invoke /qa or /qa-only
+- Code review/diff check → invoke /review
+- Visual polish → invoke /design-review
+- Ship/deploy/PR → invoke /ship or /land-and-deploy
+- Save progress → invoke /context-save
+- Resume context → invoke /context-restore
+- Author a backlog-ready spec/issue → invoke /spec
+
