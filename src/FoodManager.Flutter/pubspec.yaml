@@ -3,7 +3,7 @@ description: >
   FoodManager — grouped shopping list, category management, and settings,
   with on-device semantic auto-categorization.
 publish_to: 'none'
-version: 0.1.011+6
+version: 0.1.012+7
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
