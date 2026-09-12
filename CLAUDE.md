@@ -64,6 +64,12 @@ This repo follows a spec-driven workflow (spec-kit: `.specify/`, `specs/00N-*/{s
 
 When starting a new feature, follow the existing `specs/00N-feature-name/` pattern (spec.md → plan.md → tasks.md) rather than inventing a different structure.
 
+## Workflow: one spec per branch
+
+- **One spec per branch/worktree, never mixed.** Each `specs/00N-feature-name/` gets its own git worktree and branch (via `/new-feature` or `gauntlet-dev`), isolated from any other spec's in-flight work. Don't pick up work for a different spec on a branch that already has another spec's changes in progress — finish or park the current one (commit/push what's done, or explicitly agree with the user to switch) before starting another.
+- **Commit logical units as you go, don't batch into one giant end-of-task commit.** Each meaningful, self-contained chunk of work (a task from `tasks.md`, a fix, a red-green-refactor cycle) gets its own commit with a message describing that chunk.
+- **Push after each commit, automatically, no need to ask first.** This is standing authorization for routine `git push` on the current feature branch as part of this workflow — it does not extend to force-push, pushing to `main` directly, or anything else destructive, which still need explicit confirmation per the usual safety rules.
+
 ## Design System
 
 Always read `DESIGN.md` before making any visual or UI decisions. All font choices, colours, spacing, radii, and aesthetic direction are defined there — it is the source of truth and **supersedes** the `Food Manager.dc.html` Claude Design prototype (project `766524e8-…`) that `lib/design/tokens/*` were originally traced from. The token *architecture* (`FmColorScheme`, `FmDensity`, the `lib/design/` component library + widgetbook) stays; the values are being re-tuned to `DESIGN.md` (spec 014 / MVP polish). Do not deviate from `DESIGN.md` without explicit user approval. In QA / review mode, flag any code that doesn't match it.
