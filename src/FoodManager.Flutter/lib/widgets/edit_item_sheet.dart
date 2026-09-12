@@ -1,33 +1,54 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../theme.dart';
 
-/// Bottom sheet mirroring `Popups/EditItemPopup.xaml` — name, quantity +/-,
-/// unit chips (L / kg / mL / g), and a note field.
+/// Bottom sheet mirroring `Popups/EditItemPopup.xaml` — a category dropdown
+/// + name field on one row (spec 015 US2), quantity +/-, unit chips
+/// (L / kg / mL / g), and a note field.
 class EditItemResult {
-  EditItemResult({required this.name, required this.quantity, required this.unit, required this.note});
+  EditItemResult({
+    required this.name,
+    required this.categoryId,
+    required this.quantity,
+    required this.unit,
+    required this.note,
+  });
 
   final String name;
+
+  /// The category selected in the dropdown — unchanged from the item's
+  /// original category if the user never touched the dropdown.
+  final String categoryId;
   final double? quantity;
   final String? unit;
   final String? note;
 }
 
-Future<EditItemResult?> showEditItemSheet(BuildContext context, ShoppingItem item) {
+/// [categories] MUST include the item's own current category (every global
+/// category is already on every list — spec 015 research.md §2) — listing
+/// every existing category is what lets the user move an item into a
+/// category that currently has no items on this list.
+Future<EditItemResult?> showEditItemSheet(
+  BuildContext context,
+  ShoppingItem item, {
+  required List<Category> categories,
+}) {
   return showModalBottomSheet<EditItemResult>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (_) => EditItemSheet(item: item),
+    builder: (_) => EditItemSheet(item: item, categories: categories),
   );
 }
 
 class EditItemSheet extends StatefulWidget {
-  const EditItemSheet({required this.item, super.key});
+  const EditItemSheet({required this.item, required this.categories, super.key});
 
   final ShoppingItem item;
+  final List<Category> categories;
 
   @override
   State<EditItemSheet> createState() => _EditItemSheetState();
@@ -38,6 +59,7 @@ class _EditItemSheetState extends State<EditItemSheet> {
   late final TextEditingController _qtyCtrl;
   late final TextEditingController _unitCtrl;
   late final TextEditingController _noteCtrl;
+  late String _selectedCategoryId;
 
   @override
   void initState() {
@@ -46,18 +68,28 @@ class _EditItemSheetState extends State<EditItemSheet> {
     _qtyCtrl = TextEditingController(text: widget.item.quantity?.toInt().toString() ?? '');
     _unitCtrl = TextEditingController(text: widget.item.unit ?? '');
     _noteCtrl = TextEditingController(text: widget.item.note ?? '');
+    _selectedCategoryId = widget.item.categoryId;
   }
 
+  // Floored at 1, not 0 (pre-landing review, spec 015 US3): the add bar
+  // guarantees every item's quantity is a whole number >= 1 — this sheet's
+  // own stepper must not be able to undo that once a user edits the item.
   void _bump(int delta) {
-    final current = int.tryParse(_qtyCtrl.text) ?? 0;
-    final next = (current + delta).clamp(0, 999999999);
+    final current = int.tryParse(_qtyCtrl.text) ?? 1;
+    final next = (current + delta).clamp(1, 999999999);
     setState(() => _qtyCtrl.text = next.toString());
   }
 
   void _done() {
+    final double? typedQuantity = double.tryParse(_qtyCtrl.text);
     Navigator.of(context).pop(EditItemResult(
       name: _nameCtrl.text.trim().isEmpty ? widget.item.name : _nameCtrl.text.trim(),
-      quantity: double.tryParse(_qtyCtrl.text),
+      categoryId: _selectedCategoryId,
+      // Coerce to >= 1 rather than passing through a cleared/invalid field
+      // as null — matches the add bar's "always >= 1, always shown" floor
+      // (pre-landing review, spec 015 US3) so clearing this field can't
+      // silently drop the item's quantity display.
+      quantity: (typedQuantity == null || typedQuantity < 1) ? 1 : typedQuantity,
       unit: _unitCtrl.text.trim().isEmpty ? null : _unitCtrl.text.trim(),
       note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
     ));
@@ -104,7 +136,18 @@ class _EditItemSheetState extends State<EditItemSheet> {
                 ),
               ),
             ),
-            _framedField(child: TextField(controller: _nameCtrl, style: _fieldStyle, decoration: _plainDecoration('Item name'))),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _categoryDropdown(),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _framedField(
+                    child: TextField(controller: _nameCtrl, style: _fieldStyle, decoration: _plainDecoration('Item name')),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,6 +206,67 @@ class _EditItemSheetState extends State<EditItemSheet> {
             ),
             const SizedBox(height: 12),
             _framedField(child: TextField(controller: _noteCtrl, style: _fieldStyle, decoration: _plainDecoration('Notes'))),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The dropdown immediately before the name field (spec 015 US2): lists
+  /// every existing category — no "create new category" option, that stays
+  /// in Manage Categories — and pre-selects the item's current one.
+  ///
+  /// Built on `PopupMenuButton` rather than `DropdownButton`: the latter's
+  /// closed-state display defaults to a FIXED `itemHeight`
+  /// (`kMinInteractiveDimension`, 48px) that does not scale with text size,
+  /// so its selected-item text genuinely overflows that fixed box at large
+  /// system font scales (`RenderFlex overflowed ... on the bottom`,
+  /// independent of surrounding layout/viewport — confirmed by reproducing
+  /// with `itemHeight: null`, which fixes the open menu's rows but not the
+  /// closed display). `PopupMenuButton`'s closed-state child is plain
+  /// content this widget fully controls, with no such fixed-height default,
+  /// so it grows correctly with text scale. A fixed max width + the
+  /// `Expanded` name-field neighbour keep this row horizontally overflow
+  /// -safe; the selected label ellipsizes rather than wraps, since this is
+  /// a single-line row.
+  Widget _categoryDropdown() {
+    final Category? selected = widget.categories
+        .cast<Category?>()
+        .firstWhere((Category? c) => c?.id == _selectedCategoryId, orElse: () => null);
+    return PopupMenuButton<String>(
+      key: const Key('edit-item-category-dropdown'),
+      color: AppColors.surfaceCard,
+      padding: EdgeInsets.zero,
+      position: PopupMenuPosition.under,
+      onSelected: (String value) => setState(() => _selectedCategoryId = value),
+      itemBuilder: (BuildContext context) => widget.categories
+          .map(
+            (Category c) => PopupMenuItem<String>(
+              value: c.id,
+              child: Text(c.name, overflow: TextOverflow.ellipsis, maxLines: 1),
+            ),
+          )
+          .toList(),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 130, minHeight: 46),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.borderStrong),
+          color: AppColors.appBackground,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Flexible(
+              child: Text(
+                selected?.name ?? '',
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+              ),
+            ),
+            const Icon(Icons.arrow_drop_down, color: AppColors.textFaint, size: 18),
           ],
         ),
       ),

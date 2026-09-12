@@ -180,13 +180,23 @@ class FmTopNavBar extends StatelessWidget {
                 iconSize: FmSpacing.topNavCollabIconSize,
               ),
             if (showShareIcon)
-              _NavIconButton(
+              SizedBox(
                 key: const Key('fm-top-nav-share'),
                 width: FmSpacing.topNavShareButtonWidth,
                 height: FmSpacing.topNavIconButtonHeight,
-                onTap: onShareTap,
-                painter: _SharePainter(color: colors.textSecondary),
-                iconSize: FmSpacing.topNavShareIconSize,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: onShareTap,
+                    child: Center(
+                      child: Icon(
+                        Icons.ios_share,
+                        size: FmSpacing.topNavShareIconSize,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             if (menuOptions.isNotEmpty) _OverflowMenuButton(options: menuOptions, colors: colors),
           ],
@@ -373,38 +383,6 @@ class _CollaboratorsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CollaboratorsPainter oldDelegate) => oldDelegate.color != color;
-}
-
-/// "Share nodes" glyph: three circles joined by two lines, ported from the
-/// prototype's exact path data — circles `18,5,r3` / `6,12,r3` / `18,19,r3`,
-/// lines `M8.6 10.6l6.8-3.8` and `M8.6 13.4l6.8 3.8`. 24x24 viewBox,
-/// `stroke-width:1.8`.
-class _SharePainter extends CustomPainter {
-  const _SharePainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8 * size.width / 24
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final double s = size.width / 24;
-    Offset pt(double x, double y) => Offset(x * s, y * s);
-
-    canvas
-      ..drawCircle(pt(18, 5), 3 * s, paint)
-      ..drawCircle(pt(6, 12), 3 * s, paint)
-      ..drawCircle(pt(18, 19), 3 * s, paint)
-      ..drawLine(pt(8.6, 10.6), pt(15.4, 6.8), paint)
-      ..drawLine(pt(8.6, 13.4), pt(15.4, 17.2), paint);
-  }
-
-  @override
-  bool shouldRepaint(_SharePainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// Three filled (not stroked) dots — `fill:currentColor` — circles at

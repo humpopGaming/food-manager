@@ -1,3 +1,4 @@
+using Amazon.DynamoDBv2.Model;
 using SQLite;
 using FoodManager.Api.Services;
 using Xunit;
@@ -107,4 +108,59 @@ public sealed class DynamoDbInviteRepositoryContractTests : InviteRepositoryCont
     private readonly DynamoDbTestFixture _fixture;
     public DynamoDbInviteRepositoryContractTests(DynamoDbTestFixture fixture) => _fixture = fixture;
     protected override IInviteRepository CreateRepository() => new DynamoDbInviteRepository(_fixture.Provider);
+}
+
+/// <summary>Spec 016, US3, FR-010: Invite items carry an <c>ExpiresAtEpoch</c> TTL attribute so
+/// dead single-use codes clean themselves up natively — no scheduled Lambda. DynamoDB Local
+/// doesn't actually run the TTL sweep, so these tests assert only the attribute value the
+/// production table's TTL config (<c>infra/dynamodb.tf</c>) acts on, not real deletion.</summary>
+public sealed class DynamoDbInviteTtlTests : IClassFixture<DynamoDbTestFixture>
+{
+    private readonly DynamoDbTestFixture _fixture;
+    public DynamoDbInviteTtlTests(DynamoDbTestFixture fixture) => _fixture = fixture;
+
+    private async Task<long> GetExpiresAtEpochAsync(Guid householdId, string code)
+    {
+        var response = await _fixture.Provider.Client.GetItemAsync(new GetItemRequest
+        {
+            TableName = _fixture.Provider.TableName,
+            Key = new Dictionary<string, AttributeValue>
+            {
+                ["PK"] = new AttributeValue($"HOUSEHOLD#{householdId}"),
+                ["SK"] = new AttributeValue($"INVITE#{code}"),
+            },
+        });
+        return long.Parse(response.Item["ExpiresAtEpoch"].N);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_SetsExpiresAtEpochToExpiresAt()
+    {
+        var repo = new DynamoDbInviteRepository(_fixture.Provider);
+        var householdId = Guid.NewGuid();
+
+        var invite = await repo.GenerateAsync(householdId, "Alex's phone");
+
+        var expiresAtEpoch = await GetExpiresAtEpochAsync(householdId, invite.Code);
+        Assert.Equal(invite.ExpiresAt.ToUnixTimeSeconds(), expiresAtEpoch);
+    }
+
+    [Fact]
+    public async Task RedeemAndCreateMembership_SetsExpiresAtEpochToRedeemedAtPlusSevenDays()
+    {
+        var repo = new DynamoDbInviteRepository(_fixture.Provider);
+        var householdId = Guid.NewGuid();
+        var invite = await repo.GenerateAsync(householdId, "Alex's phone");
+
+        var beforeRedeem = DateTimeOffset.UtcNow;
+        var result = await repo.RedeemAndCreateMembershipAsync(invite.Code, "device-a");
+        var afterRedeem = DateTimeOffset.UtcNow;
+
+        Assert.Equal(InviteRedemptionOutcome.Success, result.Outcome);
+        var expiresAtEpoch = await GetExpiresAtEpochAsync(householdId, invite.Code);
+        Assert.InRange(
+            expiresAtEpoch,
+            beforeRedeem.AddDays(7).ToUnixTimeSeconds(),
+            afterRedeem.AddDays(7).ToUnixTimeSeconds());
+    }
 }

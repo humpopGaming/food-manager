@@ -55,7 +55,9 @@ void main() {
       expect(submittedQty, 3);
     });
 
-    testWidgets('quantity never goes below zero', (tester) async {
+    // Spec 015 US3 (owner decision: minimum 1, never 0 — a shopping-list
+    // item is inherently "at least one").
+    testWidgets('quantity never goes below one', (tester) async {
       int? submittedQty;
       await tester.pumpWidget(
         FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
@@ -70,7 +72,85 @@ void main() {
       await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
       await tester.pump();
 
-      expect(submittedQty, 0);
+      expect(submittedQty, 1);
+    });
+
+    testWidgets('the decrement button is disabled once quantity reaches one, '
+        'even with a name typed', (tester) async {
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
+      await tester.pump();
+
+      final GestureDetector dec = tester.widget<GestureDetector>(
+        find.byKey(const Key('fm-add-item-bar-qty-dec')),
+      );
+      expect(dec.onTap, isNull);
+    });
+
+    testWidgets('there is no upper cap on the increment button', (tester) async {
+      int? submittedQty;
+      await tester.pumpWidget(
+        FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
+      await tester.pump();
+      for (var i = 0; i < 50; i++) {
+        await tester.tap(find.byKey(const Key('fm-add-item-bar-qty-inc')));
+      }
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
+      await tester.pump();
+
+      expect(submittedQty, 51);
+    });
+
+    testWidgets('manually typing an invalid quantity (empty, zero, or a '
+        'decimal) coerces to the nearest whole number of at least one on '
+        'submit', (tester) async {
+      int? submittedQty;
+      await tester.pumpWidget(
+        FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-qty')), '');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
+      await tester.pump();
+
+      expect(submittedQty, 1);
+    });
+
+    testWidgets('a manually typed quantity of zero coerces to one on submit',
+        (tester) async {
+      int? submittedQty;
+      await tester.pumpWidget(
+        FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-qty')), '0');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
+      await tester.pump();
+
+      expect(submittedQty, 1);
+    });
+
+    // Spec 015 US3: the quantity digits use the normal type stack, not
+    // mono/number — an explicit owner override of the source Add Bar spec.
+    testWidgets('the quantity field uses the body font, not a mono/number '
+        'font', (tester) async {
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+
+      final TextField qtyField = tester.widget<TextField>(
+        find.byKey(const Key('fm-add-item-bar-qty')),
+      );
+      expect(qtyField.style!.fontFamily, isNot('JetBrainsMono'));
     });
 
     testWidgets('submitting an empty name is a silent no-op', (tester) async {
@@ -128,6 +208,34 @@ void main() {
         find.byKey(const Key('fm-add-item-bar-qty')),
       );
       expect(qtyField.enabled, isFalse);
+    });
+
+    // Spec 015 FR-010: the quantity field's enabled/disabled opacity change
+    // must animate over ~120ms (`FmMotion.addButtonBg`), not snap instantly.
+    testWidgets('the quantity field opacity animates (not an instant snap) '
+        'when a name becomes non-empty', (tester) async {
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+
+      final Finder qtyOpacity = find.byKey(const Key('fm-add-item-bar-qty-field-opacity'));
+      final AnimatedOpacity before = tester.widget<AnimatedOpacity>(qtyOpacity);
+      expect(before.opacity, 0.5);
+      expect(before.duration, FmMotion.addButtonBg);
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Milk');
+      await tester.pump();
+
+      // Mid-animation: the underlying fade animation should not yet be
+      // fully opaque, proving the transition is animated rather than
+      // instant (AnimatedOpacity renders via a FadeTransition internally).
+      await tester.pump(const Duration(milliseconds: 60));
+      final FadeTransition mid = tester.widget<FadeTransition>(
+        find.descendant(of: qtyOpacity, matching: find.byType(FadeTransition)).first,
+      );
+      expect(mid.opacity.value, lessThan(1));
+
+      await tester.pumpAndSettle();
+      final AnimatedOpacity after = tester.widget<AnimatedOpacity>(qtyOpacity);
+      expect(after.opacity, 1);
     });
   });
 }

@@ -180,10 +180,13 @@ class FmTypography {
     letterSpacing: 0.2,
   );
 
-  /// Add-item bar's quantity field input, mono/tabular, `20px`/`w700`,
-  /// center-aligned (alignment applied by the caller).
+  /// Add-item bar's quantity field input, `20px`/`w700`, center-aligned
+  /// (alignment applied by the caller). Normal type stack, not mono/number
+  /// — a deliberate owner override (spec 015, US3 Clarifications) of the
+  /// source Add Bar spec's `jetbrains_mono`; tabular figures kept so
+  /// digits don't shift width as they change.
   static const TextStyle addBarQtyInput = TextStyle(
-    fontFamily: numberFontFamily,
+    fontFamily: bodyFontFamily,
     fontWeight: FontWeight.w700,
     fontSize: 20,
     fontFeatures: [FontFeature.tabularFigures()],

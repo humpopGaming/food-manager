@@ -116,6 +116,7 @@ void main() {
     final householdSyncService = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
     );
 
     final added = await shoppingListRepository.add(_localItem(id: 'ignored', name: 'Original'));

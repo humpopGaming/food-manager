@@ -267,7 +267,7 @@ class _FmListActionsSheetState extends State<FmListActionsSheet> {
                 _ActionRow(
                   key: const Key('fm-list-actions-share'),
                   label: 'Share list',
-                  painter: _SharePainter(color: colors.textSecondary),
+                  icon: Icon(Icons.ios_share, size: 20, color: colors.textSecondary),
                   labelColor: colors.textPrimary,
                   onTap: () => _invokeAndClose(widget.onShare),
                 ),
@@ -370,14 +370,21 @@ class _FmListActionsSheetState extends State<FmListActionsSheet> {
 class _ActionRow extends StatelessWidget {
   const _ActionRow({
     required this.label,
-    required this.painter,
     required this.labelColor,
     required this.onTap,
+    this.painter,
+    this.icon,
     super.key,
-  });
+  }) : assert(painter != null || icon != null, 'Must supply painter or icon');
 
   final String label;
-  final CustomPainter painter;
+
+  /// Either this or [icon] must be supplied.
+  final CustomPainter? painter;
+
+  /// A Material icon, used in place of a ported [CustomPainter] where one
+  /// exists (e.g. the "Share list" row uses `Icons.ios_share`).
+  final Widget? icon;
   final Color labelColor;
   final VoidCallback onTap;
 
@@ -395,7 +402,11 @@ class _ActionRow extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              SizedBox(width: 20, height: 20, child: CustomPaint(painter: painter)),
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: icon ?? CustomPaint(painter: painter),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -463,36 +474,6 @@ class _DuplicateOptionRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// "Share nodes" glyph — identical path data to `TopNavBar`'s share icon,
-/// duplicated locally since that painter is private to its own file (same
-/// precedent as `ListRow`'s badge painters).
-class _SharePainter extends CustomPainter {
-  const _SharePainter({required this.color});
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8 * size.width / 24
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final double s = size.width / 24;
-    Offset pt(double x, double y) => Offset(x * s, y * s);
-
-    canvas
-      ..drawCircle(pt(18, 5), 3 * s, paint)
-      ..drawCircle(pt(6, 12), 3 * s, paint)
-      ..drawCircle(pt(18, 19), 3 * s, paint)
-      ..drawLine(pt(8.6, 10.6), pt(15.4, 6.8), paint)
-      ..drawLine(pt(8.6, 13.4), pt(15.4, 17.2), paint);
-  }
-
-  @override
-  bool shouldRepaint(_SharePainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// Copy/duplicate glyph: `rect x9 y9 w12 h12 rx1` + `M5 15H4a1 1 0 0 1-1

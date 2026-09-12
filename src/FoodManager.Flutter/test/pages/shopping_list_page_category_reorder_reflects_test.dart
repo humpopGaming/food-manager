@@ -1,0 +1,98 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/shopping_item.dart';
+import 'package:food_manager/models/shopping_list.dart';
+import 'package:food_manager/pages/shopping_list_page.dart';
+import 'package:food_manager/services/app_services.dart';
+
+import '../test_support.dart';
+
+// Spec 015, US1 (item 1): reordering categories in Manage Categories was not
+// reflected on the shopping list on return — `shopping_list_page.dart` read
+// `widget.list.categoryOrder` (a snapshot taken when the page was pushed)
+// instead of re-fetching the list's own persisted order.
+
+const String _produceId = '00000000-0000-0000-0000-000000000000';
+const String _dairyId = '00000000-0001-0001-0001-000000000000';
+const String _bakeryId = '00000000-0002-0002-0002-000000000000';
+
+ShoppingItem _item(String name, String categoryId) {
+  final DateTime now = DateTime.now().toUtc();
+  return ShoppingItem(id: '', name: name, categoryId: categoryId, createdAt: now, updatedAt: now);
+}
+
+// `.first`: while a row is mid-drag its text exists twice in the tree — an
+// invisible in-list slot plus the floating drag-proxy layer (spec 010
+// visual-regression fix) — see the identical comment in
+// shopping_list_page_reorder_test.dart's `_top`.
+double _top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text).first).dy;
+
+void main() {
+  setUp(createTempDocumentsDir);
+
+  // Uses settleRealIO twice (navigation, then the drag's persisted write +
+  // pop) — per test_support.dart's doc comment, an interaction needing real
+  // I/O afterward should not be followed by another test in the same file,
+  // so this file has exactly one test.
+  testWidgets(
+      'reordering categories in Manage Categories is reflected on the '
+      'shopping list immediately on return, with no restart', (tester) async {
+    late final AppServices services;
+    late final ShoppingList list;
+    await tester.runAsync(() async {
+      services = AppServices();
+      list = (await services.listRepository.getAllOrdered()).first;
+      final repo = services.shoppingListRepositoryFor(list);
+      await repo.add(_item('Apples', _produceId));
+      await repo.add(_item('Milk', _dairyId));
+      await repo.add(_item('Bread', _bakeryId));
+    });
+    await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
+
+    expect(_top(tester, 'PRODUCE'), lessThan(_top(tester, 'DAIRY')));
+    expect(_top(tester, 'DAIRY'), lessThan(_top(tester, 'BAKERY')));
+
+    // Open the overflow menu (pure UI, no real I/O) and navigate to Manage
+    // Categories — the pushed page's initState does real I/O, so the
+    // navigation needs settleRealIO, not a plain pumpAndSettle (which hangs
+    // forever on a Future started in flutter_test's fake-time zone).
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage categories'));
+    await tester.pump(const Duration(milliseconds: 300)); // popup exit -> onSelected -> push -> initState()
+    await settleRealIO(tester);
+
+    expect(find.widgetWithText(AppBar, 'Manage Categories'), findsOneWidget);
+
+    // Drag PRODUCE (index 0) down past DAIRY and BAKERY, to the bottom.
+    final TestGesture gesture = await tester.startGesture(tester.getCenter(find.text('PRODUCE')));
+    await tester.pump(kLongPressTimeout + kPressTimeout);
+    final double dy = _top(tester, 'BAKERY') - _top(tester, 'PRODUCE') + 10;
+    await gesture.moveBy(Offset(0, dy));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    expect(_top(tester, 'DAIRY'), lessThan(_top(tester, 'PRODUCE')));
+
+    // Let the reorder's persisted write (ListRepository.setCategoryOrder,
+    // fire-and-forget from CategoryManagementPage) actually land before
+    // popping back.
+    await settleRealIO(tester);
+
+    // Back to the shopping list — this pop is where the stale-read bug
+    // showed up: `shopping_list_page.dart` must re-fetch this list's own
+    // `categoryOrder` (not trust the `widget.list` snapshot) once it
+    // regains focus. `_load()` here chains six sequential repository reads
+    // (one more than most pages, plus the new getById), so it needs more
+    // settle cycles than the default budget to reliably resolve.
+    await tester.tap(find.byType(BackButton));
+    await tester.pump(const Duration(milliseconds: 300)); // pop transition
+    await settleRealIO(tester, cycles: 60);
+
+    expect(find.text('PRODUCE'), findsOneWidget);
+    expect(_top(tester, 'DAIRY'), lessThan(_top(tester, 'BAKERY')));
+    expect(_top(tester, 'BAKERY'), lessThan(_top(tester, 'PRODUCE')));
+  });
+}

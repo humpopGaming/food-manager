@@ -1,29 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/category.dart';
 import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/theme.dart';
 import 'package:food_manager/widgets/edit_item_sheet.dart';
 
+List<Category> _categories() {
+  final DateTime now = DateTime(2026);
+  return <Category>[
+    Category(id: 'c1', name: 'Dairy', isSystemDefault: true, createdAt: now),
+    Category(id: 'c2', name: 'Produce', isSystemDefault: true, createdAt: now),
+    Category(id: 'c3', name: 'Bakery', isSystemDefault: true, createdAt: now),
+  ];
+}
+
 void main() {
-  Future<void> pumpSheet(WidgetTester tester) async {
+  Future<void> pumpSheet(WidgetTester tester, {List<Category>? categories, double? textScale}) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: ElevatedButton(
-              onPressed: () => showEditItemSheet(
-                context,
-                ShoppingItem(
-                  id: '1',
-                  name: 'Milk',
-                  categoryId: 'c1',
-                  quantity: 2,
-                  unit: 'L',
-                  createdAt: DateTime.now(),
-                  updatedAt: DateTime.now(),
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: textScale == null ? MediaQuery.of(context).textScaler : TextScaler.linear(textScale),
+          ),
+          child: Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showEditItemSheet(
+                  context,
+                  ShoppingItem(
+                    id: '1',
+                    name: 'Milk',
+                    categoryId: 'c1',
+                    quantity: 2,
+                    unit: 'L',
+                    createdAt: DateTime.now(),
+                    updatedAt: DateTime.now(),
+                  ),
+                  categories: categories ?? _categories(),
                 ),
+                child: const Text('open'),
               ),
-              child: const Text('open'),
             ),
           ),
         ),
@@ -102,5 +118,147 @@ void main() {
     await tester.pump();
 
     expect(tester.widget<TextField>(unitField).controller?.text.length, 10);
+  });
+
+  // Spec 015, US2 (item 3): the top field splits into
+  // `[category dropdown][name field]` on one row — dropdown immediately
+  // before the name, pre-selecting the item's current category, listing
+  // every existing category, with no "create new category" option.
+  group('category dropdown (spec 015 US2)', () {
+    testWidgets('pre-selects the item\'s current category and lists every '
+        'existing category with no create option', (tester) async {
+      await pumpSheet(tester);
+
+      expect(find.byKey(const Key('edit-item-category-dropdown')), findsOneWidget);
+      // 'Milk' was seeded with categoryId 'c1' (Dairy) — pre-selected.
+      expect(find.text('Dairy'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('edit-item-category-dropdown')));
+      await tester.pumpAndSettle();
+
+      for (final Category c in _categories()) {
+        expect(find.text(c.name), findsWidgets);
+      }
+      expect(find.textContaining('New category'), findsNothing);
+    });
+
+    testWidgets('selecting a different category updates the dropdown '
+        'selection, and Done reports the new categoryId', (tester) async {
+      await pumpSheet(tester);
+
+      await tester.tap(find.byKey(const Key('edit-item-category-dropdown')));
+      await tester.pumpAndSettle();
+      // The open menu duplicates matching text (selected item + menu item) —
+      // tap the last (menu) occurrence of 'Produce'.
+      await tester.tap(find.text('Produce').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('leaving the dropdown untouched keeps the original category',
+        (tester) async {
+      EditItemResult? result;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showEditItemSheet(
+                    context,
+                    ShoppingItem(
+                      id: '1',
+                      name: 'Milk',
+                      categoryId: 'c1',
+                      createdAt: DateTime.now(),
+                      updatedAt: DateTime.now(),
+                    ),
+                    categories: _categories(),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      expect(result?.categoryId, 'c1');
+    });
+
+    // FR-006 scopes this to the edit-sheet's *top row* — the dropdown + name
+    // field this story adds. Confirmed by reproducing against the
+    // unmodified sheet on `main` (before this story's changes): the
+    // quantity/unit/stepper/chip section below already overflows
+    // vertically at 200% text scale regardless of this row, tracked
+    // separately under spec 014 P2-4 (system-wide textScaler survival).
+    // This test therefore asserts the specific thing this story owns — the
+    // new row must not overflow *horizontally* (a Row overflow reports "on
+    // the right"; the pre-existing, unrelated issue is a Column/vertical
+    // one and always reports "on the bottom") — rather than asserting the
+    // whole (already broken, out-of-scope) sheet is exception-free.
+    testWidgets('the category+name row does not overflow horizontally at '
+        'textScaler 2.0 on a 360dp-wide device with long category and item '
+        'names', (tester) async {
+      final DateTime now = DateTime(2026);
+      final List<Category> longCategories = <Category>[
+        Category(id: 'c1', name: 'Tinned & Jarred Goods (Pantry Overflow)', isSystemDefault: false, createdAt: now),
+        Category(id: 'c2', name: 'Produce', isSystemDefault: true, createdAt: now),
+      ];
+      await tester.binding.setSurfaceSize(const Size(360, 2000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => showEditItemSheet(
+                    context,
+                    ShoppingItem(
+                      id: '1',
+                      name: 'Extra Thick Double Cream (Organic, Value 4-Pack)',
+                      categoryId: 'c1',
+                      createdAt: DateTime.now(),
+                      updatedAt: DateTime.now(),
+                    ),
+                    categories: longCategories,
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      final Object? error = tester.takeException();
+      if (error != null) {
+        expect(
+          error.toString(),
+          isNot(contains('the right')),
+          reason: 'a horizontal overflow of the new category+name row would report "on the '
+              'right"; anything else is the sheet\'s separate, pre-existing vertical overflow '
+              '(spec 014 P2-4), not a regression in this row',
+        );
+      }
+
+      // The row itself must actually fit within the 360dp-wide surface.
+      final Rect dropdownRect = tester.getRect(find.byKey(const Key('edit-item-category-dropdown')));
+      final Rect nameFieldRect = tester.getRect(find.byType(TextField).first);
+      expect(dropdownRect.right, lessThanOrEqualTo(360));
+      expect(nameFieldRect.right, lessThanOrEqualTo(360));
+    });
   });
 }

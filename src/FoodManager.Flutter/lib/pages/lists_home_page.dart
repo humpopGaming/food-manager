@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../design/design.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart'
     show AlexaConnectionService, DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
@@ -10,6 +11,7 @@ import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/list_repository.dart' show DuplicateListMode;
+import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../theme.dart';
 import 'alexa_connect_launcher.dart';
@@ -39,6 +41,12 @@ class _ListsHomePageState extends State<ListsHomePage> {
   String _deviceId = '';
   String? _draggingListId;
 
+  /// householdId → member count, populated in the background after `_load()`
+  /// (spec 016, FR-008) — gates whether an owned, shared list's row shows
+  /// the tappable collaborators badge (only once someone else has actually
+  /// joined, not merely because an invite could be generated).
+  final Map<String, int> _memberCounts = <String, int>{};
+
   Timer? _undoTimer;
   ShoppingList? _pendingUndoList;
 
@@ -66,6 +74,30 @@ class _ListsHomePageState extends State<ListsHomePage> {
       _deviceId = deviceId;
       _isLoading = false;
     });
+    unawaited(_refreshMemberCounts(lists));
+  }
+
+  /// Background refresh, one list at a time — never blocks the initial
+  /// render, and renders from `MembershipService`'s own offline cache when
+  /// there's no connection (FR-011).
+  Future<void> _refreshMemberCounts(List<ShoppingList> lists) async {
+    for (final ShoppingList list in lists) {
+      final String? householdId = list.householdId;
+      if (householdId == null) continue;
+      final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+      if (!mounted) return;
+      setState(() => _memberCounts[householdId] = members.length);
+    }
+  }
+
+  /// FR-008: the collaborators badge only appears once the list actually has
+  /// someone besides its owner on it — not merely because it's nominally
+  /// shared (a household can exist with only its owner as a member, e.g.
+  /// right after the first invite is generated but before anyone redeems it).
+  bool _hasOtherMembers(ShoppingList list) {
+    final String? householdId = list.householdId;
+    if (householdId == null) return false;
+    return (_memberCounts[householdId] ?? 0) > 1;
   }
 
   Future<void> _commitAdd() async {
@@ -226,12 +258,71 @@ class _ListsHomePageState extends State<ListsHomePage> {
     );
   }
 
-  // TODO(FR-025): wire up to the real members drawer once it exists; for now
-  // this badge is at least tappable and gives feedback rather than doing nothing.
-  void _openCollaborators(ShoppingList list) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Collaborators view is not built yet.')),
+  /// Opens the real collaborators sheet (spec 016, US2) for [list], which
+  /// must already be shared. Fetches the current membership first — the
+  /// sheet itself is stateless and caller-owned (see
+  /// `FmCollaboratorsSheet`'s own doc comment) — then lets the owner remove
+  /// someone or (if this device isn't the owner) leave.
+  Future<void> _openCollaborators(ShoppingList list) async {
+    final String? householdId = list.householdId;
+    if (householdId == null) {
+      return;
+    }
+    List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    if (!mounted) {
+      return;
+    }
+    final bool viewerIsOwner = list.isOwnedByDevice(_deviceId);
+
+    Future<void> showNeedsConnection(BuildContext context) {
+      return Future<void>.sync(() {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('No network connection — try again once you\'re back online.')),
+          );
+        }
+      });
+    }
+
+    await showFmBottomSheet<void>(
+      context,
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheetState) {
+          return FmCollaboratorsSheet(
+            people: members
+                .map((MembershipInfo m) =>
+                    FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+                .toList(),
+            viewerDeviceId: _deviceId,
+            viewerIsOwner: viewerIsOwner,
+            onRemovePerson: (FmCollaboratorPerson person) async {
+              try {
+                await widget.services.membershipService.removeMember(householdId, person.id);
+                members = members.where((MembershipInfo m) => m.deviceId != person.id).toList();
+                setSheetState(() {});
+              } on MembershipOfflineException {
+                if (context.mounted) {
+                  await showNeedsConnection(context);
+                }
+              }
+            },
+            onLeave: (FmCollaboratorPerson person) async {
+              try {
+                await widget.services.membershipService.leave(householdId);
+                if (context.mounted) {
+                  Navigator.of(context).maybePop();
+                }
+              } on MembershipOfflineException {
+                if (context.mounted) {
+                  await showNeedsConnection(context);
+                }
+              }
+            },
+          );
+        },
+      ),
     );
+    await _load();
   }
 
   @override
@@ -461,7 +552,13 @@ class _ListsHomePageState extends State<ListsHomePage> {
                     ],
                   ),
                 ),
-                if (shared) (owned ? _sharedBadge(list) : _ownerBadge()),
+                if (shared)
+                  if (owned)
+                    if (_hasOtherMembers(list)) _sharedBadge(list)
+                    else
+                      const SizedBox.shrink()
+                  else
+                    _ownerBadge(),
                 ReorderableDelayedDragStartListener(
                   index: index,
                   child: SizedBox(

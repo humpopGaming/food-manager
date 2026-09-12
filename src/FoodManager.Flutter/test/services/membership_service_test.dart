@@ -1,0 +1,193 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/services/connectivity_service.dart';
+import 'package:food_manager/models/household_info.dart';
+import 'package:food_manager/services/household_repository.dart';
+import 'package:food_manager/services/membership_service.dart';
+
+import '../test_support.dart';
+
+class _FakeProbe implements ConnectivityProbe {
+  _FakeProbe({required this.online});
+  final bool online;
+
+  @override
+  Future<bool> isOnline() async => online;
+
+  @override
+  Stream<bool> onChange() => const Stream<bool>.empty();
+}
+
+ConnectivityProbe buildFakeProbe({required bool online}) => _FakeProbe(online: online);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(createTempDocumentsDir);
+
+  Future<HttpServer> startServer(
+    void Function(HttpRequest request) onRequest,
+  ) async {
+    final HttpServer server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen(onRequest);
+    return server;
+  }
+
+  Future<T> withRealHttp<T>(Future<T> Function() body) async {
+    final HttpOverrides? previous = HttpOverrides.current;
+    HttpOverrides.global = null;
+    try {
+      return await body();
+    } finally {
+      HttpOverrides.global = previous;
+    }
+  }
+
+  test('getMembers() returns the deserialized list on success', () async {
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ConnectivityService connectivityService = ConnectivityService(probe: buildFakeProbe(online: true));
+
+    final HttpServer server = await startServer((HttpRequest request) async {
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<Map<String, dynamic>>[
+        <String, dynamic>{'deviceId': 'owner-device', 'label': 'Mum', 'isOwner': true, 'joinedAt': '2026-08-01T09:00:00Z'},
+        <String, dynamic>{'deviceId': 'device-2', 'label': "Sam's phone", 'isOwner': false, 'joinedAt': '2026-09-05T14:22:00Z'},
+      ]));
+      await request.response.close();
+    });
+
+    final MembershipService service = MembershipService(
+      householdRepository: householdRepository,
+      connectivityService: connectivityService,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    final List<MembershipInfo> members = await withRealHttp(() => service.getMembers('household-1'));
+
+    expect(members, hasLength(2));
+    expect(members[0].deviceId, 'owner-device');
+    expect(members[0].isOwner, isTrue);
+    expect(members[1].label, "Sam's phone");
+
+    await server.close(force: true);
+  });
+
+  test('removeMember() calls DELETE with the caller\'s own deviceId', () async {
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ConnectivityService connectivityService = ConnectivityService(probe: buildFakeProbe(online: true));
+    final HouseholdInfo info = await householdRepository.read();
+
+    String? receivedMethod;
+    Uri? receivedUri;
+    final HttpServer server = await startServer((HttpRequest request) async {
+      receivedMethod = request.method;
+      receivedUri = request.uri;
+      request.response.statusCode = 204;
+      await request.response.close();
+    });
+
+    final MembershipService service = MembershipService(
+      householdRepository: householdRepository,
+      connectivityService: connectivityService,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await withRealHttp(() => service.removeMember('household-1', 'device-2'));
+
+    expect(receivedMethod, 'DELETE');
+    expect(receivedUri!.path, '/households/household-1/members/device-2');
+    expect(receivedUri!.queryParameters['callerDeviceId'], info.deviceId);
+
+    await server.close(force: true);
+  });
+
+  test('leave() calls DELETE with this device as both target and caller', () async {
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ConnectivityService connectivityService = ConnectivityService(probe: buildFakeProbe(online: true));
+    final HouseholdInfo info = await householdRepository.read();
+
+    Uri? receivedUri;
+    final HttpServer server = await startServer((HttpRequest request) async {
+      receivedUri = request.uri;
+      request.response.statusCode = 204;
+      await request.response.close();
+    });
+
+    final MembershipService service = MembershipService(
+      householdRepository: householdRepository,
+      connectivityService: connectivityService,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await withRealHttp(() => service.leave('household-1'));
+
+    expect(receivedUri!.path, '/households/household-1/members/${info.deviceId}');
+    expect(receivedUri!.queryParameters['callerDeviceId'], info.deviceId);
+
+    await server.close(force: true);
+  });
+
+  test('removeMember() throws MembershipOfflineException instead of calling out while offline', () async {
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ConnectivityService connectivityService = ConnectivityService(probe: buildFakeProbe(online: false));
+    await Future<void>.delayed(Duration.zero); // let the initial probe result land
+
+    bool serverHit = false;
+    final HttpServer server = await startServer((HttpRequest request) async {
+      serverHit = true;
+      request.response.statusCode = 204;
+      await request.response.close();
+    });
+
+    final MembershipService service = MembershipService(
+      householdRepository: householdRepository,
+      connectivityService: connectivityService,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await expectLater(service.removeMember('household-1', 'device-2'), throwsA(isA<MembershipOfflineException>()));
+    expect(serverHit, isFalse);
+
+    await server.close(force: true);
+  });
+
+  test('getMembers() falls back to the last-known-good cache while offline', () async {
+    final HouseholdRepository householdRepository = HouseholdRepository();
+
+    // First, go online and populate the cache.
+    final HttpServer server = await startServer((HttpRequest request) async {
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<Map<String, dynamic>>[
+        <String, dynamic>{'deviceId': 'owner-device', 'label': 'Mum', 'isOwner': true, 'joinedAt': '2026-08-01T09:00:00Z'},
+      ]));
+      await request.response.close();
+    });
+    final ConnectivityService onlineConnectivity = ConnectivityService(probe: buildFakeProbe(online: true));
+    final MembershipService onlineService = MembershipService(
+      householdRepository: householdRepository,
+      connectivityService: onlineConnectivity,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+    await withRealHttp(() => onlineService.getMembers('household-1'));
+    await server.close(force: true);
+
+    // Now go offline — a fresh service instance (simulating app restart)
+    // sharing the same on-disk cache should still return the cached members.
+    final ConnectivityService offlineConnectivity = ConnectivityService(probe: buildFakeProbe(online: false));
+    await Future<void>.delayed(Duration.zero);
+    final MembershipService offlineService = MembershipService(
+      householdRepository: householdRepository,
+      connectivityService: offlineConnectivity,
+      baseUrl: 'http://127.0.0.1:1', // unreachable — must not be hit
+    );
+
+    final List<MembershipInfo> cached = await offlineService.getMembers('household-1');
+
+    expect(cached, hasLength(1));
+    expect(cached.first.label, 'Mum');
+  });
+}

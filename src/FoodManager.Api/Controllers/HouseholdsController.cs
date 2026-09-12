@@ -82,6 +82,12 @@ public class HouseholdsController : ControllerBase
         Guid householdId;
         if (request.HouseholdId is Guid existingHouseholdId)
         {
+            var existingHousehold = await _households.GetByIdAsync(existingHouseholdId);
+            if (existingHousehold is not null && existingHousehold.OwnerDeviceId != request.DeviceId)
+                return Problem(
+                    title: "Only the list's owner can generate an invite.",
+                    statusCode: StatusCodes.Status403Forbidden);
+
             var isMember = await _memberships.ExistsAsync(existingHouseholdId, request.DeviceId);
             if (!isMember)
                 return Problem(
@@ -207,6 +213,62 @@ public class HouseholdsController : ControllerBase
         }
         await _households.DeleteAsync(householdId);
         await ShoppingHub.NotifyListDeleted(_hub, householdId.ToString());
+        return NoContent();
+    }
+
+    /// <summary>Lists a shared list's members — powers the collaborators sheet (spec 016, FR-002).
+    /// Any existing member may call this; there is no owner-only restriction on reading.</summary>
+    [HttpGet("/households/{householdId:guid}/members")]
+    public async Task<IActionResult> GetMembers(Guid householdId, [FromQuery] string? deviceId)
+    {
+        var household = await _households.GetByIdAsync(householdId);
+        if (household is null)
+        {
+            return Problem(title: "Household not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (string.IsNullOrWhiteSpace(deviceId) || !await _memberships.ExistsAsync(householdId, deviceId))
+            return Problem(
+                title: "Not a member of this household.",
+                statusCode: StatusCodes.Status403Forbidden);
+
+        var members = await _memberships.GetAllForHouseholdAsync(householdId);
+        var dtos = members
+            .OrderBy(m => m.JoinedAt)
+            .Select(m => new MemberDto(m.DeviceId, m.Label, m.DeviceId == household.OwnerDeviceId, m.JoinedAt))
+            .ToList();
+        return Ok(dtos);
+    }
+
+    /// <summary>Removes one member — the owner may remove anyone else, and any member may remove
+    /// themselves (leave). The owner cannot leave while other members remain (spec 016, FR-004/
+    /// FR-005). Idempotent, matching <see cref="IMembershipRepository.DeleteAsync"/>.</summary>
+    [HttpDelete("/households/{householdId:guid}/members/{deviceId}")]
+    public async Task<IActionResult> RemoveMember(Guid householdId, string deviceId, [FromQuery] string? callerDeviceId)
+    {
+        var household = await _households.GetByIdAsync(householdId);
+        if (household is null)
+        {
+            return Problem(title: "Household not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        var isSelfLeave = callerDeviceId == deviceId;
+        var isOwnerActing = callerDeviceId == household.OwnerDeviceId;
+        if (!isSelfLeave && !isOwnerActing)
+            return Problem(
+                title: "Only the owner can remove another member.",
+                statusCode: StatusCodes.Status403Forbidden);
+
+        if (isSelfLeave && deviceId == household.OwnerDeviceId)
+        {
+            var members = await _memberships.GetAllForHouseholdAsync(householdId);
+            if (members.Any(m => m.DeviceId != household.OwnerDeviceId))
+                return Problem(
+                    title: "The owner can't leave while other members are on this list. Delete the list instead.",
+                    statusCode: StatusCodes.Status409Conflict);
+        }
+
+        await _memberships.DeleteAsync(householdId, deviceId);
         return NoContent();
     }
 }
