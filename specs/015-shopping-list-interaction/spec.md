@@ -156,7 +156,8 @@ without touching the stepper — quantity is 1 and the row shows "1".
   it is 1.
 - **FR-010**: The quantity field, its steppers, and the add button MUST be disabled (and
   the quantity field shown at 0.5 opacity) until the name field is non-empty, animating
-  the enabled transition over ~150ms.
+  the enabled transition over ~120ms (`FmMotion.addButtonBg` — see
+  `lib/design/tokens/shape.dart` for the ground-truth trace of this value).
 - **FR-011**: The add bar MUST be anchored directly above the on-screen keyboard when the
   name field is focused.
 - **FR-012**: After a successful add, the quantity MUST reset to 1 (name-field focus and

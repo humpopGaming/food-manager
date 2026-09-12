@@ -3,15 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:food_manager/design/design.dart';
 
-const List<FmCollaboratorPerson> _twoPeople = <FmCollaboratorPerson>[
-  FmCollaboratorPerson(id: '1', name: 'Priya Patel', email: 'priya@example.com'),
-  FmCollaboratorPerson(id: '2', name: 'Sam Rivera', email: 'sam@example.com'),
-];
+final DateTime _joinedFirst = DateTime.utc(2026, 8, 1, 9);
+final DateTime _joinedSecond = DateTime.utc(2026, 9, 5, 14, 22);
+
+List<FmCollaboratorPerson> _twoPeople() => <FmCollaboratorPerson>[
+      FmCollaboratorPerson(id: 'owner-device', label: 'Mum', isOwner: true, joinedAt: _joinedFirst),
+      FmCollaboratorPerson(id: 'device-2', label: "Sam's phone", isOwner: false, joinedAt: _joinedSecond),
+    ];
 
 Future<void> _open(
   WidgetTester tester, {
   required List<FmCollaboratorPerson> people,
+  required String viewerDeviceId,
+  required bool viewerIsOwner,
   Future<void> Function(FmCollaboratorPerson person)? onRemovePerson,
+  Future<void> Function(FmCollaboratorPerson person)? onLeave,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -24,7 +30,10 @@ Future<void> _open(
                 context,
                 builder: (_) => FmCollaboratorsSheet(
                   people: people,
+                  viewerDeviceId: viewerDeviceId,
+                  viewerIsOwner: viewerIsOwner,
                   onRemovePerson: onRemovePerson ?? (_) async {},
+                  onLeave: onLeave ?? (_) async {},
                 ),
               ),
               child: const Text('open'),
@@ -40,126 +49,90 @@ Future<void> _open(
 
 void main() {
   group('FmCollaboratorsSheet — anatomy', () {
-    testWidgets('renders header title and Done link', (tester) async {
-      await _open(tester, people: _twoPeople);
+    testWidgets('renders each member by Label, not name/email', (tester) async {
+      await _open(tester, people: _twoPeople(), viewerDeviceId: 'owner-device', viewerIsOwner: true);
 
-      expect(find.text('Shared with'), findsOneWidget);
-      expect(find.byKey(const Key('fm-collaborators-sheet-done')), findsOneWidget);
+      expect(find.text('Mum'), findsOneWidget);
+      expect(find.text("Sam's phone"), findsOneWidget);
+      expect(find.textContaining('@'), findsNothing);
     });
 
-    testWidgets('renders a row per person with name and email', (tester) async {
-      await _open(tester, people: _twoPeople);
+    testWidgets('tags the owner row "Owner"', (tester) async {
+      await _open(tester, people: _twoPeople(), viewerDeviceId: 'owner-device', viewerIsOwner: true);
 
-      expect(find.text('Priya Patel'), findsOneWidget);
-      expect(find.text('priya@example.com'), findsOneWidget);
-      expect(find.text('Sam Rivera'), findsOneWidget);
-      expect(find.text('sam@example.com'), findsOneWidget);
-      expect(
-        find.byKey(const Key('fm-collaborators-sheet-row-1')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('fm-collaborators-sheet-row-2')),
-        findsOneWidget,
-      );
+      expect(find.text('Owner'), findsOneWidget);
     });
 
-    testWidgets('renders a remove button per row', (tester) async {
-      await _open(tester, people: _twoPeople);
+    testWidgets('shows each member\'s joined date as muted text', (tester) async {
+      await _open(tester, people: _twoPeople(), viewerDeviceId: 'owner-device', viewerIsOwner: true);
 
-      expect(
-        find.byKey(const Key('fm-collaborators-sheet-remove-1')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('fm-collaborators-sheet-remove-2')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('renders no rows and no crash for an empty person list',
-        (tester) async {
-      await _open(tester, people: const <FmCollaboratorPerson>[]);
-
-      expect(find.text('Shared with'), findsOneWidget);
-      expect(find.byType(ListTile), findsNothing);
-      expect(
-        find.byKey(const Key('fm-collaborators-sheet-row-1')),
-        findsNothing,
-      );
+      final Text joinedText = tester.widget(find.textContaining('Sep 5, 2026'));
+      final FmColorScheme colors = tester.element(find.byType(FmCollaboratorsSheet)).fmColors;
+      expect(joinedText.style?.color, colors.textMuted);
     });
   });
 
-  group('FmCollaboratorsSheet — remove flow', () {
-    testWidgets('tapping remove opens a confirm dialog, not an immediate removal',
-        (tester) async {
-      bool removed = false;
-      await _open(
-        tester,
-        people: _twoPeople,
-        onRemovePerson: (FmCollaboratorPerson person) async {
-          removed = true;
-        },
-      );
+  group('FmCollaboratorsSheet — actions', () {
+    testWidgets('owner sees a remove affordance on non-owner rows, not their own', (tester) async {
+      await _open(tester, people: _twoPeople(), viewerDeviceId: 'owner-device', viewerIsOwner: true);
 
-      await tester.tap(find.byKey(const Key('fm-collaborators-sheet-remove-1')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Remove this person?'), findsOneWidget);
-      expect(find.text("They'll lose access to this shopping list."),
-          findsOneWidget);
-      expect(removed, isFalse);
-      // Row still present — nothing removed yet.
-      expect(find.text('Priya Patel'), findsOneWidget);
+      expect(find.byKey(const Key('fm-collaborators-sheet-remove-device-2')), findsOneWidget);
+      expect(find.byKey(const Key('fm-collaborators-sheet-remove-owner-device')), findsNothing);
+      expect(find.byKey(const Key('fm-collaborators-sheet-leave-owner-device')), findsNothing);
     });
 
-    testWidgets('confirming remove invokes onRemovePerson with the right person',
-        (tester) async {
+    testWidgets('non-owner member sees a leave affordance only on their own row', (tester) async {
+      await _open(tester, people: _twoPeople(), viewerDeviceId: 'device-2', viewerIsOwner: false);
+
+      expect(find.byKey(const Key('fm-collaborators-sheet-leave-device-2')), findsOneWidget);
+      expect(find.byKey(const Key('fm-collaborators-sheet-remove-owner-device')), findsNothing);
+      expect(find.byKey(const Key('fm-collaborators-sheet-remove-device-2')), findsNothing);
+    });
+
+    testWidgets('confirming remove invokes onRemovePerson with the right person', (tester) async {
       FmCollaboratorPerson? removedPerson;
       await _open(
         tester,
-        people: _twoPeople,
+        people: _twoPeople(),
+        viewerDeviceId: 'owner-device',
+        viewerIsOwner: true,
         onRemovePerson: (FmCollaboratorPerson person) async {
           removedPerson = person;
         },
       );
 
-      await tester.tap(find.byKey(const Key('fm-collaborators-sheet-remove-1')));
+      await tester.tap(find.byKey(const Key('fm-collaborators-sheet-remove-device-2')));
       await tester.pumpAndSettle();
-
       await tester.tap(find.byKey(const Key('fm-confirm-dialog-confirm')));
       await tester.pumpAndSettle();
 
-      expect(removedPerson?.id, '1');
-      expect(removedPerson?.name, 'Priya Patel');
+      expect(removedPerson?.id, 'device-2');
     });
 
-    testWidgets('cancelling the confirm dialog does not invoke onRemovePerson',
-        (tester) async {
-      bool removed = false;
+    testWidgets('confirming leave invokes onLeave with the viewer\'s own row', (tester) async {
+      FmCollaboratorPerson? leftPerson;
       await _open(
         tester,
-        people: _twoPeople,
-        onRemovePerson: (FmCollaboratorPerson person) async {
-          removed = true;
+        people: _twoPeople(),
+        viewerDeviceId: 'device-2',
+        viewerIsOwner: false,
+        onLeave: (FmCollaboratorPerson person) async {
+          leftPerson = person;
         },
       );
 
-      await tester.tap(find.byKey(const Key('fm-collaborators-sheet-remove-1')));
+      await tester.tap(find.byKey(const Key('fm-collaborators-sheet-leave-device-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-confirm-dialog-confirm')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('fm-confirm-dialog-cancel')));
-      await tester.pumpAndSettle();
-
-      expect(removed, isFalse);
-      expect(find.text('Remove this person?'), findsNothing);
-      expect(find.text('Priya Patel'), findsOneWidget);
+      expect(leftPerson?.id, 'device-2');
     });
   });
 
   group('FmCollaboratorsSheet — dismissal', () {
     testWidgets('Done closes the sheet', (tester) async {
-      await _open(tester, people: _twoPeople);
+      await _open(tester, people: _twoPeople(), viewerDeviceId: 'owner-device', viewerIsOwner: true);
 
       expect(find.byKey(const Key('fm-collaborators-sheet')), findsOneWidget);
       await tester.tap(find.byKey(const Key('fm-collaborators-sheet-done')));

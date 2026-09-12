@@ -44,6 +44,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:1', // nothing listens here — enqueue must not touch it
     );
 
@@ -64,6 +65,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:1',
     );
 
@@ -85,6 +87,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:1',
     );
 
@@ -116,6 +119,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
@@ -150,6 +154,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
@@ -187,6 +192,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
@@ -217,6 +223,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
@@ -272,6 +279,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
@@ -302,6 +310,7 @@ void main() {
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: ListRepository(),
       baseUrl: 'http://127.0.0.1:1', // nothing listens here
     );
 
@@ -309,5 +318,41 @@ void main() {
 
     final items = await shoppingListRepository.getAll();
     expect(items.map((ShoppingItem i) => i.id), <String>[kept.id]);
+  });
+
+  // Spec 016, FR-006: a device whose membership was removed must silently
+  // lose the shared list on its next sync — distinguished from a mere
+  // network hiccup (which leaves local state untouched, see above).
+  test('reconcile() drops the local list and reports accessRevoked on a 403 (membership removed)', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    await householdRepository.read();
+    final listRepository = ListRepository();
+    final ShoppingList shared = await listRepository.create('Shared List');
+    await listRepository.setHouseholdId(shared.id, 'house-removed', 'owner-device');
+    final shoppingListRepository = ShoppingListRepository(listId: shared.id, listRepository: listRepository);
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      await request.drain<void>();
+      request.response.statusCode = 403;
+      await request.response.close();
+    });
+
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    final bool accessRevoked =
+        await withRealHttp(() => service.reconcile('house-removed', shoppingListRepository));
+
+    expect(accessRevoked, isTrue);
+    final List<ShoppingList> remaining = await listRepository.getAllOrdered();
+    expect(remaining.any((ShoppingList l) => l.id == shared.id), isFalse);
+
+    await server.close(force: true);
   });
 }

@@ -272,7 +272,7 @@ class _ShareListSheetState extends State<ShareListSheet> with SingleTickerProvid
                 height: 18,
                 child: CircularProgressIndicator(strokeWidth: 2, color: ShareSheetColors.accentGreenOn),
               )
-            : const Icon(Icons.refresh, size: 20, color: ShareSheetColors.accentGreenOn),
+            : const Icon(Icons.ios_share, size: 20, color: ShareSheetColors.accentGreenOn),
       ),
     );
   }

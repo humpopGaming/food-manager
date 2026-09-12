@@ -177,9 +177,16 @@ Submit a second item untouched — the row shows quantity 1.
   `test/design/lists/add_item_bar_test.dart` (extended the existing "never goes below
   zero" test into "never goes below one" per the changed acceptance criteria, per FR-008).
 - [X] T011 [P] [US3] Covered by the **pre-existing** "quantity stepper buttons are disabled
-  until a name is typed" test in the same file — unchanged, still passes (per FR-010); the
-  150ms enable/disable transition was already implemented via `AnimatedContainer` on the
-  submit button before this story (`FmMotion.addButtonBg`) and is unchanged.
+  until a name is typed" test in the same file — unchanged, still passes (per FR-010).
+  **Correction (post-hoc, found during a spec-015/016 status check, 2026-09-11):** the
+  submit button's `AnimatedContainer` (`FmMotion.addButtonBg`, effective 120ms — FR-010's
+  text said "~150ms" but that was a stale/incorrect transcription of the ground-truth
+  prototype's duplicate-key CSS, corrected in spec.md to 120ms) was already animated, but
+  the quantity field's own 0.5↔1 opacity change was a plain `Opacity` widget — an instant
+  snap, not animated at all. Fixed by switching it to `AnimatedOpacity` with the same
+  `FmMotion.addButtonBg` duration/curve; new widget test added in
+  `test/design/lists/add_item_bar_test.dart` asserting the mid-transition opacity is not
+  yet fully settled.
 - [X] T012 [P] [US3] Widget test: the quantity field uses the body font, not
   mono/`JetBrainsMono` (owner override) — in `test/design/lists/add_item_bar_test.dart`.
   The 72dp bar / 96×52 field / 52×52 button / 1dp hairline dimensions were **already
@@ -187,8 +194,13 @@ Submit a second item untouched — the row shows quantity 1.
   `addItemBarQtyFieldWidth`, `addBarFieldHeight`, etc.) already matched the owner's Add Bar
   spec exactly (it was evidently built from the same source spec) — confirmed by
   inspection, no new dimension test needed. Keyboard anchoring is already the page
-  `Scaffold`'s default `resizeToAvoidBottomInset` behaviour — verified by inspection at
-  T016, not a separate unit test (this component doesn't own a `Scaffold`).
+  `Scaffold`'s default `resizeToAvoidBottomInset` behaviour — was verified only by
+  inspection at T016 (this component doesn't own a `Scaffold`).
+  **Correction (post-hoc, 2026-09-11):** "verified by inspection" was never actually
+  proven by a test — closed the gap with
+  `test/pages/shopping_list_page_add_bar_keyboard_test.dart`, which simulates a
+  keyboard-sized `MediaQuery.viewInsets.bottom` and asserts the add bar is pushed above
+  it (FR-011).
 - [X] T013 [P] [US3] Widget tests: `shopping_list_page.dart` renders quantity 1 and
   quantity 3 on an item's row — new file
   `test/pages/shopping_list_page_quantity_display_test.dart` (per FR-009). Passed

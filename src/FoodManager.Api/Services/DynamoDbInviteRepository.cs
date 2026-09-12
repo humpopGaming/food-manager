@@ -15,6 +15,12 @@ namespace FoodManager.Api.Services;
 public class DynamoDbInviteRepository : IInviteRepository
 {
     private static readonly TimeSpan DefaultValidFor = TimeSpan.FromHours(1);
+
+    /// <summary>How long a redeemed invite row is kept before native TTL sweeps it — long enough
+    /// that "already used" errors on a re-submitted code stay meaningful for a while, per spec
+    /// 016 FR-010/US3.</summary>
+    private static readonly TimeSpan RedeemedRetention = TimeSpan.FromDays(7);
+
     private const string Gsi2Name = "GSI2";
 
     private readonly IAmazonDynamoDB _db;
@@ -133,11 +139,12 @@ public class DynamoDbInviteRepository : IInviteRepository
                                 ["SK"] = new AttributeValue(Sk(code)),
                             },
                             ConditionExpression = "attribute_not_exists(RedeemedAt)",
-                            UpdateExpression = "SET RedeemedAt = :now, RedeemedByDeviceId = :deviceId",
+                            UpdateExpression = "SET RedeemedAt = :now, RedeemedByDeviceId = :deviceId, ExpiresAtEpoch = :expiresAtEpoch",
                             ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                             {
                                 [":now"] = new AttributeValue(now.ToString("O")),
                                 [":deviceId"] = new AttributeValue(deviceId),
+                                [":expiresAtEpoch"] = new AttributeValue { N = (now + RedeemedRetention).ToUnixTimeSeconds().ToString() },
                             },
                         }
                     },
@@ -205,6 +212,7 @@ public class DynamoDbInviteRepository : IInviteRepository
             ["Code"] = new AttributeValue(invite.Code),
             ["CreatedAt"] = new AttributeValue(invite.CreatedAt.ToString("O")),
             ["ExpiresAt"] = new AttributeValue(invite.ExpiresAt.ToString("O")),
+            ["ExpiresAtEpoch"] = new AttributeValue { N = invite.ExpiresAt.ToUnixTimeSeconds().ToString() },
             ["Label"] = new AttributeValue(invite.Label),
         };
         return item;

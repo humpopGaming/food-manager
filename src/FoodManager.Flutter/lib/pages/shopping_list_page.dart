@@ -15,6 +15,7 @@ import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
 import '../services/household_repository.dart';
 import '../services/list_repository.dart';
+import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../services/shopping_list_repository.dart';
@@ -23,6 +24,7 @@ import '../widgets/edit_item_sheet.dart';
 import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
+import 'share_list_sheet.dart';
 
 FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
 
@@ -84,6 +86,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   bool _isLoading = true;
   bool _checkedSectionExpanded = false;
   bool _isOwner = true;
+  String _deviceId = '';
   // Bound to the single AlexaConnectionService notifier (spec 012, research.md §7) — this page
   // never fetches Alexa state independently.
   VoiceLinkStatus? _alexaStatus;
@@ -93,6 +96,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   // `HouseholdRepository.designateVoiceList` — is reflected immediately here
   // without needing to re-fetch and swap out `widget.list` itself.
   String? _householdId;
+
+  /// Member count for [_listHouseholdId], refreshed in the background after
+  /// `_load()` (spec 016, FR-008) — gates the AppBar's collaborators icon.
+  int? _memberCount;
 
   Timer? _autoDeleteTimer;
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
@@ -190,6 +197,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       _allItems = items;
       _autoDeleteMinutes = autoDelete;
       _isOwner = widget.list.isOwnedByDevice(deviceId);
+      _deviceId = deviceId;
       _householdId = householdId;
       _isLoading = false;
     });
@@ -197,6 +205,16 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     // Best-effort refresh of the single source of truth; a failure leaves the last-known status
     // marked stale (FR-028) — the list itself stays fully usable regardless (SC-002).
     unawaited(widget.services.alexaConnectionService.refresh());
+    if (householdId != null) {
+      unawaited(_refreshMemberCount(householdId));
+    }
+  }
+
+  Future<void> _refreshMemberCount(String householdId) async {
+    final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    if (mounted) {
+      setState(() => _memberCount = members.length);
+    }
   }
 
   void _onAlexaStatusChanged() {
@@ -284,6 +302,69 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return;
     }
     Navigator.of(context).pop(widget.list);
+  }
+
+  /// Opens the real collaborators sheet (spec 016, US2). See
+  /// `ListsHomePage._openCollaborators` for the twin implementation — both
+  /// pages open the same stateless `FmCollaboratorsSheet` against the same
+  /// `MembershipService`, just from different entry points.
+  Future<void> _openCollaborators() async {
+    final String? householdId = _listHouseholdId;
+    if (householdId == null) {
+      return;
+    }
+    List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    if (!mounted) {
+      return;
+    }
+
+    Future<void> showNeedsConnection(BuildContext context) async {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No network connection — try again once you\'re back online.')),
+        );
+      }
+    }
+
+    await showFmBottomSheet<void>(
+      context,
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheetState) {
+          return FmCollaboratorsSheet(
+            people: members
+                .map((MembershipInfo m) =>
+                    FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+                .toList(),
+            viewerDeviceId: _deviceId,
+            viewerIsOwner: _isOwner,
+            onRemovePerson: (FmCollaboratorPerson person) async {
+              try {
+                await widget.services.membershipService.removeMember(householdId, person.id);
+                members = members.where((MembershipInfo m) => m.deviceId != person.id).toList();
+                setSheetState(() {});
+              } on MembershipOfflineException {
+                if (context.mounted) {
+                  await showNeedsConnection(context);
+                }
+              }
+            },
+            onLeave: (FmCollaboratorPerson person) async {
+              try {
+                await widget.services.membershipService.leave(householdId);
+                if (context.mounted) {
+                  Navigator.of(context).maybePop();
+                }
+              } on MembershipOfflineException {
+                if (context.mounted) {
+                  await showNeedsConnection(context);
+                }
+              }
+            },
+          );
+        },
+      ),
+    );
+    unawaited(_refreshMemberCount(householdId));
   }
 
   void _startAutoDeleteSweep() {
@@ -583,6 +664,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
               tooltip: "Couldn't refresh Alexa status — tap to retry",
               onPressed: () => widget.services.alexaConnectionService.refresh(),
             ),
+          // FR-008: only once the list actually has someone besides its
+          // owner on it — any member (not just the owner) can view who else
+          // is on the list.
+          if ((_memberCount ?? 0) > 1)
+            IconButton(
+              icon: const Icon(Icons.people, color: AppColors.textSecondary, size: 20),
+              tooltip: 'Shared with',
+              onPressed: () => unawaited(_openCollaborators()),
+            ),
           PopupMenuButton<String>(
             onSelected: (String value) {
               if (value == 'manage-categories') {
@@ -608,10 +698,18 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                 Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
                 );
+              } else if (value == 'share-list') {
+                unawaited(showShareListSheet(
+                  context,
+                  generateInvite: (String inviteeLabel) =>
+                      widget.services.inviteService.generateInvite(widget.list.id, inviteeLabel),
+                ));
               }
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
               const PopupMenuItem<String>(value: 'manage-categories', child: Text('Manage categories')),
+              if (_isOwner)
+                const PopupMenuItem<String>(value: 'share-list', child: Text('Share list')),
               ..._alexaMenuItems(),
               if (_isOwner)
                 const PopupMenuItem<String>(value: 'delete-list', child: Text('Delete list')),

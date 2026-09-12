@@ -8,6 +8,7 @@ import '../models/outbox_record.dart';
 import '../models/shopping_item.dart';
 import 'api_config.dart';
 import 'household_repository.dart';
+import 'list_repository.dart';
 import 'outbox_repository.dart';
 import 'shopping_list_repository.dart';
 
@@ -33,13 +34,16 @@ class HouseholdSyncService {
   HouseholdSyncService({
     required OutboxRepository outboxRepository,
     required HouseholdRepository householdRepository,
+    required ListRepository listRepository,
     String baseUrl = apiBaseUrl,
   })  : _outboxRepository = outboxRepository,
         _householdRepository = householdRepository,
+        _listRepository = listRepository,
         _baseUrl = baseUrl;
 
   final OutboxRepository _outboxRepository;
   final HouseholdRepository _householdRepository;
+  final ListRepository _listRepository;
   final String _baseUrl;
 
   Future<void> enqueueAdd(String householdId, ShoppingItem item) async {
@@ -138,15 +142,25 @@ class HouseholdSyncService {
   /// recovers any change made by another party (another device, or Alexa via
   /// `AlexaController`) while it wasn't connected to hear about it live.
   /// Silently does nothing on failure — same "nice to have, not a hard
-  /// dependency" posture as the hub connection itself (shopping_list_page.dart).
-  Future<void> reconcile(String householdId, ShoppingListRepository repository) async {
-    final List<ShoppingItem>? items = await _fetchItems(householdId);
-    if (items != null) {
-      await repository.saveAll(items);
+  /// dependency" posture as the hub connection itself (shopping_list_page.dart) —
+  /// EXCEPT a `403` (this device is no longer a member — e.g. the owner removed
+  /// it, spec 016 FR-006), which is distinguished from a mere network hiccup:
+  /// the local list is dropped immediately, exactly like the `ListDeleted` hub
+  /// push already does. Returns `true` when that happened, so the caller can
+  /// also fire whatever "list gone" UI hook (e.g. popping an open
+  /// `ShoppingListPage`) the `ListDeleted` push already triggers.
+  Future<bool> reconcile(String householdId, ShoppingListRepository repository) async {
+    final _FetchItemsResult result = await _fetchItems(householdId);
+    if (result.items != null) {
+      await repository.saveAll(result.items!);
+    } else if (result.accessRevoked) {
+      await _listRepository.applyRemoteDelete(householdId);
+      return true;
     }
+    return false;
   }
 
-  Future<List<ShoppingItem>?> _fetchItems(String householdId) async {
+  Future<_FetchItemsResult> _fetchItems(String householdId) async {
     final HouseholdInfo info = await _householdRepository.read();
     final Uri uri = Uri.parse('$_baseUrl/households/$householdId/items')
         .replace(queryParameters: <String, String>{'deviceId': info.deviceId});
@@ -160,13 +174,16 @@ class HouseholdSyncService {
       final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await response.drain<void>();
-        return null;
+        return _FetchItemsResult(items: null, accessRevoked: response.statusCode == 403);
       }
       final String body = await utf8.decoder.bind(response).join();
       final List<dynamic> decoded = jsonDecode(body) as List<dynamic>;
-      return decoded.map((dynamic e) => ShoppingItem.fromJson(e as Map<String, dynamic>)).toList();
+      return _FetchItemsResult(
+        items: decoded.map((dynamic e) => ShoppingItem.fromJson(e as Map<String, dynamic>)).toList(),
+        accessRevoked: false,
+      );
     } catch (_) {
-      return null;
+      return const _FetchItemsResult(items: null, accessRevoked: false);
     } finally {
       httpClient.close(force: true);
     }
@@ -238,4 +255,10 @@ class HouseholdSyncService {
       httpClient.close(force: true);
     }
   }
+}
+
+class _FetchItemsResult {
+  const _FetchItemsResult({required this.items, required this.accessRevoked});
+  final List<ShoppingItem>? items;
+  final bool accessRevoked;
 }

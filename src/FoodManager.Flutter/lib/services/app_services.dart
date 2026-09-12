@@ -16,6 +16,7 @@ import 'household_repository.dart';
 import 'household_sync_service.dart';
 import 'invite_service.dart';
 import 'list_repository.dart';
+import 'membership_service.dart';
 import 'outbox_repository.dart';
 import 'session_token_store.dart';
 import 'settings_service.dart';
@@ -44,6 +45,7 @@ class AppServices {
     AlexaConnectionService? alexaConnectionService,
     ConnectivityService? connectivityService,
     VoiceLinkStatusStore? voiceLinkStatusStore,
+    MembershipService? membershipService,
   })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
@@ -71,6 +73,7 @@ class AppServices {
     householdSyncService = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
+      listRepository: listRepository,
     );
     listRepository.onLocalRename =
         (householdId, name) => unawaited(householdSyncService.enqueueRename(householdId, name));
@@ -87,7 +90,13 @@ class AppServices {
       unawaited(() async {
         await householdSyncService.flush();
         if (householdId != null && repository != null) {
-          await householdSyncService.reconcile(householdId, repository);
+          final bool accessRevoked = await householdSyncService.reconcile(householdId, repository);
+          if (accessRevoked) {
+            // This device is no longer a member (spec 016, FR-006) — same
+            // "list is gone" effect an explicit `ListDeleted` hub push has;
+            // `applyRemoteDelete` already ran inside `reconcile`.
+            shoppingHubClient.onListDeleted?.call();
+          }
           shoppingHubClient.onReconciled?.call();
         }
       }());
@@ -109,6 +118,11 @@ class AppServices {
     // to connectivity also re-checks the Alexa link status (debounced by maybeRefresh).
     this.connectivityService = connectivityService ??
         ConnectivityService(onBackOnline: () => this.alexaConnectionService.maybeRefresh());
+    this.membershipService = membershipService ??
+        MembershipService(
+          householdRepository: householdRepository,
+          connectivityService: this.connectivityService,
+        );
   }
 
   final ListRepository listRepository;
@@ -126,6 +140,7 @@ class AppServices {
   late final AlexaConnectionService alexaConnectionService;
   late final ConnectivityService connectivityService;
   late final InviteService inviteService;
+  late final MembershipService membershipService;
   late final ShoppingHubClient shoppingHubClient;
   late final HouseholdSyncService householdSyncService;
 

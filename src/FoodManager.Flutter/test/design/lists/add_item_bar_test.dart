@@ -209,6 +209,34 @@ void main() {
       );
       expect(qtyField.enabled, isFalse);
     });
+
+    // Spec 015 FR-010: the quantity field's enabled/disabled opacity change
+    // must animate over ~120ms (`FmMotion.addButtonBg`), not snap instantly.
+    testWidgets('the quantity field opacity animates (not an instant snap) '
+        'when a name becomes non-empty', (tester) async {
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+
+      final Finder qtyOpacity = find.byKey(const Key('fm-add-item-bar-qty-field-opacity'));
+      final AnimatedOpacity before = tester.widget<AnimatedOpacity>(qtyOpacity);
+      expect(before.opacity, 0.5);
+      expect(before.duration, FmMotion.addButtonBg);
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Milk');
+      await tester.pump();
+
+      // Mid-animation: the underlying fade animation should not yet be
+      // fully opaque, proving the transition is animated rather than
+      // instant (AnimatedOpacity renders via a FadeTransition internally).
+      await tester.pump(const Duration(milliseconds: 60));
+      final FadeTransition mid = tester.widget<FadeTransition>(
+        find.descendant(of: qtyOpacity, matching: find.byType(FadeTransition)).first,
+      );
+      expect(mid.opacity.value, lessThan(1));
+
+      await tester.pumpAndSettle();
+      final AnimatedOpacity after = tester.widget<AnimatedOpacity>(qtyOpacity);
+      expect(after.opacity, 1);
+    });
   });
 }
 

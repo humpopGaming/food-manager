@@ -44,20 +44,27 @@ import '../overlays/confirm_dialog.dart';
 import '../tokens/colors.dart';
 import '../tokens/typography.dart';
 
-/// One row's worth of data: a person a list has been shared with. Plain
+/// One row's worth of data: a member a list has been shared with. Plain
 /// value type — this design-system component owns no persistence or
 /// identity beyond what the caller supplies.
+///
+/// Spec 016 reshape: the server holds no email/name for a member, only an
+/// owner-assigned [label] (set at invite time) plus [isOwner]/[joinedAt] —
+/// so that's all this row can show (FR-003).
 @immutable
 class FmCollaboratorPerson {
   const FmCollaboratorPerson({
     required this.id,
-    required this.name,
-    required this.email,
+    required this.label,
+    required this.isOwner,
+    required this.joinedAt,
   });
 
+  /// The member's deviceId.
   final String id;
-  final String name;
-  final String email;
+  final String label;
+  final bool isOwner;
+  final DateTime joinedAt;
 }
 
 /// The "Shared with" sheet ("collaborators" icon in the shopping-list
@@ -70,20 +77,36 @@ class FmCollaboratorPerson {
 class FmCollaboratorsSheet extends StatelessWidget {
   const FmCollaboratorsSheet({
     required this.people,
+    required this.viewerDeviceId,
+    required this.viewerIsOwner,
     required this.onRemovePerson,
+    required this.onLeave,
     super.key,
   });
 
   /// Everyone the list is currently shared with, in display order.
   final List<FmCollaboratorPerson> people;
 
-  /// Invoked once the user confirms removal (after
-  /// [showFmConfirmDialog] resolves `true`) for [person]. Awaited before
-  /// this widget considers the removal complete — the caller is
-  /// responsible for actually dropping [person] from its own list (this
-  /// widget re-renders from whatever [people] it's next given, mirroring
-  /// the prototype's own live-derived `collabPeopleView`).
+  /// The device viewing this sheet — decides whether a given row shows the
+  /// owner's "remove" action or the viewer's own "leave" action (spec 016,
+  /// FR-004/FR-005: owner-only removes others, any member can remove
+  /// themselves).
+  final String viewerDeviceId;
+
+  /// Whether [viewerDeviceId] is this list's owner.
+  final bool viewerIsOwner;
+
+  /// Invoked once the owner confirms removing [person] (after
+  /// [showFmConfirmDialog] resolves `true`). Awaited before this widget
+  /// considers the removal complete — the caller is responsible for
+  /// actually dropping [person] from its own list (this widget re-renders
+  /// from whatever [people] it's next given, mirroring the prototype's own
+  /// live-derived `collabPeopleView`).
   final Future<void> Function(FmCollaboratorPerson person) onRemovePerson;
+
+  /// Invoked once the viewer confirms leaving the list themselves — only
+  /// ever called with the row matching [viewerDeviceId].
+  final Future<void> Function(FmCollaboratorPerson person) onLeave;
 
   Future<void> _askRemove(BuildContext context, FmCollaboratorPerson person) async {
     final bool confirmed = await showFmConfirmDialog(
@@ -96,6 +119,19 @@ class FmCollaboratorsSheet extends StatelessWidget {
       return;
     }
     await onRemovePerson(person);
+  }
+
+  Future<void> _askLeave(BuildContext context, FmCollaboratorPerson person) async {
+    final bool confirmed = await showFmConfirmDialog(
+      context,
+      title: 'Leave this list?',
+      body: "You'll lose access to this shopping list.",
+      confirmLabel: 'Leave',
+    );
+    if (!confirmed) {
+      return;
+    }
+    await onLeave(person);
   }
 
   @override
@@ -152,7 +188,12 @@ class FmCollaboratorsSheet extends StatelessWidget {
                   key: Key('fm-collaborators-sheet-row-${person.id}'),
                   person: person,
                   colors: colors,
-                  onRemove: () => _askRemove(context, person),
+                  onRemove: viewerIsOwner && person.id != viewerDeviceId
+                      ? () => _askRemove(context, person)
+                      : null,
+                  onLeave: !viewerIsOwner && person.id == viewerDeviceId
+                      ? () => _askLeave(context, person)
+                      : null,
                 ),
             ],
           ),
@@ -162,17 +203,31 @@ class FmCollaboratorsSheet extends StatelessWidget {
   }
 }
 
+const List<String> _months = <String>[
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+String _formatJoinedAt(DateTime joinedAt) => 'Joined ${_months[joinedAt.month - 1]} ${joinedAt.day}, ${joinedAt.year}';
+
 class _PersonRow extends StatelessWidget {
   const _PersonRow({
     required this.person,
     required this.colors,
     required this.onRemove,
+    required this.onLeave,
     super.key,
   });
 
   final FmCollaboratorPerson person;
   final FmColorScheme colors;
-  final VoidCallback onRemove;
+
+  /// Shown (as a remove icon) only when the viewer is the owner and this
+  /// isn't their own row. `null` hides the action entirely.
+  final VoidCallback? onRemove;
+
+  /// Shown (as a "Leave" text action) only on the viewer's own row when
+  /// they are not the owner. `null` hides the action entirely.
+  final VoidCallback? onLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -206,19 +261,37 @@ class _PersonRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text(
-                      person.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: FmTypography.bodyFontFamily,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
-                      ),
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            person.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (person.isOwner) ...<Widget>[
+                          const SizedBox(width: 6),
+                          Text(
+                            'Owner',
+                            style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     Text(
-                      person.email,
+                      _formatJoinedAt(person.joinedAt),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -230,25 +303,46 @@ class _PersonRow extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(
-                width: 36,
-                height: 36,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: Key('fm-collaborators-sheet-remove-${person.id}'),
-                    customBorder: const CircleBorder(),
-                    onTap: onRemove,
-                    child: Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CustomPaint(painter: _TrashPainter(color: colors.textMuted)),
+              if (onRemove != null)
+                SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: Key('fm-collaborators-sheet-remove-${person.id}'),
+                      customBorder: const CircleBorder(),
+                      onTap: onRemove,
+                      child: Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CustomPaint(painter: _TrashPainter(color: colors.textMuted)),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              if (onLeave != null)
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: Key('fm-collaborators-sheet-leave-${person.id}'),
+                    onTap: onLeave,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      child: Text(
+                        'Leave',
+                        style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: colors.red,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

@@ -19,22 +19,27 @@ final WidgetbookComponent useCases = WidgetbookComponent(
   name: 'FmCollaboratorsSheet',
   useCases: <WidgetbookUseCase>[
     WidgetbookUseCase(
-      name: 'Populated (remove-confirm is live-interactive)',
-      builder: (BuildContext context) => const _OpenSheetDemo(
+      name: 'Populated, viewed as owner (remove-confirm is live-interactive)',
+      builder: (BuildContext context) => _OpenSheetDemo(
         buttonLabel: 'Open shared-with sheet',
+        viewerDeviceId: 'owner-device',
+        viewerIsOwner: true,
         initialPeople: <FmCollaboratorPerson>[
-          FmCollaboratorPerson(id: '1', name: 'Priya Patel', email: 'priya@example.com'),
-          FmCollaboratorPerson(id: '2', name: 'Sam Rivera', email: 'sam@example.com'),
-          FmCollaboratorPerson(id: '3', name: 'Jordan Lee', email: 'jordan.lee@example.com'),
+          FmCollaboratorPerson(id: 'owner-device', label: 'Mum', isOwner: true, joinedAt: DateTime(2026, 8, 1)),
+          FmCollaboratorPerson(id: 'device-2', label: "Sam's phone", isOwner: false, joinedAt: DateTime(2026, 9, 5)),
+          FmCollaboratorPerson(id: 'device-3', label: "Jordan's tablet", isOwner: false, joinedAt: DateTime(2026, 9, 9)),
         ],
       ),
     ),
     WidgetbookUseCase(
-      name: 'Single collaborator',
-      builder: (BuildContext context) => const _OpenSheetDemo(
+      name: 'Single collaborator, viewed as the non-owner member (leave-confirm is live-interactive)',
+      builder: (BuildContext context) => _OpenSheetDemo(
         buttonLabel: 'Open shared-with sheet',
+        viewerDeviceId: 'device-2',
+        viewerIsOwner: false,
         initialPeople: <FmCollaboratorPerson>[
-          FmCollaboratorPerson(id: '1', name: 'Priya Patel', email: 'priya@example.com'),
+          FmCollaboratorPerson(id: 'owner-device', label: 'Mum', isOwner: true, joinedAt: DateTime(2026, 8, 1)),
+          FmCollaboratorPerson(id: 'device-2', label: "Sam's phone", isOwner: false, joinedAt: DateTime(2026, 9, 5)),
         ],
       ),
     ),
@@ -42,6 +47,8 @@ final WidgetbookComponent useCases = WidgetbookComponent(
       name: 'Empty (reached by removing everyone)',
       builder: (BuildContext context) => const _OpenSheetDemo(
         buttonLabel: 'Open shared-with sheet (starts empty)',
+        viewerDeviceId: 'owner-device',
+        viewerIsOwner: true,
         initialPeople: <FmCollaboratorPerson>[],
       ),
     ),
@@ -56,10 +63,17 @@ final WidgetbookComponent useCases = WidgetbookComponent(
 /// see the widget's own doc comment) so a confirmed removal visibly drops
 /// the row.
 class _OpenSheetDemo extends StatefulWidget {
-  const _OpenSheetDemo({required this.buttonLabel, required this.initialPeople});
+  const _OpenSheetDemo({
+    required this.buttonLabel,
+    required this.initialPeople,
+    required this.viewerDeviceId,
+    required this.viewerIsOwner,
+  });
 
   final String buttonLabel;
   final List<FmCollaboratorPerson> initialPeople;
+  final String viewerDeviceId;
+  final bool viewerIsOwner;
 
   @override
   State<_OpenSheetDemo> createState() => _OpenSheetDemoState();
@@ -78,7 +92,13 @@ class _OpenSheetDemoState extends State<_OpenSheetDemo> {
             builder: (BuildContext context, StateSetter setSheetState) {
               return FmCollaboratorsSheet(
                 people: _people,
+                viewerDeviceId: widget.viewerDeviceId,
+                viewerIsOwner: widget.viewerIsOwner,
                 onRemovePerson: (FmCollaboratorPerson person) async {
+                  setState(() => _people = _people.where((p) => p.id != person.id).toList());
+                  setSheetState(() {});
+                },
+                onLeave: (FmCollaboratorPerson person) async {
                   setState(() => _people = _people.where((p) => p.id != person.id).toList());
                   setSheetState(() {});
                 },

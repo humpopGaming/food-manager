@@ -189,8 +189,11 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
   }
 
   Widget _qtyField(FmColorScheme colors, bool enabled) {
-    return Opacity(
+    return AnimatedOpacity(
+      key: const Key('fm-add-item-bar-qty-field-opacity'),
       opacity: enabled ? 1 : 0.5,
+      duration: FmMotion.addButtonBg,
+      curve: FmMotion.addButtonBgCurve,
       child: SizedBox(
         width: FmSpacing.addItemBarQtyFieldWidth,
         child: DecoratedBox(

@@ -69,8 +69,9 @@ resource "aws_dynamodb_table" "core" {
     projection_type = "ALL"
   }
 
-  # Native TTL for AuthorizationCode (ExpiresAtEpoch, unix seconds) — no cleanup job
-  # needed (data-model.md §AuthorizationCode, "[Layer 1]").
+  # Native TTL (ExpiresAtEpoch, unix seconds) — table-wide, so it also covers Invite
+  # items (spec 016, FR-010/US3) alongside AuthorizationCode (data-model.md
+  # §AuthorizationCode, "[Layer 1]"). No cleanup job needed for either item type.
   ttl {
     attribute_name = "ExpiresAtEpoch"
     enabled        = true
