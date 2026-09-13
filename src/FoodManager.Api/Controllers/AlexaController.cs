@@ -65,6 +65,7 @@ public class AlexaController : ControllerBase
             "AddItemIntent" => await HandleAddItemAsync(intentRequest, householdId, repository, categoryRepository),
             "EditItemIntent" => await HandleEditItemAsync(intentRequest, householdId, repository, categoryRepository),
             "DeleteItemIntent" => await HandleDeleteItemAsync(intentRequest, householdId, repository),
+            "ListQueryIntent" => await HandleListQueryAsync(repository),
             _ => Ok(BuildSpeechResponse("Sorry, I didn't understand that. You can say add, change, or remove an item."))
         };
     }
@@ -93,7 +94,8 @@ public class AlexaController : ControllerBase
         var added = await repository.AddAsync(item);
         await ShoppingHub.NotifyItemAdded(_hubContext, householdId.ToString(), ToDto(added, categoryName));
 
-        return Ok(BuildSpeechResponse($"I've added {itemName} to your shopping list."));
+        var quantityPrefix = added.Quantity.HasValue ? $"{added.Quantity.Value} " : "";
+        return Ok(BuildSpeechResponse($"Added {quantityPrefix}{itemName}."));
     }
 
     private async Task<IActionResult> HandleEditItemAsync(
@@ -115,7 +117,8 @@ public class AlexaController : ControllerBase
 
         var quantityStr = GetSlotValue(intentRequest, "quantity");
         var unit = GetSlotValue(intentRequest, "unit");
-        decimal? quantity = decimal.TryParse(quantityStr, out var q) ? q : existing.Quantity;
+        var quantityGiven = decimal.TryParse(quantityStr, out var newQuantity);
+        decimal? quantity = quantityGiven ? newQuantity : existing.Quantity;
 
         var updated = existing with
         {
@@ -130,7 +133,12 @@ public class AlexaController : ControllerBase
         var dto = ToDto(saved, categoryName);
         await ShoppingHub.NotifyItemUpdated(_hubContext, householdId.ToString(), dto);
 
-        return Ok(BuildSpeechResponse($"I've updated {oldName} on your shopping list."));
+        var resolvedName = newName ?? oldName;
+        var namePart = resolvedName.Equals(oldName, StringComparison.OrdinalIgnoreCase) ? oldName : $"{oldName} to {resolvedName}";
+        var quantityPart = quantityGiven
+            ? $" to {newQuantity}{(string.IsNullOrWhiteSpace(unit) ? "" : " " + unit)}"
+            : "";
+        return Ok(BuildSpeechResponse($"Updated {namePart}{quantityPart}."));
     }
 
     private async Task<IActionResult> HandleDeleteItemAsync(
@@ -148,7 +156,23 @@ public class AlexaController : ControllerBase
         await repository.DeleteAsync(existing.Id);
         await ShoppingHub.NotifyItemDeleted(_hubContext, householdId.ToString(), existing.Id);
 
-        return Ok(BuildSpeechResponse($"I've removed {itemName} from your shopping list."));
+        return Ok(BuildSpeechResponse($"Removed {itemName}."));
+    }
+
+    private const int ListQuerySpeechCap = 10;
+
+    private async Task<IActionResult> HandleListQueryAsync(IShoppingListRepository repository)
+    {
+        var all = await repository.GetAllAsync();
+        if (all.Count == 0)
+            return Ok(BuildSpeechResponse("Your shopping list is empty."));
+
+        var spoken = all.Take(ListQuerySpeechCap)
+            .Select(i => i.Quantity.HasValue ? $"{i.Quantity.Value} {i.Name}" : i.Name);
+        var remaining = all.Count - ListQuerySpeechCap;
+        var suffix = remaining > 0 ? $", ...and {remaining} more." : ".";
+
+        return Ok(BuildSpeechResponse($"On your list: {string.Join(", ", spoken)}{suffix}"));
     }
 
     private async Task<(ShoppingItem Item, string CategoryName)> CreateItemAsync(
