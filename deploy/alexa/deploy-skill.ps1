@@ -7,6 +7,21 @@
   Renders the ${...} placeholders in skill.json / accountLinking.json from environment-
   specific values + secrets, then pushes them via the ASK CLI (ask smapi). Idempotent.
 
+  Every ask smapi call below deliberately targets --stage development, for BOTH -Env
+  values, including prod. This is intentional, not a bug (see specs/017-alexa-voice-path/
+  diagnosis.md): the prod skill uses Amazon's Beta Test distribution mechanism, not full
+  public certification, and Beta Test is built directly from the development stage - there
+  is no separate "live" stage to push to. Running this script is therefore sufficient to
+  get code/interaction-model changes into a beta build; it does not by itself refresh an
+  in-progress beta invite link (start a new Beta Test from the console if testers need to
+  see this build - see diagnosis.md "Remaining before Beta Test can start").
+
+  This script also cannot set the one-time store-listing fields (skill icons, export
+  compliance certification, testing instructions) required for Beta Test eligibility -
+  ask smapi has no equivalent commands for those; they were set manually via the Alexa
+  Developer Console (Distribution tab) and are documented in diagnosis.md, not scripted
+  here.
+
   Secrets (ALEXA_OAUTH_CLIENT_ID / ALEXA_OAUTH_CLIENT_SECRET) are read from AWS Secrets
   Manager (secret-foodmgr-alexa-oauth-<env>) unless already set as environment variables -
   they are never stored in the repo.
