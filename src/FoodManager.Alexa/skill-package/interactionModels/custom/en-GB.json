@@ -41,7 +41,19 @@
           "samples": [
             "add {quantity} {item}",
             "add {quantity} {unit} of {item}",
-            "add {item}"
+            "add {item}",
+            "add {item} to my shopping list",
+            "add {item} to the shopping list",
+            "add {item} to my list",
+            "add {item} to the list",
+            "put {item} on my shopping list",
+            "put {item} on the list",
+            "add {quantity} {item} to my shopping list",
+            "add {quantity} {item} to my list",
+            "add {quantity} {unit} of {item} to my shopping list",
+            "add {quantity} {unit} of {item} to my list",
+            "put {quantity} {item} on my list",
+            "put {quantity} {unit} of {item} on my list"
           ]
         },
         {
@@ -70,7 +82,16 @@
             "update {item} to {newItem}",
             "update {item} to {quantity} {unit}",
             "change {item} to {quantity} {unit}",
-            "change {item} to {newItem}"
+            "change {item} to {newItem}",
+            "change {item} to {quantity} on my shopping list",
+            "change {item} to {quantity} on my list",
+            "change {item} to {quantity} on the list",
+            "update {item} to {quantity} on my shopping list",
+            "update {item} to {quantity} on my list",
+            "change {item} to {newItem} on my shopping list",
+            "change {item} to {newItem} on my list",
+            "update {item} to {newItem} on my shopping list",
+            "update {item} to {newItem} on my list"
           ]
         },
         {
@@ -83,7 +104,30 @@
           "name": "DeleteItemIntent",
           "samples": [
             "delete {item}",
-            "remove {item}"
+            "remove {item}",
+            "remove {item} from my shopping list",
+            "remove {item} from my list",
+            "remove {item} from the list",
+            "delete {item} from my shopping list",
+            "delete {item} from my list",
+            "take {item} off my shopping list",
+            "take {item} off my list",
+            "take {item} off the list"
+          ]
+        },
+        {
+          "name": "ListQueryIntent",
+          "samples": [
+            "what's on my list",
+            "what's on my shopping list",
+            "what's on the list",
+            "what's on the shopping list",
+            "read my list",
+            "read my shopping list",
+            "read out my shopping list",
+            "what do I need to buy",
+            "what do I need from the shop",
+            "what's left on my list"
           ]
         }
       ],
@@ -248,6 +292,131 @@
             {
               "name": {
                 "value": "milk"
+              }
+            },
+            {
+              "name": {
+                "value": "yoghurt"
+              }
+            },
+            {
+              "name": {
+                "value": "carrots"
+              }
+            },
+            {
+              "name": {
+                "value": "peppers"
+              }
+            },
+            {
+              "name": {
+                "value": "mushrooms"
+              }
+            },
+            {
+              "name": {
+                "value": "spinach"
+              }
+            },
+            {
+              "name": {
+                "value": "broccoli"
+              }
+            },
+            {
+              "name": {
+                "value": "oranges"
+              }
+            },
+            {
+              "name": {
+                "value": "grapes"
+              }
+            },
+            {
+              "name": {
+                "value": "lemons"
+              }
+            },
+            {
+              "name": {
+                "value": "beef mince"
+              }
+            },
+            {
+              "name": {
+                "value": "bacon"
+              }
+            },
+            {
+              "name": {
+                "value": "sausages"
+              }
+            },
+            {
+              "name": {
+                "value": "fish"
+              }
+            },
+            {
+              "name": {
+                "value": "orange juice"
+              }
+            },
+            {
+              "name": {
+                "value": "coffee beans"
+              }
+            },
+            {
+              "name": {
+                "value": "biscuits"
+              }
+            },
+            {
+              "name": {
+                "value": "crisps"
+              }
+            },
+            {
+              "name": {
+                "value": "chocolate"
+              }
+            },
+            {
+              "name": {
+                "value": "washing up liquid"
+              }
+            },
+            {
+              "name": {
+                "value": "toilet roll"
+              }
+            },
+            {
+              "name": {
+                "value": "kitchen roll"
+              }
+            },
+            {
+              "name": {
+                "value": "bin bags"
+              }
+            },
+            {
+              "name": {
+                "value": "soap"
+              }
+            },
+            {
+              "name": {
+                "value": "shampoo"
+              }
+            },
+            {
+              "name": {
+                "value": "toothpaste"
               }
             }
           ],
