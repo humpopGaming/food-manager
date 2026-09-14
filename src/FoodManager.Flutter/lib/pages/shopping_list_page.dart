@@ -39,8 +39,20 @@ class _HeaderRow extends _Row {
 }
 
 class _ItemRow extends _Row {
-  const _ItemRow(this.item);
+  const _ItemRow(this.item, {required this.isLastInCategory});
   final ShoppingItem item;
+
+  /// App redesign (Stitch, spec 014 round 2, T-SL-16): whether this is the
+  /// last active item in its category group — the flattened row list
+  /// (`FmReorderableRowList` is a plain `ListView.builder`, no natural
+  /// nesting) has no other way to know where a category's own bordered/
+  /// rounded "tray" should close. Computed once here, from
+  /// `_groupedItems()`'s own per-category lists, rather than peeking
+  /// neighbours in `_buildRowWidget` — items within one category are
+  /// always contiguous by construction, but re-deriving that from flat
+  /// adjacency at build time would just be a roundabout way of asking the
+  /// same question this already answers directly.
+  final bool isLastInCategory;
 }
 
 class _CheckedHeaderRow extends _Row {
@@ -923,7 +935,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     for (final MapEntry<Category, List<ShoppingItem>> group in _groupedItems()) {
       rows.add(_HeaderRow(group.key));
       for (final ShoppingItem item in group.value) {
-        rows.add(_ItemRow(item));
+        rows.add(_ItemRow(item, isLastInCategory: item == group.value.last));
       }
     }
     if (_checkedCount > 0) {
@@ -942,6 +954,12 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return rows;
   }
 
+  /// App redesign (Stitch, spec 014 round 2, T-SL-16) — horizontal inset of
+  /// each category's bordered/rounded "tray" from the screen edge. See
+  /// `_categoryTrayTop`/`_categoryTrayBottom`'s doc comments for how the
+  /// tray itself is built up from independently-rendered rows.
+  static const double _categoryTrayInset = 8;
+
   Widget _buildRowWidget(BuildContext context, _Row row, FmRowDrag drag, FmDensity density) {
     if (row is _HeaderRow) {
       // Non-draggable but very much in-flow: without `FmRowDisplacement`
@@ -954,14 +972,24 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return FmRowDisplacement(
         key: ValueKey<String>('header-${row.category.id}'),
         drag: drag,
-        child: FmCategoryHeader(
-          label: row.category.name,
-          icon: categoryIconFor(row.category.name),
+        child: _categoryTrayTop(
+          context,
+          child: FmCategoryHeader(
+            label: row.category.name,
+            icon: categoryIconFor(row.category.name),
+          ),
         ),
       );
     }
     if (row is _ItemRow) {
-      return _itemRow(context, row.item, drag, density, key: ValueKey<String>('item-${row.item.id}'));
+      return _itemRow(
+        context,
+        row.item,
+        drag,
+        density,
+        isLastInCategory: row.isLastInCategory,
+        key: ValueKey<String>('item-${row.item.id}'),
+      );
     }
     if (row is _CheckedHeaderRow) {
       return FmRowDisplacement(
@@ -1007,8 +1035,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _itemRow(BuildContext context, ShoppingItem item, FmRowDrag drag, FmDensity density, {required Key key}) {
-    return Dismissible(
+  Widget _itemRow(
+    BuildContext context,
+    ShoppingItem item,
+    FmRowDrag drag,
+    FmDensity density, {
+    required bool isLastInCategory,
+    required Key key,
+  }) {
+    final Widget dismissible = Dismissible(
       key: key,
       background: _swipeBackground(alignEnd: false, color: context.fmColors.green, symbol: '✓'),
       secondaryBackground: _swipeBackground(alignEnd: true, color: context.fmColors.red, symbol: '✕'),
@@ -1033,7 +1068,78 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         onTitleTap: () => _handleNameSingleTap(item),
         onTitleDoubleTap: () => _handleNameDoubleTap(item),
         drag: drag,
+        cardStyle: true,
       ),
+    );
+    return isLastInCategory
+        ? _categoryTrayBottom(context, child: dismissible)
+        : _categoryTraySide(context, child: dismissible);
+  }
+
+  /// App redesign (Stitch, spec 014 round 2, T-SL-16): the top piece of a
+  /// category's bordered/rounded "tray" — see [_categoryTrayInset]'s doc
+  /// comment. `FmReorderableRowList` is a plain `ListView.builder` (no
+  /// nesting), so there is no single widget that can wrap a whole
+  /// category's header + items in one shared decorated box; instead, each
+  /// row independently draws its own slice of the tray's left/right border
+  /// (this one also its top, rounded), and — because the rows all share
+  /// the same inset/border color and abut with no vertical gap between
+  /// their own decorated boxes — those slices read as one continuous
+  /// bordered container. `clipBehavior: Clip.antiAlias` is required, not
+  /// decorative: [FmCategoryHeader] paints its own square-cornered opaque
+  /// background, which would otherwise paint over (and square off) this
+  /// wrapper's rounded top corners.
+  Widget _categoryTrayTop(BuildContext context, {required Widget child}) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(_categoryTrayInset, 12, _categoryTrayInset, 0),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        border: Border.all(color: context.fmColors.borderSubtle),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(FmRadius.cardOuter),
+          topRight: Radius.circular(FmRadius.cardOuter),
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  /// A middle (non-last) item row's own slice of the tray — see
+  /// [_categoryTrayTop]'s doc comment. Left/right border only: no radius,
+  /// no top/bottom border (the row above/below supplies its own edge, or
+  /// there is none to draw here).
+  Widget _categoryTraySide(BuildContext context, {required Widget child}) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: _categoryTrayInset),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: context.fmColors.borderSubtle),
+          right: BorderSide(color: context.fmColors.borderSubtle),
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  /// The last item row of a category — closes the tray's bottom, rounded
+  /// (see [_categoryTrayTop]'s doc comment for why `clipBehavior` matters
+  /// here too: [FmListRow]'s own card has square corners of its own).
+  Widget _categoryTrayBottom(BuildContext context, {required Widget child}) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(_categoryTrayInset, 0, _categoryTrayInset, 0),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: context.fmColors.borderSubtle),
+          right: BorderSide(color: context.fmColors.borderSubtle),
+          bottom: BorderSide(color: context.fmColors.borderSubtle),
+        ),
+        borderRadius: const BorderRadius.only(
+          bottomLeft: Radius.circular(FmRadius.cardOuter),
+          bottomRight: Radius.circular(FmRadius.cardOuter),
+        ),
+      ),
+      child: child,
     );
   }
 
@@ -1102,6 +1208,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         density: density,
         onToggle: (_) => _togglePurchased(item),
         drag: FmRowDrag.disabled,
+        cardStyle: true,
       ),
     );
   }
