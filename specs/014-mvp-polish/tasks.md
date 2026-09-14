@@ -105,4 +105,118 @@ screen's overflow menu.)
 - [x] T-SL-11: Checked in with user (2026-09-14). Decision: split `green` into two tokens
       now (`green` = Stitch Primary `#3A7D44`, `greenFill` = Stitch Secondary `#52B788` —
       see `colors.dart`). Applied, `chip.dart`/`toast.dart` updated, `flutter test`: 576
-      passed. Ready to merge `app-redesign-shopping-list` into `app-redesign`.
+      passed. Merged `app-redesign-shopping-list` into `app-redesign` (2026-09-14).
+
+## Redesign — Screen: Shopping List, Round 2 (visual pass)
+
+**Branch**: `app-redesign-shopping-list-visuals` (off `app-redesign`). Round 1 (above)
+built new functionality and components but did not reskin the screen itself — user caught
+this 2026-09-14: "you have some elements but not the full page." This round finishes it.
+
+### Why round 1 fell short (read before starting)
+
+The app has **two parallel theme/token systems**, and round 1 only touched one of them:
+- `lib/theme.dart` — `AppColors` (hardcoded dark "mint-green brutalist" palette, ported from
+  the old MAUI XAML) + `buildAppTheme()`. **This is what's actually wired into `main.dart`**
+  and what `ShoppingListPage`'s own `Scaffold`/`AppBar` use directly (`AppColors.appBackground`
+  etc.) — this is why the emulator screenshots in round 1 still showed a black background
+  even after `FmColorScheme.light()`'s values were updated to Stitch's colors.
+- `lib/design/` — `FmColorScheme`/`FmAppTheme` (the newer design-system tokens, updated to
+  Stitch values in round 1) + `Fm*` components (`FmListRow`, `FmCategoryHeader`, etc.), which
+  read colors via `context.fmColors`. **Not attached to the app's real `ThemeData`** — when
+  rendered without an explicit `Theme` ancestor providing the `FmColorScheme` extension,
+  `context.fmColors` silently falls back to `FmColorScheme.dark()` (see the fallback comment
+  on that extension in `colors.dart`).
+- Round 1's new components (chips, sheet, dialog) mostly read `context.fmColors`, so they
+  picked up the new *light* values correctly wherever they happened to render against
+  whatever theme was ambient — but the page's own chrome (Scaffold background, AppBar) still
+  uses raw `AppColors.*` constants, completely independent of either theme, so it stayed dark.
+
+**Do not flip `main.dart`'s global theme to `FmAppTheme.light()`** — other pages (Lists Home,
+Category Management, Settings, etc.) aren't redesigned yet and rely on the dark
+`AppColors`/`buildAppTheme()` look; a global flip would reskin the whole app in one page's
+branch, breaking "one page at a time." Instead, scope it: wrap `ShoppingListPage`'s own
+`Scaffold` in `Theme(data: FmAppTheme.light(), child: ...)` so only this screen renders
+light, and stop reading `AppColors.*` directly in this file — read `context.fmColors`
+instead (now that the `Theme` ancestor makes it resolve to the real light values instead of
+falling back to dark). Every other page keeps working exactly as before.
+
+### Remaining gaps (from the 2026-09-14 comparison)
+
+1. **Page theme**: per above — scope `FmAppTheme.light()` to this page, stop using
+   `AppColors.*` in `shopping_list_page.dart`.
+2. **App bar**: Stitch shows a branded header — a shopping-bag/logo glyph, a small
+   "SPROUT MARKET" eyebrow label, and "My Lists" as the title (see the reference screenshot
+   below). Current `AppBar` is just `Text(widget.list.name)`. Note: "Sprout Market" is
+   Stitch's own placeholder branding for its demo store — carry over the *structure*
+   (logo + eyebrow + title), not the literal brand text; use the real list name and the
+   app's own identity, flag if unsure which.
+3. **Item rows**: `FmListRow` itself needs restyling to Stitch's card look (rounded corners,
+   subtle shadow/border per row, different internal spacing) — round 1 only added an icon to
+   the category *header*, not the item rows.
+4. **Add-item bar**: `FmAddItemBar` needs restyling to Stitch's rounded-pill input + stepper
+   look (currently a plain rectangular bar).
+5. **Category sections**: Stitch groups each category's rows inside a bordered/rounded card
+   container; the app still renders one flat, divided list with header dividers only.
+6. **Bottom nav bar**: Stitch's Shopping List screen shows a 4-icon tab bar (list / fridge /
+   recipes / settings) *inside* the screen. Check how this maps to the app's actual
+   navigation — `main.dart` already has a 3-tab `NavigationBar` + `IndexedStack` at the
+   *app* level (not per-screen). Figure out whether Stitch's bar is meant to replace/inform
+   that existing nav or is specific to this mockup, before building anything — this is a
+   genuine open question, not a straightforward restyle.
+
+### How to get Stitch reference images again (MCP was never connected this session)
+
+The `stitch` MCP server was never connected in this session — all Stitch inspection so far
+went through a manually-driven browser instead:
+- `/browse` skill → gstack's own headless-with-handoff browser (no Aside on this Windows
+  machine). `$B handoff "<reason>"` opens a real visible window; ask the user to sign in to
+  Stitch there, then `$B resume`.
+- The Stitch project is real DOM inside an iframe (not a flat canvas image) — `$B frame @c1`
+  (or whatever ref the top-level `snapshot -C` shows for the iframe) switches context into
+  it; from there `$B click "text=<screen name>"` selects a screen on the canvas, and
+  `$B screenshot --viewport <path>` captures it. Zoom level (bottom-right "NN%" control)
+  matters a lot for legibility — the reference screenshot below was captured at 91%.
+- **Export panel** (select a screen → the "Export" button): offers AI Studio, Figma, MCP,
+  Netlify, Lovable, Bolt, **.zip**, **Code to Clipboard**, Project Brief. Selecting *all*
+  screens (Ctrl+A) disables the MCP option — MCP only works with one/a few screens selected.
+  Code-to-Clipboard's actual clipboard write couldn't be verified working via the automated
+  browser (`navigator.clipboard.readText()` timed out — likely a permissions prompt the
+  automation can't answer); `.zip` was never tried. Screenshots remain the reliable method.
+- Never trigger an actual export/build action without the user's go-ahead (sends their data
+  to a third-party service under their account).
+- A saved reference screenshot of the exact target screen (Shopping List, incl. the Delete
+  Confirmation card and List Options sheet, at 91% zoom) is already sitting at
+  `.gstack/browse-reports/stitch-check/screenshots/after-copy.jpg` in the repo working tree
+  — start there before re-driving the browser, it may still be current.
+
+### Emulator verification gotcha (cost real time in round 1)
+
+`adb shell input tap X Y` needs **native device pixel coordinates** (`adb shell wm size`,
+e.g. `1080x2400` on `FoodManager_API35`), not the coordinates implied by a screenshot you're
+*looking at* if that screenshot was displayed to you at a scaled-down size — eyeballing
+tap targets from a scaled preview caused several mis-taps in round 1. Instead, after each
+screenshot, run `adb shell uiautomator dump /sdcard/d.xml && adb pull /sdcard/d.xml <local>`
+and read the exact `bounds="[x1,y1][x2,y2]"` for the element you want to tap, then tap its
+center — reliable every time.
+
+### Tasks
+
+- [ ] T-SL-12: Scope `FmAppTheme.light()` to `ShoppingListPage` (local `Theme` wrapper); stop
+      reading `AppColors.*` in that file; verify no other page's look changes.
+- [ ] T-SL-13: Restyle the app bar to Stitch's branded header structure (logo glyph + eyebrow
+      + title) using the app's own identity, not Stitch's placeholder "Sprout Market" text.
+- [ ] T-SL-14: Restyle `FmListRow` to Stitch's card look. Check for other current callers
+      (`CategoryManagementPage` per spec 010) before changing shared visuals — that page
+      isn't redesigned yet, so changes here may need a variant/flag rather than a blanket
+      restyle.
+- [ ] T-SL-15: Restyle `FmAddItemBar` to Stitch's rounded-pill look.
+- [ ] T-SL-16: Group each category's rows inside a bordered/rounded card container matching
+      Stitch, instead of one flat divided list.
+- [ ] T-SL-17: Resolve the bottom-nav-bar question (see above) before building anything for
+      it — flag to user if genuinely ambiguous.
+- [ ] T-SL-18: Re-verify on `FoodManager_API35` — this time actually compare the light
+      background/full visual layout against the Stitch screenshot, not just that new
+      components render without crashing. `flutter test` must still pass.
+- [ ] T-SL-19: Check in with user with the real side-by-side comparison before merging
+      `app-redesign-shopping-list-visuals` into `app-redesign`.
