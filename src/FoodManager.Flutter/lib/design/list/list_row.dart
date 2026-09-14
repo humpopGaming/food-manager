@@ -74,6 +74,16 @@
 //   underline-through, 2px thick), not the browser default black/inherit
 //   line `ItemRow.jsx` would render.
 //
+// App redesign (Stitch, spec 014 round 2) addition:
+// - `cardStyle` is an opt-in flag (default false), not a blanket restyle —
+//   `CategoryManagementPage` (spec 010) also renders `FmListRow` and isn't
+//   redesigned yet, so it keeps the original flat, left-accent-stripe,
+//   bottom-divider look. Only `ShoppingListPage` passes `cardStyle: true`,
+//   getting Stitch's rounded, bordered, shadowed, gapped card look instead
+//   (see `tokens/shape.dart`'s `FmRadius.card`/`FmShadow.card` for the
+//   values and their own note on why this deviates from `DESIGN.md`'s
+//   flat, shadow-less item-row spec for this Stitch-sourced track).
+//
 // Spec 010 (unify-list-row-component) additions:
 // - `FmListRow` (renamed here from `FmItemRow`) deliberately merges the
 //   design project's separate `lists/ItemRow` and `lists/CategoryRow`
@@ -141,6 +151,7 @@ class FmListRow extends StatelessWidget {
     this.onTitleTap,
     this.onTitleDoubleTap,
     this.drag = FmRowDrag.disabled,
+    this.cardStyle = false,
     super.key,
   });
 
@@ -174,6 +185,11 @@ class FmListRow extends StatelessWidget {
   /// [FmRowDrag.disabled] for rows that never participate.
   final FmRowDrag drag;
 
+  /// App redesign (Stitch, spec 014 round 2) opt-in — see this file's
+  /// header. Rounded corners + subtle border/shadow + a gap below instead
+  /// of the left accent stripe + bottom divider.
+  final bool cardStyle;
+
   @override
   Widget build(BuildContext context) {
     final FmItemRowDensityValues sz = FmSpacing.itemRow[density]!;
@@ -184,8 +200,9 @@ class FmListRow extends StatelessWidget {
             drag.onDragEnd != null);
     final bool hasTitleTap = onTitleTap != null || onTitleDoubleTap != null;
 
-    final Color background =
-        drag.lifted ? context.fmColors.border : context.fmColors.canvas;
+    final Color background = drag.lifted
+        ? context.fmColors.border
+        : (cardStyle ? context.fmColors.surfaceCard : context.fmColors.canvas);
     // Locked rows (the "Uncategorised" category) keep a dim, non-active
     // left-border accent — distinct from both the green "active/draggable"
     // and transparent "checked" states — matching the pre-unification
@@ -327,24 +344,34 @@ class FmListRow extends StatelessWidget {
           )
         : titleAndTrailing;
 
+    final BoxDecoration decoration = cardStyle
+        ? BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(FmRadius.card),
+            border: Border.all(color: context.fmColors.borderSubtle),
+            boxShadow: drag.lifted ? FmShadow.rowLifted : FmShadow.card,
+          )
+        : BoxDecoration(
+            color: background,
+            border: Border(
+              left: BorderSide(color: leftBorderColor, width: FmBorderWidth.active),
+              bottom: BorderSide(
+                color: context.fmColors.borderSubtle,
+                width: FmBorderWidth.divider,
+              ),
+            ),
+            boxShadow: drag.lifted ? FmShadow.rowLifted : null,
+          );
+
     return AnimatedContainer(
       duration: duration,
       curve: FmMotion.displaceCurve,
       transformAlignment: Alignment.center,
+      margin: cardStyle ? const EdgeInsets.only(bottom: 8) : EdgeInsets.zero,
       transform: Matrix4.identity()
         ..translateByDouble(0.0, translateY, 0.0, 1.0)
         ..scaleByDouble(scale, scale, scale, 1),
-      decoration: BoxDecoration(
-        color: background,
-        border: Border(
-          left: BorderSide(color: leftBorderColor, width: FmBorderWidth.active),
-          bottom: BorderSide(
-            color: context.fmColors.borderSubtle,
-            width: FmBorderWidth.divider,
-          ),
-        ),
-        boxShadow: drag.lifted ? FmShadow.rowLifted : null,
-      ),
+      decoration: decoration,
       padding: EdgeInsets.fromLTRB(
         FmSpacing.rowPadXLeft,
         sz.rowPadY,

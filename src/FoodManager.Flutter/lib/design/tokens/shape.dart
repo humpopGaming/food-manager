@@ -47,6 +47,17 @@ class FmRadius {
 
   /// `--fm-radius-pill` — fully-rounded pill shapes (`FmChip`).
   static const double pill = 9999;
+
+  /// App redesign (Stitch, spec 014 round 2): individual item-row cards and
+  /// their enclosing category container — no prototype source (Stitch
+  /// supersedes it per the project's Design Source of Truth hierarchy).
+  /// Matches `DESIGN.md`'s `rounded.md`/`rounded.lg` numeric scale even
+  /// though this track otherwise overrides `DESIGN.md`'s flat, shadow-less
+  /// item-row spec for colors/shadow (see `list_row.dart`'s `cardStyle`
+  /// doc comment) — the *numbers* still line up, just not the "no shadow"
+  /// rule.
+  static const double card = 12;
+  static const double cardOuter = 16;
 }
 
 class FmBorderWidth {
@@ -202,6 +213,18 @@ class FmShadow {
   /// Confirm-dialog backdrop — `background: rgba(0,0,0,0.55)`, identical
   /// across all three confirm dialogs in `Food Manager.dc.html`.
   static const Color dialogBarrier = Color(0x8C000000);
+
+  /// App redesign (Stitch, spec 014 round 2) card shadow — same two-layer
+  /// offset/blur recipe as `DESIGN.md`'s "Cards / grouped rows" shadow
+  /// (`0 1px 2px rgba(...,.04), 0 8px 24px rgba(...,.06)`), with a neutral
+  /// black tint instead of `DESIGN.md`'s warm-paper tint (this track's
+  /// palette is Stitch's cooler green/white, not `DESIGN.md`'s warm
+  /// off-white — see `list_row.dart`'s `cardStyle` doc comment for why the
+  /// numbers are reused but the color rule isn't).
+  static const List<BoxShadow> card = [
+    BoxShadow(color: Color(0x0A000000), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x0F000000), blurRadius: 24, offset: Offset(0, 8)),
+  ];
 }
 
 /// Drag-to-reorder engine tuning, spec 010 (`FmReorderableRowList`).
