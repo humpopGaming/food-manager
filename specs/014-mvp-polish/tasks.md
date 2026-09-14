@@ -228,8 +228,24 @@ center — reliable every time.
 - [ ] T-SL-15: Restyle `FmAddItemBar` to Stitch's rounded-pill look.
 - [ ] T-SL-16: Group each category's rows inside a bordered/rounded card container matching
       Stitch, instead of one flat divided list.
-- [ ] T-SL-17: Resolve the bottom-nav-bar question (see above) before building anything for
-      it — flag to user if genuinely ambiguous.
+- [x] T-SL-17: Resolved with the user (2026-09-14): build the 4-tab app shell now, in this
+      branch. Flagged first that main.dart's own doc comment shows there is currently NO
+      persistent bottom nav at all (a prior removal — "a single Navigator stack rooted at
+      Lists Home... replacing the old fixed 3-tab bottom navigation" — CLAUDE.md's "3-tab
+      NavigationBar" description is stale) — so this is "add a new app-shell", not "swap 3
+      tabs for 4". User chose to do it anyway. Built `RootShellPage`
+      (`lib/pages/root_shell_page.dart`): a `Scaffold` with `IndexedStack` (List/Fridge/
+      Recipes/Settings) + `NavigationBar`, now `main.dart`'s `home:` (was `ListsHomePage`
+      directly). No nested per-tab `Navigator`s — each tab's root page still pushes onto the
+      app's one `Navigator`, which covers the shell full-screen and reveals it again on pop,
+      same tab still selected. `FridgePage`/`RecipesPage` (new) are "Coming soon" placeholders
+      per user's choice, not real features. `Settings` tab reuses the existing `SettingsPage`
+      (also still reachable via a list's List Options sheet — both entry points show the same
+      widget, no conflict). Verified on `FoodManager_API35`: all 4 tabs switch correctly,
+      Settings renders real content, back-navigation from a pushed `ShoppingListPage` returns
+      to the shell with the same tab selected. `flutter analyze`: no new issues. `flutter
+      test`: 576 passed (no test pumps `FoodManagerApp`/`MaterialApp(home:)` directly, so
+      nothing exercises this wiring at the unit-test level — only the emulator check does).
 - [ ] T-SL-18: Re-verify on `FoodManager_API35` — this time actually compare the light
       background/full visual layout against the Stitch screenshot, not just that new
       components render without crashing. `flutter test` must still pass.

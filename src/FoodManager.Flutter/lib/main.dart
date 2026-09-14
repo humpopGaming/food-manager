@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'pages/analytics_disclosure.dart';
-import 'pages/lists_home_page.dart';
+import 'pages/root_shell_page.dart';
 import 'services/app_services.dart';
 import 'services/list_migration.dart';
 import 'theme.dart';
@@ -52,8 +52,11 @@ Future<FirebaseAnalyticsObserver?> _initFirebase(AppServices services) async {
   }
 }
 
-/// Root widget: dark Material theme + a single `Navigator` stack rooted at
-/// Lists Home (FR-014), replacing the old fixed 3-tab bottom navigation.
+/// Root widget: dark Material theme + a single `Navigator` stack, rooted at
+/// [RootShellPage] (spec 014, T-SL-17) — a 4-tab bottom-nav shell (List /
+/// Fridge / Recipes / Settings) wrapping the same Lists-Home-first flow
+/// (FR-014) this app has always used. See [RootShellPage]'s own header for
+/// how that shell coexists with this single `Navigator`.
 class FoodManagerApp extends StatefulWidget {
   const FoodManagerApp({required this.services, this.analyticsObserver, super.key});
 
@@ -110,7 +113,7 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
       navigatorObservers: <NavigatorObserver>[
         if (analyticsObserver != null) analyticsObserver,
       ],
-      home: ListsHomePage(services: services),
+      home: RootShellPage(services: services),
     );
   }
 }
