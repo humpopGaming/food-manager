@@ -65,27 +65,42 @@ screen's overflow menu.)
 
 ### Tasks
 
-- [ ] T-SL-01: Add `Category.icon` (nullable) + default/fallback resolution; migrate
-      existing stored categories without breaking `json_store` deserialization.
-- [ ] T-SL-02: Build `FmCategoryFilterChips` in `lib/design/lists/` (new; not in the old
-      library) — "All (N)" + per-category chips, selected state, tap callback.
-- [ ] T-SL-03: Wire filter state into `ShoppingListPage._groupedItems()`/`_buildRows()`.
-- [ ] T-SL-04: Update `FmCategoryHeader` to accept an optional leading icon.
-- [ ] T-SL-05: Add a checkmark glyph to `FmListRow`'s checked state (left of the name).
-- [ ] T-SL-06: Build `FmListOptionsSheet` in `lib/design/lists/` (new) — icon+title+
-      description rows, red destructive row, replacing the `PopupMenuButton` in
-      `ShoppingListPage`.
-- [ ] T-SL-07: Rebuild the delete-list confirmation as a centered card component (not
-      `AlertDialog`) matching Stitch, reusing the Share List Sheet's scrim standard; no
-      confirmation checkbox.
-- [ ] T-SL-08: Token pass: swap `Inter`/`JetBrains Mono` for **Plus Jakarta Sans** (source,
-      bundle, license file, same pattern as the existing font bundling in
-      `tokens/typography.dart`'s header comment); update `FmColorScheme` green/primary
-      values to `#3A7D44`/`#52B788`/`#E8F5E9`/`#1E293B` for light theme; flag dark theme at
-      the next check-in rather than guessing.
-- [ ] T-SL-09: Mark any old `lib/design/` component this screen stops using as
-      `@Deprecated` if still referenced elsewhere, or delete if not.
-- [ ] T-SL-10: Verify — screenshot Stitch's "Shopping List - Sprout Market" preview and the
-      app on `FoodManager_API35`, compare; run `flutter test`.
-- [ ] T-SL-11: Check in with user (side-by-side comparison + the dark-mode token open
+- [x] T-SL-01: ~~Add `Category.icon`~~ — descoped: a name-keyword emoji lookup
+      (`categoryIconFor` in `category_header.dart`) is used instead of a persisted field,
+      since a real user-chosen icon belongs to the not-yet-redesigned Customize Category
+      Sheet screen (Stitch's own chat history already anticipates it: "100 icons the user
+      can choose").
+- [x] T-SL-02: Built `FmCategoryFilterChips` in `lib/design/lists/` — "All (N)" + per-category
+      chips (built on the existing generic `FmChip`), selected state, tap callback.
+- [x] T-SL-03: Wired filter state (`CategoryFilter`) into `ShoppingListPage._groupedItems()`.
+- [x] T-SL-04: `FmCategoryHeader` accepts an optional leading icon.
+- [x] T-SL-05: ~~Add a checkmark glyph~~ — already existed: `FmListRow`'s checkbox already
+      fills green with a checkmark glyph when `checked`, no change needed.
+- [x] T-SL-06: Built `FmListOptionsSheet` in `lib/design/lists/` — icon+title+description
+      rows, badge support (Alexa/"VOICE"), a separated destructive row, replacing
+      `ShoppingListPage`'s `PopupMenuButton`.
+- [x] T-SL-07: Rebuilt the delete-list confirmation as `FmDestructiveConfirmDialog` (centered
+      card, `lib/design/overlays/`) — icon, title, message, filled crimson confirm, neutral
+      cancel pill, no checkbox. Scrim: `showDialog`'s default `barrierColor` already matches
+      `showFmBottomSheet`'s default, so no explicit override was needed.
+- [x] T-SL-08: Bundled **Plus Jakarta Sans** (Google Fonts OFL, variable weight) alongside
+      Inter/JetBrainsMono; `FmTypography.bodyFontFamily` now Plus Jakarta Sans. Updated
+      `FmColorScheme.light()`'s `textPrimary` (→ Neutral `#1E293B`) and `greenMuted` (→
+      Tertiary `#E8F5E9`). **`green` itself intentionally left unchanged** — Stitch's Primary
+      (`#3A7D44`) and Secondary (`#52B788`) each satisfy only one of two conflicting roles
+      this one token plays across ~40 call sites (WCAG-test-verified both ways); splitting it
+      needs an owner decision + a wider audit than this screen. Dark mode: dropped per
+      2026-09-14 check-in (Stitch is light-only) — `FmColorScheme.dark()`/`FmAppTheme.dark()`
+      code is left in place (Widgetbook/preview still use it) but not maintained against new
+      values.
+- [x] T-SL-09: Nothing to deprecate — the replaced `PopupMenuButton`/`AlertDialog` were
+      inline widgets in `ShoppingListPage`, not exported library components with other
+      callers.
+- [x] T-SL-10: Verified on `FoodManager_API35` (2026-09-14): fresh install, added an item
+      (AI categorisation still works, "Sorted into Produce"), category filter chips render
+      with live counts and icons, List Options sheet matches Stitch (icons/descriptions/
+      VOICE badge/destructive row), delete confirmation card matches Stitch and the full
+      delete→pop-to-Lists-Home flow completes correctly. No crashes anywhere in the flow.
+      `flutter test`: 576 passed; `flutter analyze`: no new issues.
+- [ ] T-SL-11: Check in with user (side-by-side comparison + the `green`-token-split open
       question) before merging `app-redesign-shopping-list` into `app-redesign`.
