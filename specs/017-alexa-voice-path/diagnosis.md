@@ -98,10 +98,14 @@ upload. The account-linking test Username/Password fields have the same "wiped e
 redeploy" problem but are deliberately left as a manual re-entry step (not put in git —
 would commit real credentials to source control).
 
+**Verified 2026-09-14**: after the icon-preservation fix, `deploy-skill.ps1 -Env prod` was
+run again and Certification → Validation showed **"zero errors were found"** — the redeploy
+no longer wipes icons, export compliance, or the testing-instructions note. The skill is
+Beta-Test eligible and stays eligible across future redeploys.
+
 ## Remaining before Beta Test can start
 
-- Redeploy the skill with the code/interaction-model changes above
-  (`./deploy/alexa/deploy-skill.ps1 -Env prod`) — maintainer-run (T009).
+- ~~Redeploy the skill with the code/interaction-model changes above~~ — done (T009).
 - Click "Start Test" on the Availability page to generate the beta invite link —
   maintainer-run, deliberately not done by the agent without explicit sign-off.
 - Live verification of all three user stories on a real device (T010, T016, T020).
