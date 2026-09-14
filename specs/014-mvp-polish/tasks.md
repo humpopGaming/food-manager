@@ -102,5 +102,7 @@ screen's overflow menu.)
       VOICE badge/destructive row), delete confirmation card matches Stitch and the full
       delete→pop-to-Lists-Home flow completes correctly. No crashes anywhere in the flow.
       `flutter test`: 576 passed; `flutter analyze`: no new issues.
-- [ ] T-SL-11: Check in with user (side-by-side comparison + the `green`-token-split open
-      question) before merging `app-redesign-shopping-list` into `app-redesign`.
+- [x] T-SL-11: Checked in with user (2026-09-14). Decision: split `green` into two tokens
+      now (`green` = Stitch Primary `#3A7D44`, `greenFill` = Stitch Secondary `#52B788` —
+      see `colors.dart`). Applied, `chip.dart`/`toast.dart` updated, `flutter test`: 576
+      passed. Ready to merge `app-redesign-shopping-list` into `app-redesign`.
