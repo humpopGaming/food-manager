@@ -22,7 +22,12 @@ import 'spacing.dart';
 class FmTypography {
   const FmTypography._();
 
-  static const String bodyFontFamily = 'Inter';
+  // App redesign (Stitch, spec 014): Plus Jakarta Sans replaces Inter as the
+  // single body/headline/label family across every screen the redesign
+  // touches, starting with the Shopping List screen. Inter stays bundled
+  // (see pubspec.yaml) until every remaining `Fm*` caller has been
+  // redesigned, per docs/adr/0004's deprecate-in-place approach.
+  static const String bodyFontFamily = 'PlusJakartaSans';
   static const String numberFontFamily = 'JetBrainsMono';
 
   /// `nameStyle`: weight 600, -0.1px tracking, sized per density.

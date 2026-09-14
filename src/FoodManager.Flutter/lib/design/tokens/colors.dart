@@ -109,12 +109,35 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         border = const Color(0xFFD8DCE1),
         borderSubtle = const Color(0xFFE6E9EC),
         yellow = const Color(0xFFB8860A),
+        // App redesign (Stitch, spec 014): greenMuted updated to Stitch's
+        // Tertiary (#E8F5E9, was #CDEEDD, a derived wash) — no test
+        // depends on its exact contrast ratio.
+        //
+        // `green` itself is NOT changed here (still #12925A, the derived
+        // value) — flagged at the Shopping List check-in rather than
+        // guessed. This single token is read ~40 places across the design
+        // library in two conflicting roles: (a) a FILLED surface with
+        // black `textOnAccent` text on top (FmChip selected, FmToast undo
+        // bar) — needs a light/bright green, WCAG AA 4.5:1 with black text;
+        // (b) green text/icon content directly ON a light surface
+        // (FmToast's info icon, category header counts, etc.) — needs a
+        // dark enough green for its OWN 3:1+ legibility on white. Stitch's
+        // Primary (#3A7D44) satisfies role (b) but fails role (a) at
+        // 4.196:1 (test-verified); Secondary (#52B788) satisfies (a) but
+        // fails (b) at 2.47:1 (also test-verified) — neither single value
+        // covers both roles the way this token is currently used
+        // everywhere. Splitting `green` into two tokens would require
+        // auditing ~40 call sites across components well beyond this
+        // screen — out of scope for one unit. Needs an owner decision:
+        // split the token (bigger refactor) or accept a derived green
+        // again (as done here) rather than Stitch's literal value.
         green = const Color(0xFF12925A),
-        greenMuted = const Color(0xFFCDEEDD),
+        greenMuted = const Color(0xFFE8F5E9),
         statusOnline = const Color(0xFF0B9D6B),
         red = const Color(0xFFD8293F),
         textHi = const Color(0xFF0B0E11),
-        textPrimary = const Color(0xFF1B1F24),
+        // Stitch's Neutral token (#1E293B, was the derived #1B1F24).
+        textPrimary = const Color(0xFF1E293B),
         textTertiary = const Color(0xFF394049),
         textSecondary = const Color(0xFF5C6570),
         textMuted = const Color(0xFF7A8390),
