@@ -212,8 +212,15 @@ center — reliable every time.
       `Theme`, and silently fall back to `FmColorScheme.dark()` per that extension's fallback.
       `flutter analyze`: no issues. `flutter test`: 576 passed — no other page's look changes
       (they don't reference this file).
-- [ ] T-SL-13: Restyle the app bar to Stitch's branded header structure (logo glyph + eyebrow
-      + title) using the app's own identity, not Stitch's placeholder "Sprout Market" text.
+- [x] T-SL-13: Restyled the app bar to Stitch's branded header structure via a new
+      `_brandedTitle` helper: a 32×32 rounded-square `green`-filled badge (`Icons.eco`,
+      approximating Stitch's leaf/basket "Sprout Shopping Logo" mark), then an eyebrow
+      ("FOOD MANAGER", the app's own identity — from `AndroidManifest.xml`'s
+      `android:label`, not Stitch's "SPROUT MARKET") above the real list name (not Stitch's
+      literal "My Lists" — this screen shows one specific list, and Stitch's own screen name
+      confirms "My Lists" there was itself just placeholder text, not a screen-specific
+      requirement). Default `AppBar` back button kept (not in Stitch's canvas mockup, but
+      needed for real push navigation from Lists Home). `flutter test`: 576 passed.
 - [ ] T-SL-14: Restyle `FmListRow` to Stitch's card look. Check for other current callers
       (`CategoryManagementPage` per spec 010) before changing shared visuals — that page
       isn't redesigned yet, so changes here may need a variant/flag rather than a blanket

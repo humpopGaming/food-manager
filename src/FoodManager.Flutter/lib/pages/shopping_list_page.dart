@@ -762,7 +762,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           backgroundColor: context.fmColors.canvas,
           appBar: AppBar(
             backgroundColor: context.fmColors.canvas,
-            title: Text(widget.list.name),
+            title: _brandedTitle(context),
             actions: <Widget>[
               if (_alexaStatus?.isStale ?? false)
                 IconButton(
@@ -799,6 +799,49 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           ),
         ),
       ),
+    );
+  }
+
+  /// Stitch's branded header structure (logo glyph + small eyebrow label +
+  /// title), carried over with the app's own identity rather than Stitch's
+  /// "Sprout Shopping Logo" / "SPROUT MARKET" placeholder branding (see
+  /// tasks.md T-SL-13) — the eyebrow reads "FOOD MANAGER" and the title is
+  /// this list's real name, not the mockup's literal "My Lists" text.
+  Widget _brandedTitle(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(color: context.fmColors.green, borderRadius: BorderRadius.circular(8)),
+          child: Icon(Icons.eco, size: 18, color: context.fmColors.checkGlyph),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'FOOD MANAGER',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: context.fmColors.textMuted,
+                ),
+              ),
+              Text(
+                widget.list.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.fmColors.textPrimary),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
