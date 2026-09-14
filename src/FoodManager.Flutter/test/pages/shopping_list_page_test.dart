@@ -102,9 +102,9 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300)); // popup menu open animation
+    await tester.pump(const Duration(milliseconds: 300)); // list options sheet open animation
 
-    expect(find.widgetWithText(PopupMenuItem<String>, 'Share list'), findsOneWidget);
+    expect(find.text('Share List'), findsOneWidget);
   });
 
   testWidgets('non-owner member does not see a "Share list" entry', (tester) async {
@@ -120,9 +120,9 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300)); // popup menu open animation
+    await tester.pump(const Duration(milliseconds: 300)); // list options sheet open animation
 
-    expect(find.widgetWithText(PopupMenuItem<String>, 'Share list'), findsNothing);
+    expect(find.text('Share List'), findsNothing);
   });
 
   // Spec 016, US2, FR-008: the collaborators icon on the AppBar only appears

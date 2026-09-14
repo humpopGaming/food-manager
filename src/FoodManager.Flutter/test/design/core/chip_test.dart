@@ -49,8 +49,8 @@ void main() {
       final FmColorScheme colors = FmColorScheme.dark();
       final Container container = tester.widget<Container>(find.byType(Container));
       final BoxDecoration decoration = container.decoration! as BoxDecoration;
-      expect(decoration.color, colors.green);
-      expect((decoration.border as Border).top.color, colors.green);
+      expect(decoration.color, colors.greenFill);
+      expect((decoration.border as Border).top.color, colors.greenFill);
 
       final Text text = tester.widget<Text>(find.text('L'));
       expect(text.style!.color, colors.textOnAccent);
@@ -69,7 +69,7 @@ void main() {
         FmColorScheme.dark(),
         FmColorScheme.light(),
       ]) {
-        expect(_contrastRatio(colors.textOnAccent, colors.green),
+        expect(_contrastRatio(colors.textOnAccent, colors.greenFill),
             greaterThanOrEqualTo(4.5));
       }
 
