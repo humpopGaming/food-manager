@@ -221,13 +221,31 @@ center — reliable every time.
       confirms "My Lists" there was itself just placeholder text, not a screen-specific
       requirement). Default `AppBar` back button kept (not in Stitch's canvas mockup, but
       needed for real push navigation from Lists Home). `flutter test`: 576 passed.
-- [ ] T-SL-14: Restyle `FmListRow` to Stitch's card look. Check for other current callers
-      (`CategoryManagementPage` per spec 010) before changing shared visuals — that page
-      isn't redesigned yet, so changes here may need a variant/flag rather than a blanket
-      restyle.
-- [ ] T-SL-15: Restyle `FmAddItemBar` to Stitch's rounded-pill look.
-- [ ] T-SL-16: Group each category's rows inside a bordered/rounded card container matching
-      Stitch, instead of one flat divided list.
+- [x] T-SL-14: Restyled `FmListRow` via a new opt-in `cardStyle` flag (default `false`) —
+      `CategoryManagementPage` (spec 010) also renders `FmListRow` and isn't redesigned yet,
+      so it keeps the original flat left-accent-stripe/bottom-divider look; only
+      `ShoppingListPage` passes `cardStyle: true`. Rounded corners (`FmRadius.card`, 12px)
+      + subtle border/shadow (`FmShadow.card`, new — same offset/blur as `DESIGN.md`'s
+      "Cards / grouped rows" shadow, neutral tint instead of its warm one) + an 8px gap
+      below, replacing the left green stripe + bottom divider. Checked-with-user
+      2026-09-14: `DESIGN.md`'s own item-row spec is flat/shadow-less and directly conflicts
+      with this — user confirmed follow Stitch (this track's established precedent from
+      round 1's color/font choices) over `DESIGN.md` here too.
+- [x] T-SL-15: Restyled `FmAddItemBar` — name/qty fields to a 20px radius (large but not a
+      true stadium pill, which would clip the floating "Name"/"Quantity" label sitting at
+      `left:12,top:8`), submit button to a true circle (`FmRadius.pill`, no label to clip).
+      `DESIGN.md` explicitly unifies the add-item field and submit button at one flat `md`
+      (12px) radius ("corrects the old pill-shaped submit button") — the opposite of this
+      task's own wording; kept following Stitch/the task per the same standing decision.
+- [x] T-SL-16: Grouped each category's rows inside a bordered/rounded "tray" — implemented
+      per-row (not one shared container: `FmReorderableRowList` is a plain `ListView.builder`,
+      no nesting), each row drawing its own slice of the tray's left/right border (header
+      also top+radius via `FmRadius.cardOuter` 16px, last item also bottom+radius); shared
+      inset/border color and no vertical gap between slices makes them read as one
+      continuous box. `clipBehavior: Clip.antiAlias` on the top/bottom pieces stops
+      `FmCategoryHeader`/`FmListRow`'s own square-cornered backgrounds from painting over the
+      rounded corners. Verified on emulator: floating item cards (T-SL-14) sit cleanly inside
+      each category's tray, no visual conflict between the two nested treatments.
 - [x] T-SL-17: Resolved with the user (2026-09-14): build the 4-tab app shell now, in this
       branch. Flagged first that main.dart's own doc comment shows there is currently NO
       persistent bottom nav at all (a prior removal — "a single Navigator stack rooted at
@@ -246,8 +264,26 @@ center — reliable every time.
       to the shell with the same tab selected. `flutter analyze`: no new issues. `flutter
       test`: 576 passed (no test pumps `FoodManagerApp`/`MaterialApp(home:)` directly, so
       nothing exercises this wiring at the unit-test level — only the emulator check does).
-- [ ] T-SL-18: Re-verify on `FoodManager_API35` — this time actually compare the light
-      background/full visual layout against the Stitch screenshot, not just that new
-      components render without crashing. `flutter test` must still pass.
-- [ ] T-SL-19: Check in with user with the real side-by-side comparison before merging
-      `app-redesign-shopping-list-visuals` into `app-redesign`.
+- [x] T-SL-18: Re-verified on `FoodManager_API35` (2026-09-14) — fresh screenshots, not just
+      "renders without crashing": light background/app bar/filter chips/category trays/item
+      cards/add bar all confirmed against the Stitch reference and each other; checked an
+      item (moves to the collapsed checked section, green check + strikethrough, still
+      card-styled); confirmed `CategoryManagementPage` is untouched (still the old dark, flat,
+      left-accent-stripe look — `cardStyle` default `false` holds). `flutter test`: 576
+      passed.
+      **New gap found, out of this round's scope**: the List Options sheet and the Delete
+      List confirmation (both opened *from* the now-light `ShoppingListPage`) still render
+      fully dark — `showFmBottomSheet`/`showFmDestructiveConfirmDialog` insert their content
+      into the app-root `Navigator`'s `Overlay`, which sits *above*, not inside,
+      `ShoppingListPage`'s own local `Theme(FmAppTheme.light())` wrapper (see T-SL-12's
+      commit) — no `BuildContext` fix threads around that, since the overlay route isn't a
+      structural descendant of the wrapper regardless of which context requests it. Same
+      likely applies to every other sheet/dialog this page can open (Share List, Collaborators,
+      Edit Item). Not fixed here — round 2's stated scope was the page itself
+      (`shopping_list_page.dart`'s own chrome/rows/add-bar), not its modals; re-theming every
+      sheet is a distinct, comparably-sized effort of its own. Flagging for T-SL-19.
+- [x] T-SL-19: Checked in with user (2026-09-14) — see chat for the full back-and-forth,
+      including two design-source-of-truth conflicts (`DESIGN.md` vs. Stitch, both resolved as
+      "follow Stitch" per user) and the nav-bar scope escalation (T-SL-17, resolved as "build
+      it now"). Flagged the T-SL-18 sheet/dialog theming gap above as a known follow-up, not
+      fixed in this round.
