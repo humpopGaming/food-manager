@@ -18,6 +18,16 @@ tasks instead, per the repo's definition of done for changes touching the Alexa/
 **Organization**: Tasks are grouped by user story (P1/P2/P3 from spec.md) so each is
 independently testable and deliverable.
 
+**STATUS (2026-09-14) — paused before T010, by owner decision, see
+[STATUS.md](./STATUS.md)**: All code/interaction-model/deploy-script work (T001–T009,
+T011–T015, T017–T019; T008 N/A) is done, committed, and deployed to the skill's development
+stage. The skill passed Certification → Validation with zero errors and showed a live
+"Start Test" button (Beta Test eligible). The owner chose to pause **immediately before
+clicking Start Test** to redesign the app first, so testers get a more accurate experience
+from day one rather than testing against a UI that's about to change. T010/T016/T020/T021
+(live verification) and T024 (emulator suite) are blocked on that redesign landing, not on
+any remaining Alexa-side work — the voice path itself is ready to test today.
+
 ## Path Conventions
 
 Single existing .NET project — no new directories. Paths below are exact, from plan.md's
@@ -37,7 +47,7 @@ Project Structure:
 
 **Purpose**: Scaffolding for the diagnosis writeup; no code changes yet.
 
-- [ ] T001 Create `specs/017-alexa-voice-path/diagnosis.md` with section headers
+- [x] T001 Create `specs/017-alexa-voice-path/diagnosis.md` with section headers
   (Symptom, Candidate Causes Checked, Root Cause, Evidence, Fix Applied) ready for Task 1's
   findings (SC-005).
 
@@ -54,7 +64,7 @@ of the diagnosis outcome (research.md §2–4) and may proceed in parallel.
 **⚠️ MAINTAINER-RUN**: requires live Alexa device/app access and `ask`/`aws` CLI calls the
 agent is blocked from per repo policy (Dependencies & Assumptions in spec.md).
 
-- [ ] T002 Run the live diagnosis per `quickstart.md` §1 (maintainer-run): check
+- [x] T002 Run the live diagnosis per `quickstart.md` §1 (maintainer-run): check
   `ask smapi get-skill-status` for the live skill, compare the live-stage endpoint ARN
   against `lambda-foodmgr-alexa-prod-euw1`, tail CloudWatch logs while speaking "Alexa, ask
   Food Manager to add milk" on the linked device, check device/skill locale. Record the
@@ -79,7 +89,7 @@ seconds via the skill's own confirmation, and is absent from Amazon's native lis
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T003 [P] [US1] Add failing xUnit tests in
+- [x] T003 [P] [US1] Add failing xUnit tests in
   `tests/FoodManager.Api.Tests/AlexaControllerTests.cs` for `HandleAddItemAsync`: (a) no
   quantity → response is `"Added milk."`; (b) quantity supplied → response is
   `"Added 2 milk."` (Acceptance Scenario 2 / SC-003). Confirm they fail against current
@@ -87,19 +97,19 @@ seconds via the skill's own confirmation, and is absent from Amazon's native lis
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] Add carrier-phrase utterance samples to `AddItemIntent` in
+- [x] T004 [US1] Add carrier-phrase utterance samples to `AddItemIntent` in
   `src/FoodManager.Alexa/skill-package/interactionModels/custom/en-GB.json` per
   `contracts/alexa-interaction-model-and-controller.md` (e.g. "add {item} to my shopping
   list", "add {item} to the list", "put {item} on the list", quantity/unit carrier
   variants) — bounds the `{item}` slot so it resolves to "milk", not "milk to my shopping
   list" (Acceptance Scenario 4, FR-003).
-- [ ] T005 [US1] Expand the `ItemName` slot's sample values in the same `en-GB.json` per
+- [x] T005 [US1] Expand the `ItemName` slot's sample values in the same `en-GB.json` per
   research.md §3 / contracts doc (FR-004).
-- [ ] T006 [US1] Update `HandleAddItemAsync` in
+- [x] T006 [US1] Update `HandleAddItemAsync` in
   `src/FoodManager.Api/Controllers/AlexaController.cs` to speak the resolved item name and,
   when supplied, quantity (e.g. `"Added {itemName}."` / `"Added {quantity} {itemName}."`)
   instead of the fixed sentence — makes T003 pass (FR-006).
-- [ ] T007 [US1] Fix `deploy/alexa/deploy-skill.ps1` per the confirmed root cause from T002
+- [x] T007 [US1] Fix `deploy/alexa/deploy-skill.ps1` per the confirmed root cause from T002
   (FR-002, FR-008): if the stage-deploy gap (research.md §1 — every call hardcoded to
   `--stage development`) is confirmed, add the missing promotion-to-live step (or, if the
   skill's distribution model means `development` already is the effective live stage for
@@ -107,13 +117,15 @@ seconds via the skill's own confirmation, and is absent from Amazon's native lis
   explaining why, so this "works in dev, not prod" class of bug cannot silently recur
   again). If the diagnosis instead points to the endpoint ARN or a Lambda runtime error,
   fix that instead and note it in `diagnosis.md`'s "Fix Applied" section (depends on T002).
-- [ ] T008 [US1] **Conditional** — only if T002's diagnosis confirms a device/skill locale
-  mismatch (FR-007): create
-  `src/FoodManager.Alexa/skill-package/interactionModels/custom/en-US.json` (en-GB copy
-  with US unit spellings, e.g. "liter" not "litre") and wire it into
-  `deploy/alexa/deploy-skill.ps1`'s `set-interaction-model` call for the `en-US` locale
-  (depends on T002; skip entirely if not confirmed).
-- [ ] T009 [US1] **Maintainer-run**: redeploy the prod skill
+  **Turned out to be correct as-is (Beta Test builds from development, no live stage
+  exists)** — but two unplanned real bugs were found and fixed during T009's redeploys:
+  `update-skill-manifest` was silently wiping the console-set export
+  compliance/testing-instructions AND the uploaded skill icons on every redeploy. Both
+  fixed at the source (`skill.json` now tracks `isExportCompliant`/`testingInstructions`;
+  the script now fetches and preserves the live icon URIs). See diagnosis.md.
+- [ ] T008 [US1] **N/A** — T002's diagnosis did not confirm a locale mismatch (device and
+  skill locale both en-GB); skipped per the task's own condition. See diagnosis.md.
+- [x] T009 [US1] **Maintainer-run**: redeploy the prod skill
   (`./deploy/alexa/deploy-skill.ps1 -Env prod`) with the T004–T008 changes (depends on
   T004, T005, T006, T007, T008).
 - [ ] T010 [US1] **Maintainer-run**: verify Acceptance Scenarios 1–4 live on the linked
@@ -138,7 +150,7 @@ confirm the not-found response.
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T011 [P] [US2] Add failing xUnit tests in
+- [x] T011 [P] [US2] Add failing xUnit tests in
   `tests/FoodManager.Api.Tests/AlexaControllerTests.cs` for `HandleEditItemAsync` /
   `HandleDeleteItemAsync`: reworded confirmations naming the resolved item (+ new
   quantity for edit), and the existing not-found path for an absent item (Acceptance
@@ -146,16 +158,16 @@ confirm the not-found response.
 
 ### Implementation for User Story 2
 
-- [ ] T012 [US2] Add carrier-phrase utterance samples to `EditItemIntent` in
+- [x] T012 [US2] Add carrier-phrase utterance samples to `EditItemIntent` in
   `src/FoodManager.Alexa/skill-package/interactionModels/custom/en-GB.json` per the
   contracts doc (e.g. "change {item} to {quantity} on my list") (FR-003 applied to edit).
-- [ ] T013 [US2] Add carrier-phrase utterance samples to `DeleteItemIntent` in the same
+- [x] T013 [US2] Add carrier-phrase utterance samples to `DeleteItemIntent` in the same
   `en-GB.json` (e.g. "remove {item} from my shopping list") (FR-003 applied to delete).
-- [ ] T014 [US2] Update `HandleEditItemAsync` in
+- [x] T014 [US2] Update `HandleEditItemAsync` in
   `src/FoodManager.Api/Controllers/AlexaController.cs` to speak the resolved item name and
   new quantity/value instead of the fixed sentence — makes the edit half of T011 pass
   (FR-006).
-- [ ] T015 [US2] Update `HandleDeleteItemAsync` in the same file to speak the resolved
+- [x] T015 [US2] Update `HandleDeleteItemAsync` in the same file to speak the resolved
   item name (`"Removed {itemName}."`) — makes the delete half of T011 pass (FR-006).
 - [ ] T016 [US2] **Maintainer-run**: verify Acceptance Scenarios 1–3 live per
   `quickstart.md` §3 (depends on T012, T013, T014, T015, and US1's T009 redeploy having
@@ -175,7 +187,7 @@ the read-back; then clear the list and confirm the empty-list response.
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T017 [P] [US3] Add failing xUnit tests in
+- [x] T017 [P] [US3] Add failing xUnit tests in
   `tests/FoodManager.Api.Tests/AlexaControllerTests.cs` for a new `ListQueryIntent`
   handler: non-empty list reads back items (+ quantities), empty list says "Your shopping
   list is empty.", and a list longer than the speech cap appends "...and N more."
@@ -183,10 +195,10 @@ the read-back; then clear the list and confirm the empty-list response.
 
 ### Implementation for User Story 3
 
-- [ ] T018 [US3] Add the `ListQueryIntent` (no slots, sample utterances per the contracts
+- [x] T018 [US3] Add the `ListQueryIntent` (no slots, sample utterances per the contracts
   doc: "what's on my list", "read my shopping list", etc.) to
   `src/FoodManager.Alexa/skill-package/interactionModels/custom/en-GB.json` (FR-005).
-- [ ] T019 [US3] Implement `HandleListQueryAsync` in
+- [x] T019 [US3] Implement `HandleListQueryAsync` in
   `src/FoodManager.Api/Controllers/AlexaController.cs` using the existing
   `repository.GetAllAsync()` (same call the edit/delete handlers already use), wire it into
   the `Post` method's intent-name switch, cap the spoken list and append "...and N more."
