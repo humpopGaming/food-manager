@@ -54,6 +54,6 @@ void main() {
 
     expect(find.text('Set as Alexa voice list'), findsNothing);
     expect(find.text('Unlink Alexa voice list'), findsNothing);
-    expect(find.text('Delete list'), findsOneWidget);
+    expect(find.text('Delete List'), findsOneWidget);
   });
 }

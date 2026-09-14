@@ -57,10 +57,10 @@ void main() {
     // Categories — the pushed page's initState does real I/O, so the
     // navigation needs settleRealIO, not a plain pumpAndSettle (which hangs
     // forever on a Future started in flutter_test's fake-time zone).
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Manage categories'));
-    await tester.pump(const Duration(milliseconds: 300)); // popup exit -> onSelected -> push -> initState()
+    await tester.tap(find.text('Manage Categories'));
+    await tester.pump(const Duration(milliseconds: 300)); // sheet exit -> onTap -> push -> initState()
     await settleRealIO(tester);
 
     expect(find.widgetWithText(AppBar, 'Manage Categories'), findsOneWidget);

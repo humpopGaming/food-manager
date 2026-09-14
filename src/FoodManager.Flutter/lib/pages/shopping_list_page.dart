@@ -280,23 +280,17 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// deleted list so it can offer an undo toast there (FR-018, Acceptance
   /// Scenario 2) — mirroring existing Item-deletion undo behavior.
   Future<void> _deleteList() async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        title: const Text('Delete this list?', style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text(
-          "This list and all its items will be permanently removed.",
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
-          ),
-        ],
-      ),
+    // App redesign (Stitch, spec 014): centered card, not the old
+    // AlertDialog — see destructive_confirm_dialog.dart's header. No
+    // confirmation checkbox, matching Stitch's own already-settled decision
+    // for this screen.
+    final bool? confirmed = await showFmDestructiveConfirmDialog(
+      context,
+      icon: Icons.delete_outline,
+      title: 'Delete "${widget.list.name}"?',
+      message: 'Are you sure you want to delete this list? This action cannot be undone.',
+      confirmLabel: 'Yes, Delete List',
+      cancelLabel: 'Keep List (Cancel)',
     );
     if (confirmed != true) {
       return;
@@ -643,31 +637,114 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     await _shoppingListRepository.saveAll(_allItems);
   }
 
-  /// The Alexa four-state matrix as overflow-menu items (FR-024). "Connect to Alexa" always
-  /// shows when not connected; re-point / stop are owner-only.
-  List<PopupMenuEntry<String>> _alexaMenuItems() {
+  /// The Alexa four-state matrix (FR-024), as a single option row — Stitch's
+  /// "LIST OPTIONS" sheet shows one "Connect Alexa" row (badge "VOICE"),
+  /// not a multi-item menu, so each state maps to that one row's
+  /// title/description/action rather than a variable-length list. `null`
+  /// when the current state has nothing for this device to do (e.g.
+  /// non-owner viewing `thisList`/`otherList`/`noListChosen`).
+  FmListOptionRow? _alexaOptionRow() {
     switch (_drawerAlexaState) {
       case DrawerAlexaState.notConnected:
-        return const <PopupMenuEntry<String>>[
-          PopupMenuItem<String>(value: 'connect-to-alexa', child: Text('Connect to Alexa')),
-        ];
+        return FmListOptionRow(
+          icon: Icons.mic_none,
+          title: 'Connect Alexa',
+          description: 'Voice sync & additions',
+          badge: 'VOICE',
+          onTap: () => unawaited(_connectToAlexa()),
+        );
       case DrawerAlexaState.thisList:
-        return <PopupMenuEntry<String>>[
-          if (_isOwner)
-            const PopupMenuItem<String>(
-                value: 'stop-using-this-list-for-alexa', child: Text('Stop using this list for Alexa')),
-        ];
+        return _isOwner
+            ? FmListOptionRow(
+                icon: Icons.mic_none,
+                title: 'Stop using this list for Alexa',
+                description: 'Voice sync & additions',
+                badge: 'VOICE',
+                onTap: () => unawaited(_unlinkVoiceList()),
+              )
+            : null;
       case DrawerAlexaState.otherList:
-        return <PopupMenuEntry<String>>[
-          if (_isOwner)
-            const PopupMenuItem<String>(value: 'use-this-list-for-alexa', child: Text('Use this list instead')),
-        ];
+        return _isOwner
+            ? FmListOptionRow(
+                icon: Icons.mic_none,
+                title: 'Use this list instead',
+                description: 'Voice sync & additions',
+                badge: 'VOICE',
+                onTap: () => unawaited(_designateVoiceList()),
+              )
+            : null;
       case DrawerAlexaState.noListChosen:
-        return <PopupMenuEntry<String>>[
-          if (_isOwner)
-            const PopupMenuItem<String>(value: 'use-this-list-for-alexa', child: Text('Use this list for Alexa')),
-        ];
+        return _isOwner
+            ? FmListOptionRow(
+                icon: Icons.mic_none,
+                title: 'Use this list for Alexa',
+                description: 'Voice sync & additions',
+                badge: 'VOICE',
+                onTap: () => unawaited(_designateVoiceList()),
+              )
+            : null;
     }
+  }
+
+  /// App redesign (Stitch, spec 014): replaces the old `PopupMenuButton`
+  /// overflow menu with Stitch's "LIST OPTIONS" sheet (icon + title +
+  /// description rows, a separated destructive row) — see
+  /// list_options_sheet.dart's header.
+  Future<void> _openListOptions() async {
+    final int activeCount = _allItems.where((ShoppingItem i) => !i.isPurchased).length;
+    final FmListOptionRow? alexaRow = _alexaOptionRow();
+    await showFmListOptionsSheet(
+      context,
+      itemCount: activeCount,
+      rows: <FmListOptionRow>[
+        FmListOptionRow(
+          icon: Icons.category_outlined,
+          title: 'Manage Categories',
+          description: 'Organize & custom aisles',
+          onTap: () => unawaited(
+            Navigator.of(context)
+                .push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
+                  ),
+                )
+                // The pushed page may have reordered (or renamed/added/
+                // deleted) categories — reload so this page reflects it the
+                // instant it regains focus, not just on next launch.
+                .then((_) => unawaited(_load())),
+          ),
+        ),
+        if (_isOwner)
+          FmListOptionRow(
+            icon: Icons.ios_share,
+            title: 'Share List',
+            description: 'Invite with 6-digit code',
+            onTap: () => unawaited(showShareListSheet(
+              context,
+              generateInvite: (String inviteeLabel) =>
+                  widget.services.inviteService.generateInvite(widget.list.id, inviteeLabel),
+            )),
+          ),
+        if (alexaRow != null) alexaRow,
+        FmListOptionRow(
+          icon: Icons.settings_outlined,
+          title: 'Settings',
+          description: 'Row density & preferences',
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
+          ),
+        ),
+      ],
+      destructiveRow: _isOwner
+          ? FmListOptionRow(
+              icon: Icons.delete_outline,
+              title: 'Delete List',
+              description: 'Archive or remove permanently',
+              destructive: true,
+              onTap: () => unawaited(_deleteList()),
+            )
+          : null,
+    );
   }
 
   @override
@@ -693,48 +770,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
               tooltip: 'Shared with',
               onPressed: () => unawaited(_openCollaborators()),
             ),
-          PopupMenuButton<String>(
-            onSelected: (String value) {
-              if (value == 'manage-categories') {
-                Navigator.of(context)
-                    .push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
-                      ),
-                    )
-                    // The pushed page may have reordered (or renamed/added/
-                    // deleted) categories — reload so this page reflects it
-                    // the instant it regains focus, not just on next launch.
-                    .then((_) => unawaited(_load()));
-              } else if (value == 'delete-list') {
-                unawaited(_deleteList());
-              } else if (value == 'connect-to-alexa') {
-                unawaited(_connectToAlexa());
-              } else if (value == 'use-this-list-for-alexa') {
-                unawaited(_designateVoiceList());
-              } else if (value == 'stop-using-this-list-for-alexa') {
-                unawaited(_unlinkVoiceList());
-              } else if (value == 'settings') {
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
-                );
-              } else if (value == 'share-list') {
-                unawaited(showShareListSheet(
-                  context,
-                  generateInvite: (String inviteeLabel) =>
-                      widget.services.inviteService.generateInvite(widget.list.id, inviteeLabel),
-                ));
-              }
-            },
-            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-              const PopupMenuItem<String>(value: 'manage-categories', child: Text('Manage categories')),
-              if (_isOwner)
-                const PopupMenuItem<String>(value: 'share-list', child: Text('Share list')),
-              ..._alexaMenuItems(),
-              if (_isOwner)
-                const PopupMenuItem<String>(value: 'delete-list', child: Text('Delete list')),
-              const PopupMenuItem<String>(value: 'settings', child: Text('Settings')),
-            ],
+          IconButton(
+            icon: const Icon(Icons.more_vert),
+            tooltip: 'List options',
+            onPressed: () => unawaited(_openListOptions()),
           ),
         ],
       ),
