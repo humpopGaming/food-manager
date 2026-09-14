@@ -202,8 +202,16 @@ center — reliable every time.
 
 ### Tasks
 
-- [ ] T-SL-12: Scope `FmAppTheme.light()` to `ShoppingListPage` (local `Theme` wrapper); stop
-      reading `AppColors.*` in that file; verify no other page's look changes.
+- [x] T-SL-12: Scoped `FmAppTheme.light()` to `ShoppingListPage` via a local `Theme` +
+      `Builder` wrapper around its `Scaffold`; every color in the file now reads
+      `context.fmColors` instead of `AppColors.*`. Threaded that `Builder`'s `BuildContext`
+      explicitly through `_progressBar`/`_bodyForSize`/`_buildRowWidget`/`_itemRow`/
+      `_checkedItemRow`/`_checkedSectionHeader`/`_toastOrUndoBar` — these are plain Dart method
+      calls (not widget `builder:` callbacks), so `context.fmColors` inside them would
+      otherwise resolve against the State's own (ambient, still-dark) `context`, above the new
+      `Theme`, and silently fall back to `FmColorScheme.dark()` per that extension's fallback.
+      `flutter analyze`: no issues. `flutter test`: 576 passed — no other page's look changes
+      (they don't reference this file).
 - [ ] T-SL-13: Restyle the app bar to Stitch's branded header structure (logo glyph + eyebrow
       + title) using the app's own identity, not Stitch's placeholder "Sprout Market" text.
 - [ ] T-SL-14: Restyle `FmListRow` to Stitch's card look. Check for other current callers

@@ -749,59 +749,70 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.appBackground,
-      appBar: AppBar(
-        backgroundColor: AppColors.appBackground,
-        title: Text(widget.list.name),
-        actions: <Widget>[
-          if (_alexaStatus?.isStale ?? false)
-            IconButton(
-              icon: const Icon(Icons.sync_problem, color: AppColors.textSecondary, size: 20),
-              tooltip: "Couldn't refresh Alexa status — tap to retry",
-              onPressed: () => widget.services.alexaConnectionService.refresh(),
-            ),
-          // FR-008: only once the list actually has someone besides its
-          // owner on it — any member (not just the owner) can view who else
-          // is on the list.
-          if ((_memberCount ?? 0) > 1)
-            IconButton(
-              icon: const Icon(Icons.people, color: AppColors.textSecondary, size: 20),
-              tooltip: 'Shared with',
-              onPressed: () => unawaited(_openCollaborators()),
-            ),
-          IconButton(
-            icon: const Icon(Icons.more_vert),
-            tooltip: 'List options',
-            onPressed: () => unawaited(_openListOptions()),
+    // App redesign round 2 (Stitch, spec 014): this screen renders light
+    // regardless of the app's ambient (dark) theme — see tasks.md "Round 2"
+    // for why this is scoped to a local `Theme` wrapper rather than a global
+    // flip. Every color below reads `context.fmColors` (resolved against
+    // this wrapper's `FmAppTheme.light()`), not the raw `AppColors.*`
+    // constants the rest of the still-dark app uses.
+    return Theme(
+      data: FmAppTheme.light(),
+      child: Builder(
+        builder: (BuildContext context) => Scaffold(
+          backgroundColor: context.fmColors.canvas,
+          appBar: AppBar(
+            backgroundColor: context.fmColors.canvas,
+            title: Text(widget.list.name),
+            actions: <Widget>[
+              if (_alexaStatus?.isStale ?? false)
+                IconButton(
+                  icon: Icon(Icons.sync_problem, color: context.fmColors.textSecondary, size: 20),
+                  tooltip: "Couldn't refresh Alexa status — tap to retry",
+                  onPressed: () => widget.services.alexaConnectionService.refresh(),
+                ),
+              // FR-008: only once the list actually has someone besides its
+              // owner on it — any member (not just the owner) can view who else
+              // is on the list.
+              if ((_memberCount ?? 0) > 1)
+                IconButton(
+                  icon: Icon(Icons.people, color: context.fmColors.textSecondary, size: 20),
+                  tooltip: 'Shared with',
+                  onPressed: () => unawaited(_openCollaborators()),
+                ),
+              IconButton(
+                icon: const Icon(Icons.more_vert),
+                tooltip: 'List options',
+                onPressed: () => unawaited(_openListOptions()),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            _progressBar(),
-            if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
-            Expanded(child: _body()),
-            _toastOrUndoBar(),
-            _addItemBar(),
-          ],
+          body: SafeArea(
+            child: Column(
+              children: <Widget>[
+                _progressBar(context),
+                if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
+                Expanded(child: _body()),
+                _toastOrUndoBar(context),
+                _addItemBar(),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _progressBar() {
+  Widget _progressBar(BuildContext context) {
     return SizedBox(
       height: 3,
       child: Stack(
         children: <Widget>[
-          Container(color: AppColors.borderStrong),
+          Container(color: context.fmColors.border),
           AnimatedFractionallySizedBox(
             duration: const Duration(milliseconds: 350),
             curve: Curves.easeOut,
             widthFactor: _progress.clamp(0, 1),
-            child: Container(color: AppColors.primary),
+            child: Container(color: context.fmColors.green),
           ),
         ],
       ),
@@ -821,13 +832,13 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   Widget _body() {
     return ValueListenableBuilder<ListItemSize>(
       valueListenable: widget.services.settingsService.itemSizeNotifier,
-      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(itemSize),
+      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(context, itemSize),
     );
   }
 
-  Widget _bodyForSize(ListItemSize itemSize) {
+  Widget _bodyForSize(BuildContext context, ListItemSize itemSize) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+      return Center(child: CircularProgressIndicator(color: context.fmColors.green));
     }
 
     if (_isListEmpty) {
@@ -837,10 +848,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           child: RichText(
             textAlign: TextAlign.center,
             text: TextSpan(
-              style: TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: Colors.white),
+              style: TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: context.fmColors.textPrimary),
               children: <InlineSpan>[
-                TextSpan(text: 'Nothing to grab'),
-                TextSpan(text: '.', style: TextStyle(color: AppColors.primary)),
+                const TextSpan(text: 'Nothing to grab'),
+                TextSpan(text: '.', style: TextStyle(color: context.fmColors.green)),
               ],
             ),
           ),
@@ -860,7 +871,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       // (oldIndex, newIndex) in the exact convention these already expect.
       onReorder: (int oldIndex, int newIndex) => _handleReorder(rows, oldIndex, newIndex),
       itemBuilder: (BuildContext context, int index, FmRowDrag drag) =>
-          _buildRowWidget(rows[index], drag, density),
+          _buildRowWidget(context, rows[index], drag, density),
     );
   }
 
@@ -888,7 +899,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return rows;
   }
 
-  Widget _buildRowWidget(_Row row, FmRowDrag drag, FmDensity density) {
+  Widget _buildRowWidget(BuildContext context, _Row row, FmRowDrag drag, FmDensity density) {
     if (row is _HeaderRow) {
       // Non-draggable but very much in-flow: without `FmRowDisplacement`
       // here, this header stayed frozen at its original screen position
@@ -907,13 +918,13 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       );
     }
     if (row is _ItemRow) {
-      return _itemRow(row.item, drag, density, key: ValueKey<String>('item-${row.item.id}'));
+      return _itemRow(context, row.item, drag, density, key: ValueKey<String>('item-${row.item.id}'));
     }
     if (row is _CheckedHeaderRow) {
       return FmRowDisplacement(
         key: const ValueKey<String>('checked-header'),
         drag: drag,
-        child: _checkedSectionHeader(),
+        child: _checkedSectionHeader(context),
       );
     }
     if (row is _CheckedNoticeRow) {
@@ -932,7 +943,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       );
     }
     if (row is _CheckedItemRow) {
-      return _checkedItemRow(row.item, density, key: ValueKey<String>('checked-item-${row.item.id}'));
+      return _checkedItemRow(context, row.item, density, key: ValueKey<String>('checked-item-${row.item.id}'));
     }
     if (row is _EmptyNoticeRow) {
       return FmRowDisplacement(
@@ -953,7 +964,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _itemRow(ShoppingItem item, FmRowDrag drag, FmDensity density, {required Key key}) {
+  Widget _itemRow(BuildContext context, ShoppingItem item, FmRowDrag drag, FmDensity density, {required Key key}) {
     return Dismissible(
       key: key,
       background: _swipeBackground(alignEnd: false, color: context.fmColors.green, symbol: '✓'),
@@ -1000,7 +1011,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _checkedSectionHeader() {
+  Widget _checkedSectionHeader(BuildContext context) {
     return GestureDetector(
       onTap: () => setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
       child: Container(
@@ -1031,7 +1042,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// is retired in favor of the shared component) — `checked: true` hides
   /// the grip and disables dragging regardless of `trailing`/`drag`, so
   /// this row simply passes `FmRowDrag.disabled` and `trailing: none`.
-  Widget _checkedItemRow(ShoppingItem item, FmDensity density, {required Key key}) {
+  Widget _checkedItemRow(BuildContext context, ShoppingItem item, FmDensity density, {required Key key}) {
     return Dismissible(
       key: key,
       direction: DismissDirection.endToStart,
@@ -1052,14 +1063,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     );
   }
 
-  Widget _toastOrUndoBar() {
+  Widget _toastOrUndoBar(BuildContext context) {
     if (_pendingUndoItem != null) {
+      final Color onAccent = context.fmColors.textOnAccent;
       return GestureDetector(
         onTap: _undoDelete,
         behavior: HitTestBehavior.opaque,
         child: Container(
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          color: AppColors.primary,
+          color: context.fmColors.greenFill,
           child: Stack(
             children: <Widget>[
               Padding(
@@ -1069,12 +1081,12 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                     Expanded(
                       child: Text(
                         '"${_pendingUndoItem!.name}" removed',
-                        style: const TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold),
+                        style: TextStyle(color: onAccent, fontWeight: FontWeight.bold),
                       ),
                     ),
-                    const Text(
+                    Text(
                       'UNDO',
-                      style: TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                      style: TextStyle(color: onAccent, fontWeight: FontWeight.bold, letterSpacing: 0.5),
                     ),
                   ],
                 ),
@@ -1087,7 +1099,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                   height: 3,
                   child: Stack(
                     children: <Widget>[
-                      Container(color: AppColors.onAccentText.withValues(alpha: 0.18)),
+                      Container(color: onAccent.withValues(alpha: 0.18)),
                       AnimatedBuilder(
                         animation: _undoCountdownController,
                         builder: (BuildContext context, Widget? _) {
@@ -1095,7 +1107,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                             alignment: Alignment.centerLeft,
                             child: FractionallySizedBox(
                               widthFactor: (1 - _undoCountdownController.value).clamp(0, 1),
-                              child: Container(color: AppColors.onAccentText),
+                              child: Container(color: onAccent),
                             ),
                           );
                         },
@@ -1113,13 +1125,17 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return Container(
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        decoration: BoxDecoration(color: AppColors.surfaceCard, border: Border.all(color: AppColors.borderStrong)),
+        decoration:
+            BoxDecoration(color: context.fmColors.surfaceCard, border: Border.all(color: context.fmColors.border)),
         child: Row(
           children: <Widget>[
-            const Text('✦', style: TextStyle(color: AppColors.primary)),
+            Text('✦', style: TextStyle(color: context.fmColors.green)),
             const SizedBox(width: 10),
-            Expanded(child: Text(_toastMessage!, style: const TextStyle(color: AppColors.textPrimary))),
-            const Text('AI', style: TextStyle(fontFamily: monoFont, fontWeight: FontWeight.bold, color: AppColors.primary)),
+            Expanded(child: Text(_toastMessage!, style: TextStyle(color: context.fmColors.textPrimary))),
+            Text(
+              'AI',
+              style: TextStyle(fontFamily: monoFont, fontWeight: FontWeight.bold, color: context.fmColors.green),
+            ),
           ],
         ),
       );
