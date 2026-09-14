@@ -52,9 +52,12 @@ class FmChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: FmSpacing.chipPadX),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? colors.green : Colors.transparent,
+          // greenFill, not green: this fill carries `textOnAccent` (black)
+          // text on top and needs the lighter of the app's two greens to
+          // clear WCAG AA 4.5:1 — see FmColorScheme.greenFill's doc comment.
+          color: selected ? colors.greenFill : Colors.transparent,
           border: Border.all(
-            color: selected ? colors.green : colors.border,
+            color: selected ? colors.greenFill : colors.border,
           ),
           borderRadius: BorderRadius.circular(FmRadius.pill),
         ),

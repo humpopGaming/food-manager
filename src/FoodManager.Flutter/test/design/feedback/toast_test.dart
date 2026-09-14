@@ -184,10 +184,10 @@ void main() {
         // the matching `FmChip` fix). No more 3.0 floor: assert the real
         // bar now that it's actually met.
         final Color foreground = colors.textOnAccent;
-        final double ratio = _contrastRatio(foreground, colors.green);
+        final double ratio = _contrastRatio(foreground, colors.greenFill);
         expect(ratio, greaterThanOrEqualTo(4.5),
             reason:
-                'undo toast text/icon ($foreground) on colors.green (${colors.green}) '
+                'undo toast text/icon ($foreground) on colors.greenFill (${colors.greenFill}) '
                 'must clear WCAG AA small-text contrast in $themeName mode; ratio was $ratio');
       });
 
@@ -222,7 +222,7 @@ void main() {
           find.byKey(const Key('fm-toast')),
         );
         final BoxDecoration decoration = card.decoration! as BoxDecoration;
-        expect(decoration.color, colors.green);
+        expect(decoration.color, colors.greenFill);
 
         final Text textWidget = tester.widget<Text>(
           find.text('"Milk" removed'),

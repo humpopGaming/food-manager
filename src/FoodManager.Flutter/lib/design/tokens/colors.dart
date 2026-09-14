@@ -46,6 +46,7 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     required this.borderSubtle,
     required this.yellow,
     required this.green,
+    required this.greenFill,
     required this.greenMuted,
     required this.statusOnline,
     required this.red,
@@ -73,6 +74,10 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         borderSubtle = const Color(0xFF1A1F24),
         yellow = const Color(0xFFFCD535),
         green = const Color(0xFF1FD07A),
+        // Dark theme is dropped (2026-09-14 check-in — Stitch is
+        // light-only) and not being re-tuned; greenFill mirrors green
+        // unchanged here.
+        greenFill = const Color(0xFF1FD07A),
         greenMuted = const Color(0xFF1B3B2C),
         statusOnline = const Color(0xFF0ECB81),
         red = const Color(0xFFF6465D),
@@ -109,29 +114,24 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         border = const Color(0xFFD8DCE1),
         borderSubtle = const Color(0xFFE6E9EC),
         yellow = const Color(0xFFB8860A),
-        // App redesign (Stitch, spec 014): greenMuted updated to Stitch's
-        // Tertiary (#E8F5E9, was #CDEEDD, a derived wash) — no test
-        // depends on its exact contrast ratio.
-        //
-        // `green` itself is NOT changed here (still #12925A, the derived
-        // value) — flagged at the Shopping List check-in rather than
-        // guessed. This single token is read ~40 places across the design
-        // library in two conflicting roles: (a) a FILLED surface with
-        // black `textOnAccent` text on top (FmChip selected, FmToast undo
-        // bar) — needs a light/bright green, WCAG AA 4.5:1 with black text;
-        // (b) green text/icon content directly ON a light surface
-        // (FmToast's info icon, category header counts, etc.) — needs a
-        // dark enough green for its OWN 3:1+ legibility on white. Stitch's
-        // Primary (#3A7D44) satisfies role (b) but fails role (a) at
-        // 4.196:1 (test-verified); Secondary (#52B788) satisfies (a) but
-        // fails (b) at 2.47:1 (also test-verified) — neither single value
-        // covers both roles the way this token is currently used
-        // everywhere. Splitting `green` into two tokens would require
-        // auditing ~40 call sites across components well beyond this
-        // screen — out of scope for one unit. Needs an owner decision:
-        // split the token (bigger refactor) or accept a derived green
-        // again (as done here) rather than Stitch's literal value.
-        green = const Color(0xFF12925A),
+        // App redesign (Stitch, spec 014), resolved 2026-09-14 check-in:
+        // `green` was a single token doing two conflicting jobs — (a) a
+        // FILLED surface with black `textOnAccent` text on top (FmChip
+        // selected, FmToast undo bar), needing a light/bright green for
+        // WCAG AA 4.5:1 with black text; (b) green text/icon content
+        // directly ON a light surface (checkbox fill, checkmarks, borders,
+        // FmToast's info icon, etc.), needing a dark enough green for its
+        // OWN 3:1+ legibility on white. Stitch's Primary (#3A7D44) covers
+        // role (b) — used here for `green`, the identity color seen almost
+        // everywhere (checkbox, progress bar, chip border/checkmark icons,
+        // category header rule). Stitch's Secondary (#52B788) covers role
+        // (a) — split out as `greenFill`, used only where a filled
+        // surface carries black text on top (FmChip.dart, FmToast's undo
+        // fill) — see those files for the call sites.
+        // greenMuted = Stitch's Tertiary (#E8F5E9, was #CDEEDD, a derived
+        // wash).
+        green = const Color(0xFF3A7D44),
+        greenFill = const Color(0xFF52B788),
         greenMuted = const Color(0xFFE8F5E9),
         statusOnline = const Color(0xFF0B9D6B),
         red = const Color(0xFFD8293F),
@@ -176,6 +176,12 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
   // Brand + status
   final Color yellow;
   final Color green;
+
+  /// A filled surface carrying `textOnAccent` (black) text/icons on top —
+  /// e.g. `FmChip`'s selected fill, `FmToast`'s undo bar. Distinct from
+  /// [green] (see `.light()`'s doc comment): the two need different
+  /// brightness to each clear their own WCAG bar.
+  final Color greenFill;
   final Color greenMuted;
   final Color statusOnline;
   final Color red;
@@ -211,6 +217,7 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     Color? borderSubtle,
     Color? yellow,
     Color? green,
+    Color? greenFill,
     Color? greenMuted,
     Color? statusOnline,
     Color? red,
@@ -236,6 +243,7 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       borderSubtle: borderSubtle ?? this.borderSubtle,
       yellow: yellow ?? this.yellow,
       green: green ?? this.green,
+      greenFill: greenFill ?? this.greenFill,
       greenMuted: greenMuted ?? this.greenMuted,
       statusOnline: statusOnline ?? this.statusOnline,
       red: red ?? this.red,
@@ -266,6 +274,7 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       borderSubtle: Color.lerp(borderSubtle, other.borderSubtle, t)!,
       yellow: Color.lerp(yellow, other.yellow, t)!,
       green: Color.lerp(green, other.green, t)!,
+      greenFill: Color.lerp(greenFill, other.greenFill, t)!,
       greenMuted: Color.lerp(greenMuted, other.greenMuted, t)!,
       statusOnline: Color.lerp(statusOnline, other.statusOnline, t)!,
       red: Color.lerp(red, other.red, t)!,
