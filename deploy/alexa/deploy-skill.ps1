@@ -119,9 +119,31 @@ try {
     Replace('${PRIVACY_POLICY_URL}', $privacyPolicyUrl) | ConvertFrom-Json
   $loc = $skill.manifest.publishingInformation.locales.'en-GB'
   $loc.name = $displayName
-  # Icons are set via the store package, not update-skill-manifest - drop the file:// refs.
-  foreach ($k in 'smallIconUri', 'largeIconUri') {
-    if ($loc.PSObject.Properties[$k]) { $loc.PSObject.Properties.Remove($k) }
+  # Icons are uploaded once via the console (Distribution -> Skill Preview), not tracked in
+  # skill.json (only a local file:// ref, which update-skill-manifest can't resolve). A naive
+  # `update-skill-manifest` with no icon fields at all WIPES whatever was uploaded (confirmed
+  # 2026-09-14 - see specs/017-alexa-voice-path/diagnosis.md), because the call replaces the
+  # whole manifest rather than patching it. Preserve them by fetching the currently-live
+  # hosted icon URIs first and carrying them through, instead of blindly dropping the field.
+  if (-not $Create) {
+    $current = (Invoke-Native ask @('smapi', 'get-skill-manifest', '--skill-id', $SkillId, '--stage', 'development')).Output
+    if ($current) {
+      $currentLoc = ($current | ConvertFrom-Json).manifest.publishingInformation.locales.'en-GB'
+      foreach ($k in 'smallIconUri', 'largeIconUri') {
+        if ($currentLoc -and $currentLoc.PSObject.Properties[$k] -and $currentLoc.$k) {
+          $loc | Add-Member -NotePropertyName $k -NotePropertyValue $currentLoc.$k -Force
+        }
+        elseif ($loc.PSObject.Properties[$k]) {
+          $loc.PSObject.Properties.Remove($k)
+        }
+      }
+    }
+  }
+  else {
+    # First-ever create-skill-for-vendor call: nothing hosted yet to preserve.
+    foreach ($k in 'smallIconUri', 'largeIconUri') {
+      if ($loc.PSObject.Properties[$k]) { $loc.PSObject.Properties.Remove($k) }
+    }
   }
   # Drop empty example phrases (the export padded the array with "").
   if ($loc.PSObject.Properties['examplePhrases']) {

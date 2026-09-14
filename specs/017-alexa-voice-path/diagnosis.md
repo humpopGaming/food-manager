@@ -82,6 +82,22 @@ testing instructions) that only exists in the Alexa Developer Console UI, not in
 `skill-package/` — `ask smapi` has no equivalent commands for skill-preview icon uploads,
 so this remains a manual, one-time console step, documented here rather than scripted.
 
+**Second bug found and fixed the same day**: `update-skill-manifest` REPLACES the entire
+manifest rather than patching it. The script's original icon handling (unconditionally
+stripping `smallIconUri`/`largeIconUri` before every push, since skill.json only has local
+`file://` refs it can't resolve) turned out to silently **wipe the already-uploaded console
+icons on every redeploy** — confirmed by two consecutive prod redeploys both re-triggering
+"A Small/Large Skill Icon is missing" in Certification → Validation, immediately after the
+icons had just been re-uploaded and verified. `isExportCompliant` and `testingInstructions`
+had the identical problem (wiped by the very first redeploy after being set manually) and
+are now fixed by tracking them directly in `skill.json` (see commit history). Icons can't be
+fixed the same way (no hosted URL exists in source), so the script now fetches the
+currently-live manifest's icon URIs via `get-skill-manifest` before every push and carries
+them through instead of dropping them — a redeploy no longer undoes the one-time icon
+upload. The account-linking test Username/Password fields have the same "wiped every
+redeploy" problem but are deliberately left as a manual re-entry step (not put in git —
+would commit real credentials to source control).
+
 ## Remaining before Beta Test can start
 
 - Redeploy the skill with the code/interaction-model changes above
