@@ -16,11 +16,17 @@
   in-progress beta invite link (start a new Beta Test from the console if testers need to
   see this build - see diagnosis.md "Remaining before Beta Test can start").
 
-  This script also cannot set the one-time store-listing fields (skill icons, export
-  compliance certification, testing instructions) required for Beta Test eligibility -
-  ask smapi has no equivalent commands for those; they were set manually via the Alexa
-  Developer Console (Distribution tab) and are documented in diagnosis.md, not scripted
-  here.
+  IMPORTANT - update-skill-manifest REPLACES the whole manifest: any field set manually in
+  the console but absent from skill.json is silently wiped on the next deploy (confirmed
+  2026-09-14 - see diagnosis.md). isExportCompliant and a non-secret testingInstructions
+  note are now tracked in skill.json for exactly this reason and survive redeploys. Two
+  things still cannot be scripted and get wiped by every deploy, so must be re-entered
+  manually in the console (Distribution -> Privacy & Compliance) afterward:
+    - The account-linking test Username/Password fields - deliberately NOT put in
+      skill.json/git, since that would commit real credentials to source control.
+    - Skill icons (small/large) - ask smapi has no equivalent command for icon uploads;
+      set once via Distribution -> Skill Preview and (per testing so far) NOT wiped by a
+      manifest push, since icons are a separate asset store, not a manifest field.
 
   Secrets (ALEXA_OAUTH_CLIENT_ID / ALEXA_OAUTH_CLIENT_SECRET) are read from AWS Secrets
   Manager (secret-foodmgr-alexa-oauth-<env>) unless already set as environment variables -
