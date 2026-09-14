@@ -85,6 +85,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   List<Category> _categories = <Category>[];
   bool _isLoading = true;
   bool _checkedSectionExpanded = false;
+  // App redesign (Stitch, spec 014): category filter chips, new to this
+  // screen (see tasks.md gap analysis) — defaults to "All", matching the
+  // screen's previous (implicit, unfiltered) behaviour.
+  CategoryFilter _categoryFilter = const CategoryFilter.all();
   bool _isOwner = true;
   String _deviceId = '';
   // Bound to the single AlexaConnectionService notifier (spec 012, research.md §7) — this page
@@ -393,6 +397,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   List<MapEntry<Category, List<ShoppingItem>>> _groupedItems() {
     final List<MapEntry<Category, List<ShoppingItem>>> result = <MapEntry<Category, List<ShoppingItem>>>[];
     for (final Category category in _categories) {
+      if (!_categoryFilter.isAll && _categoryFilter.categoryId != category.id) {
+        continue;
+      }
       final List<ShoppingItem> items =
           _allItems.where((ShoppingItem i) => !i.isPurchased && i.categoryId == category.id).toList();
       if (items.isNotEmpty) {
@@ -400,6 +407,19 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       }
     }
     return result;
+  }
+
+  /// Active (unchecked) item count per category — for the filter chips'
+  /// counts, unaffected by [_categoryFilter] itself (a chip always shows
+  /// its own category's true count, not the filtered one).
+  Map<String, int> _activeCountsByCategory() {
+    final Map<String, int> counts = <String, int>{};
+    for (final ShoppingItem item in _allItems) {
+      if (!item.isPurchased) {
+        counts[item.categoryId] = (counts[item.categoryId] ?? 0) + 1;
+      }
+    }
+    return counts;
   }
 
   void _showToast(String message) {
@@ -722,6 +742,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         child: Column(
           children: <Widget>[
             _progressBar(),
+            if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
             Expanded(child: _body()),
             _toastOrUndoBar(),
             _addItemBar(),
@@ -745,6 +766,16 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           ),
         ],
       ),
+    );
+  }
+
+  Widget _categoryFilterChips() {
+    return FmCategoryFilterChips(
+      categories: _categories,
+      counts: _activeCountsByCategory(),
+      totalCount: _allItems.where((ShoppingItem i) => !i.isPurchased).length,
+      selected: _categoryFilter,
+      onSelect: (CategoryFilter filter) => setState(() => _categoryFilter = filter),
     );
   }
 
@@ -830,7 +861,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return FmRowDisplacement(
         key: ValueKey<String>('header-${row.category.id}'),
         drag: drag,
-        child: FmCategoryHeader(label: row.category.name),
+        child: FmCategoryHeader(
+          label: row.category.name,
+          icon: categoryIconFor(row.category.name),
+        ),
       );
     }
     if (row is _ItemRow) {

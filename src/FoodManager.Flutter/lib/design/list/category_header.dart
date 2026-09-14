@@ -43,13 +43,27 @@ import '../tokens/typography.dart';
 /// The shopping-list screen's category divider: an uppercase label (plus
 /// an optional active-item [count]) over a 3px green bottom rule, shown
 /// above each category's item group.
+///
+/// App redesign (Stitch, spec 014): Stitch's category headers carry a
+/// leading emoji per category (🥬 Produce, 🧀 Dairy, 🫙 Pantry, ...).
+/// [icon] is an optional leading glyph — callers resolve it (see
+/// `categoryIconFor` in this file) rather than this widget owning any
+/// category-name knowledge. There is no persisted, user-chosen icon on
+/// `Category` yet; that belongs to the (not-yet-redesigned) Customize
+/// Category Sheet screen, which Stitch's own AI-chat history shows the
+/// user already planning ("a design that shows 100 icons the user can
+/// choose"). This is a display-only, name-keyword-derived fallback so the
+/// Shopping List screen isn't blocked on that future screen's work.
 class FmCategoryHeader extends StatelessWidget {
-  const FmCategoryHeader({required this.label, this.count, super.key});
+  const FmCategoryHeader({required this.label, this.count, this.icon, super.key});
 
   final String label;
 
   /// Active (unchecked) item count for this category. Omitted when null.
   final int? count;
+
+  /// Leading emoji/glyph, e.g. from [categoryIconFor]. Omitted when null.
+  final String? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -75,11 +89,22 @@ class FmCategoryHeader extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Flexible(
-              child: Text(
-                label.toUpperCase(),
-                style: FmTypography.categoryHeader.copyWith(color: colors.textHi),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Text(icon!, style: const TextStyle(fontSize: 14)),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label.toUpperCase(),
+                      style: FmTypography.categoryHeader.copyWith(color: colors.textHi),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ),
             if (count != null) ...[
@@ -95,4 +120,43 @@ class FmCategoryHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Name-keyword → emoji fallback for [FmCategoryHeader.icon] and
+/// `FmCategoryFilterChips`, until a real per-category icon exists (see this
+/// file's header comment). Matches on substrings so e.g. "Fresh Produce &
+/// Herbs" and "Produce" both resolve; first match wins; unmatched
+/// categories fall back to a generic cart glyph rather than nothing, so
+/// every header/chip has a consistent leading icon.
+String categoryIconFor(String categoryName) {
+  final String n = categoryName.toLowerCase();
+  const List<(String, String)> rules = [
+    ('produce', '🥬'),
+    ('fruit', '🥬'),
+    ('veg', '🥬'),
+    ('dairy', '🧀'),
+    ('bakery', '🧀'),
+    ('deli', '🧀'),
+    ('pantry', '🫙'),
+    ('essential', '🫙'),
+    ('meat', '🥩'),
+    ('seafood', '🐟'),
+    ('fish', '🐟'),
+    ('frozen', '🧊'),
+    ('beverage', '🥤'),
+    ('drink', '🥤'),
+    ('snack', '🍿'),
+    ('household', '🧽'),
+    ('cleaning', '🧽'),
+    ('baby', '🍼'),
+    ('pet', '🐾'),
+    ('health', '💊'),
+    ('beauty', '💄'),
+  ];
+  for (final (String keyword, String icon) in rules) {
+    if (n.contains(keyword)) {
+      return icon;
+    }
+  }
+  return '🛒';
 }

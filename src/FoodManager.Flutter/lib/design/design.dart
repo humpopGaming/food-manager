@@ -28,6 +28,8 @@ export 'lists/add_category_bar.dart';
 export 'lists/add_item_bar.dart';
 export 'lists/add_list_bar.dart';
 export 'lists/all_done_notice.dart';
+export 'lists/category_filter.dart';
+export 'lists/category_filter_chips.dart';
 export 'lists/checked_items_section.dart';
 export 'lists/collaborators_sheet.dart';
 export 'lists/edit_category_sheet.dart';
