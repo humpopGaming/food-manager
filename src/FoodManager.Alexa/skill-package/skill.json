@@ -45,7 +45,8 @@
       },
       "isAvailableWorldwide": true,
       "category": "SHOPPING",
-      "distributionCountries": []
+      "distributionCountries": [],
+      "testingInstructions": "Beta Test only, no human certification reviewer. Account linking uses Google Sign-In OAuth (see accountLinking.json). Sign in with your own Google account during account linking; no fixed test account is required. No 2FA on the test path."
     },
     "apis": {
       "custom": {
@@ -72,7 +73,6 @@
         "isAmazonAssociatesOnAlexaEnabled": false
       },
       "usesPersonalInfo": true
-    },
-    "testingInstructions": "Beta Test only, no human certification reviewer. Account linking uses Google Sign-In OAuth (see accountLinking.json). Sign in with your own Google account during account linking; no fixed test account is required. No 2FA on the test path."
+    }
   }
 }
