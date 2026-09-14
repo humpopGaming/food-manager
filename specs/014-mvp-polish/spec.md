@@ -19,9 +19,22 @@ separates it from a product a stranger will trust is craft: response timing, fee
 recoverability, consistent spacing and colour, honest empty states, and the operational
 plumbing (crash reports, a feedback channel) that makes a test cohort useful.
 
-This feature is **perceived-quality and craft only**. Explicit non-goals:
+This feature was originally **perceived-quality and craft only**, scoped against the old
+design source of truth (`DESIGN.md`, itself derived from the Claude Design prototype
+`766524e8`). That framing is now superseded (2026-09-14): a full visual + functional
+redesign against a new set of Google Stitch designs has been folded into this spec (see
+"App Redesign (Stitch)" below), and `DESIGN.md`/`766524e8` are historical. The original
+P1–P3 craft items below remain a valid backlog in their own right, independent of the
+redesign, but any of their acceptance criteria that reference the old prototype/DESIGN.md
+are superseded by whatever the Stitch design specifies for that screen once it is
+redesigned.
 
-- No new user-facing capability.
+Explicit non-goals — **for the P1–P3 craft backlog specifically** (the redesign below has
+its own, separate scope):
+
+- No new user-facing capability, beyond what a redesigned unit's gap analysis requires (see
+  below) — that exception applies only to units going through the redesign process, not to
+  the craft backlog items.
 - No change to any model in `lib/models` or `FoodManager.Shared`.
 - No change to `FoodManager.Api`, infra, or the sync/voice contracts.
 - No new heavy dependency beyond the two named below (`url_launcher`,
@@ -30,6 +43,127 @@ This feature is **perceived-quality and craft only**. Explicit non-goals:
 The priority-ordered checklist is [polish-backlog.md](polish-backlog.md). This document is
 the requirements contract: each polish item is a **User Story** below, tagged **P1/P2/P3**,
 independently testable and independently shippable.
+
+## App Redesign (Stitch)
+
+**Added**: 2026-09-14, via a grilling session establishing process before any design work
+started. **Revised**: 2026-09-14, same day, after a live browser session against the real
+Stitch project confirmed what's actually extractable and the user chose to hand Claude more
+control. **Status**: process agreed; screens have been *looked at* (verifying extraction
+fidelity) but no screen has actually been redesigned yet. This section is the handoff for
+whichever session picks up the actual redesign work.
+
+**What**: the whole app gets a new look and feel from designs the user built in Google
+Stitch (project "FreshList Shopping App", `stitch.withgoogle.com/projects/5506409629029201803`),
+matched 1:1 per screen, sheet, and popup. `DESIGN.md` is superseded as of this spec; Stitch
+is the new design source of truth. The existing `lib/design/` component library is being
+rebuilt — the old one "never did what was wanted" — using the same in-repo location (see
+`docs/adr/0004-redesign-component-library-stays-in-repo.md`: kept in-repo rather than
+extracted to a cross-project package, deliberately, since a prior extraction attempt didn't
+pay off).
+
+**Verified Stitch extraction capability** (2026-09-14, via a logged-in browser session —
+see terminology note below on how to reconnect):
+- The Stitch canvas is real DOM inside an iframe, not a flat image — colors, font family
+  names, screen pixel dimensions, and icon names are all readable directly from the page,
+  not just visually inspectable. Confirmed values already read from the "Botanical Market &
+  Pantry" token board: Primary `#3A7D44`, Secondary `#52B788`, Tertiary `#E8F5E9`, Neutral
+  `#1E293B`; a single type family, **Plus Jakarta Sans**, for headline/body/label (this
+  replaces `DESIGN.md`'s Bricolage Grotesque + Hanken Grotesk pairing).
+- The project's screens seen so far: Botanical Market & Pantry (token board), Share List
+  Sheet, Delete List Confirmation, Shopping List (incl. a "Context Menu Open" state),
+  Manage Categories, Customize Category Sheet, Settings, My Lists (All Lists Directory),
+  Edit List Sheet, and a Prototype entry point. More may exist off-canvas.
+- Stitch keeps its own AI-chat revision history per project, which is also readable —
+  it already contains real design decisions the user made *before* this spec existed (e.g.
+  on the Delete List Confirmation sheet: keep the crimson "Yes, Delete List" / neutral pill
+  "Keep List (Cancel)" button treatment, match the Share List Sheet's scrim/overlay
+  standard, remove the confirmation checkbox). Read this history for a screen before
+  redesigning it — it's a source of prior intent, not just the static frame.
+- **Export panel** (select a screen on canvas → Export): real formats are offered — AI
+  Studio, Figma, **MCP**, Netlify, Lovable, Bolt, **.zip**, **Code to Clipboard**, Project
+  Brief. `.zip` and Code to Clipboard produce real HTML/CSS/image files per screen with no
+  MCP dependency — prefer these for extraction; verification can compare actual computed
+  styles, not just pixels.
+- **Confirmed limitation**: selecting all screens at once (Ctrl+A) disables the MCP export
+  option — MCP export only works with a single screen (or a small subset) selected, not the
+  whole project at once. So MCP is not a viable path to an upfront bulk token pass; use
+  `.zip`/Code to Clipboard per screen (or a manual multi-screen export pass) for that
+  instead, reserving MCP (when connected) for pulling one screen's live design during that
+  screen's own unit of work.
+- Never trigger an actual export/build action (e.g. "Build with AI Studio") without the
+  user's go-ahead — it sends the user's project data to a third-party Google service under
+  their account.
+
+**Terminology**:
+- **Unit** — one screen, one sheet, or one popup. Still the smallest thing that gets its
+  own gap analysis and its own entry in `tasks.md`, but see the control model below for how
+  units are now grouped for review.
+- **Gap analysis** — for a unit, before implementation: identify (a) design elements the
+  app doesn't yet have, and (b) functionality gaps needed to support the new design.
+  Written inline in `tasks.md` directly above that unit's implementation tasks.
+- **Library promotion** — moving a component built and approved inline inside a page's unit
+  into the shared `lib/design/` location, once confirmed reusable.
+
+**Control model** (revised 2026-09-14 — supersedes the original one-unit-at-a-time,
+ask-before-proceeding model): the user has handed Claude control of the redesign process.
+Claude drives it end-to-end and checks in for direction only at the points below or when
+genuinely blocked — not before every individual decision.
+- A screen and all of its own sheets/popups are now built together as one reviewed
+  increment (previously each was a separate sign-off gate). `tasks.md` still lists them as
+  separate units for tracking, but they ship and get reviewed as a group.
+- **Check-in cadence: after each full screen** (plus its sheets). Claude presents a
+  side-by-side comparison (Stitch screenshot vs. the app on `FoodManager_API35`) and waits
+  for the user to confirm they're happy before starting the next screen.
+- **Fidelity rule (revised)**: where Stitch can't be matched 1:1 on real Android (dynamic
+  text length, OS font scaling, back-gesture behaviour, keyboard insets, etc.), Claude uses
+  its own judgement by default (documented Android/Material adaptation practice) rather
+  than stopping immediately. Genuinely ambiguous or high-impact calls are still flagged —
+  batched into that screen's check-in, not as a mid-build interruption.
+- Ordering, exact component boundaries, and gap-analysis content are all Claude's call;
+  outstanding open questions get raised at the next check-in rather than blocking progress.
+
+**Process per screen** (a screen + its own sheets/popups, per the control model above):
+1. Pull the screen's Stitch design: prefer `.zip`/Code to Clipboard export (real HTML/CSS,
+   no MCP dependency) or live MCP for a single screen; read that screen's Stitch AI-chat
+   history too, for prior decisions already made about it.
+2. Write the gap analysis inline in `tasks.md` for each unit (the screen and each of its
+   sheets/popups) it touches.
+3. Branch off the long-lived `app-redesign` feature branch.
+4. Build it in-app, bundling any new functionality the gap analysis found into the same
+   branch — a reviewed screen must be fully functional, never a visual-only shell.
+5. Verify: screenshot Stitch's own preview and screenshot the running app on
+   `FoodManager_API35`, compare directly (supplementing, not replacing, the existing
+   CLAUDE.md Definition-of-Done emulator/integration-test rules).
+6. Once approved and confirmed reusable, promote components into `lib/design/`. Old
+   components with zero remaining callers are deleted immediately; components still used
+   by not-yet-redesigned screens are marked `@Deprecated` (noting the replacement) until
+   their last caller converts, then deleted in a final cleanup pass. The app must never be
+   left non-buildable mid-transition.
+7. Check in with the user (see cadence above) with the comparison and any batched open
+   questions; on approval, merge the sub-branch back into `app-redesign` and move to the
+   next screen, starting with the most foundational (e.g. Shopping List — it already
+   exercises list rows, category headers, add bar, and sheets) so the earliest promoted
+   components are the highest-leverage ones.
+8. Once every screen and the library are done, merge `app-redesign` into `main`.
+
+**Branching**: `main` → long-lived `app-redesign` feature branch → one short-lived
+sub-branch per screen (covering that screen and its own sheets), merged back into
+`app-redesign` after each check-in, repeated until the whole app + library are redesigned,
+then `app-redesign` merges to `main`. This spec (`014-mvp-polish`) covers both the craft
+backlog and this redesign; `tasks.md` carries one task-group per unit alongside the P1–P3
+craft tasks.
+
+**Deliverable — a learning skill**: after the *first* screen ships (not before — no real
+experience to encode yet), author a personal/global (not repo-scoped) Claude Code skill for
+converting a Google Stitch design into working app functionality, asking clarifying
+questions per project. Update it after every subsequent screen with process refinements and
+the user's specific design likes/dislikes — a running taste profile, not just a mechanical
+process doc.
+
+**Not yet done**: no screen has actually been redesigned — the browser session on
+2026-09-14 was purely to verify extraction fidelity (see above). Actual implementation
+starts with the Shopping List screen.
 
 ## Clarifications
 
@@ -297,8 +431,9 @@ colour app-wide.
    danger token, in both light and dark themes.
 3. **Given** a disabled primary action, **When** rendered, **Then** it uses the defined
    disabled-accent token, not opacity-hacked accent.
-4. **Given** the design source of truth (Claude Design project `766524e8`), **When**
-   accent usage is compared, **Then** it matches the prototype.
+4. **Given** the current design source of truth for that screen (the Stitch design once
+   the screen is redesigned; `DESIGN.md`/prototype `766524e8` before that, now historical),
+   **When** accent usage is compared, **Then** it matches.
 
 ---
 
@@ -684,9 +819,10 @@ None. This feature introduces no new entity and modifies no existing model. All 
 
 ## Out of Scope
 
-- Any new feature, screen, or capability.
+- For the P1–P3 craft backlog: any new feature, screen, or capability beyond what a
+  redesigned unit's own gap analysis calls for (that exception belongs to the redesign
+  process, not the craft backlog).
 - Model/entity changes, server changes, infra changes, sync/voice contract changes.
-- Redesign beyond enforcing the existing design source of truth (project `766524e8`).
 - iOS.
 - Localisation / i18n (tracked separately; large text scale IS in scope, translated
   strings are not).
@@ -701,7 +837,8 @@ None. This feature introduces no new entity and modifies no existing model. All 
   their stories against Constitution Principle V; `plan.md` confirms or substitutes.
 - `google-services.json` is maintainer-supplied and absent from CI/debug — all Firebase
   init stays guarded.
-- The design source of truth is Claude Design project `766524e8` (`Food Manager.dc.html`).
+- The design source of truth is the Google Stitch designs (per-screen, 1:1), superseding
+  `DESIGN.md` and the earlier Claude Design prototype `766524e8`, both now historical.
 - Emulator `FoodManager_API35` is the target for the `integration_test/` gates referenced
   in each story; per CLAUDE.md definition-of-done, P1-3/P1-4 and any story touching the
   categorisation pipeline require those suites run on-emulator before the work is
