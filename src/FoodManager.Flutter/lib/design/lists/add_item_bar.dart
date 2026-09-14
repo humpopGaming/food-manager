@@ -32,6 +32,20 @@
 // - Submit-button shape: `addBtnStyle`'s `borderRadius:'10px'` — the
 //   pre-migration page used a fully round pill
 //   (`BorderRadius.circular(9999)`), corrected here to match.
+//
+// App redesign (Stitch, spec 014 round 2, T-SL-15): restyled to Stitch's
+// rounded-pill look — no prototype/DESIGN.md source (DESIGN.md's own
+// "Shapes" section explicitly unifies the add-item field and submit button
+// at one `md` (12px) radius, "corrects the old pill-shaped submit button" —
+// the *opposite* of this task's literal ask; this Stitch-sourced track
+// overrides that, same precedent as `list_row.dart`'s `cardStyle`). The
+// name/qty fields use a large-but-not-fully-round 20px radius rather than a
+// true stadium/pill (radius = height/2 = 26) — a true pill would curve the
+// box's own top-left corner enough to clip the floating "Name"/"Quantity"
+// label sitting at `left:12,top:8`, well inside a 26px corner radius. The
+// submit button (a plain centered glyph, no label to clip) is a true
+// circle instead.
+
 // - The quantity field's `opacity: s.newItem.trim() ? 1 : 0.5` (enabled
 //   only once a name is typed) is ported as `enabled` on both the field
 //   and its stepper buttons, with 0.5 opacity applied via `Opacity`
@@ -58,6 +72,10 @@ class FmAddItemBar extends StatefulWidget {
   @override
   State<FmAddItemBar> createState() => _FmAddItemBarState();
 }
+
+/// See this file's header: pronounced rounding without a true stadium/pill
+/// (which would clip the fields' floating labels).
+const double _fieldRadius = 20;
 
 class _FmAddItemBarState extends State<FmAddItemBar> {
   final TextEditingController _nameController = TextEditingController();
@@ -147,7 +165,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.border,
-        borderRadius: BorderRadius.circular(FmSpacing.addBarFieldRadius),
+        borderRadius: BorderRadius.circular(_fieldRadius),
       ),
       child: Stack(
         children: [
@@ -199,7 +217,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: colors.border,
-            borderRadius: BorderRadius.circular(FmSpacing.addBarFieldRadius),
+            borderRadius: BorderRadius.circular(_fieldRadius),
           ),
           child: Stack(
             children: [
@@ -307,7 +325,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: canSubmit ? colors.green : colors.border,
-          borderRadius: BorderRadius.circular(FmSpacing.addItemBarButtonRadius),
+          borderRadius: BorderRadius.circular(FmRadius.pill),
         ),
         child: CustomPaint(
           size: const Size(24, 24),
