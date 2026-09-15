@@ -86,6 +86,9 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     required this.secondaryFixed,
     required this.onSecondaryFixed,
     required this.surfaceContainerHigh,
+    required this.tertiaryFixed,
+    required this.onTertiaryFixed,
+    required this.surfaceContainerHighest,
   });
 
   /// Dark theme — ported 1:1 from `tokens/colors.css` (ground truth).
@@ -156,7 +159,13 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         primaryFixedDim = const Color(0xFF1B3B2C),
         secondaryFixed = const Color(0xFF1B3B2C),
         onSecondaryFixed = const Color(0xFF1FD07A),
-        surfaceContainerHigh = const Color(0xFF1E2329);
+        surfaceContainerHigh = const Color(0xFF1E2329),
+        // STITCH-HANDOVER.md §9/§10 (Manage Categories): dark mode is
+        // dropped (see `green`'s comment above) — unmaintained passthrough
+        // values, not a real dark redesign.
+        tertiaryFixed = const Color(0xFF1E2329),
+        onTertiaryFixed = const Color(0xFFEAECEF),
+        surfaceContainerHighest = const Color(0xFF1E2329);
 
   /// Light theme — derived (no prototype source). Surfaces invert
   /// luminance (near-white canvas, white card lifted a step above it,
@@ -262,6 +271,15 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         secondaryFixed = const Color(0xFF92F7C3),
         onSecondaryFixed = const Color(0xFF002113),
         surfaceContainerHigh = const Color(0xFFDEE8FF),
+        // STITCH-HANDOVER.md §9/§10 (Manage Categories): real Stitch M3
+        // tokens, source-verified via `manage-categories.html`'s own
+        // `tailwind-config` dump. `tertiaryFixed` tints one of the
+        // reorderable category rows' icon badges (rotating decorative
+        // colors, no per-category persisted color in the data model);
+        // `surfaceContainerHighest` is the "Aisle Sequence" count pill.
+        tertiaryFixed = const Color(0xFFD9E6DA),
+        onTertiaryFixed = const Color(0xFF131E17),
+        surfaceContainerHighest = const Color(0xFFD8E3FB),
         // Unlike checkGlyph (tuned for icon-scale content on a brand-color
         // fill, which only needs 3:1 non-text contrast and legitimately
         // flips white in light theme), small TEXT set directly on `green`
@@ -354,6 +372,11 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
   final Color onSecondaryFixed;
   final Color surfaceContainerHigh;
 
+  // Manage Categories (STITCH-HANDOVER.md §9/§10) additions.
+  final Color tertiaryFixed;
+  final Color onTertiaryFixed;
+  final Color surfaceContainerHighest;
+
   @override
   FmColorScheme copyWith({
     Color? canvas,
@@ -404,6 +427,9 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     Color? secondaryFixed,
     Color? onSecondaryFixed,
     Color? surfaceContainerHigh,
+    Color? tertiaryFixed,
+    Color? onTertiaryFixed,
+    Color? surfaceContainerHighest,
   }) {
     return FmColorScheme(
       canvas: canvas ?? this.canvas,
@@ -455,6 +481,9 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       secondaryFixed: secondaryFixed ?? this.secondaryFixed,
       onSecondaryFixed: onSecondaryFixed ?? this.onSecondaryFixed,
       surfaceContainerHigh: surfaceContainerHigh ?? this.surfaceContainerHigh,
+      tertiaryFixed: tertiaryFixed ?? this.tertiaryFixed,
+      onTertiaryFixed: onTertiaryFixed ?? this.onTertiaryFixed,
+      surfaceContainerHighest: surfaceContainerHighest ?? this.surfaceContainerHighest,
     );
   }
 
@@ -520,6 +549,10 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
           Color.lerp(onSecondaryFixed, other.onSecondaryFixed, t)!,
       surfaceContainerHigh:
           Color.lerp(surfaceContainerHigh, other.surfaceContainerHigh, t)!,
+      tertiaryFixed: Color.lerp(tertiaryFixed, other.tertiaryFixed, t)!,
+      onTertiaryFixed: Color.lerp(onTertiaryFixed, other.onTertiaryFixed, t)!,
+      surfaceContainerHighest:
+          Color.lerp(surfaceContainerHighest, other.surfaceContainerHighest, t)!,
     );
   }
 }

@@ -75,14 +75,18 @@
 //   line `ItemRow.jsx` would render.
 //
 // App redesign (Stitch, spec 014 round 2) addition:
-// - `cardStyle` is an opt-in flag (default false), not a blanket restyle —
-//   `CategoryManagementPage` (spec 010) also renders `FmListRow` and isn't
-//   redesigned yet, so it keeps the original flat, left-accent-stripe,
-//   bottom-divider look. Only `ShoppingListPage` passes `cardStyle: true`,
-//   getting Stitch's rounded, bordered, shadowed, gapped card look instead
-//   (see `tokens/shape.dart`'s `FmRadius.card`/`FmShadow.card` for the
-//   values and their own note on why this deviates from `DESIGN.md`'s
-//   flat, shadow-less item-row spec for this Stitch-sourced track).
+// - `cardStyle` is an opt-in flag (default false), not a blanket restyle.
+//   Only `ShoppingListPage` passes `cardStyle: true`, getting Stitch's
+//   rounded, bordered, shadowed, gapped card look instead (see
+//   `tokens/shape.dart`'s `FmRadius.card`/`FmShadow.card` for the values
+//   and their own note on why this deviates from `DESIGN.md`'s flat,
+//   shadow-less item-row spec for this Stitch-sourced track).
+//   `CategoryManagementPage` (spec 010) no longer composes `FmListRow` at
+//   all as of STITCH-HANDOVER.md §9/§10 — it was rebuilt against
+//   `manage-categories.html` with its own bespoke row (icon badge + item
+//   count + drag grip), since Stitch's category row shape doesn't fit this
+//   component's checkbox-centric contract. It still reuses this file's
+//   `FmRowDragGrip`/`FmRowLockedBadge`.
 //
 // Spec 010 (unify-list-row-component) additions:
 // - `FmListRow` (renamed here from `FmItemRow`) deliberately merges the

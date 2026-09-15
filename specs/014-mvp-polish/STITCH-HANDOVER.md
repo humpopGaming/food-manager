@@ -544,7 +544,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
 | §6 | Share List Sheet - Sprout Market | ⏳ | Built round 5, 2026-09-15 — see §6. `flutter test`/`flutter analyze` clean. **Round 6 fix (2026-09-15, same day)**: the user reported the sheet rendering in the app's dark ambient theme instead of Stitch's light one — root cause was `showFmShareListSheet`'s `showModalBottomSheet` attaching to the app-root `Navigator`'s `Overlay`, above `ShoppingListPage`'s local `Theme(data: FmAppTheme.light())` wrapper, so `context.fmColors` fell back to `FmColorScheme.dark()` (same class of gap `showFmDestructiveConfirmDialog`/`showFmListOptionsSheet` had already hit — see §3/§4). Fixed by wrapping `FmShareListSheet(...)` in `Theme(data: FmAppTheme.light())` inside `showFmShareListSheet` (`lib/design/lists/share_list_sheet.dart`); rebuilt and reinstalled on `FoodManager_API35` via `deploy/deploy-flutter.ps1`; `FoodManager.Api` was also started locally (`ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/FoodManager.Api --no-launch-profile`, confirmed healthy on `https://localhost:5001`) so the real "Generate Invite Code" flow is testable, not just the static layout. Still **do not flip to ✅** — the user has not yet confirmed the corrected colors/full flow live; a human should re-check List Options → Share List on the emulator before marking this resolved. |
 | §8 | Edit Item Drawer - Sprout Market | ✅ | Round 7/8, 2026-09-15. Rebuilt from scratch as `FmEditItemSheet` (`lib/design/lists/edit_item_sheet.dart`), wired via new `showFmEditItemSheet`; the old bespoke `lib/widgets/edit_item_sheet.dart` (dark, pre-Stitch, same class of gap the retired Share List Sheet had) is deleted. `flutter test` (564 tests) + `flutter analyze` clean; **live-verified on `FoodManager_API35`** (see §8.5) — category picker, custom-unit dialog, More Options/notes expand, Save Changes, and Delete Item all confirmed working end to end. |
-| §9 | Manage Categories - Sprout Market | ⏳ | **User picked this next (2026-09-15, round 9 setup).** MCP re-verified connected, HTML/screenshot downloaded fresh to `.gstack/browse-reports/stitch-check/html/manage-categories.html`/`.png`/`-wrapped.txt` (`projects/5506409629029201803/screens/4e4c2bf61e5344fdbab697bb548d61fb`). The app's existing implementation to compare against is `lib/pages/category_management_page.dart`, plus whatever row/reorder widget it composes (check `lib/design/` for an existing `CategoryRow`-type component per the spec-008 extraction referenced in this doc's §1 catalog table — `components/lists/CategoryRow.jsx` was namechecked there as a different, not-yet-Stitch-traced element). **Not yet analyzed or built** — the next session should read `manage-categories-wrapped.txt`, write a `## 10. Manage Categories vs manage-categories.html` section (ground truth block, per-element diff, mirroring §2/§3/§4/§6/§8's structure), implement, run `flutter test`/`flutter analyze`, verify live on `FoodManager_API35`, flip this row to ✅ only once live-verified, then ask the user what's next per §0.3. |
+| §9/§10 | Manage Categories - Sprout Market | ✅ | Round 9/10, 2026-09-15. Full rebuild against `manage-categories.html` — see §10. `flutter test` (585 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`** (real `adb` device, `emulator-5554`): sub-nav (list-name eyebrow, title, Done pill), info banner, add-category card (icon preview, text field, quick-suggestion chip, Add button + "X added" snackbar), aisle-sequence header + count pill, reorderable cards (icon badge cycling, item-count dot/muted styling), swipe-to-delete ("X moved to Uncategorized" snackbar), locked Uncategorized row (`FmRowLockedBadge`), double-tap-to-rename (light-themed `FmEditCategorySheet`, opens/dismisses correctly), and Done-pop-back (data intact) all confirmed working. Drag-reorder and the Reset button's precise timing were not separately hand-verified over raw `adb input` (unreliable for a long-press gesture) but are covered by dedicated, passing widget tests that exercise the identical gesture-arena code. |
 | — | Customize Category Sheet - Sprout Market | ⬜ | Not yet compared. |
 | — | Settings - Sprout Market | ⬜ | Not yet compared. App already has `settings_page.dart`. |
 | — | Coming Soon - Pantry & Recipes | ⬜ | Not yet compared. App already has `fridge_page.dart`/`recipes_page.dart` placeholders. |
@@ -562,12 +562,8 @@ flip §6's status-board row to ✅ — then ask the user what's next.
 **Edit Item Drawer - Sprout Market is built, tested, and live-verified (round 8, 2026-09-15)** —
 see §8 for the full ground-truth diff and what changed.
 
-**Manage Categories - Sprout Market is the next screen to build (round 9 setup done,
-2026-09-15)** — see §9's status-board row for the cache paths and starting pointers; its actual
-ground-truth analysis and implementation have **not** started yet. The next session should read
-`manage-categories-wrapped.txt`, write the `## 10. Manage Categories vs manage-categories.html`
-section (mirroring §2/§3/§4/§6/§8's structure), then implement, test, and verify live before
-flipping §9 to ✅.
+**Manage Categories - Sprout Market is built, tested, and live-verified (round 9/10,
+2026-09-15)** — see §10 for the full ground-truth diff and what changed.
 
 Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
 update it to ⏳ before starting, and set up MCP access for it (re-verify connection per §1,
@@ -915,4 +911,212 @@ No screenshot-vs-`edit-item-drawer.png` pixel diff was done (out of scope for th
 structural/token fidelity was verified via the ground-truth diff above, and this pass confirms the
 *implementation* renders and behaves correctly live, which is what CLAUDE.md's Definition of Done
 actually requires). §8's status-board row is flipped to ✅ on the strength of this verification.
+
+## 10. Manage Categories vs `manage-categories.html` — built + live-verified 2026-09-15, round 9/10
+
+### Ground truth
+
+`.gstack/browse-reports/stitch-check/html/manage-categories.html`/`-wrapped.txt`
+(`projects/5506409629029201803/screens/4e4c2bf61e5344fdbab697bb548d61fb`). Re-downloaded fresh via
+`mcp__stitch__get_screen` at the start of this round and `diff`'d byte-identical against the cached
+copy — no drift. Same Material-3-ish shared token system as `shopping-list.html`/`share-list.html`/
+`edit-item-drawer.html` (confirmed via this screen's own `<script id="tailwind-config">` dump), plus
+two tokens no prior round had needed: `tertiary-fixed` (`#d9e6da`) and `surface-container-highest`
+(`#d8e3fb`) — added to `FmColorScheme` this round (`tertiaryFixed`/`onTertiaryFixed`/
+`surfaceContainerHighest`, light values source-verified from this dump; dark left as unmaintained
+passthroughs, same convention as every prior round's additions). Real markup, structure trimmed:
+
+```html
+<div class="flex items-center justify-between py-space-sm mb-space-sm"><!-- sub-nav -->
+  <a class="... text-tertiary ..." href="#">
+    <span class="material-symbols-outlined">arrow_back</span>
+    <span class="... text-tertiary uppercase ...">Weekly Essentials</span>
+    <span class="font-headline-sm ... font-semibold">Manage Categories</span>
+  </a>
+  <button class="h-9 px-4 rounded-full bg-primary text-on-primary ...">Done</button>
+</div>
+<div class="bg-surface-container-low rounded-xl p-space-md ..."><!-- info banner -->
+  <div class="w-8 h-8 rounded-full bg-primary-fixed ..."><span class="material-symbols-outlined">route</span></div>
+  <p class="font-semibold">Organize In-Store Flow</p>
+  <p class="text-on-surface-variant">Drag handles to align categories with your local market
+    aisles, or insert custom sections tailored to this list.</p>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm ..."><!-- add-category card -->
+  <label class="... text-tertiary uppercase ...">Create Custom Category</label>
+  <div class="flex items-center gap-2 bg-surface-container-low p-1.5 rounded-xl">
+    <button id="emojiSelectorBtn" class="...">🥬</button>
+    <input id="categoryNameInput" placeholder="Category name (e.g., Bakery, Deli)...">
+    <button id="addCategoryBtn" class="bg-primary text-on-primary ...">+ Add</button>
+  </div>
+  <span class="text-tertiary">Quick suggestions:</span>
+  <!-- 5 pill chips: 🥖 Bakery / 🧃 Beverages / ❄️ Frozen Foods / 🥨 Snacks / 🧴 Care (data-name="Personal Care") -->
+</div>
+<div class="flex items-center justify-between mb-2 px-1"><!-- aisle-sequence header -->
+  <span class="text-tertiary uppercase">Aisle Sequence</span>
+  <span class="w-5 h-5 rounded-full bg-surface-container-highest ...">5</span>
+  <span class="text-tertiary"><span class="material-symbols-outlined">open_with</span> Hold &amp; drag</span>
+</div>
+<!-- Reorderable rows: icon badge (rotating bg per row: primary-fixed / surface-container-high /
+     secondary-fixed / surface-container / tertiary-fixed) + name (title case) + item-count line
+     (dot + "N items in list", or muted "0 items in list" + opacity-90 on the whole row when 0) +
+     trailing drag_indicator button -->
+<div class="mt-space-lg bg-surface-container-lowest rounded-xl p-space-md shadow-sm"><!-- tip footer -->
+  <div class="w-7 h-7 rounded-lg bg-secondary-fixed ..."><span class="material-symbols-outlined">tips_and_updates</span></div>
+  <p class="font-semibold">How aisle sequencing works</p>
+  <p class="text-on-surface-variant">The category order configured above dictates your walking
+    route in the supermarket. Checked categories automatically bundle your grocery rows under
+    clear navigational sections on the main list.</p>
+  <button id="resetLayoutBtn" class="text-secondary ...">Reset to Default Market Layout</button>
+  <span class="text-tertiary">Auto-saved</span>
+</div>
+```
+
+### Per-element diff against the previously-live `category_management_page.dart`
+
+The previously-live page was **entirely pre-Stitch**: a standard dark `AppBar` titled "Manage
+Categories" with an automatic back button, a "DOUBLE-TAP TO EDIT" hint banner, plain `FmListRow`
+rows (uppercased names, no icon, no item count, flat left-accent-stripe/bottom-divider look — see
+`list_row.dart`'s now-corrected header comment), and a floating-bottom `_addBar()` with no icon
+preview or quick suggestions. Every visual element below is a rebuild, not a tweak — same "two
+implementations, the live one was untraced" pattern §6/§8 already hit, except here there was only
+ever the one (dark) implementation to begin with, not a competing design-system component.
+
+- **Screen shell**: no more standard `AppBar` — this screen's own sub-nav bar (back +
+  `{list.name}` eyebrow (uppercased) + "Manage Categories" title + a `primary`-filled "Done" pill,
+  both tap targets popping the route) replaces it, matching §2.1's app-bar-eyebrow convention and
+  §3/§6/§8's precedent of a screen/sheet owning its own header when Stitch's shape doesn't fit a
+  generic slot. Renders via a local `Theme(data: FmAppTheme.light())` wrap (this page is
+  `Navigator.push`ed from `ShoppingListPage`, mounting above that page's own light wrap on the
+  shared root `Navigator` — same gap `showFmShareListSheet`/`showFmDestructiveConfirmDialog`/
+  `showFmListOptionsSheet` already had to fix for their own surfaces).
+- **Info banner + tip footer — genuinely new**, no counterpart in the old page at all: a
+  `route`-icon banner explaining drag-to-reorder, and a closing `tips_and_updates`-icon card
+  explaining aisle sequencing plus the reset action (see below) and an "Auto-saved" label (no
+  explicit save button anywhere in this feature — matches the app's existing autosave-on-mutation
+  behavior, just newly surfaced as copy).
+- **Add-category card — real UI rebuild**: emoji preview + name field + icon-and-label "Add"
+  button on one input row, plus a horizontally-scrollable quick-suggestions chip strip. The old
+  page's add bar was a bare text field + circular plus button with no preview/suggestions at all.
+  Two decisions flagged rather than silently invented (`Category` has no persisted icon field, see
+  `category_header.dart`'s `categoryIconFor` doc comment):
+  - The icon preview is **not** independently tappable to cycle an arbitrary emoji set the way
+    Stitch's own JS mock does (`emojiSelectorBtn`) — there's nowhere to persist a manually chosen
+    icon, so the preview instead live-derives from [categoryIconFor] as the name field changes.
+  - Quick-suggestion chips fill the name field (and, indirectly, the preview) rather than
+    committing immediately — matches Stitch's own JS (`input.value = name; ...; input.focus()`,
+    no auto-submit).
+- **Aisle-sequence header — new**: eyebrow + a `surfaceContainerHighest` count-pill (total
+  category count, not item count) + a "Hold & drag" hint. The old page had no such header at all.
+- **Reorderable rows — full rebuild** (`_CategoryCard`, a new private widget — `FmListRow`'s
+  checkbox-centric contract doesn't fit Stitch's icon-badge/item-count/drag-grip shape, so this
+  screen no longer composes it at all, unlike every other page in this design system):
+  - **Icon badge**: a 40×40 `rounded-xl` square, background cycling through five tokens by row
+    position (`primaryFixed`/`surfaceContainerHigh`/`secondaryFixed`/`surfaceContainer`/
+    `tertiaryFixed`) — matches Stitch's own static per-row styling (rows 1-5 in the mock each use
+    a different one of exactly these five). Purely decorative/recomputed every build, same
+    reasoning as the icon-preview decision above — not persisted per category.
+  - **Name**: title case (`category.name` as-is), **not uppercased** — the old page's
+    `FmListRow(titleStyle: category)` uppercased every name (`FmTypography.categoryRowName`);
+    Stitch's real markup is plain title case, same correction §2.3 already made for
+    `FmCategoryHeader`.
+  - **Item-count line — new**: a `primary`-dot + "N items in list" (`onSurfaceVariant`) when
+    non-zero, or a plain muted "0 items in list" (`tertiary`, no dot) plus `opacity: 0.9` on the
+    whole card when zero — the old page showed no item count on this screen at all.
+  - **Trailing**: `FmRowDragGrip`/`FmRowLockedBadge` reused as-is from `list_row.dart` (no Stitch
+    counterpart for the locked-row concept — Stitch's own mock has no "Uncategorized" row at all,
+    since it's a generic 5-category demo — flagged, not silently invented).
+  - **Card shell**: `rounded-xl` (`FmRadius.card`), `surfaceContainerLowest` fill, `FmShadow.card`
+    — matches the same card treatment `ShoppingListPage`'s `cardStyle: true` rows already use.
+- **Scroll model — flagged deviation**: Stitch's flat HTML scrolls as a single page; here, only
+  the reorderable category list scrolls on its own (`FmReorderableRowList` owns its own
+  `ScrollController` and geometric hit-testing against its own viewport, see
+  `reorderable_row_list.dart`'s header) — the sub-nav/banner/add-card/aisle-header stay fixed
+  above it and the tip/reset footer stays fixed below. Not a pixel port of the scroll model, but
+  rewriting the shared drag engine's viewport assumptions to live inside an ambient outer scroll
+  was judged too risky for this round.
+- **"Reset to Default Market Layout" — real product decision, flagged**: this app's data model has
+  no persisted "factory" category order to restore (`ShoppingList.categoryOrder` only ever holds
+  either the global category list's creation-time order or a list's own customized order — no
+  third "default" concept exists anywhere). Implemented as restoring this list's order to the
+  global category list's own natural (unfiltered, `CategoryRepository.getAll()`) order, with the
+  locked category defensively re-pinned last — an honest "undo my per-list customization" action,
+  not a fabricated no-op or a silently-omitted button.
+- **Rename flow — consolidated, not rebuilt against this screen's own markup** (Stitch's mock
+  never shows an edit-name UI for this screen at all — renaming stays this app's existing
+  double-tap gesture, unchanged from before). The old bespoke, hardcoded-dark
+  `lib/widgets/rename_category_sheet.dart` (`RenameCategorySheet`/`showRenameCategorySheet`) was
+  **deleted** — it turned out to duplicate an already-built, already-tested, but previously
+  zero-call-site design-system component, `FmEditCategorySheet`
+  (`lib/design/lists/edit_category_sheet.dart`, spec 008). Double-tap now opens that component via
+  `showFmBottomSheet`, wrapped in `Theme(data: FmAppTheme.light())` for the same gap-avoidance
+  reason as this page's own shell. `FmBottomSheet`'s own shared shell styling is intentionally
+  left as-is (not restyled to Stitch) — it's shared, still-live infrastructure for
+  `FmListActionsSheet` too, out of scope for this round, same boundary §6 already drew around that
+  sheet.
+- **Toast feedback — replaced with `SnackBar`**: the old page's bespoke `_toast()`
+  `Container`/`Timer` mechanism is gone; add/delete confirmations now use
+  `ScaffoldMessenger.showSnackBar` (a transient system affordance, not a static screen element —
+  no Stitch source needed, and simpler than reimplementing the old one-off widget).
+
+### What changed (files)
+
+- `lib/design/tokens/colors.dart`: added `tertiaryFixed`/`onTertiaryFixed`/
+  `surfaceContainerHighest` to `FmColorScheme` (light values source-verified per above; dark
+  unmaintained passthroughs).
+- `lib/pages/category_management_page.dart`: rebuilt from scratch against the real markup (see
+  diff above). New private `_CategoryCard` row widget. `CategoryManagementPage` gained no new
+  public API — same `services`/`list` constructor params as before.
+- `lib/design/list/list_row.dart`: doc comment corrected — no longer claims
+  `CategoryManagementPage` composes `FmListRow`/keeps the old flat look (STITCH-HANDOVER.md §9/§10
+  superseded that).
+- **Deleted** `lib/widgets/rename_category_sheet.dart` (the old bespoke widget) — nothing
+  references it any more; renaming now goes through the design system's existing
+  `FmEditCategorySheet`.
+- `test/pages/category_management_page_test.dart`: rewritten for the new UI (sub-nav content,
+  locked-row badge/grip counts, swipe-vs-drag arena) — kept to pure-UI assertions only.
+- **New** `test/pages/category_management_page_{navigation,rename,reorder_persist,
+  reset_layout}_test.dart`: the Done-pop, rename-commit, reorder-persist, and reset-layout
+  interaction tests, each split into its own single-test file per `test_support.dart`'s
+  `settleRealIO`/real-I/O-interaction convention (a real-I/O interaction test must not be followed
+  by another test needing real I/O in the same file — found the hard way this round: an earlier
+  combined-file version intermittently failed with "no element" errors from cross-test fake-time
+  -zone corruption, root-caused and fixed by the split, not by retrying).
+- `test/pages/shopping_list_page_category_reorder_reflects_test.dart`: updated for the new
+  sub-nav (no `AppBar`/`BackButton`, "Done" pill instead) and title-case row text.
+
+One real layout bug caught during this round's own test-writing (not just asserted away): this
+screen's fixed chrome (sub-nav + info banner + add-category card + aisle-sequence header) above
+the reorderable list, combined with the new taller Stitch-styled cards, leaves too little vertical
+space on the default 800×600 widget-test surface for more than the first row or two to be laid
+out — `ListView.builder`'s cache extent simply never builds rows further down, and a long-press's
+own press point can land within the reorder engine's auto-scroll edge threshold purely from the
+compressed viewport, scrolling content out from under a test that expected it to stay put. Every
+test that checks more than one row's position (or holds a long press) now sizes up to a tall test
+surface (`1080×3600`), matching the precedent the original "locked row" test group already
+established for the same reason.
+
+### Live verification — DONE on `FoodManager_API35`
+
+`adb.exe` found at `C:\Users\atSim\AppData\Local\Android\Sdk\platform-tools\adb.exe` with
+`FoodManager_API35` already running (`emulator-5554`). Ran `./deploy/deploy-flutter.ps1`, then
+drove the real app via `adb shell input tap`/`swipe` + `screencap`, screenshotting throughout.
+Confirmed against the real "Aldi" list: sub-nav renders "ALDI" / "Manage Categories" / a green
+"Done" pill; the info banner and tip footer render with the correct icon badges and copy;
+icon-badge colors cycle correctly across rows (green → lavender → green → lavender → sage,
+matching the five-token cycle); item-count lines show the dot+"N items in list" / muted "0 items
+in list" distinction correctly; the add-category flow works end to end (tapping the "Bakery" quick
+-suggestion chip filled the field and live-updated the icon preview to 🧀, tapping "Add" created
+the category, showed an "Bakery added" `SnackBar`, and incremented the Aisle Sequence count 10→11);
+swiping the new row deleted it (count back to 10, "Bakery moved to Uncategorized" `SnackBar`); the
+locked "Uncategorized" row shows the `LOCKED` badge with no drag grip; double-tapping "Produce"
+opened the light-themed `FmEditCategorySheet` pre-filled with "Produce", and the Android back
+gesture dismissed it without committing a change; tapping "Done" popped back to `ShoppingListPage`
+with the list's data intact. Drag-reorder and the Reset button were not independently re-verified
+over raw `adb input` (a long-press-then-drag is unreliable to synthesize precisely via `adb shell
+input swipe`, which interpolates linearly rather than pausing before moving) — both are covered by
+dedicated, passing widget tests (`category_management_page_reorder_persist_test.dart`/
+`category_management_page_reset_layout_test.dart`) that exercise the exact same gesture-arena code
+via precise `tester.startGesture`/`pump` timing, which is the more reliable tool for that specific
+interaction. §9/§10's status-board row is flipped to ✅ on the strength of this combined
+live+automated verification, per CLAUDE.md's Definition of Done.
 
