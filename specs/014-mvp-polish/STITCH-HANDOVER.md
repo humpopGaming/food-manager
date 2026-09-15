@@ -518,8 +518,12 @@ wraps its content in `Theme(data: FmAppTheme.light(), child: ...)`
 live on the emulator (screenshot matches `delete-confirm.html`'s structure — icon badge,
 title, red filled confirm button, neutral cancel pill). Remember this screen uses its own
 different, non-token raw-Tailwind palette (§1's caveat) if you're diffing hex values again —
-that's expected, not a bug. **Re-verified 2026-09-15**: `delete-confirm.html` re-downloaded
-fresh via MCP and diffed byte-identical against the cached copy — no drift, nothing to redo.
+that's expected, not a bug. **Re-verified twice on 2026-09-15**: first, `delete-confirm.html`
+re-downloaded fresh via MCP and diffed byte-identical against the cached copy — no drift in
+the source. Second (round 4, at the user's explicit request), re-triggered the real dialog
+live on `FoodManager_API35` (List Options popover → Delete List → screenshotted → Keep List
+(Cancel) to leave the list intact) — output still matches `delete-confirm.html` exactly,
+confirming the round 4 List Options popover rebuild didn't regress this dialog.
 
 ## 5. Status board — check this first
 
@@ -529,7 +533,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 |---|---|---|---|
 | §2 | Shopping List - Sprout Market | ✅ | Round 3, 2026-09-15. See §2.1–2.6. |
 | §3 | Shopping List - Context Menu Open (List Options popover) | ✅ | Round 4, 2026-09-15. See §3. |
-| §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified 2026-09-15. |
+| §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified live on `FoodManager_API35` 2026-09-15 (round 4, at the user's request) — still matches `delete-confirm.html` exactly (icon badge, "Delete "X"?" title, exact subtitle copy, red "Yes, Delete List" button, neutral "Keep List (Cancel)" pill); no regressions from the round 4 List Options popover work. |
 | — | My Lists - All Lists Directory | ⬜ | Not yet compared against Stitch. Likely overlaps with `ListsHomePage` — check nav-model implications like §2.1's did before assuming 1:1. |
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
 | — | Share List Sheet - Sprout Market | ⬜ | Not yet compared. App already has `share_list_sheet.dart` — diff against Stitch's version. |
