@@ -1,22 +1,15 @@
-# Handover: Shopping List redesign does not match Google Stitch
+# Handover: Google Stitch redesign — permanent status document
 
-**Written for:** the next agent/session picking up `app-redesign-shopping-list-visuals`
-(or a follow-up branch) to bring the Shopping List screen — and specifically now the **List
-Options / "Context Menu Open" screen** — in line with the actual Stitch mockup.
+**This is the living, permanent handover for the Stitch-fidelity redesign work on
+`app-redesign-shopping-list-visuals` (or a follow-up branch).** It is meant to be the *only*
+document a brand-new session needs — point a fresh agent at this file and it should have
+everything required to verify MCP access, pick up (or continue) a screen, and know what's
+already done vs. still open. Keep it current: whenever a screen's work finishes or the user
+names a new screen to tackle, update this file in the same session (see **§0 Process
+contract** below) rather than leaving it stale for the next reader.
 
-**Status as of 2026-09-15 (round 3, see `tasks.md`'s "Round 3" section for the full log):**
-round 2 (T-SL-12–T-SL-19) was built from a compressed screenshot and had real mismatches;
-round 3 fixed most of §2 below (colors, category header, item row/checkbox/qty, the add-item
-dock rebuild, chip shadows, the nav-model rework, and — most relevantly to this doc's
-remaining focus — **the sheet/dialog dark-theming gap (old §3/§4's "renders dark"
-finding)**. That fix landed and was verified live on the emulator: `FmListOptionsSheet` and
-`FmDestructiveConfirmDialog` now both render in the page's own light theme. **What round 3
-did NOT catch — because the fix only addressed color, not layout — is documented fresh below
-in §3: the List Options sheet is structurally the wrong kind of surface.** That's this doc's
-main remaining job.
-
-**Do not re-litigate the DESIGN.md-vs-Stitch decision.** Round 2 already checked in with the
-user twice on "Stitch vs `DESIGN.md`" conflicts (row shadows, add-bar radius) and the user
+**Do not re-litigate the DESIGN.md-vs-Stitch decision.** Early rounds already checked in with
+the user twice on "Stitch vs `DESIGN.md`" conflicts (row shadows, add-bar radius) and the user
 said follow Stitch both times — see `tasks.md`'s T-SL-14/T-SL-15 entries. Treat that as
 settled; this doc is about Stitch-fidelity, not re-opening the DESIGN.md question.
 
@@ -25,6 +18,32 @@ resolved: the app bar title is the static string "My Lists" (no back arrow), and
 `ShoppingListPage` is now `RootShellPage`'s tab-0 content — the "My Lists" bottom-nav tab (or
 Android back) returns to Lists Home. This is implemented and tested
 (`root_shell_page_navigate_test.dart`). Don't reopen it.
+
+## 0. Process contract — read this first, every session
+
+1. **On pickup**: read this whole file, then jump straight to **§5 Status board** to see what's
+   done, what's in progress, and what's not started. If the user named a specific screen when
+   they invoked you, find it in §5's table and read that screen's section. If they didn't name
+   one and nothing is marked "in progress", **ask them which screen to work on next** (use
+   §5's table of not-yet-started screens as the menu) before writing any code.
+2. **Before writing code for a screen**: re-verify the `stitch` MCP connection (§1) and
+   re-download that screen's HTML fresh (`mcp__stitch__get_screen` → `curl` the
+   `htmlCode.downloadUrl`) — diff it against any cached copy in
+   `.gstack/browse-reports/stitch-check/html/`. Screens can change; don't trust a stale cache
+   or a prior session's summary of the markup without re-checking.
+3. **When a screen's work is verified done** (tests pass, verified live on
+   `FoodManager_API35` per the repo's Definition of Done): update this file — mark the screen
+   RESOLVED in §5's table with the date and a one-paragraph summary of what changed, fold any
+   now-irrelevant "recommend doing X" language into a past-tense "did X" note, and **then ask
+   the user which screen to work on next**. When they answer, update §5's status board to mark
+   that screen "in progress" and set up MCP access for it (re-verify connection, re-download
+   its HTML into the cache directory) so the *next* session (or your own continuation) can
+   start immediately without re-discovering anything. Do this update-the-doc step even if the
+   same session immediately continues into the next screen — the file must reflect current
+   reality at all times, not just at hand-off.
+4. **Never mark a screen RESOLVED without live emulator verification** — see the repo's
+   `CLAUDE.md` Definition of Done. A code change that merely "should match" the HTML is not
+   done until it's been screenshotted/observed running on `FoodManager_API35`.
 
 ## 1. How to access the real Stitch source (MCP)
 
@@ -65,25 +84,40 @@ Then:
    a screenshot. The HTML is a single very long line — `fold -w 200 screen.html >
    screen-wrapped.txt` before grepping/reading it.
 
-The three screens this doc is about (all in project `5506409629029201803`):
+**Full screen catalog** (`mcp__stitch__list_screens`, re-enumerated 2026-09-15 — see §5 for
+which of these are in scope / done / not started). Project `5506409629029201803`, all mobile
+(390-780px wide) unless noted. Non-UI entries (app-icon generation prompts, the 100-icon
+reference sheets, the food-illustration reference sheet, desktop-duplicate screens) are
+omitted here — they're art-generation prompts/reference sheets, not app screens to redesign
+against:
 
 | Title | Screen resource name |
 |---|---|
 | Shopping List - Sprout Market | `projects/5506409629029201803/screens/1a4df6c900bc4bd1ad83c2d8e004182d` |
 | Shopping List - Context Menu Open | `projects/5506409629029201803/screens/947067c7acd14f96999a5224735184f9` |
 | Delete List Confirmation - Sprout Market | `projects/5506409629029201803/screens/bec6b4165da8479080f172a6274a8ee2` |
+| My Lists - All Lists Directory | `projects/5506409629029201803/screens/eaac8d08f8934973a924d2ce04a8b7ad` |
+| Edit List Sheet - Sprout Market | `projects/5506409629029201803/screens/5205327a343943c2a9318c91f4d41268` |
+| Share List Sheet - Sprout Market | `projects/5506409629029201803/screens/6eda1b2883dc4dbcbaa0f1c870c48b06` |
+| Manage Categories - Sprout Market | `projects/5506409629029201803/screens/4e4c2bf61e5344fdbab697bb548d61fb` |
+| Customize Category Sheet - Sprout Market | `projects/5506409629029201803/screens/51e3b17aa09f4abe9ea3a0ada75ae1ec` |
+| Settings - Sprout Market | `projects/5506409629029201803/screens/d78111fbc5874f6c8d9066d3d2cc3ce9` |
+| Coming Soon - Pantry & Recipes | `projects/5506409629029201803/screens/8672e23503b141f5844b9d4f80a23555` |
+| Sprout Shopping Logo (48px asset, SVG) | `projects/5506409629029201803/screens/c2599b67fa9f4514b959f2c433e3d9cb` |
+| Sprout Market Shopping & Grocery App (unclear scope — check before use) | `projects/5506409629029201803/screens/03bb631af7b446958532a9834a40a3cb` |
 
-Downloaded copies of their HTML + screenshots are already saved in this repo (gitignored
-working-tree scratch, not committed) at
+Downloaded copies of the three original screens' HTML + screenshots are already saved in this
+repo (gitignored working-tree scratch, not committed) at
 `.gstack/browse-reports/stitch-check/html/{shopping-list,context-menu,delete-confirm}.html`
-and matching `.png` screenshots, plus `*-wrapped.txt` fold'd copies — re-download if they're
-gone, but they're a good starting point.
+and matching `.png` screenshots, plus `*-wrapped.txt` fold'd copies. Re-download any screen
+(including ones not yet cached) with the same pattern: `mcp__stitch__get_screen` → `curl -sL
+"<htmlCode.downloadUrl>" -o html/<slug>.html`.
 
-**Re-verified 2026-09-15**: re-fetched `context-menu.html` via `mcp__stitch__get_screen` and
-`diff`'d it byte-for-byte against the cached copy — **identical, unchanged**. The MCP
-connection and this screen's resource name are both confirmed live and stable; no need to
-re-add the server or hunt for a new resource id next session, just re-download if the local
-scratch files are gone (they're gitignored, so a fresh clone/worktree won't have them).
+**Re-verified 2026-09-15**: re-fetched both `context-menu.html` and `delete-confirm.html` via
+`mcp__stitch__get_screen` and `diff`'d each byte-for-byte against its cached copy — **both
+identical, unchanged**. The MCP connection is confirmed live and stable; no need to re-add the
+server next session, just re-download if the local scratch files are gone (they're gitignored,
+so a fresh clone/worktree won't have them).
 
 **Important caveat found while doing this**: Stitch's own screens are **not internally
 consistent**. `shopping-list.html` and `context-menu.html` share one Material-3-ish Tailwind
@@ -361,12 +395,27 @@ the same concepts), but **labels should be "My Lists" and "Pantry & Fridge"**, n
 "Fridge" — easy fix, and ties back into §2.1's open question about whether "My Lists" is
 this app's real per-list screen title too.
 
-## 3. List Options sheet vs `context-menu.html` — **the remaining focus, read closely**
+## 3. List Options sheet vs `context-menu.html` — **RESOLVED 2026-09-15, round 4**
 
 Round 3 fixed the light-theming gap (icon badges + rows now render correctly, verified live)
 but implemented the icon badges with a **single uniform tint for every non-destructive row**
 and, more importantly, **got the sheet's own surface type wrong**. Re-reading
-`context-menu.html`'s literal markup (not just the screenshot) on 2026-09-15 found this.
+`context-menu.html`'s literal markup (not just the screenshot) on 2026-09-15 found this; round
+4 (same day) fixed it. **Implemented and verified live on `FoodManager_API35`**:
+`lib/design/lists/list_options_sheet.dart` was rebuilt around a custom `Overlay`/
+`OverlayEntry` popover (`_FmListOptionsPopover`/`_FmListOptionsCard`) anchored to the "⋮"
+button's own `RenderBox` via a `GlobalKey` (`ShoppingListPage._listOptionsButtonKey`), with a
+light dismiss-on-tap scrim and a 150ms fade+scale-from-95% entrance — replacing
+`showFmBottomSheet` entirely for this one sheet. `FmListOptionRow` gained a `tint`
+(`FmListOptionTint.primary/secondary/tertiary`, destructive rows always use the error tint)
+and an optional `trailingIcon` field, wired per-row in `shopping_list_page.dart`'s
+`_openListOptions()`/`_alexaOptionRow()` per §3.2's table below. `FmColorScheme` gained
+`tertiary`/`onTertiary`/`tertiaryContainer`/`onTertiaryContainer` tokens (§3.2's hex values).
+The header's item-count is now a `secondaryContainer`-family pill per §3.3. Screenshots
+confirmed the popover renders top-right anchored with the light scrim, and that tap-outside
+dismissal and the pop-then-act row-tap pattern (verified via a real "Manage Categories"
+navigation) both still work correctly. The sections below are kept as the detailed spec this
+was built against — useful if the popover ever needs to be revisited, not a to-do list anymore.
 
 ### 3.1 It's a top-anchored dropdown popover, NOT a bottom sheet — the big one
 
@@ -393,24 +442,16 @@ anchored dropdown/popover menu, not a `showModalBottomSheet`.** Confirmed visual
 floating near the top-right of the screen, well short of full width, with the rest of the
 shopping list still visible and only lightly dimmed behind it.
 
-`FmListOptionsSheet` currently renders via `showFmBottomSheet` (`bottom_sheet_shell.dart`) —
-a full-width bottom-anchored modal that slides up from the screen's bottom edge. Verified
-live on the emulator: our implementation is a bottom sheet; Stitch's is a top-right popover.
-**This is a structural/positioning rebuild, not a color or icon fix** — recommend either:
-- A custom `OverlayEntry`/`CompositedTransformFollower` anchored to the "⋮" button's
-  `RenderBox` (via a `GlobalKey`/`CompositedTransformTarget` on the `IconButton` in
-  `shopping_list_page.dart`'s `AppBar.actions`), sized to a fixed width (~288px, matching
-  `w-72`) and positioned top-right below the app bar; or
-- Flutter's built-in `showMenu`/`PopupMenuButton` machinery as a starting skeleton, if its
-  positioning/animation can be made to carry the richer icon+title+description row content
-  (a plain `PopupMenuItem` may need a custom `child` per item rather than the built-in
-  text-only layout).
+`FmListOptionsSheet` previously rendered via `showFmBottomSheet` (`bottom_sheet_shell.dart`) —
+a full-width bottom-anchored modal that slides up from the screen's bottom edge, vs. Stitch's
+top-right popover. **Fixed**: rebuilt as a custom `OverlayEntry` anchored to the "⋮" button's
+`RenderBox` (via a `GlobalKey` on the `IconButton` in `shopping_list_page.dart`'s
+`AppBar.actions`), sized to a fixed 288px width (matching `w-72`) and positioned top-right
+below the app bar — the first of §3.1's two suggested approaches. The row content itself (icon
+badge + title + description, badge, chevron) was reused close to as-is from the prior
+`FmListOptionsSheet`/`_row` — this was a **container** rebuild, not a row-content rebuild.
 
-Either way, the row content itself (icon badge + title + description, badge, chevron) can be
-reused close to as-is from the current `FmListOptionsSheet`/`_row` — this is about the
-**container** the rows live in, not the rows.
-
-### 3.2 Per-row icon tint and trailing glyph vary — currently uniform
+### 3.2 Per-row icon tint and trailing glyph vary — fixed, was uniform
 
 Real markup, one row per line (title → icon badge bg / icon color / material icon name →
 trailing glyph):
@@ -423,33 +464,26 @@ trailing glyph):
 | Settings | `surface-container` | **`tertiary`** | `settings` | `chevron_right` |
 | Delete List (destructive) | `error-container/50` | `error` | `delete_outline` | *(none)* |
 
-Current `list_options_sheet.dart`'s `_row()` uses a single `badgeIconColor`/`badgeBg` computed
-from just `row.destructive` (primary-tinted for every non-destructive row, error-tinted for
-the destructive one) — doesn't vary per row. Two concrete gaps to fix alongside the
-popover rebuild:
-- **Connect Alexa's icon should be `graphic_eq`, not `mic_none`** (see
-  `shopping_list_page.dart`'s `_alexaOptionRow()`, all four `FmListOptionRow(icon:
-  Icons.mic_none, ...)` call sites) — Flutter's `Icons.graphic_eq` is the direct equivalent.
-  Its trailing glyph is `link` (Flutter `Icons.link`), not the default chevron.
-- **There is no `tertiary`/`onTertiary`-ish token in `FmColorScheme` yet.** The real hex
-  values are already visible in this same file's own `<script id="tailwind-config">` dump
-  (`"tertiary": "#4e5a51"`, `"tertiary-container": "#667269"`, `"on-tertiary": "#ffffff"`,
-  `"on-tertiary-container": "#eaf7eb"`) — add them the same way round 3 added
-  `primary`/`secondaryContainer`/etc. to `colors.dart`, then use `tertiary` for the Settings
-  row's icon color specifically (its badge background stays `surfaceContainer`, only the
-  icon tints differently).
-- The "VOICE" trailing badge (next to "Connect Alexa") should use `secondaryContainer`/
-  `onSecondaryContainer` (already-added tokens), not `greenMuted`/`green` as currently coded.
-- **Implementation note**: `FmListOptionRow`/`_row()` currently hardcode the trailing glyph
-  to `Icons.chevron_right` for every non-destructive row (`if (!row.destructive) Icon(Icons
-  .chevron_right, ...)` in `list_options_sheet.dart`) and derive the badge tint from just
-  `row.destructive`. Both need to become per-row data: add an optional `trailingIcon`
-  (default `Icons.chevron_right`) and a `badgeIconColor`/`badgeBg` pair (or a small enum like
-  `FmListOptionTint { primary, secondary, tertiary, error }` that `_row()` maps to colors) to
-  `FmListOptionRow`, then set them per the §3.2 table at each call site in
-  `shopping_list_page.dart`'s `_openListOptions()`/`_alexaOptionRow()`.
+Previously, `list_options_sheet.dart`'s `_row()` used a single `badgeIconColor`/`badgeBg`
+computed from just `row.destructive` (primary-tinted for every non-destructive row,
+error-tinted for the destructive one) — didn't vary per row. Fixed:
+- **Connect Alexa's icon is now `graphic_eq`, not `mic_none`** (see
+  `shopping_list_page.dart`'s `_alexaOptionRow()`, all four `FmListOptionRow` call sites) —
+  Flutter's `Icons.graphic_eq`. Its trailing glyph is `link` (Flutter `Icons.link`), not the
+  default chevron.
+- **Added `tertiary`/`onTertiary`/`tertiaryContainer`/`onTertiaryContainer` to
+  `FmColorScheme`** (`colors.dart`) using the real hex values from this file's own
+  `<script id="tailwind-config">` dump (`"tertiary": "#4e5a51"`, `"tertiary-container":
+  "#667269"`, `"on-tertiary": "#ffffff"`, `"on-tertiary-container": "#eaf7eb"`) — `tertiary`
+  is used for the Settings row's icon color (its badge background stays `surfaceContainer`).
+- The "VOICE" trailing badge (next to "Connect Alexa") now uses `secondaryContainer`/
+  `onSecondaryContainer`, not `greenMuted`/`green`.
+- `FmListOptionRow` gained a `tint` field (`FmListOptionTint` enum: `primary`/`secondary`/
+  `tertiary` — destructive rows always resolve to the error tint regardless of `tint`) and an
+  optional `trailingIcon` (defaults to `Icons.chevron_right`), both set per the table above at
+  each call site in `shopping_list_page.dart`'s `_openListOptions()`/`_alexaOptionRow()`.
 
-### 3.3 Header row: item count is a pill, not plain text
+### 3.3 Header row: item count is a pill, not plain text — fixed
 
 Real markup:
 ```html
@@ -459,12 +493,11 @@ Real markup:
     font-label-sm text-[11px] font-semibold">11 items</span>
 </div>
 ```
-Current code renders `'$itemCount ${itemCount == 1 ? 'item' : 'items'}'` as plain
-`TextStyle(fontSize: 13, color: colors.textFaint)` — needs the same pill treatment as the
-category header's count (§2.3): `secondaryContainer` at ~70% opacity background,
-`onSecondaryContainer` text, rounded-full. Also: the "LIST OPTIONS" eyebrow's color should be
-`onSurfaceVariant`, not `textMuted` (a small but real token mismatch — `textMuted` doesn't
-exist in Stitch's palette for this role).
+Previously rendered as plain `'$itemCount ${itemCount == 1 ? 'item' : 'items'}'` text
+(`TextStyle(fontSize: 13, color: colors.textFaint)`). Fixed: now the same pill treatment as
+the category header's count (§2.3) — `secondaryContainer` at ~70% opacity background,
+`onSecondaryContainer` text, rounded-full. The "LIST OPTIONS" eyebrow's color was also fixed
+to `onSurfaceVariant` (was `textMuted`, which doesn't exist in Stitch's palette for this role).
 
 ### 3.4 What's already right, keep as-is
 
@@ -485,26 +518,32 @@ wraps its content in `Theme(data: FmAppTheme.light(), child: ...)`
 live on the emulator (screenshot matches `delete-confirm.html`'s structure — icon badge,
 title, red filled confirm button, neutral cancel pill). Remember this screen uses its own
 different, non-token raw-Tailwind palette (§1's caveat) if you're diffing hex values again —
-that's expected, not a bug.
+that's expected, not a bug. **Re-verified 2026-09-15**: `delete-confirm.html` re-downloaded
+fresh via MCP and diffed byte-identical against the cached copy — no drift, nothing to redo.
 
-## 5. Suggested priority order for the next agent
+## 5. Status board — check this first
 
-Sections 2.1–2.6 and §4 above are done — don't reopen them. **§3 (the List Options / Context
-Menu sheet) is what's left**, in this order:
+Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 
-1. **Rebuild the sheet's container as a top-anchored popover** (§3.1) — this is the biggest
-   and most structurally important piece. Nothing else in §3 matters visually until the
-   sheet is the right *kind* of surface (small anchored card near the "⋮" button, not a
-   full-width bottom sheet).
-2. **Add the `tertiary`/`onTertiary`/`tertiary-container`/`on-tertiary-container` tokens** to
-   `FmColorScheme` (exact hex values are in §3.2) — needed for the Settings row's icon tint.
-3. **Vary each row's icon badge tint per §3.2's table** instead of the current uniform
-   primary/error split — includes swapping Connect Alexa's icon from `Icons.mic_none` to
-   `Icons.graphic_eq`, giving it a `link` trailing glyph instead of the default chevron, and
-   moving its "VOICE" badge from `greenMuted`/`green` to `secondaryContainer`/
-   `onSecondaryContainer`.
-4. **Header row**: make the item-count a `secondaryContainer`-family pill (§3.3), fix the
-   eyebrow color to `onSurfaceVariant`.
-5. Re-verify on `FoodManager_API35` against `context-menu.png`/`context-menu.html` (both
-   already cached in `.gstack/browse-reports/stitch-check/`, re-download only if missing —
-   confirmed unchanged as of 2026-09-15).
+| # | Screen | Status | Notes |
+|---|---|---|---|
+| §2 | Shopping List - Sprout Market | ✅ | Round 3, 2026-09-15. See §2.1–2.6. |
+| §3 | Shopping List - Context Menu Open (List Options popover) | ✅ | Round 4, 2026-09-15. See §3. |
+| §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified 2026-09-15. |
+| — | My Lists - All Lists Directory | ⬜ | Not yet compared against Stitch. Likely overlaps with `ListsHomePage` — check nav-model implications like §2.1's did before assuming 1:1. |
+| — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
+| — | Share List Sheet - Sprout Market | ⬜ | Not yet compared. App already has `share_list_sheet.dart` — diff against Stitch's version. |
+| — | Manage Categories - Sprout Market | ⬜ | Not yet compared. App already has `category_management_page.dart`. |
+| — | Customize Category Sheet - Sprout Market | ⬜ | Not yet compared. |
+| — | Settings - Sprout Market | ⬜ | Not yet compared. App already has `settings_page.dart`. |
+| — | Coming Soon - Pantry & Recipes | ⬜ | Not yet compared. App already has `fridge_page.dart`/`recipes_page.dart` placeholders. |
+| — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
+| — | "Sprout Market Shopping & Grocery App" | ⬜ | Scope unclear — inspect before treating as a real screen to build against; may be an overview/prompt artifact rather than a UI screen. |
+
+**No screen is currently "in progress."** Per §0's process contract: ask the user which row
+of this table to pick up next, then update this row to ⏳ before starting, and set up MCP
+access for it (re-verify connection per §1, download its HTML into
+`.gstack/browse-reports/stitch-check/html/`) so work can start immediately. When it's done,
+flip it to ✅ with a dated note (mirroring §2/§3/§4's style — condense any "recommend/should"
+language into past-tense "did" once implemented, the way round 4's §3 update did), and ask
+again what's next.
