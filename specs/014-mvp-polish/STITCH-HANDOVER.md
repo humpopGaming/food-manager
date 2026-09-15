@@ -544,7 +544,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
 | §6 | Share List Sheet - Sprout Market | ⏳ | Built round 5, 2026-09-15 — see §6. `flutter test`/`flutter analyze` clean. **Round 6 fix (2026-09-15, same day)**: the user reported the sheet rendering in the app's dark ambient theme instead of Stitch's light one — root cause was `showFmShareListSheet`'s `showModalBottomSheet` attaching to the app-root `Navigator`'s `Overlay`, above `ShoppingListPage`'s local `Theme(data: FmAppTheme.light())` wrapper, so `context.fmColors` fell back to `FmColorScheme.dark()` (same class of gap `showFmDestructiveConfirmDialog`/`showFmListOptionsSheet` had already hit — see §3/§4). Fixed by wrapping `FmShareListSheet(...)` in `Theme(data: FmAppTheme.light())` inside `showFmShareListSheet` (`lib/design/lists/share_list_sheet.dart`); rebuilt and reinstalled on `FoodManager_API35` via `deploy/deploy-flutter.ps1`; `FoodManager.Api` was also started locally (`ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/FoodManager.Api --no-launch-profile`, confirmed healthy on `https://localhost:5001`) so the real "Generate Invite Code" flow is testable, not just the static layout. Still **do not flip to ✅** — the user has not yet confirmed the corrected colors/full flow live; a human should re-check List Options → Share List on the emulator before marking this resolved. |
 | §8 | Edit Item Drawer - Sprout Market | ✅ | Round 7/8, 2026-09-15. Rebuilt from scratch as `FmEditItemSheet` (`lib/design/lists/edit_item_sheet.dart`), wired via new `showFmEditItemSheet`; the old bespoke `lib/widgets/edit_item_sheet.dart` (dark, pre-Stitch, same class of gap the retired Share List Sheet had) is deleted. `flutter test` (564 tests) + `flutter analyze` clean; **live-verified on `FoodManager_API35`** (see §8.5) — category picker, custom-unit dialog, More Options/notes expand, Save Changes, and Delete Item all confirmed working end to end. |
-| — | Manage Categories - Sprout Market | ⬜ | Not yet compared. App already has `category_management_page.dart`. |
+| §9 | Manage Categories - Sprout Market | ⏳ | **User picked this next (2026-09-15, round 9 setup).** MCP re-verified connected, HTML/screenshot downloaded fresh to `.gstack/browse-reports/stitch-check/html/manage-categories.html`/`.png`/`-wrapped.txt` (`projects/5506409629029201803/screens/4e4c2bf61e5344fdbab697bb548d61fb`). The app's existing implementation to compare against is `lib/pages/category_management_page.dart`, plus whatever row/reorder widget it composes (check `lib/design/` for an existing `CategoryRow`-type component per the spec-008 extraction referenced in this doc's §1 catalog table — `components/lists/CategoryRow.jsx` was namechecked there as a different, not-yet-Stitch-traced element). **Not yet analyzed or built** — the next session should read `manage-categories-wrapped.txt`, write a `## 10. Manage Categories vs manage-categories.html` section (ground truth block, per-element diff, mirroring §2/§3/§4/§6/§8's structure), implement, run `flutter test`/`flutter analyze`, verify live on `FoodManager_API35`, flip this row to ✅ only once live-verified, then ask the user what's next per §0.3. |
 | — | Customize Category Sheet - Sprout Market | ⬜ | Not yet compared. |
 | — | Settings - Sprout Market | ⬜ | Not yet compared. App already has `settings_page.dart`. |
 | — | Coming Soon - Pantry & Recipes | ⬜ | Not yet compared. App already has `fridge_page.dart`/`recipes_page.dart` placeholders. |
@@ -561,6 +561,13 @@ flip §6's status-board row to ✅ — then ask the user what's next.
 
 **Edit Item Drawer - Sprout Market is built, tested, and live-verified (round 8, 2026-09-15)** —
 see §8 for the full ground-truth diff and what changed.
+
+**Manage Categories - Sprout Market is the next screen to build (round 9 setup done,
+2026-09-15)** — see §9's status-board row for the cache paths and starting pointers; its actual
+ground-truth analysis and implementation have **not** started yet. The next session should read
+`manage-categories-wrapped.txt`, write the `## 10. Manage Categories vs manage-categories.html`
+section (mirroring §2/§3/§4/§6/§8's structure), then implement, test, and verify live before
+flipping §9 to ✅.
 
 Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
 update it to ⏳ before starting, and set up MCP access for it (re-verify connection per §1,
