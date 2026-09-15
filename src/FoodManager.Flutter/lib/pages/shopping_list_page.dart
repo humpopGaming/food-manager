@@ -581,7 +581,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       name: item.name,
       categoryId: item.categoryId,
       categories: _categories
-          .map((Category c) => FmEditItemCategoryOption(id: c.id, name: c.name, icon: categoryIconFor(c.name)))
+          .map((Category c) => FmEditItemCategoryOption(id: c.id, name: c.name, icon: c.icon ?? categoryIconFor(c.name)))
           .toList(),
       quantity: item.quantity,
       unit: item.unit,
@@ -1090,7 +1090,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           padding: const EdgeInsets.only(top: 20),
           child: FmCategoryHeader(
             label: row.category.name,
-            icon: categoryIconFor(row.category.name),
+            icon: row.category.icon ?? categoryIconFor(row.category.name),
             count: row.count,
           ),
         ),

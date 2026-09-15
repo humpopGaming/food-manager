@@ -57,7 +57,7 @@ class FmCategoryFilterChips extends StatelessWidget {
           for (final Category category in categories) ...[
             const SizedBox(width: 8),
             FmChip(
-              label: '${categoryIconFor(category.name)} ${category.name} (${counts[category.id] ?? 0})',
+              label: '${category.icon ?? categoryIconFor(category.name)} ${category.name} (${counts[category.id] ?? 0})',
               selected: selected.categoryId == category.id,
               onTap: () => onSelect(CategoryFilter.category(category.id)),
             ),

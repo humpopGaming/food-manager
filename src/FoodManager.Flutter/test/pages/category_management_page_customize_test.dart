@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:food_manager/design/lists/edit_category_sheet.dart';
+import 'package:food_manager/design/lists/customize_category_sheet.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/category_management_page.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -18,12 +18,19 @@ Future<ShoppingList> _seedList(WidgetTester tester, AppServices services) async 
 void main() {
   setUp(createTempDocumentsDir);
 
-  // Alone in its own file — the rename commits via real repository I/O
-  // (`CategoryRepository.rename`), which `settleRealIO` at the end lets
+  // Alone in its own file — commits real repository I/O
+  // (`CategoryRepository.update`), which `settleRealIO` at the end lets
   // resolve; per test_support.dart's doc comment, a test using it for an
   // interaction must not be followed by another test in the same file.
-  testWidgets('double-tapping a category name opens the edit-category sheet '
-      'and commits a rename', (tester) async {
+  testWidgets('double-tapping a category opens the Customize Category sheet '
+      'and Save Category commits name/icon/color', (tester) async {
+    // The Customize Category sheet's full body doesn't fit the default
+    // 800x600 test surface — taps below the fold fail hit-testing.
+    // See `category_management_page_test.dart`'s own precedent.
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(1080, 3600);
+    tester.view.devicePixelRatio = 1.0;
+
     final AppServices services = AppServices();
     final ShoppingList list = await _seedList(tester, services);
     await pumpWithRealIO(
@@ -36,10 +43,12 @@ void main() {
     await tester.tap(find.text('Produce'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(FmEditCategorySheet), findsOneWidget);
+    expect(find.byType(FmCustomizeCategorySheet), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('fm-edit-category-name-field')), 'Fruit & Veg');
-    await tester.tap(find.byKey(const Key('fm-bottom-sheet-done')));
+    await tester.enterText(find.byKey(const Key('fm-customize-category-name-field')), 'Fruit & Veg');
+    await tester.tap(find.byKey(const Key('fm-customize-category-icon-🍎')));
+    await tester.tap(find.byKey(const Key('fm-customize-category-swatch-sunny-lemon')));
+    await tester.tap(find.byKey(const Key('fm-customize-category-save')));
     await tester.pumpAndSettle();
 
     expect(find.text('Fruit & Veg'), findsOneWidget);
@@ -47,13 +56,14 @@ void main() {
 
     await settleRealIO(tester);
 
-    final ShoppingList reloaded =
-        (await tester.runAsync(() => services.listRepository.getById(list.id)))!;
     final bool persisted = await tester.runAsync(() async {
       final categories = await services.categoryRepository.getAll();
-      return categories.any((c) => c.id == '00000000-0000-0000-0000-000000000000' && c.name == 'Fruit & Veg');
+      return categories.any((c) =>
+          c.id == '00000000-0000-0000-0000-000000000000' &&
+          c.name == 'Fruit & Veg' &&
+          c.icon == '🍎' &&
+          c.color == 'sunny-lemon');
     }) as bool;
     expect(persisted, isTrue);
-    expect(reloaded.id, list.id); // sanity: same list, no navigation happened
   });
 }

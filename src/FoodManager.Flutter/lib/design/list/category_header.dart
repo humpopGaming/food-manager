@@ -48,12 +48,11 @@ import '../tokens/typography.dart';
 /// leading emoji per category (🥬 Produce, 🧀 Dairy, 🫙 Pantry, ...).
 /// [icon] is an optional leading glyph — callers resolve it (see
 /// `categoryIconFor` in this file) rather than this widget owning any
-/// category-name knowledge. There is no persisted, user-chosen icon on
-/// `Category` yet; that belongs to the (not-yet-redesigned) Customize
-/// Category Sheet screen, which Stitch's own AI-chat history shows the
-/// user already planning ("a design that shows 100 icons the user can
-/// choose"). This is a display-only, name-keyword-derived fallback so the
-/// Shopping List screen isn't blocked on that future screen's work.
+/// category-name knowledge. `Category.icon` (STITCH-HANDOVER.md §11/§12,
+/// Customize Category Sheet) now persists a real user choice when set —
+/// callers pass `category.icon ?? categoryIconFor(category.name)`, falling
+/// back to this display-only, name-keyword-derived default only when the
+/// user hasn't customized that category yet.
 class FmCategoryHeader extends StatelessWidget {
   const FmCategoryHeader({required this.label, this.count, this.icon, super.key});
 

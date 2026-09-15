@@ -19,8 +19,8 @@ import 'design/lists/checked_items_section.widgetbook.dart'
     as checked_items_section;
 import 'design/lists/collaborators_sheet.widgetbook.dart'
     as collaborators_sheet;
-import 'design/lists/edit_category_sheet.widgetbook.dart'
-    as edit_category_sheet;
+import 'design/lists/customize_category_sheet.widgetbook.dart'
+    as customize_category_sheet;
 import 'design/lists/edit_item_sheet.widgetbook.dart' as edit_item_sheet;
 import 'design/lists/join_shared_list_sheet.widgetbook.dart'
     as join_shared_list_sheet;
@@ -73,7 +73,7 @@ class FoodManagerWidgetbookApp extends StatelessWidget {
             all_done_notice.useCases,
             checked_items_section.useCases,
             collaborators_sheet.useCases,
-            edit_category_sheet.useCases,
+            customize_category_sheet.useCases,
             edit_item_sheet.useCases,
             join_shared_list_sheet.useCases,
             list_actions_sheet.useCases,

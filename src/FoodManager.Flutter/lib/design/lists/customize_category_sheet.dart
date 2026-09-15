@@ -1,0 +1,667 @@
+// STITCH-HANDOVER.md §11/§12 (round 11/12, 2026-09-15): the "Customize
+// Category Sheet - Sprout Market" screen
+// (`.gstack/browse-reports/stitch-check/html/customize-category.html`,
+// `data-purpose="category-customization-sheet"`) — a name field, a 20-swatch
+// background-color picker, and a searchable/filterable icon grid, with
+// Cancel / Save Category / Delete Category actions. Opened from
+// `CategoryManagementPage` on double-tapping an unlocked category row,
+// **replacing** the double-tap → `FmEditCategorySheet` (rename-only) flow —
+// see `category_management_page.dart`'s own header for that swap. Stitch's
+// own footer comment marks the Delete action "(Editing existing item)" and
+// the screen has no "add new" affordance of its own, so this sheet is
+// reached only for an already-existing category; new-category creation stays
+// on Manage Categories' existing inline add-card (unchanged, no color/icon
+// picker there — out of scope, flagged in that file already).
+//
+// Real, concrete data-model change (not a display-only restyle): this screen
+// exists specifically to let a user choose and persist a per-category icon
+// and background color, which `Category` had no fields for before this round
+// (see `category_header.dart`'s `categoryIconFor` doc comment, written when
+// this screen was still unbuilt). Added `Category.icon`/`Category.color`
+// (`models/category.dart`) and `CategoryRepository.update` to actually
+// remember the choice — building this screen as a picker with nowhere to
+// save would leave it permanently half-finished.
+//
+// Two decisions flagged rather than silently invented, since Stitch's own
+// static mock doesn't wire either:
+// - The 20 color swatches are their own dedicated palette
+//   (`tokens/category_swatches.dart`), not folded into `FmColorScheme` — see
+//   that file's header for why (this screen's own non-M3 raw-Tailwind
+//   palette, per STITCH-HANDOVER.md §1's caveat).
+// - The icon search bar / category filter chips: Stitch's own JS only wires
+//   swatch/icon *selection* (`live-preview-interactions` script), not actual
+//   filtering — the search placeholder claims "100+ icons" but the real
+//   markup only lists 30, grouped by HTML comments that don't line up 1:1
+//   with the visible filter-chip labels either. Implemented real filtering
+//   here (search substring + chip match against each icon's own assigned
+//   group, `_iconCatalog`) since a non-functional search bar/chip row would
+//   be worse than a straightforward, honest one — group assignments are this
+//   round's own reasonable call, not traced to any Stitch source.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../theme.dart';
+import '../tokens/category_swatches.dart';
+import '../tokens/colors.dart';
+import '../tokens/shape.dart';
+import '../tokens/typography.dart';
+
+/// The committed result of "Save Category".
+@immutable
+class FmCustomizeCategoryResult {
+  const FmCustomizeCategoryResult({required this.name, required this.icon, required this.color});
+
+  final String name;
+  final String icon;
+
+  /// A `fmCategorySwatches` id.
+  final String color;
+}
+
+class _IconOption {
+  const _IconOption(this.emoji, this.group);
+  final String emoji;
+  final String group;
+}
+
+/// Ground truth: `customize-category-wrapped.txt` lines 433-556 (the 30
+/// emoji the real markup's icon grid lists, in order). `group` assignments
+/// are this round's own call — see file header.
+const List<String> fmCustomizeCategoryIconGroups = <String>[
+  'Produce & Fruit',
+  'Bakery & Grains',
+  'Meat & Seafood',
+  'Dairy',
+  'Pantry & Spices',
+  'Beverages',
+  'Household',
+  'Frozen',
+  'Snacks',
+];
+
+const List<_IconOption> _iconCatalog = <_IconOption>[
+  _IconOption('🥫', 'Pantry & Spices'),
+  _IconOption('🥬', 'Produce & Fruit'),
+  _IconOption('🥕', 'Produce & Fruit'),
+  _IconOption('🍎', 'Produce & Fruit'),
+  _IconOption('🍌', 'Produce & Fruit'),
+  _IconOption('🥑', 'Produce & Fruit'),
+  _IconOption('🍞', 'Bakery & Grains'),
+  _IconOption('🥐', 'Bakery & Grains'),
+  _IconOption('🥖', 'Bakery & Grains'),
+  _IconOption('🧀', 'Dairy'),
+  _IconOption('🥛', 'Dairy'),
+  _IconOption('🥩', 'Meat & Seafood'),
+  _IconOption('🐟', 'Meat & Seafood'),
+  _IconOption('🍗', 'Meat & Seafood'),
+  _IconOption('🥚', 'Dairy'),
+  _IconOption('🫒', 'Pantry & Spices'),
+  _IconOption('🧂', 'Pantry & Spices'),
+  _IconOption('🍯', 'Pantry & Spices'),
+  _IconOption('☕', 'Beverages'),
+  _IconOption('🫖', 'Beverages'),
+  _IconOption('🧃', 'Beverages'),
+  _IconOption('🍷', 'Beverages'),
+  _IconOption('🍦', 'Frozen'),
+  _IconOption('❄️', 'Frozen'),
+  _IconOption('🧼', 'Household'),
+  _IconOption('🧽', 'Household'),
+  _IconOption('🧴', 'Household'),
+  _IconOption('🐶', 'Household'),
+  _IconOption('🍫', 'Snacks'),
+  _IconOption('🌾', 'Bakery & Grains'),
+];
+
+/// The Customize Category sheet (opened via double-tap on an unlocked
+/// `CategoryManagementPage` row): name field, background-color swatch grid,
+/// searchable/filterable icon grid, and Cancel / Save Category / Delete
+/// Category footer actions. See this file's header for the full anatomy/
+/// decision trace against `customize-category.html`.
+class FmCustomizeCategorySheet extends StatefulWidget {
+  const FmCustomizeCategorySheet({
+    required this.currentName,
+    required this.currentIcon,
+    required this.currentColor,
+    required this.onSave,
+    required this.onDelete,
+    super.key,
+  });
+
+  final String currentName;
+
+  /// Pre-selected icon — falls back to the catalog's first entry when null
+  /// (no persisted icon yet).
+  final String? currentIcon;
+
+  /// Pre-selected swatch id — falls back to [fmDefaultCategorySwatch] when
+  /// null/unrecognized (no persisted color yet).
+  final String? currentColor;
+
+  /// Invoked with the committed result when "Save Category" is tapped (only
+  /// when the trimmed name is non-empty). The sheet closes itself after.
+  final ValueChanged<FmCustomizeCategoryResult> onSave;
+
+  /// Invoked when "Delete Category" is tapped, after the sheet closes
+  /// itself — same ordering convention `FmEditItemSheet.onDelete` uses, so
+  /// the caller's own delete flow (and its own confirmation/undo UI, if
+  /// any) runs against a page that's no longer covered by this sheet.
+  final VoidCallback onDelete;
+
+  @override
+  State<FmCustomizeCategorySheet> createState() => _FmCustomizeCategorySheetState();
+}
+
+class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
+  late final TextEditingController _nameController = TextEditingController(text: widget.currentName);
+  late final TextEditingController _searchController = TextEditingController();
+  late String _selectedIcon = widget.currentIcon ?? _iconCatalog.first.emoji;
+  late String _selectedSwatchId = fmCategorySwatchById(widget.currentColor)?.id ?? fmDefaultCategorySwatch.id;
+  String? _selectedGroup;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController.addListener(() => setState(() {}));
+    _searchController.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<_IconOption> get _filteredIcons {
+    final String query = _searchController.text.trim().toLowerCase();
+    return _iconCatalog.where((_IconOption option) {
+      final bool matchesGroup = _selectedGroup == null || option.group == _selectedGroup;
+      final bool matchesSearch = query.isEmpty || option.group.toLowerCase().contains(query);
+      return matchesGroup && matchesSearch;
+    }).toList();
+  }
+
+  void _save() {
+    final String trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    widget.onSave(FmCustomizeCategoryResult(name: trimmed, icon: _selectedIcon, color: _selectedSwatchId));
+    Navigator.of(context).maybePop();
+  }
+
+  void _delete() {
+    Navigator.of(context).maybePop();
+    widget.onDelete();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final FmColorScheme colors = context.fmColors;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.92),
+        child: Container(
+          key: const Key('fm-customize-category-sheet'),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLowest,
+            border: Border(top: BorderSide(color: colors.surfaceContainerHigh)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
+            boxShadow: FmShadow.sheet,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _dragHandle(colors),
+              _header(colors),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _nameField(colors),
+                      const SizedBox(height: 20),
+                      _colorSection(colors),
+                      const SizedBox(height: 20),
+                      _iconSection(colors),
+                    ],
+                  ),
+                ),
+              ),
+              _footer(colors),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dragHandle(FmColorScheme colors) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 4),
+      child: Center(
+        child: Container(
+          width: 40,
+          height: 6,
+          decoration: BoxDecoration(
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(FmColorScheme colors) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.surfaceContainer.withValues(alpha: 0.6))),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              'Customize Category',
+              style: TextStyle(
+                fontFamily: FmTypography.bodyFontFamily,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: colors.onSurface,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 32,
+            height: 32,
+            child: Material(
+              color: colors.surfaceContainerLow,
+              shape: const CircleBorder(),
+              child: InkWell(
+                key: const Key('fm-customize-category-close'),
+                customBorder: const CircleBorder(),
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Icon(Icons.close, size: 18, color: colors.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionLabel(FmColorScheme colors, String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontFamily: FmTypography.bodyFontFamily,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.4,
+        color: colors.onSurfaceVariant,
+      ),
+    );
+  }
+
+  Widget _nameField(FmColorScheme colors) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _sectionLabel(colors, 'CATEGORY NAME'),
+        const SizedBox(height: 6),
+        Container(
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLowest,
+            border: Border.all(color: colors.outlineVariant),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  key: const Key('fm-customize-category-name-field'),
+                  controller: _nameController,
+                  style: TextStyle(
+                    fontFamily: FmTypography.bodyFontFamily,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface,
+                  ),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: 'Enter category name...',
+                    hintStyle: TextStyle(color: colors.outline),
+                  ),
+                ),
+              ),
+              Icon(Icons.edit, size: 16, color: colors.outline),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _colorSection(FmColorScheme colors) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _sectionLabel(colors, 'BACKGROUND COLOR'),
+        const SizedBox(height: 8),
+        SizedBox(
+          key: const Key('fm-customize-category-swatch-grid'),
+          width: double.infinity,
+          height: 92,
+          child: GridView.builder(
+            scrollDirection: Axis.horizontal,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1,
+            ),
+            itemCount: fmCategorySwatches.length,
+            itemBuilder: (BuildContext context, int index) {
+              final FmCategorySwatch swatch = fmCategorySwatches[index];
+              final bool selected = swatch.id == _selectedSwatchId;
+              return GestureDetector(
+                key: Key('fm-customize-category-swatch-${swatch.id}'),
+                onTap: () => setState(() => _selectedSwatchId = swatch.id),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: swatch.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: selected ? Border.all(color: colors.primaryContainer, width: 2) : null,
+                  ),
+                  child: selected ? Icon(Icons.check, size: 16, color: swatch.checkColor) : null,
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _iconSection(FmColorScheme colors) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _sectionLabel(colors, 'ICON'),
+        const SizedBox(height: 8),
+        Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            border: Border.all(color: colors.outlineVariant),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.search, size: 16, color: colors.outline),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  key: const Key('fm-customize-category-icon-search'),
+                  controller: _searchController,
+                  style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurface),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: 'Search icons (e.g. dairy, produce, snacks...)',
+                    hintStyle: TextStyle(color: colors.outline, fontSize: 13),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: 28,
+          child: ListView.separated(
+            key: const Key('fm-customize-category-chips-scroll'),
+            scrollDirection: Axis.horizontal,
+            itemCount: fmCustomizeCategoryIconGroups.length + 1,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (BuildContext context, int index) {
+              final String? group = index == 0 ? null : fmCustomizeCategoryIconGroups[index - 1];
+              final String label = group ?? 'All';
+              final bool selected = _selectedGroup == group;
+              return GestureDetector(
+                key: Key('fm-customize-category-chip-${group ?? 'all'}'),
+                onTap: () => setState(() => _selectedGroup = group),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? colors.primaryContainer : colors.surfaceContainer,
+                    borderRadius: BorderRadius.circular(FmRadius.pill),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: FmTypography.bodyFontFamily,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          key: const Key('fm-customize-category-icon-grid'),
+          height: 208,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow.withValues(alpha: 0.7),
+            border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Builder(
+            builder: (BuildContext context) {
+              final List<_IconOption> icons = _filteredIcons;
+              if (icons.isEmpty) {
+                return Center(
+                  child: Text(
+                    'No icons match.',
+                    style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.outline),
+                  ),
+                );
+              }
+              return GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 6,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1,
+                ),
+                itemCount: icons.length,
+                itemBuilder: (BuildContext context, int index) {
+                  final _IconOption option = icons[index];
+                  final bool selected = option.emoji == _selectedIcon;
+                  return GestureDetector(
+                    key: Key('fm-customize-category-icon-${option.emoji}'),
+                    onTap: () => setState(() => _selectedIcon = option.emoji),
+                    child: Container(
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLowest,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: selected ? colors.primaryContainer : colors.outlineVariant,
+                          width: selected ? 2 : 1,
+                        ),
+                      ),
+                      child: Text(option.emoji, style: const TextStyle(fontSize: 18)),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _footer(FmColorScheme colors) {
+    final bool canSave = _nameController.text.trim().isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest,
+        border: Border(top: BorderSide(color: colors.surfaceContainer)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    key: const Key('fm-customize-category-cancel'),
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => Navigator.of(context).maybePop(),
+                    child: Container(
+                      height: 46,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: colors.outlineVariant),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Cancel',
+                        style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: Material(
+                  color: canSave ? colors.primaryContainer : colors.primaryContainer.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    key: const Key('fm-customize-category-save'),
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: canSave ? _save : null,
+                    child: Container(
+                      height: 46,
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(Icons.check, size: 16, color: colors.onPrimary),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Save Category',
+                            style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: colors.onPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Center(
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(
+                key: const Key('fm-customize-category-delete'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: _delete,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(Icons.delete_outline, size: 14, color: colors.red),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Delete Category',
+                        style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Presents [FmCustomizeCategorySheet] via `showModalBottomSheet` directly
+/// (a bespoke shell, not `showFmBottomSheet` — this sheet's own title-only
+/// header + three-action footer doesn't fit that shell's fixed Done-only
+/// slot, same reasoning `showFmShareListSheet`/`showFmEditItemSheet` already
+/// give for their own sheets). Wraps in `FmAppTheme.light()` for the same
+/// gap-avoidance reason those two document: `showModalBottomSheet`'s route
+/// attaches above any page-local `Theme` wrapper.
+Future<void> showFmCustomizeCategorySheet(
+  BuildContext context, {
+  required String currentName,
+  required String? currentIcon,
+  required String? currentColor,
+  required ValueChanged<FmCustomizeCategoryResult> onSave,
+  required VoidCallback onDelete,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (_) => Theme(
+      data: FmAppTheme.light(),
+      child: FmCustomizeCategorySheet(
+        currentName: currentName,
+        currentIcon: currentIcon,
+        currentColor: currentColor,
+        onSave: onSave,
+        onDelete: onDelete,
+      ),
+    ),
+  );
+}

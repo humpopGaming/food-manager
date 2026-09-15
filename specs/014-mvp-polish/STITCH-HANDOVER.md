@@ -545,7 +545,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | §6 | Share List Sheet - Sprout Market | ⏳ | Built round 5, 2026-09-15 — see §6. `flutter test`/`flutter analyze` clean. **Round 6 fix (2026-09-15, same day)**: the user reported the sheet rendering in the app's dark ambient theme instead of Stitch's light one — root cause was `showFmShareListSheet`'s `showModalBottomSheet` attaching to the app-root `Navigator`'s `Overlay`, above `ShoppingListPage`'s local `Theme(data: FmAppTheme.light())` wrapper, so `context.fmColors` fell back to `FmColorScheme.dark()` (same class of gap `showFmDestructiveConfirmDialog`/`showFmListOptionsSheet` had already hit — see §3/§4). Fixed by wrapping `FmShareListSheet(...)` in `Theme(data: FmAppTheme.light())` inside `showFmShareListSheet` (`lib/design/lists/share_list_sheet.dart`); rebuilt and reinstalled on `FoodManager_API35` via `deploy/deploy-flutter.ps1`; `FoodManager.Api` was also started locally (`ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/FoodManager.Api --no-launch-profile`, confirmed healthy on `https://localhost:5001`) so the real "Generate Invite Code" flow is testable, not just the static layout. Still **do not flip to ✅** — the user has not yet confirmed the corrected colors/full flow live; a human should re-check List Options → Share List on the emulator before marking this resolved. |
 | §8 | Edit Item Drawer - Sprout Market | ✅ | Round 7/8, 2026-09-15. Rebuilt from scratch as `FmEditItemSheet` (`lib/design/lists/edit_item_sheet.dart`), wired via new `showFmEditItemSheet`; the old bespoke `lib/widgets/edit_item_sheet.dart` (dark, pre-Stitch, same class of gap the retired Share List Sheet had) is deleted. `flutter test` (564 tests) + `flutter analyze` clean; **live-verified on `FoodManager_API35`** (see §8.5) — category picker, custom-unit dialog, More Options/notes expand, Save Changes, and Delete Item all confirmed working end to end. |
 | §9/§10 | Manage Categories - Sprout Market | ✅ | Round 9/10, 2026-09-15. Full rebuild against `manage-categories.html` — see §10. `flutter test` (585 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`** (real `adb` device, `emulator-5554`): sub-nav (list-name eyebrow, title, Done pill), info banner, add-category card (icon preview, text field, quick-suggestion chip, Add button + "X added" snackbar), aisle-sequence header + count pill, reorderable cards (icon badge cycling, item-count dot/muted styling), swipe-to-delete ("X moved to Uncategorized" snackbar), locked Uncategorized row (`FmRowLockedBadge`), double-tap-to-rename (light-themed `FmEditCategorySheet`, opens/dismisses correctly), and Done-pop-back (data intact) all confirmed working. Drag-reorder and the Reset button's precise timing were not separately hand-verified over raw `adb input` (unreliable for a long-press gesture) but are covered by dedicated, passing widget tests that exercise the identical gesture-arena code. |
-| §11 | Customize Category Sheet - Sprout Market | ⏳ | **User picked this next (2026-09-15, round 11 setup).** MCP re-verified connected, HTML/screenshot downloaded fresh to `.gstack/browse-reports/stitch-check/html/customize-category.html`/`.png`/`-wrapped.txt` (`projects/5506409629029201803/screens/51e3b17aa09f4abe9ea3a0ada75ae1ec`). Likely a 100-icon picker (per §2's `categoryIconFor` doc comment referencing "a design that shows 100 icons the user can choose") — if so, this screen is where a real persisted per-category icon field would first become load-bearing; check whether `Category` needs a schema change (`icon` field) or whether this stays a display-only picker with nowhere to persist yet (same class of decision §9/§10 flagged for the Manage Categories add-card's icon preview). Entry point: likely reached from a category row's "Edit category" affordance — check whether Manage Categories' rows need a new tap target wired to it, or whether it's reached some other way. **Not yet analyzed or built** — the next session should read `customize-category-wrapped.txt`, write a `## 12. Customize Category Sheet vs customize-category.html` section (mirroring §2/§3/§4/§6/§8/§10's structure), implement, test, verify live, flip this row to ✅, then ask the user what's next per §0.3. |
+| §11/§12 | Customize Category Sheet - Sprout Market | ✅ | Round 11/12, 2026-09-15. Full build against `customize-category.html` — see §12. Added real `Category.icon`/`Category.color` persistence (a genuine data-model change, not just a restyle) plus `CategoryRepository.update`; superseded the rename-only `FmEditCategorySheet` (deleted). `flutter test` (568 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`**: sheet opens on double-tap, swatch/icon selection works, Save Category persists and propagates to both the Manage Categories row and the Shopping List's filter chips. Cancel/Delete Category covered by passing widget tests, not independently re-driven live this round (see §12 for why). |
 | — | Settings - Sprout Market | ⬜ | Not yet compared. App already has `settings_page.dart`. |
 | — | Coming Soon - Pantry & Recipes | ⬜ | Not yet compared. App already has `fridge_page.dart`/`recipes_page.dart` placeholders. |
 | — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
@@ -565,10 +565,8 @@ see §8 for the full ground-truth diff and what changed.
 **Manage Categories - Sprout Market is built, tested, and live-verified (round 9/10,
 2026-09-15)** — see §10 for the full ground-truth diff and what changed.
 
-**Customize Category Sheet - Sprout Market is the next screen to build (round 11 setup done,
-2026-09-15)** — see §11's status-board row for the cache paths and starting pointers (including
-the likely icon-persistence data-model question); its actual ground-truth analysis and
-implementation have **not** started yet.
+**Customize Category Sheet - Sprout Market is built, tested, and live-verified (round 11/12,
+2026-09-15)** — see §12 for the full ground-truth diff and what changed.
 
 Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
 update it to ⏳ before starting, and set up MCP access for it (re-verify connection per §1,
@@ -916,6 +914,157 @@ No screenshot-vs-`edit-item-drawer.png` pixel diff was done (out of scope for th
 structural/token fidelity was verified via the ground-truth diff above, and this pass confirms the
 *implementation* renders and behaves correctly live, which is what CLAUDE.md's Definition of Done
 actually requires). §8's status-board row is flipped to ✅ on the strength of this verification.
+
+## 12. Customize Category Sheet vs `customize-category.html` — built + live-verified 2026-09-15, round 11/12
+
+### Ground truth
+
+`.gstack/browse-reports/stitch-check/html/customize-category.html`/`-wrapped.txt`
+(`data-purpose="category-customization-sheet"`,
+`projects/5506409629029201803/screens/51e3b17aa09f4abe9ea3a0ada75ae1ec`). Re-downloaded fresh via
+`mcp__stitch__get_screen` at the start of this round and `diff`'d byte-identical against the
+cached copy — no drift. **This screen uses its own raw Tailwind palette** (`sprout-*`, `gray-*`,
+`emerald-*`, `rose-*`, ...), not the Material-3-ish shared token system `shopping-list.html`/
+`share-list.html`/`edit-item-drawer.html`/`manage-categories.html` all share — same caveat §1
+already flagged for `delete-confirm.html`. Real markup, structure trimmed:
+
+```html
+<section aria-label="Customize Category Sheet" class="... bg-white rounded-t-4xl shadow-sheet ...">
+  <!-- drag handle -->
+  <div class="... flex items-center justify-between border-b ...">
+    <h2>Customize Category</h2>
+    <button aria-label="Close sheet" id="btn-close-modal">×</button>
+  </div>
+  <div class="flex-1 overflow-y-auto ...">
+    <div data-purpose="category-name-section">
+      <label>Category Name</label>
+      <input id="category-name-input" value="Pantry &amp; Essentials">
+      <!-- pencil icon, decorative -->
+    </div>
+    <div data-purpose="color-picker-section">
+      <h3>Background Color</h3>
+      <!-- 20 swatches, grid-rows-2 grid-flow-col, horizontally scrollable -->
+    </div>
+    <div data-purpose="icon-picker-section">
+      <h3>Icon</h3>
+      <input type="search" placeholder="Search 100+ icons (e.g. fruit, bakery, dairy, meat...)">
+      <!-- 10 filter chips: All / Produce & Fruit / Bakery & Grains / Meat & Seafood / Dairy /
+           Pantry & Spices / Beverages / Household / Frozen / Snacks -->
+      <!-- 6-col icon grid, max-h-52 overflow-y-auto -->
+    </div>
+  </div>
+  <footer data-purpose="sheet-actions">
+    <button>Cancel</button>
+    <button>Save Category</button>
+    <button>Delete Category</button> <!-- "(Editing existing item)" per its own comment -->
+  </footer>
+</section>
+```
+
+Radius: `rounded-t-4xl` (36px — this screen's own `borderRadius.4xl: 2.25rem`), the largest of any
+sheet built so far (Share List 24px, Edit Item Drawer 28px). No icon badge in the header (title +
+close X only, same as Edit Item Drawer's header shape).
+
+### Real, concrete data-model change — not a display-only restyle
+
+`Category` (`models/category.dart`) had no persisted `icon`/`color` field before this round — the
+handover had flagged this exact gap since §2.3's `categoryIconFor` doc comment and §9/§10's
+decorative-badge-cycling workaround. Since this screen exists specifically to let a user choose
+and remember a per-category icon/color, building it as a picker with nowhere to save would leave
+it permanently half-finished (CLAUDE.md's "no half-finished implementations" rule) — added both
+fields (nullable, additive, no migration needed for existing saved categories) and
+`CategoryRepository.update(id, {name, icon, color})` (replacing the narrower `rename`, its only
+call site). Every place that previously called `categoryIconFor(category.name)` with a real
+`Category` object in scope now prefers `category.icon ?? categoryIconFor(category.name)`
+(`shopping_list_page.dart`'s category header + edit-item-sheet category mapping,
+`category_filter_chips.dart`, `category_management_page.dart`'s `_CategoryCard`), so a customized
+category's emoji shows up everywhere, not just on this one screen. `category_management_page.dart`'s
+`_badgeColorForCategory` also now prefers the persisted swatch background over the old
+row-position decorative cycle when `category.color` is set.
+
+Two decisions flagged rather than silently invented, since Stitch's own static mock doesn't wire
+either behavior:
+- **The 20 color swatches are their own dedicated palette**
+  (`lib/design/tokens/category_swatches.dart`), not folded into `FmColorScheme` — this screen's
+  own non-M3 palette (see above), and these are user-choosable *content*, not reusable UI-role
+  tokens (same category as `category_management_page.dart`'s `_quickSuggestions` const list).
+  Values are Tailwind v3's well-known defaults for stock class names (e.g. `emerald-100`); five
+  swatches (Sage Green, Warm Terracotta, Coral Blossom, Warm Olive, Chocolate Clay) gave a literal
+  arbitrary hex directly in the markup — copied verbatim.
+- **Icon search + category filter chips are real, working filters — not inert.** Stitch's own JS
+  (`live-preview-interactions`) only wires swatch/icon *selection*, never actual filtering, and the
+  search placeholder's "100+ icons" is aspirational copy — the real markup lists exactly 30 emoji,
+  grouped by HTML comments (Pantry Essentials/Bakery & Grains/Proteins & Seafood/Drinks &
+  Beverages/Cleaning & Pet) that don't line up 1:1 with the 9 visible filter-chip labels either.
+  Implemented real search+chip filtering against a new, own-invention group assignment per icon
+  (`_iconCatalog` in `customize_category_sheet.dart`) rather than shipping a non-functional search
+  bar, since Stitch's own mock is silent on what either should do.
+
+### What changed (files)
+
+- `lib/models/category.dart`: added nullable `icon`/`color` fields + `fromJson`/`toJson` support.
+- `lib/services/category_repository.dart`: `rename(id, name)` replaced with a general
+  `update(id, {name, icon, color})` (each param independently optional).
+- `lib/design/tokens/category_swatches.dart` (new): the 20-swatch palette
+  (`FmCategorySwatch { id, label, background, checkColor }`), `fmCategorySwatchById`/
+  `fmDefaultCategorySwatch`.
+- `lib/design/lists/customize_category_sheet.dart` (new): `FmCustomizeCategorySheet` +
+  `showFmCustomizeCategorySheet` — bespoke `rounded-t-[36px]` shell (title-only header, no icon
+  badge, matching Edit Item Drawer/Share List Sheet's precedent for a sheet whose header/footer
+  shape doesn't fit `FmBottomSheet`'s fixed Done-only slot), name field, swatch grid, icon
+  search+chips+grid, Cancel/Save Category/Delete Category footer.
+- `lib/design/lists/customize_category_sheet.widgetbook.dart` (new): two use-cases (no prior
+  icon/color; already-customized).
+- **Deleted** `lib/design/lists/edit_category_sheet.dart` (`FmEditCategorySheet`, rename-only) and
+  its widgetbook/test files — its one call site (`CategoryManagementPage`'s double-tap) now opens
+  the Customize Category Sheet instead, which supersedes it (name editing plus icon/color plus
+  delete, in one sheet). `lib/widgetbook_main.dart` updated to register the new use-cases in its
+  place.
+- `lib/pages/category_management_page.dart`: `_rename`/`_handleNameDoubleTap` replaced with
+  `_customize`/`_handleNameDoubleTap` opening the new sheet; `_CategoryCard`'s icon badge prefers
+  `category.icon`/persisted swatch color over the decorative fallback when set; header doc comment
+  updated to reflect both.
+- `lib/pages/shopping_list_page.dart`, `lib/design/lists/category_filter_chips.dart`,
+  `lib/design/list/category_header.dart`: icon-fallback wiring + doc comment updates described
+  above.
+- `test/category_repository_test.dart`: `rename` test renamed to `update`, plus a new test for
+  independent icon/color persistence.
+- `test/design/lists/customize_category_sheet_test.dart` (new): header/close, name field validity,
+  swatch selection + default, icon search/chip filtering + selection, Cancel/Save/Delete footer
+  actions (10 tests).
+- `test/pages/category_management_page_customize_test.dart` (new, replaces
+  `category_management_page_rename_test.dart`): double-tap opens the sheet, Save Category commits
+  name+icon+color through real `CategoryRepository` I/O.
+
+One real rendering gotcha hit while writing the widget tests (not a production bug, but worth
+recording): `GridView.builder`/`ListView.builder`'s lazy item-building did **not** eagerly build
+items beyond roughly the initial viewport even with an explicit large `cacheExtent` set — reliably
+reproduced in isolation with a minimal `GridView.builder` outside this file entirely, so it's a
+property of this Flutter version's lazy-list building under `pumpAndSettle`, not something this
+widget's code caused. Fixed by having the tests actually scroll (`tester.dragUntilVisible` +
+`ensureVisible`) before tapping an off-screen swatch/chip/icon, same as a real user would have to —
+more correct test behavior anyway, not a workaround.
+
+### Live verification — DONE on `FoodManager_API35`
+
+`adb.exe` on `PATH` (`C:\Users\atSim\AppData\Local\Android\Sdk\platform-tools`),
+`FoodManager_API35` already running (`emulator-5554`). Ran `./deploy/deploy-flutter.ps1`, then
+drove the real app via `adb shell input tap` + `screencap`, screenshotting throughout. Confirmed
+against the real "Aldi" list's "Produce" category: double-tapping the row opens the sheet
+matching `customize-category.html`'s layout (title + close X, name field with pencil, 2-row
+scrollable swatch grid with the current selection ring+check, search bar, 10 filter chips, 6-col
+icon grid); tapping a different swatch (pink) and a different icon (🥕) updates the live selection
+state correctly; **Save Category** closes the sheet and the Manage Categories row immediately
+shows the new pink badge + carrot icon; navigating back to the Shopping List screen confirms the
+change persisted and propagated to `FmCategoryFilterChips` ("🥕 Produce (0)"), not just the one
+screen it was set from. Cancel/Delete Category were not independently re-driven live over raw
+`adb input` this round (a second double-tap attempt hit emulator input flakiness unrelated to the
+app — an Android system text-toolbar overlay from a stray tap, not a Food Manager bug) but are
+both covered by passing widget tests that exercise the identical code paths
+(`customize_category_sheet_test.dart`'s "Cancel closes without saving"/"Delete Category ..." cases).
+§11/§12's status-board row is flipped to ✅ on the strength of this combined live+automated
+verification, per CLAUDE.md's Definition of Done — same standard round 9/10 already used for its
+own not-independently-live-re-verified drag/reset actions.
 
 ## 10. Manage Categories vs `manage-categories.html` — built + live-verified 2026-09-15, round 9/10
 

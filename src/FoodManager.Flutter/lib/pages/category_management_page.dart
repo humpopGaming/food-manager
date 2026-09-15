@@ -12,11 +12,13 @@ import '../services/app_services.dart';
 import '../services/list_repository.dart';
 
 /// Manage categories for one [ShoppingList] — inline add (with icon preview
-/// + quick-suggestion chips), rename via the shared [FmEditCategorySheet]
-/// bottom sheet (double-tap), delete (guarded for the locked "Uncategorized"
-/// row, swipe), reorder (long-press drag, FR-012), and a "reset to default"
-/// action that restores this list's category order to the app's natural
-/// (unfiltered) category order.
+/// + quick-suggestion chips), full customize (name/icon/color + delete) via
+/// the shared [FmCustomizeCategorySheet] bottom sheet (double-tap — replaces
+/// the earlier rename-only [FmEditCategorySheet] flow, STITCH-HANDOVER.md
+/// §11/§12), delete (guarded for the locked "Uncategorized" row, swipe, or
+/// the sheet's own Delete Category action), reorder (long-press drag,
+/// FR-012), and a "reset to default" action that restores this list's
+/// category order to the app's natural (unfiltered) category order.
 ///
 /// App redesign (Stitch, spec 014, STITCH-HANDOVER.md §9/§10): rebuilt from
 /// scratch against `manage-categories.html` — this screen was previously
@@ -48,15 +50,16 @@ import '../services/list_repository.dart';
 ///   only realistic option without rewriting the shared drag engine's
 ///   viewport assumptions.
 /// - Per-row icon-badge background color cycles through a small fixed
-///   palette by row position (`_badgeColorFor`), matching Stitch's own
-///   static mock (which does exactly this — compare rows 1-5's distinct
-///   `bg-primary-fixed`/`bg-surface-container-high`/`bg-secondary-fixed`/
-///   `bg-surface-container`/`bg-tertiary-fixed` badges). Purely decorative:
-///   `Category` has no persisted icon or color field (see
-///   `category_header.dart`'s `categoryIconFor` doc comment), so the emoji
-///   itself is still keyword-derived, and the cycling badge tint is not
-///   remembered per-category — it is recomputed from row position every
-///   build, same as Stitch's own hard-coded per-row styling.
+///   palette by row position (`_badgeColorFor`) **only for a category with
+///   no persisted `color`** — matching Stitch's own static mock (rows 1-5's
+///   distinct `bg-primary-fixed`/`bg-surface-container-high`/
+///   `bg-secondary-fixed`/`bg-surface-container`/`bg-tertiary-fixed`
+///   badges), which is all Stitch's mock ever needed since it has no real
+///   customize flow of its own. Now that the Customize Category Sheet
+///   (STITCH-HANDOVER.md §11/§12) can persist a real `Category.icon`/
+///   `Category.color`, `_badgeColorForCategory` prefers that over the
+///   decorative cycle, and the icon glyph prefers `category.icon` over the
+///   name-keyword-derived `categoryIconFor` fallback.
 /// - The Add Category card's icon preview is *not* independently tappable
 ///   to cycle through an arbitrary emoji set the way Stitch's JS-driven
 ///   mock does (`emojiSelectorBtn`) — since there is nowhere to persist a
@@ -181,29 +184,33 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     });
   }
 
-  Future<void> _rename(Category category) async {
-    await showFmBottomSheet<void>(
+  Future<void> _customize(Category category) async {
+    await showFmCustomizeCategorySheet(
       context,
-      builder: (_) => Theme(
-        data: FmAppTheme.light(),
-        child: FmEditCategorySheet(
-          currentName: category.name,
-          onDone: (String newName) {
-            if (newName == category.name) {
-              return;
-            }
-            setState(() => category.name = newName);
-            unawaited(widget.services.categoryRepository.rename(category.id, newName));
-          },
-        ),
-      ),
+      currentName: category.name,
+      currentIcon: category.icon,
+      currentColor: category.color,
+      onSave: (FmCustomizeCategoryResult result) {
+        setState(() {
+          category.name = result.name;
+          category.icon = result.icon;
+          category.color = result.color;
+        });
+        unawaited(widget.services.categoryRepository.update(
+          category.id,
+          name: result.name,
+          icon: result.icon,
+          color: result.color,
+        ));
+      },
+      onDelete: () => unawaited(_delete(category)),
     );
   }
 
   void _handleNameDoubleTap(Category category) {
     _pendingSingleTaps[category.id]?.cancel();
     _pendingSingleTaps.remove(category.id);
-    unawaited(_rename(category));
+    unawaited(_customize(category));
   }
 
   void _handleNameSingleTap(Category category) {
@@ -263,6 +270,17 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       return;
     }
     _showSnack('Layout restored to default');
+  }
+
+  /// The persisted swatch (Customize Category Sheet, STITCH-HANDOVER.md
+  /// §11/§12) when [category] has one, else the pre-existing decorative
+  /// cycling fallback (see this file's header).
+  Color _badgeColorForCategory(Category category, int index, FmColorScheme colors) {
+    final FmCategorySwatch? swatch = fmCategorySwatchById(category.color);
+    if (swatch != null) {
+      return swatch.background;
+    }
+    return _badgeColorFor(index, colors);
   }
 
   Color _badgeColorFor(int index, FmColorScheme colors) {
@@ -656,7 +674,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       category: category,
       itemCount: count,
       locked: locked,
-      badgeColor: _badgeColorFor(index, colors),
+      badgeColor: _badgeColorForCategory(category, index, colors),
       drag: drag,
       onSingleTap: locked ? null : () => _handleNameSingleTap(category),
       onDoubleTap: locked ? null : () => _handleNameDoubleTap(category),
@@ -831,7 +849,7 @@ class _CategoryCard extends StatelessWidget {
               height: 40,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: badgeColor, borderRadius: BorderRadius.circular(12)),
-              child: Text(categoryIconFor(category.name), style: const TextStyle(fontSize: 20)),
+              child: Text(category.icon ?? categoryIconFor(category.name), style: const TextStyle(fontSize: 20)),
             ),
             const SizedBox(width: 10),
             Expanded(

@@ -13,6 +13,7 @@
 /// `ShoppingListPage` and `CategoryManagementPage` in `lib/pages/`.
 library;
 
+export 'tokens/category_swatches.dart';
 export 'tokens/colors.dart';
 export 'tokens/shape.dart';
 export 'tokens/spacing.dart';
@@ -32,7 +33,7 @@ export 'lists/category_filter.dart';
 export 'lists/category_filter_chips.dart';
 export 'lists/checked_items_section.dart';
 export 'lists/collaborators_sheet.dart';
-export 'lists/edit_category_sheet.dart';
+export 'lists/customize_category_sheet.dart';
 export 'lists/edit_item_sheet.dart';
 export 'lists/join_shared_list_sheet.dart';
 export 'lists/list_actions_sheet.dart';

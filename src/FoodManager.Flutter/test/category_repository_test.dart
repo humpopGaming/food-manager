@@ -92,16 +92,31 @@ void main() {
     expect(remaining.any((Category c) => c.id == defaultCategory.id), isFalse);
   });
 
-  test('rename persists the new name', () async {
+  test('update persists a new name', () async {
     final ListRepository listRepository = ListRepository();
     final CategoryRepository categoryRepo = CategoryRepository(listRepository);
     final Category added = await categoryRepo.add(
       Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
     );
 
-    await categoryRepo.rename(added.id, 'Snacks & Treats');
+    await categoryRepo.update(added.id, name: 'Snacks & Treats');
 
     final Category renamed = (await categoryRepo.getAll()).firstWhere((Category c) => c.id == added.id);
     expect(renamed.name, 'Snacks & Treats');
+  });
+
+  test('update persists icon and color independently of name', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(listRepository);
+    final Category added = await categoryRepo.add(
+      Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+    );
+
+    await categoryRepo.update(added.id, icon: '🍫', color: 'sunny-lemon');
+
+    final Category updated = (await categoryRepo.getAll()).firstWhere((Category c) => c.id == added.id);
+    expect(updated.name, 'Snacks');
+    expect(updated.icon, '🍫');
+    expect(updated.color, 'sunny-lemon');
   });
 }
