@@ -1,22 +1,33 @@
-// Widgetbook use-cases for `FmShareListSheet` (spec 008, FR-007). Only ever
-// imported from `lib/widgetbook_main.dart` — the `widgetbook` package must
-// never leak into the production entrypoint (SC-004).
+// Widgetbook use-cases for `FmShareListSheet` (STITCH-HANDOVER.md §6). Only
+// ever imported from `lib/widgetbook_main.dart` — the `widgetbook` package
+// must never leak into the production entrypoint (SC-004).
 //
-// Covers, per the extraction spec (`specs/008-design-system-component-
-// library/extractions/ShareListSheet.md`): the placeholder code state (open
-// live, before generating), the revealed state reached by actually typing a
-// name and generating (so the reveal animation/share-via row are
-// exercisable live per FR-005c), a slow/loading generate to show the
-// in-flight state, a failing generate to show the retry state, and both
-// themes via the global `ThemeAddon`.
+// Covers: the pre-generation state (recipient field + Generate button), the
+// generated-code state (code card + quick-share row + collaborators
+// preview, reached live by typing a name and generating), a slow/loading
+// generate, a failing generate (retry state), and a failing collaborators
+// load (retry state) — plus both themes via the global `ThemeAddon`.
 library;
-
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:widgetbook/widgetbook.dart';
 
 import '../design.dart';
+
+final List<FmCollaboratorPerson> _demoCollaborators = <FmCollaboratorPerson>[
+  FmCollaboratorPerson(
+    id: 'device-owner',
+    label: 'Sarah Jenkins',
+    isOwner: true,
+    joinedAt: DateTime(2026, 8, 1),
+  ),
+  FmCollaboratorPerson(
+    id: 'device-alex',
+    label: 'Alex River',
+    isOwner: false,
+    joinedAt: DateTime(2026, 9, 1),
+  ),
+];
 
 final WidgetbookComponent useCases = WidgetbookComponent(
   name: 'FmShareListSheet',
@@ -26,12 +37,18 @@ final WidgetbookComponent useCases = WidgetbookComponent(
       builder: (BuildContext context) => _OpenSheetDemo(
         buttonLabel: 'Open share sheet',
         builder: (BuildContext context) => FmShareListSheet(
-          generateCode: (String name) async {
+          listName: 'Weekly Essentials & Groceries',
+          viewerDeviceId: 'device-owner',
+          generateInvite: (String name) async {
             await Future<void>.delayed(const Duration(milliseconds: 400));
-            return '48213';
+            return FmShareInviteResult(
+              code: '48213',
+              expiresAt: DateTime.now().add(const Duration(hours: 1)),
+            );
           },
-          onShareText: (String label, String code) => debugPrint('share via $label: $code'),
-          onShareWhatsApp: (String label, String code) => debugPrint('share via $label: $code'),
+          loadCollaborators: () async => _demoCollaborators,
+          onShareText: (String code) => debugPrint('share text: $code'),
+          onShareWhatsApp: (String code) => debugPrint('share whatsapp: $code'),
           onCopyCode: (String code) => debugPrint('copy: $code'),
         ),
       ),
@@ -41,9 +58,30 @@ final WidgetbookComponent useCases = WidgetbookComponent(
       builder: (BuildContext context) => _OpenSheetDemo(
         buttonLabel: 'Open share sheet (always fails)',
         builder: (BuildContext context) => FmShareListSheet(
-          generateCode: (String name) async {
+          listName: 'Weekly Essentials & Groceries',
+          viewerDeviceId: 'device-owner',
+          generateInvite: (String name) async {
             await Future<void>.delayed(const Duration(milliseconds: 300));
             throw Exception('network down');
+          },
+          loadCollaborators: () async => _demoCollaborators,
+        ),
+      ),
+    ),
+    WidgetbookUseCase(
+      name: 'Collaborators preview fails to load',
+      builder: (BuildContext context) => _OpenSheetDemo(
+        buttonLabel: 'Open share sheet (collaborators offline)',
+        builder: (BuildContext context) => FmShareListSheet(
+          listName: 'Weekly Essentials & Groceries',
+          viewerDeviceId: 'device-owner',
+          generateInvite: (String name) async => FmShareInviteResult(
+            code: '90210',
+            expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          ),
+          loadCollaborators: () async {
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+            throw Exception('offline');
           },
         ),
       ),
@@ -51,10 +89,9 @@ final WidgetbookComponent useCases = WidgetbookComponent(
   ],
 );
 
-/// A button that opens [builder] via `showFmBottomSheet`, so the sheet's
-/// real drag-to-dismiss/backdrop-dismiss/generate/reveal/share-via
-/// behaviors are all exercisable live in the viewer rather than shown as a
-/// static state (FR-005c).
+/// A button that opens [builder] as a modal bottom sheet, so the sheet's
+/// real generate/reveal/quick-share/collaborators behaviors are all
+/// exercisable live in the viewer rather than shown as a static state.
 class _OpenSheetDemo extends StatelessWidget {
   const _OpenSheetDemo({required this.buttonLabel, required this.builder});
 
@@ -65,7 +102,12 @@ class _OpenSheetDemo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: ElevatedButton(
-        onPressed: () => showFmBottomSheet<void>(context, builder: builder),
+        onPressed: () => showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: Colors.transparent,
+          isScrollControlled: true,
+          builder: builder,
+        ),
         child: Text(buttonLabel, textAlign: TextAlign.center),
       ),
     );
