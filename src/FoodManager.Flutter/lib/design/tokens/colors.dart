@@ -78,6 +78,13 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     required this.tertiaryContainer,
     required this.onTertiary,
     required this.onTertiaryContainer,
+    required this.secondary,
+    required this.primaryFixed,
+    required this.onPrimaryFixed,
+    required this.primaryFixedDim,
+    required this.secondaryFixed,
+    required this.onSecondaryFixed,
+    required this.surfaceContainerHigh,
   });
 
   /// Dark theme — ported 1:1 from `tokens/colors.css` (ground truth).
@@ -135,7 +142,17 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         tertiary = const Color(0xFF9AA3AF),
         tertiaryContainer = const Color(0xFF1E2329),
         onTertiary = const Color(0xFF0B0E11),
-        onTertiaryContainer = const Color(0xFFEAECEF);
+        onTertiaryContainer = const Color(0xFFEAECEF),
+        // STITCH-HANDOVER.md §6 (Share List Sheet): dark mode is dropped
+        // (see `green`'s comment above) — unmaintained passthrough values,
+        // not a real dark redesign.
+        secondary = const Color(0xFF1FD07A),
+        primaryFixed = const Color(0xFF1B3B2C),
+        onPrimaryFixed = const Color(0xFF1FD07A),
+        primaryFixedDim = const Color(0xFF1B3B2C),
+        secondaryFixed = const Color(0xFF1B3B2C),
+        onSecondaryFixed = const Color(0xFF1FD07A),
+        surfaceContainerHigh = const Color(0xFF1E2329);
 
   /// Light theme — derived (no prototype source). Surfaces invert
   /// luminance (near-white canvas, white card lifted a step above it,
@@ -222,6 +239,20 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         tertiaryContainer = const Color(0xFF667269),
         onTertiary = const Color(0xFFFFFFFF),
         onTertiaryContainer = const Color(0xFFEAF7EB),
+        // STITCH-HANDOVER.md §6 (Share List Sheet): real Stitch M3 tokens,
+        // source-verified 2026-09-15 via `share-list.html`'s own
+        // `tailwind-config` dump (identical token set to `shopping-list.html`
+        // — see §1's caveat that not every screen shares one system, but
+        // these two do). `secondary` tints the "Text/SMS" quick-share icon;
+        // the `*Fixed` family tints the copy-code chip and the collaborator
+        // avatars.
+        secondary = const Color(0xFF006C48),
+        primaryFixed = const Color(0xFFABF4AE),
+        onPrimaryFixed = const Color(0xFF002107),
+        primaryFixedDim = const Color(0xFF90D794),
+        secondaryFixed = const Color(0xFF92F7C3),
+        onSecondaryFixed = const Color(0xFF002113),
+        surfaceContainerHigh = const Color(0xFFDEE8FF),
         // Unlike checkGlyph (tuned for icon-scale content on a brand-color
         // fill, which only needs 3:1 non-text contrast and legitimately
         // flips white in light theme), small TEXT set directly on `green`
@@ -300,6 +331,15 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
   final Color onTertiary;
   final Color onTertiaryContainer;
 
+  // Share List Sheet (STITCH-HANDOVER.md §6) additions.
+  final Color secondary;
+  final Color primaryFixed;
+  final Color onPrimaryFixed;
+  final Color primaryFixedDim;
+  final Color secondaryFixed;
+  final Color onSecondaryFixed;
+  final Color surfaceContainerHigh;
+
   @override
   FmColorScheme copyWith({
     Color? canvas,
@@ -342,6 +382,13 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     Color? tertiaryContainer,
     Color? onTertiary,
     Color? onTertiaryContainer,
+    Color? secondary,
+    Color? primaryFixed,
+    Color? onPrimaryFixed,
+    Color? primaryFixedDim,
+    Color? secondaryFixed,
+    Color? onSecondaryFixed,
+    Color? surfaceContainerHigh,
   }) {
     return FmColorScheme(
       canvas: canvas ?? this.canvas,
@@ -385,6 +432,13 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       tertiaryContainer: tertiaryContainer ?? this.tertiaryContainer,
       onTertiary: onTertiary ?? this.onTertiary,
       onTertiaryContainer: onTertiaryContainer ?? this.onTertiaryContainer,
+      secondary: secondary ?? this.secondary,
+      primaryFixed: primaryFixed ?? this.primaryFixed,
+      onPrimaryFixed: onPrimaryFixed ?? this.onPrimaryFixed,
+      primaryFixedDim: primaryFixedDim ?? this.primaryFixedDim,
+      secondaryFixed: secondaryFixed ?? this.secondaryFixed,
+      onSecondaryFixed: onSecondaryFixed ?? this.onSecondaryFixed,
+      surfaceContainerHigh: surfaceContainerHigh ?? this.surfaceContainerHigh,
     );
   }
 
@@ -440,6 +494,15 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       onTertiary: Color.lerp(onTertiary, other.onTertiary, t)!,
       onTertiaryContainer:
           Color.lerp(onTertiaryContainer, other.onTertiaryContainer, t)!,
+      secondary: Color.lerp(secondary, other.secondary, t)!,
+      primaryFixed: Color.lerp(primaryFixed, other.primaryFixed, t)!,
+      onPrimaryFixed: Color.lerp(onPrimaryFixed, other.onPrimaryFixed, t)!,
+      primaryFixedDim: Color.lerp(primaryFixedDim, other.primaryFixedDim, t)!,
+      secondaryFixed: Color.lerp(secondaryFixed, other.secondaryFixed, t)!,
+      onSecondaryFixed:
+          Color.lerp(onSecondaryFixed, other.onSecondaryFixed, t)!,
+      surfaceContainerHigh:
+          Color.lerp(surfaceContainerHigh, other.surfaceContainerHigh, t)!,
     );
   }
 }
