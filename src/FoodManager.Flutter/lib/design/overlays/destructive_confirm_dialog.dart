@@ -21,9 +21,16 @@ library;
 import 'package:flutter/material.dart';
 
 import '../tokens/colors.dart';
+import '../theme.dart';
 
 /// Shows the card via `showDialog` and returns true if the destructive
 /// action was confirmed (false/null on cancel or dismiss).
+///
+/// Its only caller (`ShoppingListPage`) renders in a local light `Theme`
+/// wrapper, but `showDialog`'s route attaches to the app-root `Navigator`'s
+/// `Overlay`, which sits above that wrapper — so without this explicit
+/// `Theme` here, `context.fmColors` inside the dialog fell back to
+/// `FmColorScheme.dark()` (T-SL-18's logged gap, STITCH-HANDOVER.md §3/§4).
 Future<bool?> showFmDestructiveConfirmDialog(
   BuildContext context, {
   required IconData icon,
@@ -34,12 +41,15 @@ Future<bool?> showFmDestructiveConfirmDialog(
 }) {
   return showDialog<bool>(
     context: context,
-    builder: (BuildContext dialogContext) => FmDestructiveConfirmDialog(
-      icon: icon,
-      title: title,
-      message: message,
-      confirmLabel: confirmLabel,
-      cancelLabel: cancelLabel,
+    builder: (BuildContext dialogContext) => Theme(
+      data: FmAppTheme.light(),
+      child: FmDestructiveConfirmDialog(
+        icon: icon,
+        title: title,
+        message: message,
+        confirmLabel: confirmLabel,
+        cancelLabel: cancelLabel,
+      ),
     ),
   );
 }
@@ -74,7 +84,7 @@ class FmDestructiveConfirmDialog extends StatelessWidget {
             Container(
               width: 56,
               height: 56,
-              decoration: BoxDecoration(color: colors.red.withValues(alpha: 0.12), shape: BoxShape.circle),
+              decoration: BoxDecoration(color: colors.errorContainer, shape: BoxShape.circle),
               child: Icon(icon, color: colors.red, size: 26),
             ),
             const SizedBox(height: 16),

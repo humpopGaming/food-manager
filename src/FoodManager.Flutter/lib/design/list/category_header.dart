@@ -68,55 +68,65 @@ class FmCategoryHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.canvas,
-        border: Border(
-          bottom: BorderSide(
-            color: colors.green,
-            width: FmBorderWidth.active,
-          ),
-        ),
+    // STITCH-HANDOVER.md §2.3: real Stitch markup has no bottom rule at all
+    // (the earlier green underline here was a round-2 invention), the label
+    // is title case (not uppercased), the emoji sits in its own small
+    // rounded-square badge, and the count is a "N items" pill, not a bare
+    // number.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        FmSpacing.categoryHeaderPadX,
+        FmSpacing.categoryHeaderPadTop,
+        FmSpacing.categoryHeaderPadX,
+        FmSpacing.categoryHeaderPadBottom,
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          FmSpacing.categoryHeaderPadX,
-          FmSpacing.categoryHeaderPadTop,
-          FmSpacing.categoryHeaderPadX,
-          FmSpacing.categoryHeaderPadBottom,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Text(icon!, style: const TextStyle(fontSize: 14)),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label.toUpperCase(),
-                      style: FmTypography.categoryHeader.copyWith(color: colors.textHi),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(6),
                     ),
+                    child: Text(icon!, style: const TextStyle(fontSize: 13)),
                   ),
+                  const SizedBox(width: 8),
                 ],
+                Flexible(
+                  child: Text(
+                    label,
+                    style: FmTypography.categoryHeader.copyWith(color: colors.onSurface),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (count != null) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainer,
+                borderRadius: BorderRadius.circular(FmRadius.pill),
+              ),
+              child: Text(
+                '$count items',
+                style: FmTypography.categoryHeaderCount
+                    .copyWith(color: colors.onSurfaceVariant),
               ),
             ),
-            if (count != null) ...[
-              const SizedBox(width: 8),
-              Text(
-                '$count',
-                style: FmTypography.categoryHeaderCount
-                    .copyWith(color: colors.yellow),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }

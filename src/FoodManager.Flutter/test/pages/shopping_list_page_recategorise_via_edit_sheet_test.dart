@@ -47,8 +47,8 @@ void main() {
     });
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    expect(find.text('PRODUCE'), findsOneWidget);
-    expect(find.text('DAIRY'), findsNothing); // no Dairy section yet — no items in it
+    expect(find.text('Produce'), findsOneWidget);
+    expect(find.text('Dairy'), findsNothing); // no Dairy section yet — no items in it
 
     await tester.tap(find.text('Apples'));
     await tester.pump(const Duration(milliseconds: 100));
@@ -67,8 +67,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Apples now shows under a (newly-appeared) DAIRY section.
-    expect(find.text('DAIRY'), findsOneWidget);
-    expect(find.text('PRODUCE'), findsNothing);
+    expect(find.text('Dairy'), findsOneWidget);
+    expect(find.text('Produce'), findsNothing);
 
     await settleRealIO(tester);
 
@@ -110,7 +110,7 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
-    expect(find.text('PRODUCE'), findsOneWidget);
+    expect(find.text('Produce'), findsOneWidget);
 
     await settleRealIO(tester);
 

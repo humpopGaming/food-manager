@@ -24,8 +24,11 @@ void main() {
       expect(tapped, isTrue);
     });
 
-    testWidgets('unselected: transparent background, textMuted label, '
-        'colors.border outline — dark theme', (tester) async {
+    // STITCH-HANDOVER.md §2.2 (2026-09-15): unselected chips use a subtle
+    // drop shadow, not a border — the real Stitch markup has no border class
+    // at all on the unselected state.
+    testWidgets('unselected: surfaceContainerLowest background, textMuted '
+        'label, subtle shadow instead of a border — dark theme', (tester) async {
       await tester.pumpWidget(
         _wrap(FmChip(label: 'L', onTap: () {}, selected: false)),
       );
@@ -33,14 +36,15 @@ void main() {
       final FmColorScheme colors = FmColorScheme.dark();
       final Container container = tester.widget<Container>(find.byType(Container));
       final BoxDecoration decoration = container.decoration! as BoxDecoration;
-      expect(decoration.color, Colors.transparent);
-      expect((decoration.border as Border).top.color, colors.border);
+      expect(decoration.color, colors.surfaceContainerLowest);
+      expect(decoration.border, isNull);
+      expect(decoration.boxShadow, isNotNull);
 
       final Text text = tester.widget<Text>(find.text('L'));
       expect(text.style!.color, colors.textMuted);
     });
 
-    testWidgets('selected: green background/border, textOnAccent label — '
+    testWidgets('selected: green background, no shadow, textOnAccent label — '
         'dark theme', (tester) async {
       await tester.pumpWidget(
         _wrap(FmChip(label: 'L', onTap: () {}, selected: true)),
@@ -50,7 +54,7 @@ void main() {
       final Container container = tester.widget<Container>(find.byType(Container));
       final BoxDecoration decoration = container.decoration! as BoxDecoration;
       expect(decoration.color, colors.greenFill);
-      expect((decoration.border as Border).top.color, colors.greenFill);
+      expect(decoration.boxShadow, isNull);
 
       final Text text = tester.widget<Text>(find.text('L'));
       expect(text.style!.color, colors.textOnAccent);

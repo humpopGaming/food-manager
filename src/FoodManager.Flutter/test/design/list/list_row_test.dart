@@ -41,8 +41,10 @@ void main() {
       expect(nameText.style!.color, _colors.textPrimary);
       expect(find.text('Not 2%'), findsOneWidget);
 
+      // STITCH-HANDOVER.md §2.4: qty renders as a colored pill badge now —
+      // `primary` text when unchecked, not plain `textMuted`.
       final Text qtyText = _findText(tester, '2 L');
-      expect(qtyText.style!.color, _colors.textMuted);
+      expect(qtyText.style!.color, _colors.primary);
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),
@@ -76,8 +78,10 @@ void main() {
       expect(nameText.style!.decorationColor, _colors.green);
       expect(nameText.style!.color, _colors.textMuted);
 
+      // STITCH-HANDOVER.md §2.4: the qty pill mutes to `onSurfaceVariant`
+      // when checked, not plain `textFaint`.
       final Text qtyText = _findText(tester, '1');
-      expect(qtyText.style!.color, _colors.textFaint);
+      expect(qtyText.style!.color, _colors.onSurfaceVariant);
 
       final Text noteText = _findText(tester, 'Fresh');
       expect(noteText.style!.color, _colors.noteCheckedDim);

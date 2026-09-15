@@ -34,25 +34,17 @@ sealed class _Row {
 }
 
 class _HeaderRow extends _Row {
-  const _HeaderRow(this.category);
+  const _HeaderRow(this.category, {required this.count});
   final Category category;
+
+  /// Active (unchecked) item count in this category — rendered as
+  /// [FmCategoryHeader]'s "N items" pill (STITCH-HANDOVER.md §2.3).
+  final int count;
 }
 
 class _ItemRow extends _Row {
-  const _ItemRow(this.item, {required this.isLastInCategory});
+  const _ItemRow(this.item);
   final ShoppingItem item;
-
-  /// App redesign (Stitch, spec 014 round 2, T-SL-16): whether this is the
-  /// last active item in its category group — the flattened row list
-  /// (`FmReorderableRowList` is a plain `ListView.builder`, no natural
-  /// nesting) has no other way to know where a category's own bordered/
-  /// rounded "tray" should close. Computed once here, from
-  /// `_groupedItems()`'s own per-category lists, rather than peeking
-  /// neighbours in `_buildRowWidget` — items within one category are
-  /// always contiguous by construction, but re-deriving that from flat
-  /// adjacency at build time would just be a roundabout way of asking the
-  /// same question this already answers directly.
-  final bool isLastInCategory;
 }
 
 class _CheckedHeaderRow extends _Row {
@@ -80,10 +72,17 @@ class _FooterSpacerRow extends _Row {
 /// pushing from Lists Home (FR-003). Port of `Views/ShoppingListPage.xaml` +
 /// `ShoppingListViewModel`.
 class ShoppingListPage extends StatefulWidget {
-  const ShoppingListPage({required this.services, required this.list, super.key});
+  const ShoppingListPage({required this.services, required this.list, this.onDeleted, super.key});
 
   final AppServices services;
   final ShoppingList list;
+
+  /// Invoked with the deleted list instead of `Navigator.pop`ping it, when
+  /// this page is shown as tab content inside `RootShellPage` rather than
+  /// pushed onto the app `Navigator` (there's no route to pop back to).
+  /// When null, falls back to the original `Navigator.of(context).pop(list)`
+  /// so pages/tests that still push this directly are unaffected.
+  final ValueChanged<ShoppingList>? onDeleted;
 
   @override
   State<ShoppingListPage> createState() => _ShoppingListPageState();
@@ -311,7 +310,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     if (!mounted) {
       return;
     }
-    Navigator.of(context).pop(widget.list);
+    if (widget.onDeleted != null) {
+      widget.onDeleted!(widget.list);
+    } else {
+      Navigator.of(context).pop(widget.list);
+    }
   }
 
   /// Opens the real collaborators sheet (spec 016, US2). See
@@ -774,6 +777,12 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           backgroundColor: context.fmColors.canvas,
           appBar: AppBar(
             backgroundColor: context.fmColors.canvas,
+            // STITCH-HANDOVER.md §2.1 / nav-model decision (2026-09-15): this
+            // page is now tab-0 content inside `RootShellPage`'s
+            // `IndexedStack` rather than a pushed route — the "My Lists"
+            // bottom-nav tab returns to Lists Home, so there is no back
+            // arrow to imply.
+            automaticallyImplyLeading: false,
             title: _brandedTitle(context),
             actions: <Widget>[
               if (_alexaStatus?.isStale ?? false)
@@ -799,13 +808,20 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             ],
           ),
           body: SafeArea(
-            child: Column(
+            child: Stack(
               children: <Widget>[
-                _progressBar(context),
-                if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
-                Expanded(child: _body()),
-                _toastOrUndoBar(context),
-                _addItemBar(),
+                Column(
+                  children: <Widget>[
+                    _progressBar(context),
+                    if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
+                    Expanded(child: _body()),
+                    _toastOrUndoBar(context),
+                  ],
+                ),
+                // STITCH-HANDOVER.md §2.5: a floating dock hovering above
+                // the page's own bottom edge, not a bar in the Column's own
+                // flow — see `FmAddItemBar`'s header.
+                Positioned(left: 0, right: 0, bottom: 0, child: _addItemBar()),
               ],
             ),
           ),
@@ -817,8 +833,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// Stitch's branded header structure (logo glyph + small eyebrow label +
   /// title), carried over with the app's own identity rather than Stitch's
   /// "Sprout Shopping Logo" / "SPROUT MARKET" placeholder branding (see
-  /// tasks.md T-SL-13) — the eyebrow reads "FOOD MANAGER" and the title is
-  /// this list's real name, not the mockup's literal "My Lists" text.
+  /// tasks.md T-SL-13) — the eyebrow reads "FOOD MANAGER".
+  ///
+  /// Nav-model decision (2026-09-15, STITCH-HANDOVER.md §2.1): the title is
+  /// the literal static string "My Lists", matching Stitch exactly, not this
+  /// list's own name — this page no longer has a back arrow (see
+  /// `automaticallyImplyLeading: false` above); the "My Lists" bottom-nav tab
+  /// is how a user returns to Lists Home instead. The logo stays a
+  /// code-drawn glyph rather than Stitch's generated PNG asset — bundling
+  /// that Google-hosted image is a separate decision, not made here.
   Widget _brandedTitle(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -841,14 +864,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.8,
-                  color: context.fmColors.textMuted,
+                  color: context.fmColors.primary,
                 ),
               ),
               Text(
-                widget.list.name,
+                'My Lists',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.fmColors.textPrimary),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.fmColors.onSurface),
               ),
             ],
           ),
@@ -858,16 +881,19 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   }
 
   Widget _progressBar(BuildContext context) {
+    // Real Stitch markup (STITCH-HANDOVER.md, `shopping-list.html`): a
+    // `surface-container-low` track with a `secondary-container` fill, not
+    // the brand green.
     return SizedBox(
       height: 3,
       child: Stack(
         children: <Widget>[
-          Container(color: context.fmColors.border),
+          Container(color: context.fmColors.surfaceContainerLow),
           AnimatedFractionallySizedBox(
             duration: const Duration(milliseconds: 350),
             curve: Curves.easeOut,
             widthFactor: _progress.clamp(0, 1),
-            child: Container(color: context.fmColors.green),
+            child: Container(color: context.fmColors.secondaryContainer),
           ),
         ],
       ),
@@ -933,9 +959,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   List<_Row> _buildRows() {
     final List<_Row> rows = <_Row>[];
     for (final MapEntry<Category, List<ShoppingItem>> group in _groupedItems()) {
-      rows.add(_HeaderRow(group.key));
+      rows.add(_HeaderRow(group.key, count: group.value.length));
       for (final ShoppingItem item in group.value) {
-        rows.add(_ItemRow(item, isLastInCategory: item == group.value.last));
+        rows.add(_ItemRow(item));
       }
     }
     if (_checkedCount > 0) {
@@ -954,12 +980,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return rows;
   }
 
-  /// App redesign (Stitch, spec 014 round 2, T-SL-16) — horizontal inset of
-  /// each category's bordered/rounded "tray" from the screen edge. See
-  /// `_categoryTrayTop`/`_categoryTrayBottom`'s doc comments for how the
-  /// tray itself is built up from independently-rendered rows.
-  static const double _categoryTrayInset = 8;
-
   Widget _buildRowWidget(BuildContext context, _Row row, FmRowDrag drag, FmDensity density) {
     if (row is _HeaderRow) {
       // Non-draggable but very much in-flow: without `FmRowDisplacement`
@@ -972,11 +992,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return FmRowDisplacement(
         key: ValueKey<String>('header-${row.category.id}'),
         drag: drag,
-        child: _categoryTrayTop(
-          context,
+        // STITCH-HANDOVER.md §2.4: no shared bordered/rounded "tray" box
+        // around a category's header + items — just plain gap spacing
+        // (`gap-5` between category groups in the real markup).
+        child: Padding(
+          padding: const EdgeInsets.only(top: 20),
           child: FmCategoryHeader(
             label: row.category.name,
             icon: categoryIconFor(row.category.name),
+            count: row.count,
           ),
         ),
       );
@@ -987,7 +1011,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         row.item,
         drag,
         density,
-        isLastInCategory: row.isLastInCategory,
         key: ValueKey<String>('item-${row.item.id}'),
       );
     }
@@ -1031,7 +1054,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return FmRowDisplacement(
       key: const ValueKey<String>('footer-spacer'),
       drag: drag,
-      child: const SizedBox(height: 16),
+      // Tall enough to clear the floating add-item dock (§2.5) pinned over
+      // the bottom of this page's own body.
+      child: const SizedBox(height: 96),
     );
   }
 
@@ -1040,10 +1065,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     ShoppingItem item,
     FmRowDrag drag,
     FmDensity density, {
-    required bool isLastInCategory,
     required Key key,
   }) {
-    final Widget dismissible = Dismissible(
+    return Dismissible(
       key: key,
       background: _swipeBackground(alignEnd: false, color: context.fmColors.green, symbol: '✓'),
       secondaryBackground: _swipeBackground(alignEnd: true, color: context.fmColors.red, symbol: '✕'),
@@ -1070,76 +1094,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         drag: drag,
         cardStyle: true,
       ),
-    );
-    return isLastInCategory
-        ? _categoryTrayBottom(context, child: dismissible)
-        : _categoryTraySide(context, child: dismissible);
-  }
-
-  /// App redesign (Stitch, spec 014 round 2, T-SL-16): the top piece of a
-  /// category's bordered/rounded "tray" — see [_categoryTrayInset]'s doc
-  /// comment. `FmReorderableRowList` is a plain `ListView.builder` (no
-  /// nesting), so there is no single widget that can wrap a whole
-  /// category's header + items in one shared decorated box; instead, each
-  /// row independently draws its own slice of the tray's left/right border
-  /// (this one also its top, rounded), and — because the rows all share
-  /// the same inset/border color and abut with no vertical gap between
-  /// their own decorated boxes — those slices read as one continuous
-  /// bordered container. `clipBehavior: Clip.antiAlias` is required, not
-  /// decorative: [FmCategoryHeader] paints its own square-cornered opaque
-  /// background, which would otherwise paint over (and square off) this
-  /// wrapper's rounded top corners.
-  Widget _categoryTrayTop(BuildContext context, {required Widget child}) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(_categoryTrayInset, 12, _categoryTrayInset, 0),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        border: Border.all(color: context.fmColors.borderSubtle),
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(FmRadius.cardOuter),
-          topRight: Radius.circular(FmRadius.cardOuter),
-        ),
-      ),
-      child: child,
-    );
-  }
-
-  /// A middle (non-last) item row's own slice of the tray — see
-  /// [_categoryTrayTop]'s doc comment. Left/right border only: no radius,
-  /// no top/bottom border (the row above/below supplies its own edge, or
-  /// there is none to draw here).
-  Widget _categoryTraySide(BuildContext context, {required Widget child}) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: _categoryTrayInset),
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(color: context.fmColors.borderSubtle),
-          right: BorderSide(color: context.fmColors.borderSubtle),
-        ),
-      ),
-      child: child,
-    );
-  }
-
-  /// The last item row of a category — closes the tray's bottom, rounded
-  /// (see [_categoryTrayTop]'s doc comment for why `clipBehavior` matters
-  /// here too: [FmListRow]'s own card has square corners of its own).
-  Widget _categoryTrayBottom(BuildContext context, {required Widget child}) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(_categoryTrayInset, 0, _categoryTrayInset, 0),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(color: context.fmColors.borderSubtle),
-          right: BorderSide(color: context.fmColors.borderSubtle),
-          bottom: BorderSide(color: context.fmColors.borderSubtle),
-        ),
-        borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(FmRadius.cardOuter),
-          bottomRight: Radius.circular(FmRadius.cardOuter),
-        ),
-      ),
-      child: child,
     );
   }
 

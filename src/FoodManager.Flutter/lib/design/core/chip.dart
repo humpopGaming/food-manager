@@ -55,11 +55,11 @@ class FmChip extends StatelessWidget {
           // greenFill, not green: this fill carries `textOnAccent` (black)
           // text on top and needs the lighter of the app's two greens to
           // clear WCAG AA 4.5:1 — see FmColorScheme.greenFill's doc comment.
-          color: selected ? colors.greenFill : Colors.transparent,
-          border: Border.all(
-            color: selected ? colors.greenFill : colors.border,
-          ),
+          color: selected ? colors.greenFill : colors.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(FmRadius.pill),
+          // STITCH-HANDOVER.md §2.2: unselected chips use a subtle drop
+          // shadow (Tailwind `shadow-sm`), not a border.
+          boxShadow: selected ? null : FmShadow.card,
         ),
         child: Text(
           label,

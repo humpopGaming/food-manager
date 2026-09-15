@@ -25,15 +25,23 @@ import 'shopping_list_page.dart';
 /// deletes/completes anything (Acceptance Scenario 6). Replaces the old
 /// fixed 3-tab bottom navigation.
 class ListsHomePage extends StatefulWidget {
-  const ListsHomePage({required this.services, super.key});
+  const ListsHomePage({required this.services, this.onOpenList, super.key});
 
   final AppServices services;
 
+  /// When provided (by `RootShellPage`, so the bottom nav bar stays visible
+  /// while a list is open — STITCH-HANDOVER.md's nav-model decision,
+  /// 2026-09-15), opening a list calls this instead of pushing
+  /// `ShoppingListPage` onto the app `Navigator`. Null falls back to the
+  /// original push-based behavior (e.g. `lists_home_page_navigate_test.dart`
+  /// pumps this page standalone, with no shell above it to supply one).
+  final ValueChanged<ShoppingList>? onOpenList;
+
   @override
-  State<ListsHomePage> createState() => _ListsHomePageState();
+  State<ListsHomePage> createState() => ListsHomePageState();
 }
 
-class _ListsHomePageState extends State<ListsHomePage> {
+class ListsHomePageState extends State<ListsHomePage> {
   final TextEditingController _addController = TextEditingController();
 
   List<ShoppingList> _lists = <ShoppingList>[];
@@ -114,6 +122,10 @@ class _ListsHomePageState extends State<ListsHomePage> {
   }
 
   Future<void> _open(ShoppingList list) async {
+    if (widget.onOpenList != null) {
+      widget.onOpenList!(list);
+      return;
+    }
     // If the list was deleted while open, ShoppingListPage pops carrying the
     // deleted list back, so its undo toast can be offered here instead
     // (FR-018, Acceptance Scenario 2 — the user is returned to Lists Home).
@@ -122,14 +134,27 @@ class _ListsHomePageState extends State<ListsHomePage> {
     );
     await _load();
     if (deleted != null && mounted) {
-      _clearPendingUndo();
-      setState(() => _pendingUndoList = deleted);
-      _undoTimer = Timer(const Duration(seconds: 4), () {
-        if (mounted) {
-          setState(_clearPendingUndo);
-        }
-      });
+      showUndoForDeletedList(deleted);
     }
+  }
+
+  /// Reloads this page's list data — public so `RootShellPage` can trigger a
+  /// refresh (via a `GlobalKey<ListsHomePageState>`) after a list is deleted
+  /// from `ShoppingListPage` embedded as tab content, mirroring what `_open`
+  /// already did for the push-based fallback path above.
+  Future<void> refresh() => _load();
+
+  /// Surfaces the deleted-list undo toast — public for the same reason as
+  /// [refresh], called by `RootShellPage` when `ShoppingListPage.onDeleted`
+  /// fires.
+  void showUndoForDeletedList(ShoppingList deleted) {
+    _clearPendingUndo();
+    setState(() => _pendingUndoList = deleted);
+    _undoTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) {
+        setState(_clearPendingUndo);
+      }
+    });
   }
 
   Future<void> _openActions(ShoppingList list) async {

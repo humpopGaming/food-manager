@@ -50,8 +50,11 @@ void main() {
     });
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    expect(_top(tester, 'PRODUCE'), lessThan(_top(tester, 'DAIRY')));
-    expect(_top(tester, 'DAIRY'), lessThan(_top(tester, 'BAKERY')));
+    // ShoppingListPage's own category headers are title case (STITCH-
+    // HANDOVER.md §2.3), unlike Manage Categories' rows below (which still
+    // uppercase via `FmListRow`'s `titleStyle: category`).
+    expect(_top(tester, 'Produce'), lessThan(_top(tester, 'Dairy')));
+    expect(_top(tester, 'Dairy'), lessThan(_top(tester, 'Bakery')));
 
     // Open the overflow menu (pure UI, no real I/O) and navigate to Manage
     // Categories — the pushed page's initState does real I/O, so the
@@ -91,8 +94,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300)); // pop transition
     await settleRealIO(tester, cycles: 60);
 
-    expect(find.text('PRODUCE'), findsOneWidget);
-    expect(_top(tester, 'DAIRY'), lessThan(_top(tester, 'BAKERY')));
-    expect(_top(tester, 'BAKERY'), lessThan(_top(tester, 'PRODUCE')));
+    expect(find.text('Produce'), findsOneWidget);
+    expect(_top(tester, 'Dairy'), lessThan(_top(tester, 'Bakery')));
+    expect(_top(tester, 'Bakery'), lessThan(_top(tester, 'Produce')));
   });
 }

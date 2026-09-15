@@ -296,3 +296,105 @@ center — reliable every time.
       "follow Stitch" per user) and the nav-bar scope escalation (T-SL-17, resolved as "build
       it now"). Flagged the T-SL-18 sheet/dialog theming gap above as a known follow-up, not
       fixed in this round.
+
+## Redesign — Screen: Shopping List, Round 3 (real-Stitch-source fidelity pass)
+
+**Branch**: `app-redesign-shopping-list-visuals` (same as round 2 — this is a correction
+pass on it, not a new branch). See `STITCH-HANDOVER.md` in this folder for the full,
+source-verified diff this round implements — round 2 above was built from a compressed
+screenshot, not Stitch's real generated HTML/CSS, and (per that doc) had several concrete
+mismatches. Confirmed the `stitch` MCP server connected and pulled the real
+`shopping-list.html`/`context-menu.html`/`delete-confirm.html` before starting.
+
+**Two decisions checked in with the user before implementing (2026-09-15):**
+1. **App bar title is the literal static string "My Lists"**, matching Stitch exactly, not
+   this list's own name.
+2. **No back arrow.** `ShoppingListPage` is no longer pushed onto the app `Navigator` from
+   `ListsHomePage` — it's now `RootShellPage`'s own tab-0 content (swapped in place of
+   `ListsHomePage` once a list is opened), so the bottom nav bar stays visible. The "My
+   Lists" bottom-nav tab (tapped again) or the Android back gesture both return to Lists
+   Home, per the user's own words: "pressing the 'my lists' button on the bottom nav bar
+   will take them back to the list of shopping lists". `ShoppingListPage`/`ListsHomePage`
+   both take an optional callback (`onDeleted`/`onOpenList`) that, when null, falls back to
+   their original push-based behavior — existing tests that push either page standalone
+   needed no changes as a result.
+
+- [x] Fixed the T-SL-18 sheet/dialog dark-theming gap: `showFmListOptionsSheet` and
+      `showFmDestructiveConfirmDialog` now wrap their content in
+      `Theme(data: FmAppTheme.light(), child: ...)` directly (both are only ever called from
+      `ShoppingListPage`, so this doesn't touch `ListsHomePage`'s own intentionally-dark
+      sheets, e.g. its collaborators sheet, which call `showFmBottomSheet` directly).
+- [x] Added the real Stitch M3 color tokens to `FmColorScheme` (`primary`, `onPrimary`,
+      `secondaryContainer`, `onSecondaryContainer`, `surfaceContainerLowest`,
+      `surfaceContainerLow`, `surfaceContainer`, `onSurface`, `onSurfaceVariant`, `outline`,
+      `outlineVariant`, `errorContainer`) with exact hex values from the real
+      `shopping-list.html`'s Tailwind config. Corrected `green`'s light value from `#3a7d44`
+      (actually Stitch's `primary-container`) to the real `primary` `#1f642e`, and `red` from
+      a derived `#D8293F` to Stitch's real `error` `#ba1a1a`.
+- [x] Category header (`category_header.dart`): removed the forced uppercase and the green
+      bottom rule (neither exists in the real markup); the label is title case now. Wrapped
+      the leading emoji in a small rounded-square badge. Wired `count` (previously computed
+      but never passed by the page) as a "N items" pill instead of a bare mono number.
+      Updated `FmTypography.categoryHeader` (18px/600, was 13px/700/letter-spaced — sized for
+      the uppercase look this round removes) and `categoryHeaderCount` (plain body font, was
+      mono) to match.
+- [x] Item row (`list_row.dart`): checkbox is now a filled `rounded-lg` square (idle =
+      `surfaceContainer`, checked = `secondaryContainer` fill + `onSecondaryContainer` glyph),
+      not a bordered/transparent box filled with the brand green. Qty renders as a colored
+      pill badge next to the name instead of plain trailing text.
+- [x] Removed the entire T-SL-16 per-category "tray" bordering mechanism
+      (`_categoryTrayTop`/`_categoryTraySide`/`_categoryTrayBottom`, the `isLastInCategory`
+      corner-dispatch) from `shopping_list_page.dart` — confirmed against the real markup that
+      no such shared border/box exists; categories are separated by plain gap spacing only.
+      Simplified `_HeaderRow`/`_ItemRow`/`_buildRows` accordingly.
+- [x] Rebuilt `FmAddItemBar` (`add_item_bar.dart`) as a floating "dock" — a `rounded-2xl`
+      card with a visible border and shadow, hovering over the bottom of `ShoppingListPage`'s
+      own body (via a `Stack`/`Positioned`, not the page's `Column` flow) — replacing round
+      2's pill-shaped bar-flush-to-the-bottom-edge design, which (per `STITCH-HANDOVER.md`
+      §2.5) didn't match Stitch either. Single input field with placeholder text (no floating
+      "Name" label), a compact inline `− [n] +` stepper, and a `rounded-xl` (not circular)
+      submit button. Every `fm-add-item-bar-*` `Key` kept unchanged, so `add_item_bar_test.dart`
+      needed no changes.
+- [x] Chip (`chip.dart`, shared by `FmCategoryFilterChips` and the edit-item-sheet unit
+      chips): unselected state now uses a subtle drop shadow instead of a border, matching the
+      real markup's `shadow-sm`.
+- [x] List Options sheet (`list_options_sheet.dart`): each row's leading icon now sits in its
+      own colored rounded-square badge (destructive row: an error-tinted badge), not bare.
+- [x] `root_shell_page.dart`: bottom-nav labels corrected to "My Lists"/"Pantry & Fridge" (were
+      "List"/"Fridge"); selected-tab indicator retinted to the real `secondary-container/60`
+      pill-behind-icon-only color. Plus the nav-model rework described above.
+- [x] Progress bar (`shopping_list_page.dart`): track/fill corrected to
+      `surfaceContainerLow`/`secondaryContainer` (was `border`/`green`) per the real markup —
+      found while re-reading `shopping-list.html` directly for this round, not itself called
+      out as a named gap in `STITCH-HANDOVER.md`.
+- [x] **Deferred, flagged rather than silently done**: Stitch's real generated PNG logo
+      (`projects/5506409629029201803/screens/c2599b67fa9f4514b959f2c433e3d9cb`, "Sprout
+      Shopping Logo") is not bundled — `_brandedTitle` keeps the existing code-drawn
+      `Icons.eco` glyph. Bundling a Google-hosted generated asset into the repo needs an
+      explicit user go-ahead, not made here.
+- [x] `flutter analyze`: no new issues. `flutter test`: all 577 tests passed (updated
+      `chip_test.dart`, `category_header_test.dart`, `list_row_test.dart` for the token/shape
+      changes above; updated `shopping_list_page_title_test.dart`,
+      `lists_home_page_navigate_test.dart`,
+      `shopping_list_page_local_only_list_offline_test.dart`,
+      `shopping_list_page_category_reorder_reflects_test.dart`,
+      `shopping_list_page_recategorise_via_edit_sheet_test.dart`, and
+      `shopping_list_page_reorder_test.dart` for the static "My Lists" title and title-case
+      category labels; added `root_shell_page_navigate_test.dart` for the new tab-swap nav
+      behavior).
+- [x] Re-verified on `FoodManager_API35` (2026-09-15): built + installed
+      `deploy/deploy-flutter.ps1`, screenshotted Lists Home (untouched, still dark — correct),
+      the Shopping List screen (light, static "My Lists" title, green eyebrow, title-case
+      category headers with icon badge + "N items" pill, filled-square checkbox, qty pill,
+      no per-category tray borders, floating add-item dock), the List Options sheet (now
+      renders light with icon badges — T-SL-18 gap confirmed fixed), and the Delete List
+      confirmation (also now light, matches `delete-confirm.html`'s structure). Also verified
+      live: tapping a list keeps the bottom nav visible, and tapping "My Lists" again returns
+      to Lists Home with the list intact (cancelled the delete-confirm dialog rather than
+      confirming, to leave the emulator's test data alone).
+      **Found and fixed one real bug during this pass**: the add-item dock's compact stepper
+      still used the old up/down chevron glyphs instead of Stitch's plain "−"/"+" — the
+      buttons had been laid out in the new horizontal `− [n] +` arrangement but the
+      `_ChevronCaretPainter` was left in place from the old vertical layout. Replaced with a
+      `_MinusPainter` (reusing `_PlusPainter` for the increment side); `add_item_bar_test.dart`
+      and the full suite still pass. `flutter test`: 577 passed.

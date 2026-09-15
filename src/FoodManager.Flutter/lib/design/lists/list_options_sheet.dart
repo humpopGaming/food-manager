@@ -13,6 +13,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../overlays/bottom_sheet_shell.dart';
+import '../theme.dart';
 import '../tokens/colors.dart';
 import '../tokens/typography.dart';
 
@@ -49,12 +50,20 @@ Future<void> showFmListOptionsSheet(
   required List<FmListOptionRow> rows,
   FmListOptionRow? destructiveRow,
 }) async {
+  // Its only caller (`ShoppingListPage`) renders in a local light `Theme`
+  // wrapper, but `showFmBottomSheet`'s route attaches to the app-root
+  // `Navigator`'s `Overlay`, which sits above that wrapper — so without this
+  // explicit `Theme` here, `context.fmColors` inside the sheet fell back to
+  // `FmColorScheme.dark()` (T-SL-18's logged gap, STITCH-HANDOVER.md §3).
   final VoidCallback? action = await showFmBottomSheet<VoidCallback>(
     context,
-    builder: (_) => FmListOptionsSheet(
-      itemCount: itemCount,
-      rows: rows,
-      destructiveRow: destructiveRow,
+    builder: (_) => Theme(
+      data: FmAppTheme.light(),
+      child: FmListOptionsSheet(
+        itemCount: itemCount,
+        rows: rows,
+        destructiveRow: destructiveRow,
+      ),
     ),
   );
   action?.call();
@@ -113,13 +122,26 @@ class FmListOptionsSheet extends StatelessWidget {
   Widget _row(BuildContext context, FmListOptionRow row) {
     final FmColorScheme colors = context.fmColors;
     final Color iconAndTitleColor = row.destructive ? colors.red : colors.textPrimary;
+    // STITCH-HANDOVER.md §3: each row's leading icon sits inside its own
+    // colored rounded-square badge, not bare.
+    final Color badgeBg = row.destructive ? colors.errorContainer.withValues(alpha: 0.5) : colors.surfaceContainer;
+    final Color badgeIconColor = row.destructive ? colors.red : colors.primary;
     return InkWell(
       onTap: () => Navigator.of(context).pop(row.onTap),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Icon(row.icon, size: 22, color: iconAndTitleColor),
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(row.icon, size: 20, color: badgeIconColor),
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(

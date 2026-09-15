@@ -62,6 +62,18 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     required this.checkGlyph,
     required this.textStruck,
     required this.textOnAccent,
+    required this.primary,
+    required this.onPrimary,
+    required this.secondaryContainer,
+    required this.onSecondaryContainer,
+    required this.surfaceContainerLowest,
+    required this.surfaceContainerLow,
+    required this.surfaceContainer,
+    required this.onSurface,
+    required this.onSurfaceVariant,
+    required this.outline,
+    required this.outlineVariant,
+    required this.errorContainer,
   });
 
   /// Dark theme — ported 1:1 from `tokens/colors.css` (ground truth).
@@ -97,7 +109,23 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         // constructor left dark's value at #181A20 instead, which still
         // cleared 4.5:1 here but contradicted the "same value, doesn't
         // need to flip" comment on the field itself — unified to match.)
-        textOnAccent = const Color(0xFF000000);
+        textOnAccent = const Color(0xFF000000),
+        // Dark mode is dropped (see `green`'s comment above) — the Stitch
+        // M3 token set below has no dark-mode source at all, so these are
+        // unmaintained passthrough values (dark's own pre-existing greens/
+        // surfaces), not a real dark redesign.
+        primary = const Color(0xFF1FD07A),
+        onPrimary = const Color(0xFF0B0E11),
+        secondaryContainer = const Color(0xFF1B3B2C),
+        onSecondaryContainer = const Color(0xFF1FD07A),
+        surfaceContainerLowest = const Color(0xFF14181C),
+        surfaceContainerLow = const Color(0xFF1A1F24),
+        surfaceContainer = const Color(0xFF1E2329),
+        onSurface = const Color(0xFFEAECEF),
+        onSurfaceVariant = const Color(0xFF9AA3AF),
+        outline = const Color(0xFF3A4048),
+        outlineVariant = const Color(0xFF2B3139),
+        errorContainer = const Color(0xFF3B1418);
 
   /// Light theme — derived (no prototype source). Surfaces invert
   /// luminance (near-white canvas, white card lifted a step above it,
@@ -130,11 +158,20 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         // fill) — see those files for the call sites.
         // greenMuted = Stitch's Tertiary (#E8F5E9, was #CDEEDD, a derived
         // wash).
-        green = const Color(0xFF3A7D44),
+        //
+        // 2026-09-15 (STITCH-HANDOVER.md): the real Stitch-generated source
+        // (pulled via the `stitch` MCP, not a screenshot) shows #3A7D44 is
+        // actually Stitch's `primary-container` token, not `primary` —
+        // real `primary` is the darker #1F642E. Corrected here; every
+        // existing `green` call site (checkbox border, progress bar,
+        // category rule, etc.) now resolves to the real primary green.
+        green = const Color(0xFF1F642E),
         greenFill = const Color(0xFF52B788),
         greenMuted = const Color(0xFFE8F5E9),
         statusOnline = const Color(0xFF0B9D6B),
-        red = const Color(0xFFD8293F),
+        // 2026-09-15 (STITCH-HANDOVER.md §2): real Stitch `error` token,
+        // replacing the earlier derived #D8293F.
+        red = const Color(0xFFBA1A1A),
         textHi = const Color(0xFF0B0E11),
         // Stitch's Neutral token (#1E293B, was the derived #1B1F24).
         textPrimary = const Color(0xFF1E293B),
@@ -147,6 +184,26 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         noteCheckedDim = const Color(0xFFA8AFB8),
         checkGlyph = const Color(0xFFFFFFFF),
         textStruck = const Color(0xFF6B7480),
+        // Stitch M3 token set (STITCH-HANDOVER.md §2), source-verified
+        // 2026-09-15 via the real Stitch-generated `shopping-list.html`'s
+        // `tailwind-config` (not a screenshot). Additive alongside the
+        // pre-existing ad hoc names above rather than a renaming pass —
+        // `green`/`greenFill`/`checkGlyph`/etc. keep their existing call
+        // sites; these new fields are used where Stitch's real markup uses
+        // a token these names don't cover (secondary-container checkbox
+        // fill, surface-container-* pills/badges, on-surface-variant text).
+        primary = const Color(0xFF1F642E),
+        onPrimary = const Color(0xFFFFFFFF),
+        secondaryContainer = const Color(0xFF92F7C3),
+        onSecondaryContainer = const Color(0xFF00734D),
+        surfaceContainerLowest = const Color(0xFFFFFFFF),
+        surfaceContainerLow = const Color(0xFFF0F3FF),
+        surfaceContainer = const Color(0xFFE7EEFF),
+        onSurface = const Color(0xFF111C2D),
+        onSurfaceVariant = const Color(0xFF40493F),
+        outline = const Color(0xFF707A6E),
+        outlineVariant = const Color(0xFFC0C9BC),
+        errorContainer = const Color(0xFFFFDAD6),
         // Unlike checkGlyph (tuned for icon-scale content on a brand-color
         // fill, which only needs 3:1 non-text contrast and legitimately
         // flips white in light theme), small TEXT set directly on `green`
@@ -207,6 +264,20 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
   /// 4.5:1 small-text bar. See the `.light()` constructor's comment.
   final Color textOnAccent;
 
+  // Stitch M3 token set (see `.light()`'s comment).
+  final Color primary;
+  final Color onPrimary;
+  final Color secondaryContainer;
+  final Color onSecondaryContainer;
+  final Color surfaceContainerLowest;
+  final Color surfaceContainerLow;
+  final Color surfaceContainer;
+  final Color onSurface;
+  final Color onSurfaceVariant;
+  final Color outline;
+  final Color outlineVariant;
+  final Color errorContainer;
+
   @override
   FmColorScheme copyWith({
     Color? canvas,
@@ -233,6 +304,18 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     Color? checkGlyph,
     Color? textStruck,
     Color? textOnAccent,
+    Color? primary,
+    Color? onPrimary,
+    Color? secondaryContainer,
+    Color? onSecondaryContainer,
+    Color? surfaceContainerLowest,
+    Color? surfaceContainerLow,
+    Color? surfaceContainer,
+    Color? onSurface,
+    Color? onSurfaceVariant,
+    Color? outline,
+    Color? outlineVariant,
+    Color? errorContainer,
   }) {
     return FmColorScheme(
       canvas: canvas ?? this.canvas,
@@ -259,6 +342,19 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       checkGlyph: checkGlyph ?? this.checkGlyph,
       textStruck: textStruck ?? this.textStruck,
       textOnAccent: textOnAccent ?? this.textOnAccent,
+      primary: primary ?? this.primary,
+      onPrimary: onPrimary ?? this.onPrimary,
+      secondaryContainer: secondaryContainer ?? this.secondaryContainer,
+      onSecondaryContainer: onSecondaryContainer ?? this.onSecondaryContainer,
+      surfaceContainerLowest:
+          surfaceContainerLowest ?? this.surfaceContainerLowest,
+      surfaceContainerLow: surfaceContainerLow ?? this.surfaceContainerLow,
+      surfaceContainer: surfaceContainer ?? this.surfaceContainer,
+      onSurface: onSurface ?? this.onSurface,
+      onSurfaceVariant: onSurfaceVariant ?? this.onSurfaceVariant,
+      outline: outline ?? this.outline,
+      outlineVariant: outlineVariant ?? this.outlineVariant,
+      errorContainer: errorContainer ?? this.errorContainer,
     );
   }
 
@@ -291,6 +387,23 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       checkGlyph: Color.lerp(checkGlyph, other.checkGlyph, t)!,
       textStruck: Color.lerp(textStruck, other.textStruck, t)!,
       textOnAccent: Color.lerp(textOnAccent, other.textOnAccent, t)!,
+      primary: Color.lerp(primary, other.primary, t)!,
+      onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
+      secondaryContainer:
+          Color.lerp(secondaryContainer, other.secondaryContainer, t)!,
+      onSecondaryContainer:
+          Color.lerp(onSecondaryContainer, other.onSecondaryContainer, t)!,
+      surfaceContainerLowest: Color.lerp(
+          surfaceContainerLowest, other.surfaceContainerLowest, t)!,
+      surfaceContainerLow:
+          Color.lerp(surfaceContainerLow, other.surfaceContainerLow, t)!,
+      surfaceContainer: Color.lerp(surfaceContainer, other.surfaceContainer, t)!,
+      onSurface: Color.lerp(onSurface, other.onSurface, t)!,
+      onSurfaceVariant:
+          Color.lerp(onSurfaceVariant, other.onSurfaceVariant, t)!,
+      outline: Color.lerp(outline, other.outline, t)!,
+      outlineVariant: Color.lerp(outlineVariant, other.outlineVariant, t)!,
+      errorContainer: Color.lerp(errorContainer, other.errorContainer, t)!,
     );
   }
 }

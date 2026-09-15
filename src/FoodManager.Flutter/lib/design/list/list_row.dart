@@ -286,10 +286,19 @@ class FmListRow extends StatelessWidget {
               ),
               if (qty != null && qty!.isNotEmpty) ...[
                 const SizedBox(width: 8),
-                Text(
-                  qty!,
-                  style: FmTypography.qty(density).copyWith(
-                    color: checked ? context.fmColors.textFaint : context.fmColors.textMuted,
+                // STITCH-HANDOVER.md §2.4: a colored pill badge next to the
+                // name, not plain trailing text — muted when checked.
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: checked ? context.fmColors.surfaceContainer : context.fmColors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    qty!,
+                    style: FmTypography.qty(density).copyWith(
+                      color: checked ? context.fmColors.onSurfaceVariant : context.fmColors.primary,
+                    ),
                   ),
                 ),
               ],
@@ -420,13 +429,14 @@ class _Checkbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // STITCH-HANDOVER.md §2.4: a filled `rounded-lg` (8px) square, not a
+    // bordered/transparent box — idle = a plain gray fill
+    // (`surfaceContainer`), checked = a mint `secondaryContainer` fill with
+    // an `onSecondaryContainer` glyph (not the brand `green`).
     final Widget visual = DecoratedBox(
       decoration: BoxDecoration(
-        color: checked ? context.fmColors.green : const Color(0x00000000),
-        border: Border.all(
-          color: checked ? context.fmColors.green : context.fmColors.checkboxIdleBorder,
-          width: FmBorderWidth.checkbox,
-        ),
+        color: checked ? context.fmColors.secondaryContainer : context.fmColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: SizedBox(
         width: boxSize,
@@ -439,7 +449,7 @@ class _Checkbox extends StatelessWidget {
                   child: CustomPaint(
                     painter: _CheckmarkPainter(
                       renderedSize: iconSize,
-                      color: context.fmColors.checkGlyph,
+                      color: context.fmColors.onSecondaryContainer,
                     ),
                   ),
                 ),
