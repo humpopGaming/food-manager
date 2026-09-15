@@ -74,6 +74,10 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     required this.outline,
     required this.outlineVariant,
     required this.errorContainer,
+    required this.tertiary,
+    required this.tertiaryContainer,
+    required this.onTertiary,
+    required this.onTertiaryContainer,
   });
 
   /// Dark theme — ported 1:1 from `tokens/colors.css` (ground truth).
@@ -125,7 +129,13 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         onSurfaceVariant = const Color(0xFF9AA3AF),
         outline = const Color(0xFF3A4048),
         outlineVariant = const Color(0xFF2B3139),
-        errorContainer = const Color(0xFF3B1418);
+        errorContainer = const Color(0xFF3B1418),
+        // Dark mode is dropped (see `green`'s comment above) — unmaintained
+        // passthrough values, not a real dark redesign.
+        tertiary = const Color(0xFF9AA3AF),
+        tertiaryContainer = const Color(0xFF1E2329),
+        onTertiary = const Color(0xFF0B0E11),
+        onTertiaryContainer = const Color(0xFFEAECEF);
 
   /// Light theme — derived (no prototype source). Surfaces invert
   /// luminance (near-white canvas, white card lifted a step above it,
@@ -204,6 +214,14 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         outline = const Color(0xFF707A6E),
         outlineVariant = const Color(0xFFC0C9BC),
         errorContainer = const Color(0xFFFFDAD6),
+        // STITCH-HANDOVER.md §3.2: the List Options popover's Settings row
+        // uses `tertiary` for its icon tint — not covered by any existing
+        // token. Source-verified via `context-menu.html`'s own
+        // `tailwind-config` dump.
+        tertiary = const Color(0xFF4E5A51),
+        tertiaryContainer = const Color(0xFF667269),
+        onTertiary = const Color(0xFFFFFFFF),
+        onTertiaryContainer = const Color(0xFFEAF7EB),
         // Unlike checkGlyph (tuned for icon-scale content on a brand-color
         // fill, which only needs 3:1 non-text contrast and legitimately
         // flips white in light theme), small TEXT set directly on `green`
@@ -277,6 +295,10 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
   final Color outline;
   final Color outlineVariant;
   final Color errorContainer;
+  final Color tertiary;
+  final Color tertiaryContainer;
+  final Color onTertiary;
+  final Color onTertiaryContainer;
 
   @override
   FmColorScheme copyWith({
@@ -316,6 +338,10 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     Color? outline,
     Color? outlineVariant,
     Color? errorContainer,
+    Color? tertiary,
+    Color? tertiaryContainer,
+    Color? onTertiary,
+    Color? onTertiaryContainer,
   }) {
     return FmColorScheme(
       canvas: canvas ?? this.canvas,
@@ -355,6 +381,10 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       outline: outline ?? this.outline,
       outlineVariant: outlineVariant ?? this.outlineVariant,
       errorContainer: errorContainer ?? this.errorContainer,
+      tertiary: tertiary ?? this.tertiary,
+      tertiaryContainer: tertiaryContainer ?? this.tertiaryContainer,
+      onTertiary: onTertiary ?? this.onTertiary,
+      onTertiaryContainer: onTertiaryContainer ?? this.onTertiaryContainer,
     );
   }
 
@@ -404,6 +434,12 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       outline: Color.lerp(outline, other.outline, t)!,
       outlineVariant: Color.lerp(outlineVariant, other.outlineVariant, t)!,
       errorContainer: Color.lerp(errorContainer, other.errorContainer, t)!,
+      tertiary: Color.lerp(tertiary, other.tertiary, t)!,
+      tertiaryContainer:
+          Color.lerp(tertiaryContainer, other.tertiaryContainer, t)!,
+      onTertiary: Color.lerp(onTertiary, other.onTertiary, t)!,
+      onTertiaryContainer:
+          Color.lerp(onTertiaryContainer, other.onTertiaryContainer, t)!,
     );
   }
 }

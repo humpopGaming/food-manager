@@ -126,6 +126,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   ShoppingItem? _pendingUndoItem;
   late final AnimationController _undoCountdownController;
 
+  // STITCH-HANDOVER.md §3.1: the List Options popover anchors below-right
+  // of this "⋮" button rather than sliding up as a bottom sheet.
+  final GlobalKey _listOptionsButtonKey = GlobalKey();
+
   final Map<String, Timer> _pendingSingleTaps = <String, Timer>{};
   static const Duration _doubleTapWindow = Duration(milliseconds: 260);
 
@@ -659,42 +663,53 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// when the current state has nothing for this device to do (e.g.
   /// non-owner viewing `thisList`/`otherList`/`noListChosen`).
   FmListOptionRow? _alexaOptionRow() {
+    // STITCH-HANDOVER.md §3.2: `graphic_eq` (Flutter's `Icons.graphic_eq`),
+    // secondary-tinted badge, and a trailing `link` glyph instead of the
+    // default chevron — not `mic_none`/chevron like every other row.
     switch (_drawerAlexaState) {
       case DrawerAlexaState.notConnected:
         return FmListOptionRow(
-          icon: Icons.mic_none,
+          icon: Icons.graphic_eq,
           title: 'Connect Alexa',
           description: 'Voice sync & additions',
           badge: 'VOICE',
+          tint: FmListOptionTint.secondary,
+          trailingIcon: Icons.link,
           onTap: () => unawaited(_connectToAlexa()),
         );
       case DrawerAlexaState.thisList:
         return _isOwner
             ? FmListOptionRow(
-                icon: Icons.mic_none,
+                icon: Icons.graphic_eq,
                 title: 'Stop using this list for Alexa',
                 description: 'Voice sync & additions',
                 badge: 'VOICE',
+                tint: FmListOptionTint.secondary,
+                trailingIcon: Icons.link,
                 onTap: () => unawaited(_unlinkVoiceList()),
               )
             : null;
       case DrawerAlexaState.otherList:
         return _isOwner
             ? FmListOptionRow(
-                icon: Icons.mic_none,
+                icon: Icons.graphic_eq,
                 title: 'Use this list instead',
                 description: 'Voice sync & additions',
                 badge: 'VOICE',
+                tint: FmListOptionTint.secondary,
+                trailingIcon: Icons.link,
                 onTap: () => unawaited(_designateVoiceList()),
               )
             : null;
       case DrawerAlexaState.noListChosen:
         return _isOwner
             ? FmListOptionRow(
-                icon: Icons.mic_none,
+                icon: Icons.graphic_eq,
                 title: 'Use this list for Alexa',
                 description: 'Voice sync & additions',
                 badge: 'VOICE',
+                tint: FmListOptionTint.secondary,
+                trailingIcon: Icons.link,
                 onTap: () => unawaited(_designateVoiceList()),
               )
             : null;
@@ -710,6 +725,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     final FmListOptionRow? alexaRow = _alexaOptionRow();
     await showFmListOptionsSheet(
       context,
+      anchorKey: _listOptionsButtonKey,
       itemCount: activeCount,
       rows: <FmListOptionRow>[
         FmListOptionRow(
@@ -745,6 +761,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           icon: Icons.settings_outlined,
           title: 'Settings',
           description: 'Row density & preferences',
+          tint: FmListOptionTint.tertiary,
           onTap: () => Navigator.of(context).push<void>(
             MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
           ),
@@ -801,6 +818,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                   onPressed: () => unawaited(_openCollaborators()),
                 ),
               IconButton(
+                key: _listOptionsButtonKey,
                 icon: const Icon(Icons.more_vert),
                 tooltip: 'List options',
                 onPressed: () => unawaited(_openListOptions()),
