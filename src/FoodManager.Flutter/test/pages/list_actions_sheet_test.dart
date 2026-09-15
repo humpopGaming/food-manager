@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart' show FmCollaboratorPerson;
 import 'package:food_manager/pages/list_actions_sheet.dart';
 import 'package:food_manager/services/alexa_connection_service.dart' show DrawerAlexaState;
 import 'package:food_manager/services/invite_service.dart';
@@ -12,6 +13,8 @@ void main() {
     required Future<void> Function(String name) rename,
     bool isOwner = true,
     Future<InviteResult> Function(String inviteeLabel)? generateInvite,
+    String viewerDeviceId = 'device-1',
+    Future<List<FmCollaboratorPerson>> Function()? loadCollaborators,
     Future<void> Function()? delete,
     Future<void> Function(DuplicateListMode mode)? duplicate,
     DrawerAlexaState alexaState = DrawerAlexaState.notConnected,
@@ -36,6 +39,8 @@ void main() {
                   rename: rename,
                   generateInvite:
                       generateInvite ?? (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()),
+                  viewerDeviceId: viewerDeviceId,
+                  loadCollaborators: loadCollaborators ?? () async => <FmCollaboratorPerson>[],
                   delete: delete ?? () async {},
                   duplicate: duplicate ?? (DuplicateListMode _) async {},
                   alexaState: alexaState,

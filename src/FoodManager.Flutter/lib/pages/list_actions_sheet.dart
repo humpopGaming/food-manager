@@ -1,11 +1,15 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:share_plus/share_plus.dart';
+
+import '../design/design.dart' show FmCollaboratorPerson, FmShareInviteResult, showFmShareListSheet;
 import '../services/alexa_connection_service.dart' show DrawerAlexaState;
 import '../services/invite_service.dart';
 import '../services/list_repository.dart' show DuplicateListMode;
 import '../theme.dart';
 import 'duplicate_list_sheet.dart';
-import 'share_list_sheet.dart';
 
 /// Double-tap actions sheet for one list on Lists Home (FR-015): rename (any
 /// member), duplicate (any member), share/delete (owner-only), and the Alexa
@@ -23,6 +27,8 @@ Future<void> showListActionsSheet(
   required bool isOwner,
   required Future<void> Function(String name) rename,
   required Future<InviteResult> Function(String inviteeLabel) generateInvite,
+  required String viewerDeviceId,
+  required Future<List<FmCollaboratorPerson>> Function() loadCollaborators,
   required Future<void> Function() delete,
   required Future<void> Function(DuplicateListMode mode) duplicate,
   DrawerAlexaState alexaState = DrawerAlexaState.notConnected,
@@ -51,7 +57,23 @@ Future<void> showListActionsSheet(
     return;
   }
   if (action == 'share') {
-    await showShareListSheet(context, generateInvite: generateInvite);
+    await showFmShareListSheet(
+      context,
+      listName: currentName,
+      viewerDeviceId: viewerDeviceId,
+      generateInvite: (String recipientName) async {
+        final InviteResult result = await generateInvite(recipientName);
+        return FmShareInviteResult(code: result.inviteCode, expiresAt: result.expiresAt);
+      },
+      loadCollaborators: loadCollaborators,
+      onShareText: (String code) => unawaited(SharePlus.instance.share(
+        ShareParams(text: 'Join my Food Manager list — use code $code to join.'),
+      )),
+      onShareWhatsApp: (String code) => unawaited(SharePlus.instance.share(
+        ShareParams(text: 'Join my Food Manager list — use code $code to join.'),
+      )),
+      onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
+    );
   } else if (action == 'duplicate') {
     final DuplicateListMode? mode = await showDuplicateListSheet(context);
     if (mode != null) {

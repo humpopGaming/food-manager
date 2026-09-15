@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart' show FmCollaboratorPerson;
 import 'package:food_manager/pages/list_actions_sheet.dart';
 import 'package:food_manager/services/invite_service.dart';
 import 'package:food_manager/services/list_repository.dart' show DuplicateListMode;
@@ -24,6 +25,8 @@ Future<void> _pumpSheet(
               rename: rename,
               generateInvite:
                   generateInvite ?? (String _) async => InviteResult(inviteCode: '00000', expiresAt: DateTime.now()),
+              viewerDeviceId: 'device-1',
+              loadCollaborators: () async => <FmCollaboratorPerson>[],
               delete: delete ?? () async {},
               duplicate: duplicate ?? (DuplicateListMode _) async {},
             ),
@@ -86,9 +89,9 @@ void main() {
 
     await tester.tap(find.text('Share list'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('inviteeLabelField')), "Alex's phone");
+    await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), "Alex's phone");
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('generateButton')));
+    await tester.tap(find.byKey(const Key('fm-share-list-generate')));
     await tester.pumpAndSettle();
 
     expect(labelPassed, "Alex's phone");

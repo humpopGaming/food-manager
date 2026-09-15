@@ -176,6 +176,8 @@ class ListsHomePageState extends State<ListsHomePage> {
       isOwner: isOwner,
       rename: (String name) => widget.services.listRepository.rename(list.id, name),
       generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
+      viewerDeviceId: _deviceId,
+      loadCollaborators: () => _loadCollaboratorsPreview(list),
       delete: () => _deleteList(list),
       duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
       alexaState: alexaState,
@@ -281,6 +283,28 @@ class ListsHomePageState extends State<ListsHomePage> {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
     );
+  }
+
+  /// Loads the Active Collaborators preview embedded in the Share List
+  /// sheet (STITCH-HANDOVER.md §6), reached from this page's double-tap
+  /// actions sheet. `list.householdId` (unlike `ShoppingListPage`'s own
+  /// version of this loader) is always current here — this page reloads
+  /// its whole list from `_load()` right after the actions sheet closes
+  /// (see `_openActions`), so there's no first-share-staleness gap to guard
+  /// against re-reading disk for. `MembershipService.getMembers` already
+  /// degrades gracefully to its last-known-good cache when offline.
+  Future<List<FmCollaboratorPerson>> _loadCollaboratorsPreview(ShoppingList list) async {
+    final String? householdId = list.householdId;
+    if (householdId == null) {
+      return <FmCollaboratorPerson>[
+        FmCollaboratorPerson(id: _deviceId, label: 'You', isOwner: true, joinedAt: DateTime.now()),
+      ];
+    }
+    final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    return members
+        .map((MembershipInfo m) =>
+            FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+        .toList();
   }
 
   /// Opens the real collaborators sheet (spec 016, US2) for [list], which

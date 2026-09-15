@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../design/design.dart';
 import '../models/category.dart';
@@ -14,6 +15,7 @@ import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
 import '../services/household_repository.dart';
+import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart';
 import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
@@ -24,7 +26,6 @@ import '../widgets/edit_item_sheet.dart';
 import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
-import 'share_list_sheet.dart';
 
 FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
 
@@ -382,6 +383,72 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       ),
     );
     unawaited(_refreshMemberCount(householdId));
+  }
+
+  /// Opens the Share Shopping List sheet (STITCH-HANDOVER.md §6) — owner
+  /// only, generates a fresh invite and previews current collaborators via
+  /// [_loadShareCollaborators]. `share_plus`/clipboard side effects (the
+  /// actual "Text"/"WhatsApp"/"Copy" behavior) live here, not on the
+  /// design-system widget, matching `FmCollaboratorsSheet`'s own
+  /// caller-owns-persistence/side-effects split.
+  Future<void> _openShareList() async {
+    await showFmShareListSheet(
+      context,
+      listName: widget.list.name,
+      viewerDeviceId: _deviceId,
+      generateInvite: (String recipientName) async {
+        final InviteResult result =
+            await widget.services.inviteService.generateInvite(widget.list.id, recipientName);
+        return FmShareInviteResult(code: result.inviteCode, expiresAt: result.expiresAt);
+      },
+      loadCollaborators: _loadShareCollaborators,
+      onShareText: (String code) => unawaited(_shareInviteCode(code)),
+      onShareWhatsApp: (String code) => unawaited(_shareInviteCode(code)),
+      onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
+    );
+  }
+
+  /// `share_plus` opens the OS share sheet with whatever apps (Messages,
+  /// WhatsApp, etc.) the user has installed — same as the retired page's
+  /// own `_shareVia`, there's no way to target a specific app directly, so
+  /// both the "Text / SMS" and "WhatsApp" quick-share buttons funnel here.
+  Future<void> _shareInviteCode(String code) async {
+    unawaited(SharePlus.instance.share(
+      ShareParams(text: 'Join my Food Manager list — use code $code to join.'),
+    ));
+  }
+
+  /// Loads the collaborators preview embedded in the share sheet. Re-reads
+  /// the list from disk (rather than trusting `_listHouseholdId`, which may
+  /// still be `null` the very first time this list is ever shared, before
+  /// this page's own state has picked up the household `generateInvite`
+  /// just established) so the preview reflects reality even on a first
+  /// share — falls back to a single locally-known "You" row when no
+  /// household exists yet at all. Network/offline failures are already
+  /// handled gracefully one layer down by `MembershipService.getMembers`
+  /// (falls back to its last-known-good cache — see its own doc comment);
+  /// this method adds nothing on top beyond passing that through, so a slow
+  /// or absent connection degrades to stale-but-present data, never a hang
+  /// or a crash.
+  Future<List<FmCollaboratorPerson>> _loadShareCollaborators() async {
+    final ShoppingList current = await widget.services.listRepository.getById(widget.list.id);
+    final String? householdId = current.householdId;
+    if (householdId != null && householdId != _householdId) {
+      if (mounted) {
+        setState(() => _householdId = householdId);
+      }
+    }
+    if (householdId == null) {
+      return <FmCollaboratorPerson>[
+        FmCollaboratorPerson(id: _deviceId, label: 'You', isOwner: true, joinedAt: DateTime.now()),
+      ];
+    }
+    final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    unawaited(_refreshMemberCount(householdId));
+    return members
+        .map((MembershipInfo m) =>
+            FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+        .toList();
   }
 
   void _startAutoDeleteSweep() {
@@ -749,12 +816,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           FmListOptionRow(
             icon: Icons.ios_share,
             title: 'Share List',
-            description: 'Invite with 6-digit code',
-            onTap: () => unawaited(showShareListSheet(
-              context,
-              generateInvite: (String inviteeLabel) =>
-                  widget.services.inviteService.generateInvite(widget.list.id, inviteeLabel),
-            )),
+            description: 'Invite with a 5-digit code',
+            onTap: () => unawaited(_openShareList()),
           ),
         if (alexaRow != null) alexaRow,
         FmListOptionRow(
