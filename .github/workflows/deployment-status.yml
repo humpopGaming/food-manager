@@ -31,7 +31,7 @@ jobs:
         env: [dev, prod]
     steps:
       - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/role-foodmgr-deploy-${{ matrix.env }}
           aws-region: ${{ env.AWS_REGION }}
@@ -70,7 +70,7 @@ jobs:
           jq -n --arg env "$FM_ENV" --argjson ok "$ok" --argjson f "$funcs" \
             '{component:"aws", env:$env, ok:$ok, functions:$f}' | tee "$out"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: status-aws-${{ matrix.env }}
           path: aws-${{ matrix.env }}.json
@@ -85,7 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
 
@@ -142,7 +142,7 @@ jobs:
               '{component:"alexa", env:$env, ok:false, skillId:$id, error:$e}' | tee "$out"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: status-alexa-${{ matrix.env }}
           path: alexa-${{ matrix.env }}.json
@@ -157,13 +157,13 @@ jobs:
         with:
           fetch-depth: 0   # tags, for the git baseline
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - run: pip install --quiet google-auth requests
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           path: status-artifacts
