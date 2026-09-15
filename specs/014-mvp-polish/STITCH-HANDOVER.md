@@ -105,10 +105,16 @@ against:
 | Coming Soon - Pantry & Recipes | `projects/5506409629029201803/screens/8672e23503b141f5844b9d4f80a23555` |
 | Sprout Shopping Logo (48px asset, SVG) | `projects/5506409629029201803/screens/c2599b67fa9f4514b959f2c433e3d9cb` |
 | Sprout Market Shopping & Grocery App (unclear scope — check before use) | `projects/5506409629029201803/screens/03bb631af7b446958532a9834a40a3cb` |
+| Edit Item Drawer - Sprout Market | `projects/5506409629029201803/screens/63c40eb30032441a80aba60d59a8ecd2` |
 
-Downloaded copies of the three original screens' HTML + screenshots are already saved in this
+**Catalog re-enumerated again 2026-09-15 (round 6)**: `mcp__stitch__list_screens` returned one
+title not in the table above at the time — "Edit Item Drawer - Sprout Market" — confirming
+screens really do get added to this project mid-stream, exactly as this section already warned.
+Added its row above; see §5/§7 for where it stands.
+
+Downloaded copies of the original screens' HTML + screenshots are already saved in this
 repo (gitignored working-tree scratch, not committed) at
-`.gstack/browse-reports/stitch-check/html/{shopping-list,context-menu,delete-confirm}.html`
+`.gstack/browse-reports/stitch-check/html/{shopping-list,context-menu,delete-confirm,share-list,edit-item-drawer}.html`
 and matching `.png` screenshots, plus `*-wrapped.txt` fold'd copies. Re-download any screen
 (including ones not yet cached) with the same pattern: `mcp__stitch__get_screen` → `curl -sL
 "<htmlCode.downloadUrl>" -o html/<slug>.html`.
@@ -536,7 +542,8 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified live on `FoodManager_API35` 2026-09-15 (round 4, at the user's request) — still matches `delete-confirm.html` exactly (icon badge, "Delete "X"?" title, exact subtitle copy, red "Yes, Delete List" button, neutral "Keep List (Cancel)" pill); no regressions from the round 4 List Options popover work. |
 | — | My Lists - All Lists Directory | ⬜ | Not yet compared against Stitch. Likely overlaps with `ListsHomePage` — check nav-model implications like §2.1's did before assuming 1:1. |
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
-| §6 | Share List Sheet - Sprout Market | ⏳ | Built round 5, 2026-09-15 — see §6. `flutter test`/`flutter analyze` clean, but **not live-verified** (no `adb`/emulator access this session) — do not flip to ✅ until a human or emulator-capable agent confirms it live on `FoodManager_API35` per §6's verification note. |
+| §6 | Share List Sheet - Sprout Market | ⏳ | Built round 5, 2026-09-15 — see §6. `flutter test`/`flutter analyze` clean. **Round 6 fix (2026-09-15, same day)**: the user reported the sheet rendering in the app's dark ambient theme instead of Stitch's light one — root cause was `showFmShareListSheet`'s `showModalBottomSheet` attaching to the app-root `Navigator`'s `Overlay`, above `ShoppingListPage`'s local `Theme(data: FmAppTheme.light())` wrapper, so `context.fmColors` fell back to `FmColorScheme.dark()` (same class of gap `showFmDestructiveConfirmDialog`/`showFmListOptionsSheet` had already hit — see §3/§4). Fixed by wrapping `FmShareListSheet(...)` in `Theme(data: FmAppTheme.light())` inside `showFmShareListSheet` (`lib/design/lists/share_list_sheet.dart`); rebuilt and reinstalled on `FoodManager_API35` via `deploy/deploy-flutter.ps1`; `FoodManager.Api` was also started locally (`ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/FoodManager.Api --no-launch-profile`, confirmed healthy on `https://localhost:5001`) so the real "Generate Invite Code" flow is testable, not just the static layout. Still **do not flip to ✅** — the user has not yet confirmed the corrected colors/full flow live; a human should re-check List Options → Share List on the emulator before marking this resolved. |
+| §7 | Edit Item Drawer - Sprout Market | ⏳ | **User picked this next (2026-09-15, round 7 setup).** New screen, not in the original catalog — found via a fresh `mcp__stitch__list_screens` re-enumeration this round (see §1). MCP verified connected, HTML/screenshot downloaded fresh to `.gstack/browse-reports/stitch-check/html/edit-item-drawer.html` / `.png` / `-wrapped.txt` (same Material-3-ish shared token system as `shopping-list.html`/`share-list.html` — confirmed via its own `<script id="tailwind-config">` dump, values identical to §6's dump). The app's existing implementation to compare against is `lib/widgets/edit_item_sheet.dart` (note: `lib/widgets/`, not `lib/design/lists/` — check whether this is a design-system component or a bespoke page-level widget like the retired share sheet was, before assuming it needs the same kind of rebuild), opened from `lib/pages/shopping_list_page.dart`. **Not yet analyzed or built** — the next session should read `edit-item-drawer-wrapped.txt`, write a `## 8. Edit Item Drawer vs edit-item-drawer.html` section (ground truth block, per-element diff against `edit_item_sheet.dart`, mirroring §2/§3/§4/§6's structure), implement, run `flutter test`/`flutter analyze`, verify live on `FoodManager_API35` (the API can be left running locally per §6's round-6 note if invite/generate-style server calls turn out to be involved — check first whether editing an item needs the server at all), flip this row to ✅ only once live-verified, then ask the user what's next per §0.3. |
 | — | Manage Categories - Sprout Market | ⬜ | Not yet compared. App already has `category_management_page.dart`. |
 | — | Customize Category Sheet - Sprout Market | ⬜ | Not yet compared. |
 | — | Settings - Sprout Market | ⬜ | Not yet compared. App already has `settings_page.dart`. |
@@ -544,15 +551,25 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
 | — | "Sprout Market Shopping & Grocery App" | ⬜ | Scope unclear — inspect before treating as a real screen to build against; may be an overview/prompt artifact rather than a UI screen. |
 
-**Share List Sheet - Sprout Market is built (round 5, 2026-09-15) but not yet live-verified** —
-see §6 for the full ground-truth diff, what changed, and exactly what verification is
-outstanding. The next session (or a human) should run `./deploy/run.ps1`, exercise both call
-sites (`ShoppingListPage` List Options → Share List, and `ListsHomePage`'s double-tap actions
-sheet → Share list), confirm the sheet matches `share-list.html`/`share-list.png`, then flip
-§6's status-board row to ✅ with a dated confirmation — then ask the user what's next. Per §0's
-process contract: for every other not-yet-started row, ask the user which to pick up, update it
-to ⏳ before starting, and set up MCP access for it (re-verify connection per §1, download its
-HTML into `.gstack/browse-reports/stitch-check/html/`) the same way this and prior sessions did.
+**Share List Sheet - Sprout Market is built and its dark-theme bug is fixed (round 6,
+2026-09-15) but still not yet user-confirmed live** — see §6 for the full ground-truth diff,
+what changed, and exactly what's outstanding. Whoever picks this back up should run
+`./deploy/run.ps1`/`deploy-flutter.ps1`, exercise both call sites (`ShoppingListPage` List
+Options → Share List, and `ListsHomePage`'s double-tap actions sheet → Share list), confirm the
+sheet now matches `share-list.html`/`share-list.png` in the app's light palette (not dark), then
+flip §6's status-board row to ✅ — then ask the user what's next.
+
+**Edit Item Drawer - Sprout Market is the next screen to build (round 7 setup done,
+2026-09-15)** — see §7's status-board row for the cache paths and starting pointers; its actual
+ground-truth analysis and implementation have **not** started yet. The next session should read
+`edit-item-drawer-wrapped.txt`, write the `## 8. Edit Item Drawer vs edit-item-drawer.html`
+section (mirroring §2/§3/§4/§6's structure), then implement, test, and verify live before
+flipping §7 to ✅.
+
+Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
+update it to ⏳ before starting, and set up MCP access for it (re-verify connection per §1,
+download its HTML into `.gstack/browse-reports/stitch-check/html/`) the same way this and prior
+sessions did.
 
 ## 6. Share List Sheet vs `share-list.html` — built 2026-09-15, round 5, **not yet live-verified**
 
