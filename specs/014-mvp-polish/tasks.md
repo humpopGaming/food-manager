@@ -113,6 +113,15 @@ screen's overflow menu.)
 built new functionality and components but did not reskin the screen itself — user caught
 this 2026-09-14: "you have some elements but not the full page." This round finishes it.
 
+**2026-09-15: round 2 itself was caught not matching the real Stitch mockup** — it was built
+from a single compressed screenshot rather than Stitch's actual generated HTML/CSS (the
+`stitch` MCP server wasn't connected yet at the time). It is now — see
+`STITCH-HANDOVER.md` in this same folder for the precise, source-verified diff between what
+round 2 built and what Stitch actually specifies, and a prioritized fix list. Read that
+before touching this screen further; T-SL-12 through T-SL-19 below are kept as a historical
+record of round 2's own (partly incorrect) reasoning, not a description of the current
+correct target.
+
 ### Why round 1 fell short (read before starting)
 
 The app has **two parallel theme/token systems**, and round 1 only touched one of them:
