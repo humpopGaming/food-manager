@@ -536,7 +536,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified live on `FoodManager_API35` 2026-09-15 (round 4, at the user's request) — still matches `delete-confirm.html` exactly (icon badge, "Delete "X"?" title, exact subtitle copy, red "Yes, Delete List" button, neutral "Keep List (Cancel)" pill); no regressions from the round 4 List Options popover work. |
 | — | My Lists - All Lists Directory | ⬜ | Not yet compared against Stitch. Likely overlaps with `ListsHomePage` — check nav-model implications like §2.1's did before assuming 1:1. |
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
-| — | Share List Sheet - Sprout Market | ⏳ | **User picked this next (2026-09-15).** MCP verified live, HTML freshly downloaded to `.gstack/browse-reports/stitch-check/html/share-list.html` (+ `share-list-wrapped.txt` fold'd copy, + `share-list.png` screenshot in the parent dir) — ready for the next session to do the actual Stitch-vs-`share_list_sheet.dart` comparison and write it up as a new `## 6.` section below, following §2/§3/§4's format. Not yet analyzed or built against — MCP setup only. |
+| §6 | Share List Sheet - Sprout Market | ⏳ | Built round 5, 2026-09-15 — see §6. `flutter test`/`flutter analyze` clean, but **not live-verified** (no `adb`/emulator access this session) — do not flip to ✅ until a human or emulator-capable agent confirms it live on `FoodManager_API35` per §6's verification note. |
 | — | Manage Categories - Sprout Market | ⬜ | Not yet compared. App already has `category_management_page.dart`. |
 | — | Customize Category Sheet - Sprout Market | ⬜ | Not yet compared. |
 | — | Settings - Sprout Market | ⬜ | Not yet compared. App already has `settings_page.dart`. |
@@ -544,14 +544,190 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
 | — | "Sprout Market Shopping & Grocery App" | ⬜ | Scope unclear — inspect before treating as a real screen to build against; may be an overview/prompt artifact rather than a UI screen. |
 
-**Share List Sheet - Sprout Market is currently ⏳ in progress** (MCP set up, HTML cached,
-2026-09-15 — see its row above). Its actual ground-truth analysis and implementation have
-**not** started yet; the next session should read `share-list-wrapped.txt`, write the
-`## 6. Share List Sheet vs share-list.html` section (mirroring §2/§3/§4's structure — ground
-truth block, per-element diffs against `lib/pages/share_list_sheet.dart`, then implement,
-test, and verify live on `FoodManager_API35`), and flip its row to ✅ with a dated summary once
-done — then ask the user what's next. Per §0's process contract: for every other row, ask the
-user which to pick up, update it to ⏳ before starting, and set up MCP access for it
-(re-verify connection per §1, download its HTML into
-`.gstack/browse-reports/stitch-check/html/`) the same way this session did for Share List
-Sheet.
+**Share List Sheet - Sprout Market is built (round 5, 2026-09-15) but not yet live-verified** —
+see §6 for the full ground-truth diff, what changed, and exactly what verification is
+outstanding. The next session (or a human) should run `./deploy/run.ps1`, exercise both call
+sites (`ShoppingListPage` List Options → Share List, and `ListsHomePage`'s double-tap actions
+sheet → Share list), confirm the sheet matches `share-list.html`/`share-list.png`, then flip
+§6's status-board row to ✅ with a dated confirmation — then ask the user what's next. Per §0's
+process contract: for every other not-yet-started row, ask the user which to pick up, update it
+to ⏳ before starting, and set up MCP access for it (re-verify connection per §1, download its
+HTML into `.gstack/browse-reports/stitch-check/html/`) the same way this and prior sessions did.
+
+## 6. Share List Sheet vs `share-list.html` — built 2026-09-15, round 5, **not yet live-verified**
+
+### Ground truth
+
+`.gstack/browse-reports/stitch-check/html/share-list.html`/`share-list-wrapped.txt`
+(`id="share-list-modal"`, ~line 399 of the wrapped copy), same Material-3-ish token system as
+`shopping-list.html`/`context-menu.html` (confirmed via this screen's own
+`<script id="tailwind-config">` dump — see §1's caveat that not every Stitch screen shares one
+system; this one does). Real markup, structure trimmed:
+
+```html
+<div class="fixed inset-0 z-50 flex flex-col justify-end ..." id="share-list-modal">
+  <div class="... bg-on-surface/40 backdrop-blur-sm ..." onclick="...remove()"></div>
+  <div class="relative w-full max-w-md mx-auto bg-surface-container-lowest rounded-t-3xl
+       shadow-2xl border-t border-surface-container-high ... animate-in slide-in-from-bottom">
+    <!-- drag handle -->
+    <div class="... w-10 h-1.2 rounded-full bg-outline-variant/60 ..."></div>
+    <!-- header: icon badge + title + subtitle (list name) + close X -->
+    <div class="... border-b border-surface-container-high/60">
+      <div class="w-9 h-9 rounded-xl bg-secondary-container ..."><span>share</span></div>
+      <h2>Share Shopping List</h2>
+      <p>Weekly Essentials &amp; Groceries</p>
+      <button aria-label="Close modal">close</button>
+    </div>
+    <!-- body -->
+    <label>person_add · Share with / Recipient Name · Step 1 of 2</label>
+    <div class="... bg-surface-container-low rounded-xl border ... focus-within:border-primary">
+      <input placeholder="e.g., Alex &amp; Jamie">
+    </div>
+    <button class="... bg-primary text-on-primary ...">key · Generate Invite Code</button>
+    <div class="bg-surface-container-low/70 border border-secondary-container/50 rounded-2xl ...">
+      <span>verified · INVITE CODE GENERATED</span>
+      <span class="bg-secondary-container ...">timer · Active 48h</span>
+      <div class="... bg-surface-container-lowest rounded-xl border ...">
+        <span>6-Digit Join Code</span>
+        <span class="text-headline-lg ... text-primary select-all">849 203</span>
+        <button class="bg-primary-fixed ...">content_copy · Copy</button>
+      </div>
+      <span>Can also enter code manually in Settings → Join</span>
+      <button>refresh · Regenerate</button>
+    </div>
+    <span>share · Send via Quick Share</span>
+    <div class="grid grid-cols-3 gap-2">
+      <button><div class="bg-secondary-fixed/50 text-secondary">sms</div>Text / SMS</button>
+      <button><div class="bg-secondary-container text-on-secondary-container">chat</div>WhatsApp</button>
+      <button><div class="bg-surface-container text-primary">link</div>Copy Code / Link</button>
+    </div>
+    <div class="pt-2 border-t border-surface-container-high/60">
+      <span>ACTIVE COLLABORATORS (2)</span><span class="text-primary">Syncing live</span>
+      <!-- one row per collaborator: avatar initial, name, subtitle, access pill -->
+      <div>S · Sarah Jenkins · Owner (You) · <span class="bg-surface-container">Full access</span></div>
+      <div>A · Alex River · Joined via invite · <span class="bg-secondary-container/60">Can edit</span></div>
+    </div>
+  </div>
+</div>
+```
+
+Full Tailwind token dump (`share-list-wrapped.txt` line 7-14) matched
+`shopping-list.html`'s exactly, plus the `*-fixed` family this screen is the first to actually
+use: `primary-fixed #abf4ae`, `on-primary-fixed #002107`, `primary-fixed-dim #90d794`,
+`secondary-fixed #92f7c3`, `on-secondary-fixed #002113`, `secondary #006c48`,
+`surface-container-high #dee8ff` — none of these existed on `FmColorScheme` before this round
+(only `tertiary`/`tertiaryContainer` had been added, in round 4 for §3). Added all seven this
+round (`lib/design/tokens/colors.dart`), light values source-verified from this screen's own
+tailwind-config dump, dark values left as unmaintained unstyled passthroughs (same "dark mode is
+dropped" convention as every other Stitch-round addition — see `tertiary`'s round-4 precedent).
+
+### Per-element diff against the retired `lib/pages/share_list_sheet.dart`
+
+The retired widget was a **completely different design language**: hardcoded dark hex
+(`0xFF1E2329` surface, `0xFF1FD07A` accent green, `0xFFFCD535` yellow reveal color), a circular
+icon-only Generate button, a bordered "share code" box with a Done-link header — none of it
+traced to Stitch at all (its own doc comment said as much: "Visual spec: share-list-sheet design
+(native-app pixel spec)" — a different, pre-Stitch source). Every visual element below is
+therefore new, not a tweak:
+
+- **Bottom sheet shell**: `rounded-t-3xl` (24px, not the app's usual 16px `FmRadius.sheet`),
+  `surfaceContainerLowest` fill, `surfaceContainerHigh` border, centered thin drag-handle bar —
+  a bespoke shell (not `FmBottomSheet`/`showFmBottomSheet`), same reasoning the retired widget's
+  own doc comment already gave for this specific sheet (header needs icon badge + title +
+  subtitle + close X, not the shared shell's fixed Done-only slot).
+- **Header**: icon badge (36×36, `rounded-xl`, `secondaryContainer`/`onSecondaryContainer`,
+  `share` icon) + title "Share Shopping List" + subtitle = the real list name (new — the
+  retired widget had no per-list context, just a generic "Share list" title) + circular close
+  "X" (new — the retired widget used a text "Done" link instead).
+- **Recipient field**: label row with `person_add` icon + "Step 1 of 2" — new visual furniture,
+  same underlying required-name behavior as before. Placeholder copy ported from Stitch
+  ("e.g., Alex & Jamie").
+- **Generate button**: full-width `rounded-xl` with icon+label ("Generate Invite Code") —
+  replaces the retired widget's small circular icon-only button.
+- **Code result card**: `secondaryContainer`-bordered `rounded-2xl` card, "INVITE CODE
+  GENERATED" eyebrow, a **real** "Active Xh"/"Active Xm" pill computed from
+  `InviteResult.expiresAt` (not Stitch's hardcoded "48h" — this app's invites are 1 hour, per
+  the retired widget's own preserved doc comment), a large tracked code display labeled "Join
+  Code" (not "6-Digit" — the real code is 5 characters, confirmed against
+  `test/design/lists/share_list_sheet_test.dart`'s and the retired page test's fixtures), and a
+  `primaryFixed`-chip "Copy" button (new token, added this round).
+- **Regenerate**: `InviteService` has no separate regenerate endpoint (only
+  `generateInvite`/`redeemInvite`) — implemented as re-invoking the exact same `generateInvite`
+  call for a fresh code/expiry, per this round's product decision (flagged in the widget's file
+  header too).
+- **Caption**: "Can also enter code manually in Settings → Join via code" — verified against
+  `settings_page.dart`'s real "SHARING" section (`_SelectableRow(label: 'Join via code', ...)`,
+  line ~291) rather than copied verbatim from Stitch's own "Settings → Join" (this app's real
+  row label is "Join via code", not bare "Join").
+- **Quick Share row**: three equal-width `rounded-xl` cards — Text/SMS (`secondary`-tinted),
+  WhatsApp (`secondaryContainer`-tinted), and **"Copy Code"** (not "Copy Code / Link" — this app
+  has never had a shareable URL, Clarifications Q3, a deliberately preserved decision). The
+  third button's icon was also swapped from Stitch's literal `link` glyph to a copy-icon glyph
+  (`content_copy`) since a link icon would misleadingly imply a URL exists — flagged as a
+  deliberate icon substitution, not an oversight.
+- **Active Collaborators preview — genuinely new** (Stitch has this, the retired widget didn't
+  at all): a read-only preview fed by real `MembershipInfo` → `FmCollaboratorPerson` data via
+  the same `MembershipService.getMembers` pattern `ShoppingListPage._openCollaborators`/
+  `ListsHomePage._openCollaborators` already use (including their offline-graceful-cache
+  behavior — this widget adds nothing on top beyond a defensive catch-and-retry around the
+  caller's loader, so a caller-side failure shows a muted "Retry" row rather than an unhandled
+  exception or a stuck spinner). **Not a replacement** for `FmCollaboratorsSheet` ("Shared
+  with", full remove/leave management) — that sheet and its `_openCollaborators()` entry points
+  are untouched. Stitch's per-person "Full access"/"Can edit" pills are **fictional for this
+  app** — `MembershipInfo` carries only `isOwner`, no access tier — replaced with an honest
+  "Owner"/"Member" pill, and subtitle "Owner (You)"/"Owner"/"Joined via invite" derived from
+  `isOwner` + whether the row is the viewer's own device.
+
+### What changed (files)
+
+- `lib/design/tokens/colors.dart`: added `secondary`, `primaryFixed`, `onPrimaryFixed`,
+  `primaryFixedDim`, `secondaryFixed`, `onSecondaryFixed`, `surfaceContainerHigh` to
+  `FmColorScheme` (light values source-verified per above; dark unmaintained passthroughs).
+- `lib/design/lists/share_list_sheet.dart`: `FmShareListSheet` rebuilt from scratch against the
+  real markup — new required `listName`/`generateInvite` (now returns a local
+  `FmShareInviteResult { code, expiresAt }` value type, not the service-layer `InviteResult`,
+  keeping this design-system file decoupled from `services/`)/`loadCollaborators`/
+  `viewerDeviceId` params, optional `onShareText`/`onShareWhatsApp`/`onCopyCode`. New
+  `showFmShareListSheet(...)` convenience opener (bespoke shell, see above) replaces the old
+  `showFmBottomSheet`-based composition.
+- `lib/design/lists/share_list_sheet.widgetbook.dart`: rebuilt use-cases for the new API
+  (generate/reveal, generate-failure, and a new collaborators-load-failure case).
+- `lib/pages/shopping_list_page.dart`: List Options "Share List" row now calls a new
+  `_openShareList()` (wraps `showFmShareListSheet`, maps `InviteResult` → `FmShareInviteResult`,
+  wires `share_plus`/`Clipboard` for the quick-share callbacks) and a new
+  `_loadShareCollaborators()` (re-reads the list from `ListRepository` rather than trusting
+  `_listHouseholdId`, so the preview is correct even on the very first share before this page's
+  own household state has caught up — falls back to a single locally-known "You" row when no
+  household exists yet at all).
+- `lib/pages/list_actions_sheet.dart` / `lib/pages/lists_home_page.dart`: the **other** live
+  call site for the old sheet (Lists Home's double-tap actions sheet, `ListActionsSheet`/
+  `showListActionsSheet` — a separate, still-dark, pre-Stitch surface not itself in scope for
+  this round) also pointed at the retired widget; rewired to the new `showFmShareListSheet` too
+  (new required `viewerDeviceId`/`loadCollaborators` params on `showListActionsSheet`, a new
+  `ListsHomePage._loadCollaboratorsPreview` mirroring the shopping-list-page version) so the app
+  still compiles and works with only one real share-sheet implementation left. This was
+  necessary wiring, not a restyle of that other (out-of-scope) dark sheet itself.
+- **Deleted** `lib/pages/share_list_sheet.dart` (the retired widget, `ShareSheetColors`/
+  `ShareSheetType` included) and `test/pages/share_list_sheet_test.dart` — nothing references
+  the old widget any more.
+- `test/design/lists/share_list_sheet_test.dart`: rewritten for the new API/keys (header,
+  generate/reveal/retry/regenerate, quick-share callbacks, collaborators preview
+  loaded/failed/retry).
+- `test/pages/list_actions_sheet_test.dart` /
+  `test/pages/list_actions_sheet_offline_other_actions_test.dart`: updated for
+  `showListActionsSheet`'s two new required params and the new sheet's field/button keys.
+
+### Live verification — **NOT DONE, flagged per CLAUDE.md Definition of Done point 3**
+
+`flutter test` (572 tests) and `flutter analyze` both pass clean (zero new warnings — verified
+2026-09-15). **This agent's environment has no `adb`/`emulator` on `PATH` and cannot boot or
+reach the `FoodManager_API35` AVD** — `./deploy/run.ps1`/`./deploy/deploy-flutter.ps1` were not
+run, and the real rendered sheet has **not** been screenshotted or eyeballed against
+`share-list.html`/`share-list.png`. Per STITCH-HANDOVER.md §0.4 and CLAUDE.md's Definition of
+Done point 3: **do not treat this as RESOLVED**. A human (or an agent with real emulator access)
+needs to run `./deploy/run.ps1`, open a shared or shareable list → List Options → Share List
+(and, separately, Lists Home → double-tap a list → Share list, for the second call site), and
+confirm the sheet actually renders as designed above (in particular: the bespoke shell's corner
+radius/colors, the code-card/quick-share/collaborators sections, and that the collaborators
+preview loads real data without hanging or crashing when offline) before this row can flip to ✅.
+
