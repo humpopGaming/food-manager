@@ -45,6 +45,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
 import '../tokens/colors.dart';
 import '../tokens/shape.dart';
 import '../tokens/typography.dart';
@@ -935,14 +936,23 @@ Future<void> showFmShareListSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (_) => FmShareListSheet(
-      listName: listName,
-      generateInvite: generateInvite,
-      loadCollaborators: loadCollaborators,
-      viewerDeviceId: viewerDeviceId,
-      onShareText: onShareText,
-      onShareWhatsApp: onShareWhatsApp,
-      onCopyCode: onCopyCode,
+    // `showModalBottomSheet`'s route attaches to the app-root `Navigator`'s
+    // `Overlay`, which sits above `ShoppingListPage`'s local
+    // `Theme(data: FmAppTheme.light())` wrapper — so without this explicit
+    // `Theme` here, `context.fmColors` inside the sheet falls back to
+    // `FmColorScheme.dark()` (same gap as `showFmDestructiveConfirmDialog`/
+    // `showFmListOptionsSheet` already work around — see their own headers).
+    builder: (_) => Theme(
+      data: FmAppTheme.light(),
+      child: FmShareListSheet(
+        listName: listName,
+        generateInvite: generateInvite,
+        loadCollaborators: loadCollaborators,
+        viewerDeviceId: viewerDeviceId,
+        onShareText: onShareText,
+        onShareWhatsApp: onShareWhatsApp,
+        onCopyCode: onCopyCode,
+      ),
     ),
   );
 }
