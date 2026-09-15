@@ -64,6 +64,7 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     required this.textOnAccent,
     required this.primary,
     required this.onPrimary,
+    required this.primaryContainer,
     required this.secondaryContainer,
     required this.onSecondaryContainer,
     required this.surfaceContainerLowest,
@@ -127,6 +128,9 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         // surfaces), not a real dark redesign.
         primary = const Color(0xFF1FD07A),
         onPrimary = const Color(0xFF0B0E11),
+        // STITCH-HANDOVER.md §7/§8 (Edit Item Drawer): dark mode is dropped
+        // (see `green`'s comment above) — unmaintained passthrough value.
+        primaryContainer = const Color(0xFF1FD07A),
         secondaryContainer = const Color(0xFF1B3B2C),
         onSecondaryContainer = const Color(0xFF1FD07A),
         surfaceContainerLowest = const Color(0xFF14181C),
@@ -221,6 +225,11 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         // fill, surface-container-* pills/badges, on-surface-variant text).
         primary = const Color(0xFF1F642E),
         onPrimary = const Color(0xFFFFFFFF),
+        // STITCH-HANDOVER.md §7/§8 (Edit Item Drawer): real Stitch
+        // `primary-container` token, source-verified via
+        // `edit-item-drawer.html`'s own `tailwind-config` dump — the Save
+        // Changes button's fill (`bg-primary-container text-on-primary`).
+        primaryContainer = const Color(0xFF3A7D44),
         secondaryContainer = const Color(0xFF92F7C3),
         onSecondaryContainer = const Color(0xFF00734D),
         surfaceContainerLowest = const Color(0xFFFFFFFF),
@@ -316,6 +325,11 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
   // Stitch M3 token set (see `.light()`'s comment).
   final Color primary;
   final Color onPrimary;
+
+  /// Edit Item Drawer (STITCH-HANDOVER.md §7/§8): the Save Changes button's
+  /// fill — Stitch's real `primary-container` token, distinct from
+  /// [primary] (the darker identity green used almost everywhere else).
+  final Color primaryContainer;
   final Color secondaryContainer;
   final Color onSecondaryContainer;
   final Color surfaceContainerLowest;
@@ -368,6 +382,7 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     Color? textOnAccent,
     Color? primary,
     Color? onPrimary,
+    Color? primaryContainer,
     Color? secondaryContainer,
     Color? onSecondaryContainer,
     Color? surfaceContainerLowest,
@@ -417,6 +432,7 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       textOnAccent: textOnAccent ?? this.textOnAccent,
       primary: primary ?? this.primary,
       onPrimary: onPrimary ?? this.onPrimary,
+      primaryContainer: primaryContainer ?? this.primaryContainer,
       secondaryContainer: secondaryContainer ?? this.secondaryContainer,
       onSecondaryContainer: onSecondaryContainer ?? this.onSecondaryContainer,
       surfaceContainerLowest:
@@ -473,6 +489,7 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       textOnAccent: Color.lerp(textOnAccent, other.textOnAccent, t)!,
       primary: Color.lerp(primary, other.primary, t)!,
       onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
+      primaryContainer: Color.lerp(primaryContainer, other.primaryContainer, t)!,
       secondaryContainer:
           Color.lerp(secondaryContainer, other.secondaryContainer, t)!,
       onSecondaryContainer:

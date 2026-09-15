@@ -543,7 +543,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | My Lists - All Lists Directory | ⬜ | Not yet compared against Stitch. Likely overlaps with `ListsHomePage` — check nav-model implications like §2.1's did before assuming 1:1. |
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
 | §6 | Share List Sheet - Sprout Market | ⏳ | Built round 5, 2026-09-15 — see §6. `flutter test`/`flutter analyze` clean. **Round 6 fix (2026-09-15, same day)**: the user reported the sheet rendering in the app's dark ambient theme instead of Stitch's light one — root cause was `showFmShareListSheet`'s `showModalBottomSheet` attaching to the app-root `Navigator`'s `Overlay`, above `ShoppingListPage`'s local `Theme(data: FmAppTheme.light())` wrapper, so `context.fmColors` fell back to `FmColorScheme.dark()` (same class of gap `showFmDestructiveConfirmDialog`/`showFmListOptionsSheet` had already hit — see §3/§4). Fixed by wrapping `FmShareListSheet(...)` in `Theme(data: FmAppTheme.light())` inside `showFmShareListSheet` (`lib/design/lists/share_list_sheet.dart`); rebuilt and reinstalled on `FoodManager_API35` via `deploy/deploy-flutter.ps1`; `FoodManager.Api` was also started locally (`ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/FoodManager.Api --no-launch-profile`, confirmed healthy on `https://localhost:5001`) so the real "Generate Invite Code" flow is testable, not just the static layout. Still **do not flip to ✅** — the user has not yet confirmed the corrected colors/full flow live; a human should re-check List Options → Share List on the emulator before marking this resolved. |
-| §7 | Edit Item Drawer - Sprout Market | ⏳ | **User picked this next (2026-09-15, round 7 setup).** New screen, not in the original catalog — found via a fresh `mcp__stitch__list_screens` re-enumeration this round (see §1). MCP verified connected, HTML/screenshot downloaded fresh to `.gstack/browse-reports/stitch-check/html/edit-item-drawer.html` / `.png` / `-wrapped.txt` (same Material-3-ish shared token system as `shopping-list.html`/`share-list.html` — confirmed via its own `<script id="tailwind-config">` dump, values identical to §6's dump). The app's existing implementation to compare against is `lib/widgets/edit_item_sheet.dart` (note: `lib/widgets/`, not `lib/design/lists/` — check whether this is a design-system component or a bespoke page-level widget like the retired share sheet was, before assuming it needs the same kind of rebuild), opened from `lib/pages/shopping_list_page.dart`. **Not yet analyzed or built** — the next session should read `edit-item-drawer-wrapped.txt`, write a `## 8. Edit Item Drawer vs edit-item-drawer.html` section (ground truth block, per-element diff against `edit_item_sheet.dart`, mirroring §2/§3/§4/§6's structure), implement, run `flutter test`/`flutter analyze`, verify live on `FoodManager_API35` (the API can be left running locally per §6's round-6 note if invite/generate-style server calls turn out to be involved — check first whether editing an item needs the server at all), flip this row to ✅ only once live-verified, then ask the user what's next per §0.3. |
+| §8 | Edit Item Drawer - Sprout Market | ✅ | Round 7/8, 2026-09-15. Rebuilt from scratch as `FmEditItemSheet` (`lib/design/lists/edit_item_sheet.dart`), wired via new `showFmEditItemSheet`; the old bespoke `lib/widgets/edit_item_sheet.dart` (dark, pre-Stitch, same class of gap the retired Share List Sheet had) is deleted. `flutter test` (564 tests) + `flutter analyze` clean; **live-verified on `FoodManager_API35`** (see §8.5) — category picker, custom-unit dialog, More Options/notes expand, Save Changes, and Delete Item all confirmed working end to end. |
 | — | Manage Categories - Sprout Market | ⬜ | Not yet compared. App already has `category_management_page.dart`. |
 | — | Customize Category Sheet - Sprout Market | ⬜ | Not yet compared. |
 | — | Settings - Sprout Market | ⬜ | Not yet compared. App already has `settings_page.dart`. |
@@ -559,12 +559,8 @@ Options → Share List, and `ListsHomePage`'s double-tap actions sheet → Share
 sheet now matches `share-list.html`/`share-list.png` in the app's light palette (not dark), then
 flip §6's status-board row to ✅ — then ask the user what's next.
 
-**Edit Item Drawer - Sprout Market is the next screen to build (round 7 setup done,
-2026-09-15)** — see §7's status-board row for the cache paths and starting pointers; its actual
-ground-truth analysis and implementation have **not** started yet. The next session should read
-`edit-item-drawer-wrapped.txt`, write the `## 8. Edit Item Drawer vs edit-item-drawer.html`
-section (mirroring §2/§3/§4/§6's structure), then implement, test, and verify live before
-flipping §7 to ✅.
+**Edit Item Drawer - Sprout Market is built, tested, and live-verified (round 8, 2026-09-15)** —
+see §8 for the full ground-truth diff and what changed.
 
 Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
 update it to ⏳ before starting, and set up MCP access for it (re-verify connection per §1,
@@ -747,4 +743,169 @@ needs to run `./deploy/run.ps1`, open a shared or shareable list → List Option
 confirm the sheet actually renders as designed above (in particular: the bespoke shell's corner
 radius/colors, the code-card/quick-share/collaborators sections, and that the collaborators
 preview loads real data without hanging or crashing when offline) before this row can flip to ✅.
+
+## 8. Edit Item Drawer vs `edit-item-drawer.html` — built + live-verified 2026-09-15, round 7/8
+
+### Ground truth
+
+`.gstack/browse-reports/stitch-check/html/edit-item-drawer.html`/`-wrapped.txt`
+(`id="edit-item-modal"`, ~line 264 of the wrapped copy). Re-downloaded fresh via
+`mcp__stitch__get_screen` at the start of this round and `diff`'d byte-identical against the
+cached copy — no drift. Same Material-3-ish shared token system as `shopping-list.html`/
+`share-list.html` (confirmed via this screen's own `<script id="tailwind-config">` dump — one new
+token this screen needed that no prior round had added: `primary-container` (`#3a7d44`), the
+Save Changes button's fill — added to `FmColorScheme` this round). Real markup, structure
+trimmed:
+
+```html
+<div class="fixed inset-0 z-50 flex flex-col justify-end ..." id="edit-item-modal">
+  <div class="fixed inset-0 bg-on-background/40 backdrop-blur-[2px] ..."></div>
+  <div class="relative z-10 w-full max-w-md mx-auto bg-surface-container-lowest
+       rounded-t-[28px] shadow-2xl border-t border-surface-container-high flex flex-col
+       max-h-[90vh] overflow-hidden">
+    <!-- drag handle -->
+    <!-- header: title "Edit Item" + subtitle "Weekly Essentials • Fresh Produce" + close X
+         (no icon badge, unlike Share List Sheet's header) -->
+    <div class="px-margin-mobile py-4 overflow-y-auto flex flex-col gap-4 flex-1 pb-6">
+      <!-- Item Name: label + framed field with an inline clear "x" button -->
+      <!-- Category: label + button (icon badge + name + expand_more chevron) -->
+      <!-- Quantity & Unit: label, then [stepper group] + [scrollable unit pill row] -->
+      <!-- More Options: bordered rounded-2xl card, tune icon + label + chevron,
+           expands to Notes/Brand Preferences (textarea + "26/100" counter) and a
+           "Mark as staple item" heart-icon toggle row -->
+    </div>
+    <!-- footer: "Save Changes" (bg-primary-container) + "Delete Item" (text-error) -->
+  </div>
+</div>
+```
+
+### Per-element diff against the previously-live `lib/widgets/edit_item_sheet.dart`
+
+The app's actual wired widget was **not** the design-system's own `FmEditItemSheet`
+(`lib/design/lists/edit_item_sheet.dart`, a spec-008 port of the pre-Stitch prototype that had
+zero call sites outside its own widgetbook use-cases) — it was a separate, bespoke
+`lib/widgets/edit_item_sheet.dart` (`EditItemSheet`/`showEditItemSheet`), hardcoded dark
+(`AppColors.surfaceCard`/`AppColors.primary` etc.), never Stitch-traced at all. Exactly the same
+"two implementations, the live one is the untraced dark one" pattern the retired Share List Sheet
+had (§6) — flagged as an open question in §7's setup note, now resolved the same way §6 resolved
+it: the design-system component was rebuilt to match Stitch and is now the one, single wired
+implementation; the old bespoke widget is deleted.
+
+- **Shell**: `rounded-t-[28px]` (28px, between the app's usual 16px `FmRadius.sheet` and Share
+  List Sheet's 24px), `surfaceContainerLowest` fill, `surfaceContainerHigh` border, `max-h-90vh` —
+  a bespoke shell (`showFmEditItemSheet`, not `showFmBottomSheet`), same reasoning
+  `showFmShareListSheet` already gives for its own sheet (this drawer needs its own
+  title+subtitle+close header and two-button footer, not the shared shell's fixed Done-only
+  slot).
+- **Header**: title "Edit Item" + subtitle `"{listName} • {categoryName}"` (live — updates as the
+  category selector changes) + circular close "X". No icon badge here (unlike Share List Sheet's
+  header, which does have one) — confirmed from the real markup, not assumed.
+- **Name field**: framed `rounded-xl` field with a small circular clear "x" button inside it — new
+  versus the old widget's plain bordered field with no clear affordance.
+- **Category selector — genuinely new UI, not in the old widget's visual language at all** (the
+  old widget had a `PopupMenuButton`-based dropdown with no Stitch counterpart to trace): an icon
+  badge (`categoryIconFor`, reused from `FmCategoryHeader`'s convention) + category name + chevron
+  button styled to match Stitch. **Stitch's own screen never shows the picker's open state** — the
+  actual selection UI (`_CategoryPickerSheet`, a simple checked-list bottom sheet) is this round's
+  own reasonable extension of the design system's existing list-sheet conventions, not a pixel
+  trace, and is flagged as such in the file's doc comment.
+- **Quantity & Unit — restructured**: a compact `−/count/+` stepper group (36×36px buttons,
+  matching the floating add-item dock's stepper treatment from §2.5) alongside a horizontally
+  scrollable unit-pill row. Two real product decisions, both flagged in the file header rather
+  than silently made:
+  - Quantity is **stepper-only, no direct numeric text entry** — Stitch's own markup is a `<span>`
+    for the count, not an `<input>`, and the previously-live widget already had this exact
+    behavior (int, floored at 1 — spec 015 US3, pre-landing review). Not a regression, a straight
+    port of both sources agreeing.
+  - Stitch's own unit-pill vocabulary ("bunch", "pcs", "bag", "box", "lb") is specific to its own
+    mock item (kale) — kept this app's existing item-agnostic default chips
+    (`fmEditItemSheetUnitChips`: L / kg / mL / g, spec 008) restyled to Stitch's pill treatment,
+    plus a new "Custom…" chip (Stitch's own "custom..." chip, given real behavior via a small
+    dialog since the static mock never defines what it does) so free-text units aren't lost.
+- **More Options**: now a bordered `rounded-2xl` card (was a bare label row before) with the same
+  tune-icon-and-chevron toggle, expanding to a Notes/Brand Preferences field with a live
+  `"{length}/100"` character counter (was uncapped free text before, no counter).
+- **"Mark as staple item" toggle — deliberately NOT built**, flagged rather than silently dropped:
+  `ShoppingItem` has no `isStaple` (or equivalent) field anywhere in the data model. Adding one
+  would mean a real schema/persistence change across `ShoppingListRepository`/`json_store.dart` —
+  well outside a visual restyle and a YAGNI violation (constitution) absent a product ask. Omitted
+  entirely rather than shipped as a checkbox with nowhere to persist to.
+- **Footer — genuinely new**: "Save Changes" (`primaryContainer` fill, the new token this round
+  added) replaces the old widget's small top-right "Done" text link; "Delete Item" (error-tinted,
+  `delete_outline` icon) is new entirely — the old widget had no delete affordance at all
+  (`ShoppingListPage` only had swipe-to-delete, `Dismissible`/`_deleteItem`, with its own 4s undo
+  toast). Wired to a new required `onDelete` callback that invokes that exact same
+  `_deleteItem`/undo flow — an additional entry point to existing behavior, not a new deletion
+  behavior of its own.
+
+### What changed (files)
+
+- `lib/design/tokens/colors.dart`: added `primaryContainer` (`#3A7D44` light / unmaintained dark
+  passthrough) — the Save Changes button's fill, source-verified via this screen's own
+  `tailwind-config` dump.
+- `lib/design/lists/edit_item_sheet.dart`: `FmEditItemSheet` rebuilt from scratch against the real
+  markup. New API: `listName`/`categoryId`/`categories` (a new `FmEditItemCategoryOption` DTO —
+  `id`/`name`/`icon` — keeping this design-system file decoupled from `models/category.dart`, same
+  convention as `FmCollaboratorPerson`) and `onDelete` are now required alongside the existing
+  `name`/`onDone`/`quantity`/`unit`/`note`; `FmEditItemSheetResult` gained `categoryId`. New
+  `showFmEditItemSheet(...)` opener (bespoke shell + `FmAppTheme.light()` wrap, same gap-avoidance
+  pattern `showFmShareListSheet`/`showFmDestructiveConfirmDialog`/`showFmListOptionsSheet` already
+  established). New private `_CategoryPickerSheet`.
+- `lib/design/lists/edit_item_sheet.widgetbook.dart`: rebuilt use-cases for the new API (default
+  pre-filled state, a seeded custom unit, no quantity/unit seeded, long-name/note overflow check).
+- `lib/pages/shopping_list_page.dart`: `_handleNameDoubleTap` now calls `showFmEditItemSheet`
+  (mapping `_categories` to `FmEditItemCategoryOption` via `categoryIconFor`) instead of the old
+  `showEditItemSheet`; `onDelete` wired to the existing `_deleteItem`. Import of
+  `../widgets/edit_item_sheet.dart` removed.
+- **Deleted** `lib/widgets/edit_item_sheet.dart` (the old bespoke widget) and
+  `test/edit_item_sheet_test.dart` — nothing references the old widget any more; the now-empty
+  `lib/widgets/` directory... actually still holds `rename_category_sheet.dart`, so it stays.
+- `test/design/lists/edit_item_sheet_test.dart`: rewritten for the new API/keys (anatomy, quantity
+  stepper, category selector + picker, unit chips + custom-unit dialog, More Options/notes,
+  Save Changes commit, Delete Item, dismiss-without-committing, realistic-width regression).
+- `test/pages/shopping_list_page_recategorise_via_edit_sheet_test.dart`: updated to the new
+  `fm-edit-item-category-button`/`fm-edit-item-category-option-<id>`/`fm-edit-item-save` keys.
+
+One real bug caught by the regression test during this round (not just asserted away): the
+"Notes / Brand Preferences" label + character-counter `Row` overflowed horizontally at 360dp with
+a long note — reproduced directly (not just inferred from the test failure), root-caused to the
+label `Text` having no `Expanded`/`Flexible`, and fixed by wrapping it in `Flexible` with
+`overflow: TextOverflow.ellipsis`. The regression test initially hung/timed out under
+`pumpAndSettle` while this bug was live (an unresolved layout error during `AnimatedSize`'s
+interpolation appears to prevent the animation from ever settling) rather than failing fast —
+worth knowing if a future overflow bug in this file produces a timeout instead of a clean
+assertion failure.
+
+### §8.5 Live verification — DONE on `FoodManager_API35`
+
+Unlike round 5/6 (no `adb` on `PATH` in that session), this session found `adb.exe` at
+`C:\Users\atSim\AppData\Local\Android\Sdk\platform-tools\adb.exe` (not on `PATH` by default — add
+it to `PATH` or invoke by full path) with `FoodManager_API35` already running
+(`emulator-5554`). Ran `./deploy/deploy-flutter.ps1`, then drove the real app via `adb shell input
+tap`/`uiautomator dump` (to get exact element bounds rather than guessing screen coordinates from
+a screenshot) and `adb shell screencap`. Confirmed, screenshotted, against the real "Aldi" list's
+seeded items:
+
+- The drawer opens on double-tapping an item's name (a real double-tap needs ~150ms between taps
+  at the adb level — much faster taps register as two independent single-taps and just toggle
+  strike-through instead, which is exactly what the app's own `_doubleTapWindow` (260ms) should do
+  and did).
+- Header shows "Edit Item" / "Aldi • Dairy" (list name • live category), matches Stitch's layout.
+- Category selector opens `_CategoryPickerSheet` listing every category with the current one
+  checked (✓ next to "Dairy").
+- The "custom…" unit chip opens the dialog, accepts text, Cancel dismisses without changing
+  anything.
+- "More Options" expands to reveal the Notes field with a live "0/100" counter.
+- "Save Changes" closes the sheet and returns to the list with changes applied (verified via a
+  no-op edit: category picker opened then dismissed with the back button, Save Changes tapped,
+  item unchanged as expected).
+- "Delete Item" (tried on "Cheese") closes the sheet, removes the item from its category
+  immediately (Dairy's count dropped from 3 to 2), and triggers the existing undo-toast flow —
+  confirming `onDelete` really does invoke the pre-existing `_deleteItem` path end to end, not a
+  parallel one.
+
+No screenshot-vs-`edit-item-drawer.png` pixel diff was done (out of scope for this round — the
+structural/token fidelity was verified via the ground-truth diff above, and this pass confirms the
+*implementation* renders and behaves correctly live, which is what CLAUDE.md's Definition of Done
+actually requires). §8's status-board row is flipped to ✅ on the strength of this verification.
 

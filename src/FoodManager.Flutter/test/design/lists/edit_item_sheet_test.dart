@@ -4,13 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:food_manager/design/design.dart';
 
+const List<FmEditItemCategoryOption> _categories = <FmEditItemCategoryOption>[
+  FmEditItemCategoryOption(id: 'c1', name: 'Dairy', icon: '🧀'),
+  FmEditItemCategoryOption(id: 'c2', name: 'Produce', icon: '🥬'),
+  FmEditItemCategoryOption(id: 'c3', name: 'Bakery', icon: '🍞'),
+];
+
 Future<void> _open(
   WidgetTester tester, {
   required String name,
+  String categoryId = 'c1',
+  List<FmEditItemCategoryOption> categories = _categories,
   double? quantity,
   String? unit,
   String? note,
   ValueChanged<FmEditItemSheetResult>? onDone,
+  VoidCallback? onDelete,
   ThemeData? theme,
 }) async {
   await tester.pumpWidget(
@@ -20,14 +29,20 @@ Future<void> _open(
         body: Builder(
           builder: (BuildContext context) => Center(
             child: ElevatedButton(
-              onPressed: () => showFmBottomSheet<void>(
-                context,
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                backgroundColor: Colors.transparent,
+                isScrollControlled: true,
                 builder: (_) => FmEditItemSheet(
+                  listName: 'Weekly Essentials',
                   name: name,
+                  categoryId: categoryId,
+                  categories: categories,
                   quantity: quantity,
                   unit: unit,
                   note: note,
                   onDone: onDone ?? (FmEditItemSheetResult r) {},
+                  onDelete: onDelete ?? () {},
                 ),
               ),
               child: const Text('open'),
@@ -43,44 +58,41 @@ Future<void> _open(
 
 void main() {
   group('FmEditItemSheet — anatomy', () {
-    testWidgets('renders pre-filled with name/quantity/unit', (tester) async {
-      await _open(tester, name: 'Milk', quantity: 2, unit: 'L');
+    testWidgets('renders pre-filled with name/category/quantity/unit', (tester) async {
+      await _open(tester, name: 'Milk', categoryId: 'c1', quantity: 2, unit: 'L');
 
       final TextField nameField = tester.widget<TextField>(
         find.byKey(const Key('fm-edit-item-name-field')),
       );
       expect(nameField.controller!.text, 'Milk');
 
-      final TextField qtyField = tester.widget<TextField>(
-        find.byKey(const Key('fm-edit-item-qty-field')),
-      );
-      expect(qtyField.controller!.text, '2');
+      expect(find.text('Dairy'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
 
-      final TextField unitField = tester.widget<TextField>(
-        find.byKey(const Key('fm-edit-item-unit-field')),
-      );
-      expect(unitField.controller!.text, 'L');
+      final FmEditItemSheet sheet = tester.widget<FmEditItemSheet>(find.byType(FmEditItemSheet));
+      expect(sheet.unit, 'L');
     });
 
-    testWidgets('shows the shared sheet handle and Done link', (tester) async {
+    testWidgets('shows the drag handle, header, and close button', (tester) async {
       await _open(tester, name: 'Milk');
 
-      expect(find.byKey(const Key('fm-bottom-sheet-handle')), findsOneWidget);
-      expect(find.byKey(const Key('fm-bottom-sheet-done')), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-item-sheet')), findsOneWidget);
+      expect(find.text('Edit Item'), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-item-close')), findsOneWidget);
     });
 
-    testWidgets('shows all four unit chips', (tester) async {
+    testWidgets('shows all four default unit chips plus a custom chip', (tester) async {
       await _open(tester, name: 'Milk');
 
-      for (final String unit in <String>['L', 'kg', 'mL', 'g']) {
+      for (final String unit in fmEditItemSheetUnitChips) {
         expect(find.byKey(Key('fm-edit-item-unit-chip-$unit')), findsOneWidget);
       }
+      expect(find.byKey(const Key('fm-edit-item-unit-chip-custom')), findsOneWidget);
     });
 
     testWidgets(
         'note section starts collapsed even when the item already has a '
-        'note (literal port of the prototype — see EditItemSheet.md §2)',
-        (tester) async {
+        'note (matches spec-008 convention)', (tester) async {
       await _open(tester, name: 'Milk', note: 'Get the organic one');
 
       final Size wrapSize = tester.getSize(
@@ -92,20 +104,16 @@ void main() {
   });
 
   group('FmEditItemSheet — quantity stepper', () {
-    testWidgets('+ increments the quantity field', (tester) async {
+    testWidgets('+ increments the quantity', (tester) async {
       await _open(tester, name: 'Milk', quantity: 1);
 
       await tester.tap(find.byKey(const Key('fm-edit-item-qty-inc')));
       await tester.pump();
 
-      final TextField qtyField = tester.widget<TextField>(
-        find.byKey(const Key('fm-edit-item-qty-field')),
-      );
-      expect(qtyField.controller!.text, '2');
+      expect(find.text('2'), findsOneWidget);
     });
 
-    testWidgets('- decrements the quantity field, floored at zero',
-        (tester) async {
+    testWidgets('- decrements the quantity, floored at 1', (tester) async {
       await _open(tester, name: 'Milk', quantity: 1);
 
       for (var i = 0; i < 3; i++) {
@@ -113,68 +121,115 @@ void main() {
         await tester.pump();
       }
 
-      final TextField qtyField = tester.widget<TextField>(
-        find.byKey(const Key('fm-edit-item-qty-field')),
-      );
-      expect(qtyField.controller!.text, '0');
+      expect(find.text('1'), findsOneWidget);
     });
 
-    testWidgets('typing directly into the quantity field is preserved '
-        'verbatim (no paste-vs-typing heuristic corrupts it)',
+    testWidgets('a null seeded quantity defaults the stepper to 1', (tester) async {
+      await _open(tester, name: 'Milk');
+
+      expect(find.text('1'), findsOneWidget);
+    });
+  });
+
+  group('FmEditItemSheet — category selector', () {
+    testWidgets('tapping the category button opens a picker listing every category',
         (tester) async {
-      await _open(tester, name: 'Milk', quantity: 1);
+      await _open(tester, name: 'Milk', categoryId: 'c1');
 
-      await tester.enterText(
-        find.byKey(const Key('fm-edit-item-qty-field')),
-        '12',
-      );
-      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-edit-item-category-button')));
+      await tester.pumpAndSettle();
 
-      final TextField qtyField = tester.widget<TextField>(
-        find.byKey(const Key('fm-edit-item-qty-field')),
+      expect(find.byKey(const Key('fm-edit-item-category-picker')), findsOneWidget);
+      for (final FmEditItemCategoryOption c in _categories) {
+        expect(find.text(c.name), findsWidgets);
+      }
+    });
+
+    testWidgets('selecting a different category updates the header/selector and '
+        'Save Changes reports the new categoryId', (tester) async {
+      FmEditItemSheetResult? result;
+      await _open(
+        tester,
+        name: 'Milk',
+        categoryId: 'c1',
+        onDone: (FmEditItemSheetResult r) => result = r,
       );
-      expect(qtyField.controller!.text, '12');
+
+      await tester.tap(find.byKey(const Key('fm-edit-item-category-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-edit-item-category-option-c2')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Produce'), findsWidgets);
+
+      await tester.tap(find.byKey(const Key('fm-edit-item-save')));
+      await tester.pumpAndSettle();
+
+      expect(result!.categoryId, 'c2');
+    });
+
+    testWidgets('leaving the picker untouched keeps the original category',
+        (tester) async {
+      FmEditItemSheetResult? result;
+      await _open(
+        tester,
+        name: 'Milk',
+        categoryId: 'c1',
+        onDone: (FmEditItemSheetResult r) => result = r,
+      );
+
+      await tester.tap(find.byKey(const Key('fm-edit-item-save')));
+      await tester.pumpAndSettle();
+
+      expect(result!.categoryId, 'c1');
     });
   });
 
   group('FmEditItemSheet — unit chips', () {
-    testWidgets('tapping a chip writes it into the unit field and selects it',
-        (tester) async {
-      await _open(tester, name: 'Milk', unit: 'L');
+    testWidgets('tapping a preset chip selects it', (tester) async {
+      FmEditItemSheetResult? result;
+      await _open(
+        tester,
+        name: 'Milk',
+        unit: 'L',
+        onDone: (FmEditItemSheetResult r) => result = r,
+      );
 
       await tester.tap(find.byKey(const Key('fm-edit-item-unit-chip-kg')));
       await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-edit-item-save')));
+      await tester.pumpAndSettle();
 
-      final TextField unitField = tester.widget<TextField>(
-        find.byKey(const Key('fm-edit-item-unit-field')),
-      );
-      expect(unitField.controller!.text, 'kg');
-
-      final FmChip selectedChip = tester.widget<FmChip>(
-        find.byKey(const Key('fm-edit-item-unit-chip-kg')),
-      );
-      expect(selectedChip.selected, isTrue);
-
-      final FmChip unselectedChip = tester.widget<FmChip>(
-        find.byKey(const Key('fm-edit-item-unit-chip-L')),
-      );
-      expect(unselectedChip.selected, isFalse);
+      expect(result!.unit, 'kg');
     });
 
-    testWidgets('the chip matching the seeded unit starts selected',
+    testWidgets('the custom chip opens a dialog and sets a non-preset unit',
         (tester) async {
-      await _open(tester, name: 'Milk', unit: 'mL');
-
-      final FmChip chip = tester.widget<FmChip>(
-        find.byKey(const Key('fm-edit-item-unit-chip-mL')),
+      FmEditItemSheetResult? result;
+      await _open(
+        tester,
+        name: 'Milk',
+        onDone: (FmEditItemSheetResult r) => result = r,
       );
-      expect(chip.selected, isTrue);
+
+      await tester.tap(find.byKey(const Key('fm-edit-item-unit-chip-custom')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).last, 'bunch');
+      await tester.tap(find.text('Set'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('bunch'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('fm-edit-item-save')));
+      await tester.pumpAndSettle();
+
+      expect(result!.unit, 'bunch');
     });
   });
 
   group('FmEditItemSheet — More options / note section', () {
-    testWidgets('tapping "More options" expands the note field',
-        (tester) async {
+    testWidgets('tapping "More Options" expands the note field', (tester) async {
       await _open(tester, name: 'Milk');
 
       await tester.tap(find.byKey(const Key('fm-edit-item-more-options')));
@@ -187,8 +242,7 @@ void main() {
       expect(find.byKey(const Key('fm-edit-item-note-field')), findsOneWidget);
     });
 
-    testWidgets('tapping "More options" again collapses it back',
-        (tester) async {
+    testWidgets('tapping "More Options" again collapses it back', (tester) async {
       await _open(tester, name: 'Milk');
 
       await tester.tap(find.byKey(const Key('fm-edit-item-more-options')));
@@ -218,14 +272,14 @@ void main() {
         find.byKey(const Key('fm-edit-item-note-field')),
         'Get the organic one',
       );
-      await tester.tap(find.byKey(const Key('fm-bottom-sheet-done')));
+      await tester.tap(find.byKey(const Key('fm-edit-item-save')));
       await tester.pumpAndSettle();
 
       expect(result!.note, 'Get the organic one');
     });
   });
 
-  group('FmEditItemSheet — Done commits', () {
+  group('FmEditItemSheet — Save Changes commits', () {
     testWidgets('commits trimmed name/quantity/unit/note', (tester) async {
       FmEditItemSheetResult? result;
       await _open(
@@ -242,7 +296,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('fm-edit-item-qty-inc')));
       await tester.pump();
-      await tester.tap(find.byKey(const Key('fm-bottom-sheet-done')));
+      await tester.tap(find.byKey(const Key('fm-edit-item-save')));
       await tester.pumpAndSettle();
 
       expect(result!.name, 'Whole milk');
@@ -251,8 +305,7 @@ void main() {
       expect(find.byKey(const Key('fm-edit-item-sheet')), findsNothing);
     });
 
-    testWidgets('an emptied name falls back to the original name',
-        (tester) async {
+    testWidgets('an emptied name falls back to the original name', (tester) async {
       FmEditItemSheetResult? result;
       await _open(
         tester,
@@ -264,40 +317,48 @@ void main() {
         find.byKey(const Key('fm-edit-item-name-field')),
         '   ',
       );
-      await tester.tap(find.byKey(const Key('fm-bottom-sheet-done')));
+      await tester.tap(find.byKey(const Key('fm-edit-item-save')));
       await tester.pumpAndSettle();
 
       expect(result!.name, 'Milk');
     });
 
-    testWidgets('an emptied unit/note commits as null', (tester) async {
-      FmEditItemSheetResult? result;
+    testWidgets('the name field\'s clear button empties it', (tester) async {
+      await _open(tester, name: 'Milk');
+
+      await tester.tap(find.byKey(const Key('fm-edit-item-name-clear')));
+      await tester.pump();
+
+      final TextField nameField = tester.widget<TextField>(
+        find.byKey(const Key('fm-edit-item-name-field')),
+      );
+      expect(nameField.controller!.text, isEmpty);
+    });
+  });
+
+  group('FmEditItemSheet — Delete Item', () {
+    testWidgets('tapping Delete Item closes the sheet and calls onDelete',
+        (tester) async {
+      var deleteCalled = false;
+      var doneCalled = false;
       await _open(
         tester,
         name: 'Milk',
-        unit: 'L',
-        note: 'existing',
-        onDone: (FmEditItemSheetResult r) => result = r,
+        onDone: (FmEditItemSheetResult r) => doneCalled = true,
+        onDelete: () => deleteCalled = true,
       );
 
-      await tester.enterText(
-        find.byKey(const Key('fm-edit-item-unit-field')),
-        '   ',
-      );
-      await tester.tap(find.byKey(const Key('fm-bottom-sheet-done')));
+      await tester.tap(find.byKey(const Key('fm-edit-item-delete')));
       await tester.pumpAndSettle();
 
-      expect(result!.unit, isNull);
-      // Note field was never expanded/edited in this run, so its original
-      // value ('existing') is still what's in the (collapsed) controller —
-      // committed as-is since nothing cleared it.
-      expect(result!.note, 'existing');
+      expect(deleteCalled, isTrue);
+      expect(doneCalled, isFalse);
+      expect(find.byKey(const Key('fm-edit-item-sheet')), findsNothing);
     });
   });
 
   group('FmEditItemSheet — dismiss without committing', () {
-    testWidgets('tapping the backdrop closes without calling onDone',
-        (tester) async {
+    testWidgets('tapping the backdrop closes without calling onDone', (tester) async {
       var doneCalled = false;
       await _open(
         tester,
@@ -316,9 +377,8 @@ void main() {
       expect(find.byKey(const Key('fm-edit-item-sheet')), findsNothing);
     });
 
-    testWidgets(
-        'dragging the handle past the threshold dismisses without '
-        'calling onDone', (tester) async {
+    testWidgets('tapping the close button closes without calling onDone',
+        (tester) async {
       var doneCalled = false;
       await _open(
         tester,
@@ -326,10 +386,7 @@ void main() {
         onDone: (FmEditItemSheetResult r) => doneCalled = true,
       );
 
-      await tester.drag(
-        find.byKey(const Key('fm-bottom-sheet-handle')),
-        const Offset(0, 120),
-      );
+      await tester.tap(find.byKey(const Key('fm-edit-item-close')));
       await tester.pumpAndSettle();
 
       expect(doneCalled, isFalse);
@@ -337,61 +394,14 @@ void main() {
     });
   });
 
-  group('FmEditItemSheet — icon contrast (light + dark)', () {
-    testWidgets('stepper glyph color is theme-flipped and contrast-safe '
-        'against green in dark theme', (tester) async {
-      await _open(tester, name: 'Milk', theme: FmAppTheme.dark());
-
-      final FmColorScheme colors = FmColorScheme.dark();
-      final Text incGlyph = tester.widget<Text>(
-        find.descendant(
-          of: find.byKey(const Key('fm-edit-item-qty-inc')),
-          matching: find.byType(Text),
-        ),
-      );
-      expect(incGlyph.style!.color, colors.checkGlyph);
-      expect(
-        (colors.checkGlyph.computeLuminance() - colors.green.computeLuminance())
-            .abs(),
-        greaterThan(0.2),
-      );
-    });
-
-    testWidgets('stepper glyph color is theme-flipped and contrast-safe '
-        'against green in light theme', (tester) async {
-      await _open(tester, name: 'Milk', theme: FmAppTheme.light());
-
-      final FmColorScheme colors = FmColorScheme.light();
-      final Text incGlyph = tester.widget<Text>(
-        find.descendant(
-          of: find.byKey(const Key('fm-edit-item-qty-inc')),
-          matching: find.byType(Text),
-        ),
-      );
-      expect(incGlyph.style!.color, colors.checkGlyph);
-      expect(
-        (colors.checkGlyph.computeLuminance() - colors.green.computeLuminance())
-            .abs(),
-        greaterThan(0.2),
-      );
-    });
-
-    testWidgets('More-options chevron uses the theme-aware textFaint token '
-        'in both themes (not a hardcoded literal)', (tester) async {
-      await _open(tester, name: 'Milk', theme: FmAppTheme.dark());
-      final Icon darkIcon = tester.widget<Icon>(find.byIcon(Icons.keyboard_arrow_down));
-      expect(darkIcon.color, FmColorScheme.dark().textFaint);
-    });
-  });
-
   group('FmEditItemSheet — realistic device widths (regression)', () {
-    // Guards against the RenderFlex-overflow class of bug a critic already
-    // caught elsewhere in this build-out (a Row with a long text label and
+    // Guards against the RenderFlex-overflow class of bug prior sheets in
+    // this design system have already hit (a Row with a long text label and
     // no Expanded/Flexible) — flutter test's default 800x600 surface never
     // exercises real phone widths.
     for (final double width in <double>[360, 412]) {
       testWidgets(
-          'no overflow at ${width}dp with a long item name/note, note '
+          'no overflow at ${width}dp with a long item/category/note, note '
           'expanded', (tester) async {
         final FlutterExceptionHandler? previousOnError = FlutterError.onError;
         final List<FlutterErrorDetails> errors = <FlutterErrorDetails>[];
@@ -403,12 +413,18 @@ void main() {
 
         await _open(
           tester,
-          name:
-              'Extra Virgin Cold-Pressed Organic Olive Oil From The Mediterranean Coast',
-          quantity: 12345.5,
+          name: 'Extra Virgin Cold-Pressed Organic Olive Oil From The Mediterranean Coast',
+          categoryId: 'c1',
+          categories: const <FmEditItemCategoryOption>[
+            FmEditItemCategoryOption(
+              id: 'c1',
+              name: 'Tinned & Jarred Goods (Pantry Overflow Category)',
+              icon: '🫙',
+            ),
+          ],
+          quantity: 12345,
           unit: 'mL',
-          note:
-              'Only buy the one from the specific shop near the old train station, not the supermarket brand',
+          note: 'Only buy the one from the specific shop near the old train station, not the supermarket brand',
         );
 
         await tester.tap(find.byKey(const Key('fm-edit-item-more-options')));

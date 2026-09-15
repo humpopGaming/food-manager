@@ -1,15 +1,12 @@
-// Widgetbook use-cases for `FmEditItemSheet` (spec 008, FR-007). Only ever
-// imported from `lib/widgetbook_main.dart` — the `widgetbook` package must
-// never leak into the production entrypoint (SC-004).
+// Widgetbook use-cases for `FmEditItemSheet` (STITCH-HANDOVER.md §7/§8).
+// Only ever imported from `lib/widgetbook_main.dart` — the `widgetbook`
+// package must never leak into the production entrypoint (SC-004).
 //
-// Covers, per the extraction spec (`specs/008-design-system-component-
-// library/extractions/EditItemSheet.md`): the default pre-filled state
-// (collapsed note), an item that already has a note (still starts
-// collapsed — see the spec's §2 flagged quirk), various unit selections,
-// the quantity stepper, and both themes via the global `ThemeAddon`. Demo
-// data mirrors the prototype's own examples ("Whole milk") plus a
-// long-name/long-note item to exercise overflow live (FR-005c
-// interactivity).
+// Covers: the default pre-filled state (collapsed note), the category
+// selector, the quantity stepper, unit chips (including a seeded custom
+// unit), and the Save Changes / Delete Item footer actions. Demo data
+// mirrors the Stitch screen's own examples ("Organic Tuscan Kale") plus a
+// long-name/long-note item to exercise overflow live.
 library;
 
 import 'package:flutter/material.dart';
@@ -17,73 +14,95 @@ import 'package:widgetbook/widgetbook.dart';
 
 import '../design.dart';
 
+const List<FmEditItemCategoryOption> _demoCategories = <FmEditItemCategoryOption>[
+  FmEditItemCategoryOption(id: 'produce', name: 'Fresh Produce & Herbs', icon: '🥬'),
+  FmEditItemCategoryOption(id: 'dairy', name: 'Dairy, Bakery & Deli', icon: '🧀'),
+  FmEditItemCategoryOption(id: 'pantry', name: 'Pantry & Essentials', icon: '🫙'),
+];
+
 final WidgetbookComponent useCases = WidgetbookComponent(
   name: 'FmEditItemSheet',
   useCases: <WidgetbookUseCase>[
     WidgetbookUseCase(
-      name: 'Edit "Whole milk" (2 L, note collapsed)',
+      name: 'Edit "Organic Tuscan Kale" (1 bunch, note collapsed)',
       builder: (BuildContext context) => _OpenSheetDemo(
-        buttonLabel: 'Open edit-item sheet ("Whole milk")',
+        buttonLabel: 'Open edit-item drawer ("Organic Tuscan Kale")',
         builder: (BuildContext context) => FmEditItemSheet(
-          name: 'Whole milk',
-          quantity: 2,
-          unit: 'L',
+          listName: 'Weekly Essentials',
+          name: 'Organic Tuscan Kale',
+          categoryId: 'produce',
+          categories: _demoCategories,
+          quantity: 1,
+          note: 'crisp dark leaves',
           onDone: (FmEditItemSheetResult r) => debugPrint(
-            'done: ${r.name} / ${r.quantity} ${r.unit} / note: ${r.note}',
+            'done: ${r.name} / ${r.categoryId} / ${r.quantity} ${r.unit} / note: ${r.note}',
           ),
+          onDelete: () => debugPrint('delete tapped'),
         ),
       ),
     ),
     WidgetbookUseCase(
-      name: 'Edit an item that already has a note (still starts collapsed)',
+      name: 'Edit "Greek Whole Milk Yogurt" (custom unit "32 oz")',
       builder: (BuildContext context) => _OpenSheetDemo(
-        buttonLabel: 'Open edit-item sheet ("Free range eggs")',
+        buttonLabel: 'Open edit-item drawer ("Greek Whole Milk Yogurt")',
         builder: (BuildContext context) => FmEditItemSheet(
-          name: 'Free range eggs',
-          quantity: 12,
-          note: 'Get the ones from the farm stand, not the supermarket',
+          listName: 'Weekly Essentials',
+          name: 'Greek Whole Milk Yogurt',
+          categoryId: 'dairy',
+          categories: _demoCategories,
+          quantity: 1,
+          unit: 'oz',
           onDone: (FmEditItemSheetResult r) => debugPrint(
-            'done: ${r.name} / ${r.quantity} ${r.unit} / note: ${r.note}',
+            'done: ${r.name} / ${r.categoryId} / ${r.quantity} ${r.unit} / note: ${r.note}',
           ),
+          onDelete: () => debugPrint('delete tapped'),
         ),
       ),
     ),
     WidgetbookUseCase(
       name: 'Edit "Sourdough" (no quantity/unit seeded)',
       builder: (BuildContext context) => _OpenSheetDemo(
-        buttonLabel: 'Open edit-item sheet ("Sourdough")',
+        buttonLabel: 'Open edit-item drawer ("Sourdough")',
         builder: (BuildContext context) => FmEditItemSheet(
+          listName: 'Weekly Essentials',
           name: 'Sourdough',
+          categoryId: 'pantry',
+          categories: _demoCategories,
           onDone: (FmEditItemSheetResult r) => debugPrint(
-            'done: ${r.name} / ${r.quantity} ${r.unit} / note: ${r.note}',
+            'done: ${r.name} / ${r.categoryId} / ${r.quantity} ${r.unit} / note: ${r.note}',
           ),
+          onDelete: () => debugPrint('delete tapped'),
         ),
       ),
     ),
     WidgetbookUseCase(
       name: 'Long name/note item (overflow check)',
       builder: (BuildContext context) => _OpenSheetDemo(
-        buttonLabel: 'Open edit-item sheet (long name/note)',
+        buttonLabel: 'Open edit-item drawer (long name/note)',
         builder: (BuildContext context) => FmEditItemSheet(
-          name:
-              'Extra Virgin Cold-Pressed Organic Olive Oil From The Mediterranean Coast',
-          quantity: 12345.5,
+          listName: 'Weekly Essentials & Groceries For The Whole Household',
+          name: 'Extra Virgin Cold-Pressed Organic Olive Oil From The Mediterranean Coast',
+          categoryId: 'pantry',
+          categories: _demoCategories,
+          quantity: 12345,
           unit: 'mL',
-          note:
-              'Only buy the one from the specific shop near the old train station, not the supermarket brand',
+          note: 'Only buy the one from the specific shop near the old train station, not the supermarket brand',
           onDone: (FmEditItemSheetResult r) => debugPrint(
-            'done: ${r.name} / ${r.quantity} ${r.unit} / note: ${r.note}',
+            'done: ${r.name} / ${r.categoryId} / ${r.quantity} ${r.unit} / note: ${r.note}',
           ),
+          onDelete: () => debugPrint('delete tapped'),
         ),
       ),
     ),
   ],
 );
 
-/// A button that opens [builder] via `showFmBottomSheet`, so the sheet's
-/// real drag-to-dismiss/backdrop-dismiss/Done/stepper/chip/more-options
-/// behaviors are all exercisable live in the viewer rather than shown as a
-/// static state (FR-005c).
+/// A button that opens [builder] via `showModalBottomSheet` directly
+/// (mirroring `showFmEditItemSheet`'s own bespoke shell — see that
+/// function's doc comment for why this drawer doesn't use
+/// `showFmBottomSheet`), so the sheet's real drag/backdrop-dismiss/Save/
+/// Delete/stepper/chip/category-picker/more-options behaviors are all
+/// exercisable live in the viewer rather than shown as a static state.
 class _OpenSheetDemo extends StatelessWidget {
   const _OpenSheetDemo({required this.buttonLabel, required this.builder});
 
@@ -94,7 +113,12 @@ class _OpenSheetDemo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: ElevatedButton(
-        onPressed: () => showFmBottomSheet<void>(context, builder: builder),
+        onPressed: () => showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: Colors.transparent,
+          isScrollControlled: true,
+          builder: builder,
+        ),
         child: Text(buttonLabel, textAlign: TextAlign.center),
       ),
     );

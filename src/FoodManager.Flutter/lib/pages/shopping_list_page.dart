@@ -22,7 +22,6 @@ import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../services/shopping_list_repository.dart';
 import '../theme.dart';
-import '../widgets/edit_item_sheet.dart';
 import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
@@ -576,32 +575,43 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     _pendingSingleTaps[item.id]?.cancel();
     _pendingSingleTaps.remove(item.id);
     final String originalCategoryId = item.categoryId;
-    final EditItemResult? result = await showEditItemSheet(context, item, categories: _categories);
-    if (result == null) {
-      return;
-    }
-    setState(() {
-      item.name = result.name;
-      item.categoryId = result.categoryId;
-      item.quantity = result.quantity;
-      item.unit = result.unit;
-      item.note = result.note;
-    });
-    await _shoppingListRepository.update(item);
-    // Recategorising via the dropdown is the same user intent as
-    // drag-to-recategorise ("this item belongs in category X") — record it
-    // the same way, only when the category actually changed (spec 015 US2,
-    // FR-004/FR-005).
-    if (result.categoryId != originalCategoryId) {
-      await widget.services.correctionService.record(
-        CategoryCorrection(
-          itemName: item.name,
-          originalCategoryId: originalCategoryId,
-          correctedCategoryId: result.categoryId,
-          timestamp: DateTime.now().toUtc(),
-        ),
-      );
-    }
+    await showFmEditItemSheet(
+      context,
+      listName: widget.list.name,
+      name: item.name,
+      categoryId: item.categoryId,
+      categories: _categories
+          .map((Category c) => FmEditItemCategoryOption(id: c.id, name: c.name, icon: categoryIconFor(c.name)))
+          .toList(),
+      quantity: item.quantity,
+      unit: item.unit,
+      note: item.note,
+      onDone: (FmEditItemSheetResult result) async {
+        setState(() {
+          item.name = result.name;
+          item.categoryId = result.categoryId;
+          item.quantity = result.quantity;
+          item.unit = result.unit;
+          item.note = result.note;
+        });
+        await _shoppingListRepository.update(item);
+        // Recategorising via the selector is the same user intent as
+        // drag-to-recategorise ("this item belongs in category X") — record
+        // it the same way, only when the category actually changed (spec
+        // 015 US2, FR-004/FR-005).
+        if (result.categoryId != originalCategoryId) {
+          await widget.services.correctionService.record(
+            CategoryCorrection(
+              itemName: item.name,
+              originalCategoryId: originalCategoryId,
+              correctedCategoryId: result.categoryId,
+              timestamp: DateTime.now().toUtc(),
+            ),
+          );
+        }
+      },
+      onDelete: () => _deleteItem(item),
+    );
   }
 
   void _clearPendingUndo() {
