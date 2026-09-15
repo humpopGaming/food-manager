@@ -1,22 +1,30 @@
 # Handover: Shopping List redesign does not match Google Stitch
 
 **Written for:** the next agent/session picking up `app-redesign-shopping-list-visuals`
-(or a follow-up branch) to bring the Shopping List screen in line with the actual Stitch
-mockup — not the version built in round 2 of this spec.
+(or a follow-up branch) to bring the Shopping List screen — and specifically now the **List
+Options / "Context Menu Open" screen** — in line with the actual Stitch mockup.
 
-**Why this doc exists:** round 2 (T-SL-12 through T-SL-19, see `tasks.md`) was built mostly
-from a single compressed, small screenshot of the Stitch canvas
-(`.gstack/browse-reports/stitch-check/screenshots/after-copy.jpg`) plus written gap-analysis
-notes in `tasks.md`, because the `stitch` MCP server was reported as "never connected" in
-that session. It **is** connected now (see below) and gives direct access to Stitch's real
-generated HTML/CSS — not just a screenshot. Pulling the real source revealed the round-2
-build has real, specific mismatches with Stitch, not just rough approximations. This doc
-lists them precisely so they can be fixed without re-guessing from screenshots.
+**Status as of 2026-09-15 (round 3, see `tasks.md`'s "Round 3" section for the full log):**
+round 2 (T-SL-12–T-SL-19) was built from a compressed screenshot and had real mismatches;
+round 3 fixed most of §2 below (colors, category header, item row/checkbox/qty, the add-item
+dock rebuild, chip shadows, the nav-model rework, and — most relevantly to this doc's
+remaining focus — **the sheet/dialog dark-theming gap (old §3/§4's "renders dark"
+finding)**. That fix landed and was verified live on the emulator: `FmListOptionsSheet` and
+`FmDestructiveConfirmDialog` now both render in the page's own light theme. **What round 3
+did NOT catch — because the fix only addressed color, not layout — is documented fresh below
+in §3: the List Options sheet is structurally the wrong kind of surface.** That's this doc's
+main remaining job.
 
 **Do not re-litigate the DESIGN.md-vs-Stitch decision.** Round 2 already checked in with the
 user twice on "Stitch vs `DESIGN.md`" conflicts (row shadows, add-bar radius) and the user
 said follow Stitch both times — see `tasks.md`'s T-SL-14/T-SL-15 entries. Treat that as
 settled; this doc is about Stitch-fidelity, not re-opening the DESIGN.md question.
+
+**Do not re-litigate the nav model either.** §2.1's old "flag to the user" instruction is
+resolved: the app bar title is the static string "My Lists" (no back arrow), and
+`ShoppingListPage` is now `RootShellPage`'s tab-0 content — the "My Lists" bottom-nav tab (or
+Android back) returns to Lists Home. This is implemented and tested
+(`root_shell_page_navigate_test.dart`). Don't reopen it.
 
 ## 1. How to access the real Stitch source (MCP)
 
@@ -71,6 +79,12 @@ working-tree scratch, not committed) at
 and matching `.png` screenshots, plus `*-wrapped.txt` fold'd copies — re-download if they're
 gone, but they're a good starting point.
 
+**Re-verified 2026-09-15**: re-fetched `context-menu.html` via `mcp__stitch__get_screen` and
+`diff`'d it byte-for-byte against the cached copy — **identical, unchanged**. The MCP
+connection and this screen's resource name are both confirmed live and stable; no need to
+re-add the server or hunt for a new resource id next session, just re-download if the local
+scratch files are gone (they're gitignored, so a fresh clone/worktree won't have them).
+
 **Important caveat found while doing this**: Stitch's own screens are **not internally
 consistent**. `shopping-list.html` and `context-menu.html` share one Material-3-ish Tailwind
 token system (`primary`, `on-surface`, `surface-container-*`, etc. — see §2). But
@@ -109,7 +123,7 @@ same icon set by a different name; map by the glyph name in the HTML (`format_li
 `kitchen`, `menu_book`, `settings`, `tune`, `share`, `mic`, `delete`, `check`, `add`,
 `remove`, `more_vert`) to the matching `Icons.*` constant, don't reinvent icon choices.
 
-### 2.1 App bar — **biggest structural mismatch, read this first**
+### 2.1 App bar — **RESOLVED in round 3, don't reopen**
 
 Real markup:
 ```html
@@ -146,7 +160,23 @@ Real markup:
   **This is a product/navigation-model question, not a restyle** — flag it back to the user
   before changing `ShoppingListPage`'s title/back-button behavior. Don't silently pick a side.
 
-### 2.2 Filter chips
+  **Resolved 2026-09-15**: checked in with the user, who chose the literal-match option —
+  static "My Lists" title, no back arrow, with the "My Lists" bottom-nav tab (tapped again)
+  or the Android back gesture returning to Lists Home instead. Implemented:
+  `ShoppingListPage` is now `RootShellPage`'s tab-0 content (swapped in place of
+  `ListsHomePage` once a list is opened) rather than a pushed route, so the bottom nav bar
+  stays visible the whole time. `ShoppingListPage`/`ListsHomePage` both take optional
+  `onDeleted`/`onOpenList` callbacks for this that fall back to the original push-based
+  behavior when null. The real generated PNG logo is still not bundled (deferred, same
+  reasoning as before — needs explicit user sign-off to add a Google-hosted asset to the
+  repo); the code-drawn `Icons.eco` badge stays. See `tasks.md`'s "Round 3" section for the
+  full commit description.
+
+### 2.2 Filter chips — **RESOLVED in round 3**
+
+`lib/design/core/chip.dart`'s unselected state now uses `FmShadow.card` instead of a border,
+and fills with `colors.surfaceContainerLowest`. Verified live on the emulator (filter chips
+row above the category list).
 
 Matches round 2's structure reasonably well: pill buttons, `data-filter="all|produce|dairy|
 pantry"`, selected = filled `bg-primary text-on-primary`. Difference: **unselected chips use
@@ -155,7 +185,13 @@ all). Round 2's `FmCategoryFilterChips`/`FmChip` likely still draws a border on 
 unselected state — check `lib/design/core/chip.dart` and switch to a shadow if it's currently
 a border.
 
-### 2.3 Category header
+### 2.3 Category header — **RESOLVED in round 3**
+
+`lib/design/list/category_header.dart`: title case restored, icon badge added
+(`secondaryContainer` at 50% opacity, `w:h 24x24 radius 6`), count wired as a "N items" pill
+(`surfaceContainer` bg, `onSurfaceVariant` text), green rule removed. `FmTypography
+.categoryHeader`/`.categoryHeaderCount` retuned to match (18px/600/no letter-spacing; plain
+body font, not mono). Verified live.
 
 Real markup:
 ```html
@@ -179,7 +215,23 @@ Real markup:
   (`FmCategoryHeader`'s `border: Border(bottom: BorderSide(color: colors.green, ...))`) —
   not in Stitch; remove it.
 
-### 2.4 Item row + checkbox
+### 2.4 Item row + checkbox — **RESOLVED in round 3**
+
+`lib/design/list/list_row.dart`'s `_Checkbox` is now a filled `rounded-lg` square
+(idle = `surfaceContainer`, checked = `secondaryContainer` fill + `onSecondaryContainer`
+glyph — not `green`/white). Qty renders as a colored pill (`surfaceContainerLow`/`primary`
+unchecked, `surfaceContainer`/`onSurfaceVariant` checked) instead of plain text. The T-SL-16
+tray mechanism (`_categoryTrayTop`/`Side`/`Bottom`, `isLastInCategory`) was deleted entirely
+from `shopping_list_page.dart` and replaced with plain gap spacing. All verified live.
+
+**One deliberately NOT done**: Stitch's real item row also carries a separate `item-meta`
+line below the qty pill (`"1 bunch • crisp dark leaves"` — quantity-unit + note joined with a
+"•"), distinct from the qty pill itself. This app's current data model instead joins
+quantity+unit into the single `qty` string shown IN the pill (e.g. `"2 L"`, via
+`_qtyLabel()`), with `note` shown as its own separate line as before. Restyling the pill was
+in scope for round 3; **reshaping which fields feed the pill vs. the meta line was not** —
+flagged here, not silently changed, since it's a data-presentation decision (see
+`_qtyLabel()`'s doc comment in `shopping_list_page.dart` if picking this up).
 
 Real markup (unchecked):
 ```html
@@ -229,7 +281,19 @@ wrong:
   per-row corner-position logic (`isLastInCategory`, `_categoryTrayInset`, etc.) goes away
   with it.
 
-### 2.5 Add-item control — currently a completely different pattern
+### 2.5 Add-item control — **RESOLVED in round 3**
+
+`lib/design/lists/add_item_bar.dart` was rebuilt to match: a floating `rounded-2xl` dock
+(`surfaceContainerLowest` @95%, `outlineVariant` border, `FmShadow.sheet`), positioned via a
+`Positioned`/`Stack` wrapper in `shopping_list_page.dart` rather than sitting in the page's
+own `Column` flow. Single input field, placeholder text, compact `− [n] +` stepper, rounded-
+square (not circular) submit button. **Bug found and fixed during emulator verification**:
+the stepper's `_miniStepButton` initially kept the OLD vertical up/down chevron glyphs
+(`_ChevronCaretPainter`, left over from the pre-round-3 vertical layout) even though the
+buttons were now laid out horizontally — visually wrong (chevrons instead of "−"/"+"). Fixed
+by replacing it with a `_MinusPainter` (reusing the existing `_PlusPainter` for the increment
+side). If you're touching this file again, double-check glyphs match the surrounding layout,
+not just the old widget's leftover painter classes.
 
 Real markup:
 ```html
@@ -278,7 +342,13 @@ rather than incremental tweaks — the layout model (floating dock, single field
 stepper) is different enough from what's there now that patching individual radii won't get
 there.
 
-### 2.6 Bottom nav
+### 2.6 Bottom nav — **RESOLVED in round 3**
+
+`lib/pages/root_shell_page.dart`: labels corrected to "My Lists"/"Pantry & Fridge", selected-
+tab indicator retinted to `secondaryContainer` at ~60% opacity (`0x9992F7C3`) behind the icon
+only. Plus the tab-swap nav-model rework described in §2.1's resolution note. Verified live
+(bottom nav stays visible while a list is open; tapping "My Lists" again returns to Lists
+Home with the list's data intact).
 
 Real: `format_list_bulleted` / "My Lists", `kitchen` / "Pantry & Fridge", `menu_book` /
 "Recipes", `settings` / "Settings". Selected tab: `text-primary` + a pill background behind
@@ -291,50 +361,150 @@ the same concepts), but **labels should be "My Lists" and "Pantry & Fridge"**, n
 "Fridge" — easy fix, and ties back into §2.1's open question about whether "My Lists" is
 this app's real per-list screen title too.
 
-## 3. List Options sheet vs `context-menu.html`
+## 3. List Options sheet vs `context-menu.html` — **the remaining focus, read closely**
 
-Structurally already close (icon + title + description rows, a green "VOICE" badge, a
-separated red destructive row — this was built correctly in round 1). Two real differences
-found in the real markup:
+Round 3 fixed the light-theming gap (icon badges + rows now render correctly, verified live)
+but implemented the icon badges with a **single uniform tint for every non-destructive row**
+and, more importantly, **got the sheet's own surface type wrong**. Re-reading
+`context-menu.html`'s literal markup (not just the screenshot) on 2026-09-15 found this.
 
-- **Each row's leading icon sits inside its own colored rounded-square badge**
-  (`w-9 h-9 rounded-xl bg-surface-container text-primary`, and for the destructive row
-  `bg-error-container/50 text-error`) — round 1's `FmListOptionRow` (per the screenshot taken
-  during T-SL-18) renders bare icons with no badge background at all.
-- **The sheet itself is fully light** (`bg-surface-container-lowest`-family throughout) —
-  this is the exact gap already logged in `tasks.md`'s T-SL-18 entry (sheets/dialogs opened
-  from `ShoppingListPage` still render in the app's ambient dark theme because they attach to
-  the root `Navigator`'s `Overlay`, not inside the page's local `Theme` wrapper). Fixing that
-  theming gap is a prerequisite for this sheet (and the delete dialog below) to look right at
-  all — cosmetic fixes to icon badges won't matter until the sheet renders light in the first
-  place.
+### 3.1 It's a top-anchored dropdown popover, NOT a bottom sheet — the big one
 
-## 4. Delete List confirmation vs `delete-confirm.html`
+Real markup (`id="context-menu-wrapper"`, structure trimmed):
+```html
+<div class="relative w-full" id="context-menu-wrapper">
+  <!-- dismiss-on-click-outside backdrop, NOT a bottom-sheet scrim -->
+  <div class="fixed inset-0 top-16 bg-on-surface/10 backdrop-blur-[1px] z-40"
+       onclick="this.parentElement.remove()"></div>
+  <!-- the menu itself: a small anchored card, top-right, NOT full-width/bottom -->
+  <div class="absolute right-3 top-1 z-50 w-72 bg-surface-container-lowest rounded-2xl
+       shadow-2xl border border-surface-container-high overflow-hidden py-1.5
+       animate-in fade-in zoom-in-95 duration-150">
+    ...rows...
+  </div>
+</div>
+```
+This sits **inside the `<header>`**, positioned `absolute right-3 top-1` relative to it — i.e.
+a `w-72` (288px-wide, NOT full-screen-width) rounded card anchored directly below/near the
+"⋮" overflow button that opened it, with a light scrim behind it (`bg-on-surface/10`, barely
+darkening — not a heavy modal barrier) and a fade+zoom-in entrance. **This is a classic
+anchored dropdown/popover menu, not a `showModalBottomSheet`.** Confirmed visually too —
+`context-menu.png` (the reference screenshot, same folder) shows a small rounded card
+floating near the top-right of the screen, well short of full width, with the rest of the
+shopping list still visible and only lightly dimmed behind it.
 
-Structurally this already matches well (icon badge, title, subtitle, filled red confirm
-button, neutral pill cancel, no checkbox) — round 1 built this correctly. Remember **this
-screen uses its own different, non-token raw-Tailwind palette** (§1's caveat) — `rose-600`
-button, `rose-50` icon wash, `slate-100`/`slate-700` cancel button, `#f8faf7` page backdrop —
-do not try to reconcile these hex values against the `primary`/`error`/`surface-container-*`
-tokens from §2; they're simply a different palette Stitch generated for this one screen.
-Recommend mapping `rose-600`→this app's `red`/`error` token and `slate-*`→`textSecondary`/
-`border`-family tokens rather than porting the raw hex literals into `colors.dart`. Same
-theming-gap prerequisite as §3 applies here too (currently renders dark).
+`FmListOptionsSheet` currently renders via `showFmBottomSheet` (`bottom_sheet_shell.dart`) —
+a full-width bottom-anchored modal that slides up from the screen's bottom edge. Verified
+live on the emulator: our implementation is a bottom sheet; Stitch's is a top-right popover.
+**This is a structural/positioning rebuild, not a color or icon fix** — recommend either:
+- A custom `OverlayEntry`/`CompositedTransformFollower` anchored to the "⋮" button's
+  `RenderBox` (via a `GlobalKey`/`CompositedTransformTarget` on the `IconButton` in
+  `shopping_list_page.dart`'s `AppBar.actions`), sized to a fixed width (~288px, matching
+  `w-72`) and positioned top-right below the app bar; or
+- Flutter's built-in `showMenu`/`PopupMenuButton` machinery as a starting skeleton, if its
+  positioning/animation can be made to carry the richer icon+title+description row content
+  (a plain `PopupMenuItem` may need a custom `child` per item rather than the built-in
+  text-only layout).
+
+Either way, the row content itself (icon badge + title + description, badge, chevron) can be
+reused close to as-is from the current `FmListOptionsSheet`/`_row` — this is about the
+**container** the rows live in, not the rows.
+
+### 3.2 Per-row icon tint and trailing glyph vary — currently uniform
+
+Real markup, one row per line (title → icon badge bg / icon color / material icon name →
+trailing glyph):
+
+| Row | Badge bg | Icon color | Icon | Trailing glyph |
+|---|---|---|---|---|
+| Manage Categories | `surface-container` | `primary` | `tune` | `chevron_right` |
+| Share List | `surface-container` | `primary` | `share` | `chevron_right` |
+| Connect Alexa | `secondary-fixed/40` | `secondary` | `graphic_eq` | `link` |
+| Settings | `surface-container` | **`tertiary`** | `settings` | `chevron_right` |
+| Delete List (destructive) | `error-container/50` | `error` | `delete_outline` | *(none)* |
+
+Current `list_options_sheet.dart`'s `_row()` uses a single `badgeIconColor`/`badgeBg` computed
+from just `row.destructive` (primary-tinted for every non-destructive row, error-tinted for
+the destructive one) — doesn't vary per row. Two concrete gaps to fix alongside the
+popover rebuild:
+- **Connect Alexa's icon should be `graphic_eq`, not `mic_none`** (see
+  `shopping_list_page.dart`'s `_alexaOptionRow()`, all four `FmListOptionRow(icon:
+  Icons.mic_none, ...)` call sites) — Flutter's `Icons.graphic_eq` is the direct equivalent.
+  Its trailing glyph is `link` (Flutter `Icons.link`), not the default chevron.
+- **There is no `tertiary`/`onTertiary`-ish token in `FmColorScheme` yet.** The real hex
+  values are already visible in this same file's own `<script id="tailwind-config">` dump
+  (`"tertiary": "#4e5a51"`, `"tertiary-container": "#667269"`, `"on-tertiary": "#ffffff"`,
+  `"on-tertiary-container": "#eaf7eb"`) — add them the same way round 3 added
+  `primary`/`secondaryContainer`/etc. to `colors.dart`, then use `tertiary` for the Settings
+  row's icon color specifically (its badge background stays `surfaceContainer`, only the
+  icon tints differently).
+- The "VOICE" trailing badge (next to "Connect Alexa") should use `secondaryContainer`/
+  `onSecondaryContainer` (already-added tokens), not `greenMuted`/`green` as currently coded.
+- **Implementation note**: `FmListOptionRow`/`_row()` currently hardcode the trailing glyph
+  to `Icons.chevron_right` for every non-destructive row (`if (!row.destructive) Icon(Icons
+  .chevron_right, ...)` in `list_options_sheet.dart`) and derive the badge tint from just
+  `row.destructive`. Both need to become per-row data: add an optional `trailingIcon`
+  (default `Icons.chevron_right`) and a `badgeIconColor`/`badgeBg` pair (or a small enum like
+  `FmListOptionTint { primary, secondary, tertiary, error }` that `_row()` maps to colors) to
+  `FmListOptionRow`, then set them per the §3.2 table at each call site in
+  `shopping_list_page.dart`'s `_openListOptions()`/`_alexaOptionRow()`.
+
+### 3.3 Header row: item count is a pill, not plain text
+
+Real markup:
+```html
+<div class="px-3.5 py-2 border-b border-surface-container-low flex items-center justify-between">
+  <span class="... uppercase tracking-wider font-semibold text-on-surface-variant">List Options</span>
+  <span class="px-2 py-0.5 rounded-full bg-secondary-container/70 text-on-secondary-container
+    font-label-sm text-[11px] font-semibold">11 items</span>
+</div>
+```
+Current code renders `'$itemCount ${itemCount == 1 ? 'item' : 'items'}'` as plain
+`TextStyle(fontSize: 13, color: colors.textFaint)` — needs the same pill treatment as the
+category header's count (§2.3): `secondaryContainer` at ~70% opacity background,
+`onSecondaryContainer` text, rounded-full. Also: the "LIST OPTIONS" eyebrow's color should be
+`onSurfaceVariant`, not `textMuted` (a small but real token mismatch — `textMuted` doesn't
+exist in Stitch's palette for this role).
+
+### 3.4 What's already right, keep as-is
+
+Bottom divider before the destructive row, the destructive row's own red-tinted look, the
+description line under each title, and the overall icon+title+description+trailing row
+shape are all already correct — round 1/round 3 got these right. Don't rebuild what isn't
+broken; this is about the popover container + per-row tinting above, layered onto the
+existing row content.
+
+## 4. Delete List confirmation vs `delete-confirm.html` — **RESOLVED in round 3**
+
+Structurally already matched well (icon badge, title, subtitle, filled red confirm button,
+neutral pill cancel, no checkbox) — round 1 built this correctly. The one real gap (the
+dark-theming issue, same root cause as §3) is now fixed: `showFmDestructiveConfirmDialog`
+wraps its content in `Theme(data: FmAppTheme.light(), child: ...)`
+(`destructive_confirm_dialog.dart`), and the icon wash was migrated from an ad hoc
+`colors.red.withValues(alpha: 0.12)` to the proper `colors.errorContainer` token. Verified
+live on the emulator (screenshot matches `delete-confirm.html`'s structure — icon badge,
+title, red filled confirm button, neutral cancel pill). Remember this screen uses its own
+different, non-token raw-Tailwind palette (§1's caveat) if you're diffing hex values again —
+that's expected, not a bug.
 
 ## 5. Suggested priority order for the next agent
 
-1. **Flag §2.1's per-list-vs-unified-view question to the user first** — it changes whether
-   "restyle the app bar" even means the same thing as it did in round 2.
-2. Fix the sheet/dialog light-theming gap (T-SL-18's logged finding) — nothing in §3/§4 can
-   be verified visually until this is done.
-3. Category header: remove uppercase, remove the green rule, add the icon badge + "N items"
-   pill (§2.3).
-4. Item row: checkbox fill/radius, checked-state color token, qty pill badge (§2.4).
-5. Remove the T-SL-16 category "tray" bordering entirely; replace with plain spacing (§2.4).
-6. Rebuild the add-item control as a floating dock (§2.5) — the biggest single piece of work
-   here.
-7. Chip border→shadow (§2.2), bottom-nav labels (§2.6), list-options icon badges (§3) — small
-   polish items.
-8. Re-verify everything on `FoodManager_API35` against fresh screenshots of the real Stitch
-   HTML (render it in a browser or reuse the screenshots already saved alongside this doc),
-   not against the compressed canvas screenshot round 2 used.
+Sections 2.1–2.6 and §4 above are done — don't reopen them. **§3 (the List Options / Context
+Menu sheet) is what's left**, in this order:
+
+1. **Rebuild the sheet's container as a top-anchored popover** (§3.1) — this is the biggest
+   and most structurally important piece. Nothing else in §3 matters visually until the
+   sheet is the right *kind* of surface (small anchored card near the "⋮" button, not a
+   full-width bottom sheet).
+2. **Add the `tertiary`/`onTertiary`/`tertiary-container`/`on-tertiary-container` tokens** to
+   `FmColorScheme` (exact hex values are in §3.2) — needed for the Settings row's icon tint.
+3. **Vary each row's icon badge tint per §3.2's table** instead of the current uniform
+   primary/error split — includes swapping Connect Alexa's icon from `Icons.mic_none` to
+   `Icons.graphic_eq`, giving it a `link` trailing glyph instead of the default chevron, and
+   moving its "VOICE" badge from `greenMuted`/`green` to `secondaryContainer`/
+   `onSecondaryContainer`.
+4. **Header row**: make the item-count a `secondaryContainer`-family pill (§3.3), fix the
+   eyebrow color to `onSurfaceVariant`.
+5. Re-verify on `FoodManager_API35` against `context-menu.png`/`context-menu.html` (both
+   already cached in `.gstack/browse-reports/stitch-check/`, re-download only if missing —
+   confirmed unchanged as of 2026-09-15).
