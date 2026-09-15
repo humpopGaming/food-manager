@@ -536,7 +536,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified live on `FoodManager_API35` 2026-09-15 (round 4, at the user's request) — still matches `delete-confirm.html` exactly (icon badge, "Delete "X"?" title, exact subtitle copy, red "Yes, Delete List" button, neutral "Keep List (Cancel)" pill); no regressions from the round 4 List Options popover work. |
 | — | My Lists - All Lists Directory | ⬜ | Not yet compared against Stitch. Likely overlaps with `ListsHomePage` — check nav-model implications like §2.1's did before assuming 1:1. |
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
-| — | Share List Sheet - Sprout Market | ⬜ | Not yet compared. App already has `share_list_sheet.dart` — diff against Stitch's version. |
+| — | Share List Sheet - Sprout Market | ⏳ | **User picked this next (2026-09-15).** MCP verified live, HTML freshly downloaded to `.gstack/browse-reports/stitch-check/html/share-list.html` (+ `share-list-wrapped.txt` fold'd copy, + `share-list.png` screenshot in the parent dir) — ready for the next session to do the actual Stitch-vs-`share_list_sheet.dart` comparison and write it up as a new `## 6.` section below, following §2/§3/§4's format. Not yet analyzed or built against — MCP setup only. |
 | — | Manage Categories - Sprout Market | ⬜ | Not yet compared. App already has `category_management_page.dart`. |
 | — | Customize Category Sheet - Sprout Market | ⬜ | Not yet compared. |
 | — | Settings - Sprout Market | ⬜ | Not yet compared. App already has `settings_page.dart`. |
@@ -544,10 +544,14 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
 | — | "Sprout Market Shopping & Grocery App" | ⬜ | Scope unclear — inspect before treating as a real screen to build against; may be an overview/prompt artifact rather than a UI screen. |
 
-**No screen is currently "in progress."** Per §0's process contract: ask the user which row
-of this table to pick up next, then update this row to ⏳ before starting, and set up MCP
-access for it (re-verify connection per §1, download its HTML into
-`.gstack/browse-reports/stitch-check/html/`) so work can start immediately. When it's done,
-flip it to ✅ with a dated note (mirroring §2/§3/§4's style — condense any "recommend/should"
-language into past-tense "did" once implemented, the way round 4's §3 update did), and ask
-again what's next.
+**Share List Sheet - Sprout Market is currently ⏳ in progress** (MCP set up, HTML cached,
+2026-09-15 — see its row above). Its actual ground-truth analysis and implementation have
+**not** started yet; the next session should read `share-list-wrapped.txt`, write the
+`## 6. Share List Sheet vs share-list.html` section (mirroring §2/§3/§4's structure — ground
+truth block, per-element diffs against `lib/pages/share_list_sheet.dart`, then implement,
+test, and verify live on `FoodManager_API35`), and flip its row to ✅ with a dated summary once
+done — then ask the user what's next. Per §0's process contract: for every other row, ask the
+user which to pick up, update it to ⏳ before starting, and set up MCP access for it
+(re-verify connection per §1, download its HTML into
+`.gstack/browse-reports/stitch-check/html/`) the same way this session did for Share List
+Sheet.
