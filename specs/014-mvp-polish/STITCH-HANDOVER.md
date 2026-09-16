@@ -546,7 +546,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | §8 | Edit Item Drawer - Sprout Market | ✅ | Round 7/8, 2026-09-15. Rebuilt from scratch as `FmEditItemSheet` (`lib/design/lists/edit_item_sheet.dart`), wired via new `showFmEditItemSheet`; the old bespoke `lib/widgets/edit_item_sheet.dart` (dark, pre-Stitch, same class of gap the retired Share List Sheet had) is deleted. `flutter test` (564 tests) + `flutter analyze` clean; **live-verified on `FoodManager_API35`** (see §8.5) — category picker, custom-unit dialog, More Options/notes expand, Save Changes, and Delete Item all confirmed working end to end. |
 | §9/§10 | Manage Categories - Sprout Market | ✅ | Round 9/10, 2026-09-15. Full rebuild against `manage-categories.html` — see §10. `flutter test` (585 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`** (real `adb` device, `emulator-5554`): sub-nav (list-name eyebrow, title, Done pill), info banner, add-category card (icon preview, text field, quick-suggestion chip, Add button + "X added" snackbar), aisle-sequence header + count pill, reorderable cards (icon badge cycling, item-count dot/muted styling), swipe-to-delete ("X moved to Uncategorized" snackbar), locked Uncategorized row (`FmRowLockedBadge`), double-tap-to-rename (light-themed `FmEditCategorySheet`, opens/dismisses correctly), and Done-pop-back (data intact) all confirmed working. Drag-reorder and the Reset button's precise timing were not separately hand-verified over raw `adb input` (unreliable for a long-press gesture) but are covered by dedicated, passing widget tests that exercise the identical gesture-arena code. |
 | §11/§12 | Customize Category Sheet - Sprout Market | ✅ | Round 11/12, 2026-09-15. Full build against `customize-category.html` — see §12. Added real `Category.icon`/`Category.color` persistence (a genuine data-model change, not just a restyle) plus `CategoryRepository.update`; superseded the rename-only `FmEditCategorySheet` (deleted). `flutter test` (568 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`**: sheet opens on double-tap, swatch/icon selection works, Save Category persists and propagates to both the Manage Categories row and the Shopping List's filter chips. Cancel/Delete Category covered by passing widget tests, not independently re-driven live this round (see §12 for why). |
-| §17 | Settings - Sprout Market | ⏳ | **User picked this next (2026-09-16, round 14 setup) — deliberately queued for a *new* session, not built this round.** MCP re-verified connected, HTML/screenshot downloaded fresh to `.gstack/browse-reports/stitch-check/html/settings.html`/`.png`/`-wrapped.txt` (`projects/5506409629029201803/screens/d78111fbc5874f6c8d9066d3d2cc3ce9`). App already has `lib/pages/settings_page.dart` (still dark/pre-Stitch) to diff against. **Not yet analyzed or built** — the next session should re-verify the MCP connection and re-download per §0.2 (don't trust this cache blindly — it may have gone stale), read `settings-wrapped.txt`, write a `## 18. Settings vs settings.html` section, implement, test, verify live, flip this row to ✅, then ask the user what's next per §0.3. |
+| §17/§18 | Settings - Sprout Market | ✅ | Round 15, 2026-09-16. Full rebuild against `settings.html` — see §18. `flutter test` (full suite, 510 tests) + `flutter analyze` clean. Deleted the entire unused, never-wired pre-Stitch `lib/design/settings/` component library (spec 008 scaffolding for a screen shape Stitch superseded) and the superseded `join_household_sheet.dart` (inline invite-code redemption replaces it). Fixed a real bug found along the way: `_confirm()`/`_changeVoiceList()`'s dialogs used the page's own (unthemed) `context` instead of the local `Theme(data: FmAppTheme.light())` wrapper, silently falling back to `FmColorScheme.dark()` — same class of bug `destructive_confirm_dialog.dart` already fixed once; applied the same wrap-in-`Theme` fix. **Live-verified on `FoodManager_API35`**: header, Account card (Sign in with Google button, unauthenticated state), Shared Lists card's inline invite-code redemption (typed a code, tapped Join, got the real "We couldn't find that code" error inline), Alexa card (Connect to Alexa button), Pantry & List Behavior's auto-delete segmented pills and item-density picker (tapped both, persisted and relabeled correctly), Data & Privacy toggle, and About card's Open Source Licenses row (opens Flutter's real `showLicensePage`, listing actual pubspec dependencies) all confirmed working. |
 | — | Coming Soon - Pantry & Recipes | ⬜ | Not yet compared. App already has `fridge_page.dart`/`recipes_page.dart` placeholders. |
 | — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
 | — | "Sprout Market Shopping & Grocery App" | ⬜ | Scope unclear — inspect before treating as a real screen to build against; may be an overview/prompt artifact rather than a UI screen. |
@@ -572,13 +572,13 @@ trace.
 see §16 for the full ground-truth diff, the double-tap-destination handoff from the now-deleted
 `ListActionsSheet`, and a real save/reload race bug caught and fixed live.
 
-**Settings - Sprout Market is queued as the next screen (2026-09-16), explicitly for a *new*
-session** — the user stopped this session after four screens (Customize Category Sheet, Share
-List Sheet verification, My Lists, Edit List Sheet) and asked for Settings to be picked up fresh
-rather than continued in this same session. MCP access is already set up (§17's status-board row)
-so the next session can start immediately — see that row for the cache paths.
+**Settings - Sprout Market is built, tested, and live-verified (round 15, 2026-09-16)** — see §18
+for the full ground-truth diff, the deleted pre-Stitch `lib/design/settings/` component library,
+and the real dialog-theming bug caught and fixed along the way.
 
-Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
+Every screen in scope is now ✅ except the two ⬜ rows below (Coming Soon placeholder and the
+ambiguous "Sprout Market Shopping & Grocery App" screen) and the flagged, not-yet-decided brand
+logo asset. Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
 update it to ⏳ before starting, and set up MCP access for it (re-verify connection per §1,
 download its HTML into `.gstack/browse-reports/stitch-check/html/`) the same way this and prior
 sessions did.
@@ -1543,4 +1543,132 @@ dedicated, passing widget tests (`category_management_page_reorder_persist_test.
 via precise `tester.startGesture`/`pump` timing, which is the more reliable tool for that specific
 interaction. §9/§10's status-board row is flipped to ✅ on the strength of this combined
 live+automated verification, per CLAUDE.md's Definition of Done.
+
+## 18. Settings vs `settings.html` — built, tested, and live-verified round 15, 2026-09-16
+
+### Ground truth
+
+`.gstack/browse-reports/stitch-check/html/settings.html`/`settings-wrapped.txt`
+(`projects/5506409629029201803/screens/d78111fbc5874f6c8d9066d3d2cc3ce9`), re-downloaded fresh via
+MCP and diffed byte-identical against the cache before starting (§0.2) — no drift. Same Material-3
+token system as `shopping-list.html`, plus three tokens no earlier screen used:
+`on-primary-fixed-variant` (`#07521F`), `secondary-fixed-dim` (`#75DAA8`), `surface-variant`
+(`#D8E3FB`) — added to `FmColorScheme` this round (`lib/design/tokens/colors.dart`).
+
+Real markup, six cards in a scrollable column under the same branded header as `ListsHomePage`
+(§2.1's pattern): Account (avatar, "Signed in as" email, pulsing "Active Sync" badge, Sign out),
+Shared Lists (icon badge + inline "Redeem invite code" pin-field + Join button), Amazon Alexa (mic
+icon badge, "Connected" pill, masked "Amazon ID", Sync/Default-Voice-List/help/disconnect rows),
+Pantry & List Behavior (5-way auto-delete segmented pills including a fictional "Never" option,
+3-way Compact/Comfortable/Spacious density picker with illustrated preview swatches), Data &
+Privacy (shield icon badge, description, toggle switch), and App Info & Legal (app icon, version, a
+"Latest" freshness pill, Terms of Service / Privacy Policy / Open Source Licenses rows), closed
+with a decorative "Mindful Kitchens" botanical affirmation line.
+
+### Deliberate deviations from Stitch's literal content (flagged, not silent)
+
+Every item below is a case where Stitch's mock content doesn't correspond to something real in
+this app — following the established pattern (§6's honest-collaborator-pills precedent, §2.1's
+per-list-vs-unified-view precedent) of restyling the real feature rather than faking Stitch's
+placeholder data:
+
+- **Auto-delete options**: Stitch mocks 5 options (Immediately/15m/1h/24h/Never, the last on a
+  spanning cell). This app's real `AutoDeleteMinutes` enum has exactly 4 values (5/10/20/30
+  minutes, no "never" option) — a clean 4-up segmented row, no odd span-2 cell needed. Kept the
+  segmented-pill visual language; used the real values and labels.
+- **Item row density**: a 1:1 real match — `ListItemSize` (small/medium/large) maps directly onto
+  Stitch's Compact/Comfortable/Spacious, so this one ported almost verbatim (illustrated preview
+  swatches sized off each option's real `ItemSizeSpec`).
+- **Account card**: Stitch's pulsing "Active Sync" badge and stock profile photo are fictional (no
+  always-on sync signal exists in this app's data model; `GoogleAccount` has no `photoUrl`).
+  Dropped the badge; used an initial-letter avatar (same honest-substitution pattern as the Share
+  List Sheet's collaborator rows, §6).
+- **Alexa card**: Stitch's masked "Amazon ID: sarah.m\*\*\*@amazon.com" is fictional for this app —
+  Alexa is linked by Google identity, not a separate Amazon account. Replaced with the real linked
+  email (same as the pre-Stitch page). Icon is Stitch's own literal `mic` glyph for this screen
+  (not `graphic_eq`, which is what the List Options popover uses for its own Connect Alexa row per
+  §3.2 — different screens, different Stitch-authored icon choices, not reconciled across screens
+  per §1's "not internally consistent" caveat).
+- **App Info & Legal**: Stitch's "Latest" pill claims an update-freshness check this app doesn't
+  perform — dropped rather than faked. "Open Source Licenses" is wired to Flutter's real built-in
+  `showLicensePage` (genuine, zero-content-risk, auto-populated from `pubspec.yaml`). **"Terms of
+  Service" and "Privacy Policy" rows are NOT included** — no such document or URL exists anywhere
+  in this repo to link to, and a row that does nothing when tapped would be a broken feature, not a
+  restyle. Flagged back to the user (see below) rather than fabricated or silently dropped.
+- **Bottom "Mindful Kitchens" affirmation**: decorative marketing copy in Stitch's fictional voice
+  ("Sprout Market") — omitted as unnecessary chrome (YAGNI), not a fidelity gap.
+- **Header**: same branded eyebrow/badge/title pattern as `ListsHomePage._header` (§2.1), title
+  "Settings". Stitch's own header also has a "⋮" context-menu button — omitted; this screen has no
+  menu of its own actions the way a list's "⋮" does.
+- **Shared Lists redemption**: Stitch's inline pin-field + Join button replaced the old
+  `showJoinHouseholdSheet` modal sheet entirely (its only call site) — a genuine UX simplification
+  matching Stitch's layout, not just a restyle. Real codes are 5 characters (existing
+  `InviteService`/`share_list_sheet.dart` precedent), not Stitch's mocked 6-digit placeholder.
+
+**Open question for the user**: the app needs a real Terms of Service / Privacy Policy destination
+(a URL or in-app document) before those two rows can be added honestly — Play Store submissions
+typically require a privacy policy link. Not blocking this round's fidelity work, but worth
+tracking before the next Play Store upload.
+
+### A real bug found and fixed along the way
+
+Re-reading `_confirm()` (the Alexa disconnect / sign-out confirmation dialogs) and
+`_changeVoiceList()` (the "choose a list for Alexa" bottom sheet) found both used `context` — the
+page's own `State.context`, which sits ABOVE this page's local `Theme(data: FmAppTheme.light())`
+wrapper (`build()`) — to call `showDialog`/`showModalBottomSheet`. Since those insert into the root
+`Navigator`'s overlay, outside the local `Theme`, `context.fmColors` there silently fell back to
+`FmColorScheme.dark()` (`FmColorSchemeContext`'s documented fallback) instead of the light palette
+the rest of the page uses — the confirm dialog's body text would render in dark-theme gray on a
+light dialog background. Caught by a test assertion checking the dialog body's color against the
+light `onSurfaceVariant` token, which unexpectedly matched the *dark* value instead. Same class of
+bug `destructive_confirm_dialog.dart` already fixed once (Delete List confirmation, §4) — applied
+the identical fix: wrap the dialog/sheet's own content in its own `Theme(data: FmAppTheme.light())`.
+
+### What changed (files)
+
+- `lib/design/tokens/colors.dart`: added `onPrimaryFixedVariant`, `secondaryFixedDim`,
+  `surfaceVariant` to `FmColorScheme` (light values source-verified via `settings.html`'s own
+  `tailwind-config` dump; dark unmaintained passthroughs, same convention as every prior addition).
+- `lib/pages/settings_page.dart`: full rebuild from the old dark, pre-Stitch `_section`/`_Card`/
+  `_Row`/`_SelectableRow` private-widget layout to Stitch's card-based layout, keeping every real
+  behavior (Alexa connect/disconnect/voice-list, FR-030 sign-out guard, join-via-code, auto-delete +
+  item-size prefs, analytics toggle, version) intact — see the file's own doc comments for the
+  per-section rationale. Fixed the `_confirm`/`_changeVoiceList` theming bug above.
+- Deleted the entire `lib/design/settings/` directory (`settings_group`/`settings_row`/
+  `settings_option_picker_sheet`/`voice_assistance_sheet`/`voice_assistant_detail`, plus their
+  `.widgetbook.dart` files) — confirmed via grep this was pre-Stitch spec-008 scaffolding **never
+  actually wired into any page** (the real `settings_page.dart` always used its own private
+  widgets), built for a screen shape Stitch's real markup doesn't resemble. Removed their exports
+  from `lib/design/design.dart` and their entries from `lib/widgetbook_main.dart` (hand-maintained,
+  not generated); deleted their now-orphaned widget tests
+  (`test/design/settings/{settings_group,settings_option_picker_sheet,settings_row}_test.dart`,
+  `voice_assistance_sheet_test.dart`, `voice_assistant_detail_test.dart`).
+- Deleted `lib/pages/join_household_sheet.dart` and its test — superseded by the inline redemption
+  UI in the Shared Lists card (its only call site).
+- `test/pages/settings_page_test.dart`: updated to the new widget structure (TextButton finders
+  instead of InkWell-ancestor lookups, design-token color assertions instead of the retired
+  `AppColors`) and fixed several tests that scrolled the (sliver-backed) `ListView` down to reach a
+  lower card, then asserted on text in a now-unmounted card above the viewport — added
+  `scrollUntilVisible`/scroll-back-up calls. This surfaced no product bug, just a test-authoring gap
+  once the page grew tall enough that off-screen cards actually unmount (the old page was short
+  enough this never came up).
+
+### Live verification — DONE on `FoodManager_API35`
+
+Ran `./deploy/run.ps1`, then drove the real app via `adb shell input tap`/`swipe`/`text` +
+`screencap`. Confirmed: branded header ("FOOD MANAGER" eyebrow, "Settings" title); Account card
+shows "Sign in with Google" while signed out; Shared Lists card's inline code field accepts input
+("ABCDE" typed, uppercase-tracked display), and tapping Join with a bogus code produced the real
+"We couldn't find that code. Check it and try again." error inline (not a fake/hardcoded message —
+this exercised the actual `InviteService.redeemInvite` failure path); Amazon Alexa card shows
+"Connect to Alexa" while unlinked; Pantry & List Behavior's auto-delete pills (tapped "5m", relabel
+to "5 minutes" confirmed) and density picker (tapped "Compact", relabel + swatch-highlight
+confirmed) both persist and update live; Data & Privacy toggle renders correctly; About card's
+"Open Source Licenses" row (found via `uiautomator dump` after two mis-scaled tap attempts — the
+row's accessibility bounds span the whole card, not just its own text line) opens Flutter's real
+license page, listing "Food Manager 0.1.012" and actual dependencies (`_flutterfire_internals`,
+`abseil-cpp`, `accessibility`, etc.) — confirming it's a genuine wire-up, not a dead tap. No visual
+bugs, no crashes, no layout overflow. §17/§18's status-board row is flipped to ✅ on the strength of
+this live verification plus the full `flutter test` suite (510 tests) passing, per CLAUDE.md's
+Definition of Done.
 

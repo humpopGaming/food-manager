@@ -3,23 +3,26 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../design/design.dart';
 import '../models/google_account.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart';
+import '../services/invite_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
-import '../theme.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
-import 'join_household_sheet.dart';
 
-
-/// About/version + the two settings that are actually reachable in the
-/// original app: checked-items auto-delete, and list item size. Port of
-/// `Views/SettingsPage.xaml` + `SettingsViewModel`.
+/// Settings — rebuilt to match Stitch's "Settings - Sprout Market" screen
+/// (STITCH-HANDOVER.md §17/§18). Every real feature from the pre-Stitch
+/// page survives (Alexa connect/disconnect/voice-list, sign in/out with the
+/// FR-030 Alexa-linked guard, join-via-code, auto-delete + item-size prefs,
+/// analytics toggle, version); only the visual container and a few
+/// deliberately-honest deviations from Stitch's fictional content changed —
+/// see the per-section doc comments below for what and why.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({required this.services, super.key});
 
@@ -31,11 +34,17 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   String _version = '';
+  String _buildNumber = '';
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
   ListItemSize _listItemSize = ListItemSize.medium;
   GoogleAccount? _googleAccount;
   bool _analyticsEnabled = true;
   bool _alexaBusy = false;
+
+  final TextEditingController _joinCodeCtrl = TextEditingController();
+  bool _joinBusy = false;
+  String? _joinError;
+  bool _joined = false;
 
   /// The single source of truth (spec 012, research.md §7) — Settings binds to the notifier
   /// exactly like every list drawer, so it can never render a different answer (SC-002).
@@ -51,6 +60,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     widget.services.alexaConnectionService.status.removeListener(_onAlexaChanged);
+    _joinCodeCtrl.dispose();
     super.dispose();
   }
 
@@ -68,6 +78,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     setState(() {
       _version = info.version;
+      _buildNumber = info.buildNumber;
       _autoDeleteMinutes = autoDelete;
       _listItemSize = itemSize;
       _analyticsEnabled = analyticsEnabled;
@@ -180,24 +191,29 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted || owned.isEmpty) {
       return;
     }
+    // Same "outside the page's local Theme" pitfall as `_confirm` — wrap explicitly.
+    const FmColorScheme colors = FmColorScheme.light();
     final ShoppingList? chosen = await showModalBottomSheet<ShoppingList>(
       context: context,
-      backgroundColor: AppColors.surfaceCard,
-      builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Choose a list for Alexa',
-                  style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
-            ),
-            for (final ShoppingList l in owned)
-              ListTile(
-                title: Text(l.name, style: const TextStyle(color: AppColors.textPrimary)),
-                onTap: () => Navigator.of(context).pop(l),
+      backgroundColor: colors.surfaceContainerLowest,
+      builder: (_) => Theme(
+        data: FmAppTheme.light(),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text('Choose a list for Alexa',
+                    style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w700)),
               ),
-          ],
+              for (final ShoppingList l in owned)
+                ListTile(
+                  title: Text(l.name, style: TextStyle(color: colors.onSurface)),
+                  onTap: () => Navigator.of(context).pop(l),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -243,22 +259,33 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<bool?> _confirm(String title, String body, {required String confirmLabel}) => showDialog<bool>(
-        context: context,
-        builder: (BuildContext dialogContext) => AlertDialog(
-          backgroundColor: AppColors.surfaceCard,
-          title: Text(title, style: const TextStyle(color: AppColors.textPrimary)),
-          // textSecondary (6.2:1 on surfaceCard) — textMuted is 3.64:1, fails WCAG 1.4.3 (A1/H).
-          content: Text(body, style: const TextStyle(color: AppColors.textSecondary)),
+  /// `showDialog` inserts into the root `Navigator`'s overlay, OUTSIDE this page's own local
+  /// `Theme(data: FmAppTheme.light())` wrapper (`build()`) — `context` here is the State's own
+  /// (unthemed) context, so a dialog built from it would silently fall back to
+  /// `FmColorScheme.dark()` (`FmColorSchemeContext`'s documented fallback) instead of the light
+  /// palette this page actually uses. Same fix as `destructive_confirm_dialog.dart`'s established
+  /// precedent: wrap the dialog's own content in its own `Theme`.
+  Future<bool?> _confirm(String title, String body, {required String confirmLabel}) {
+    const FmColorScheme colors = FmColorScheme.light();
+    return showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => Theme(
+        data: FmAppTheme.light(),
+        child: AlertDialog(
+          backgroundColor: colors.surfaceContainerLowest,
+          title: Text(title, style: TextStyle(color: colors.onSurface)),
+          content: Text(body, style: TextStyle(color: colors.onSurfaceVariant)),
           actions: <Widget>[
             TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(confirmLabel, style: const TextStyle(color: AppColors.danger)),
+              child: Text(confirmLabel, style: TextStyle(color: colors.red)),
             ),
           ],
         ),
-      );
+      ),
+    );
+  }
 
   Future<void> _selectAutoDelete(AutoDeleteMinutes value) async {
     setState(() => _autoDeleteMinutes = value);
@@ -270,359 +297,769 @@ class _SettingsPageState extends State<SettingsPage> {
     await widget.services.settingsService.setListItemSize(value);
   }
 
+  /// Inline invite-code redemption (Stitch's "Shared Lists" card, §18.2) —
+  /// replaces the old `showJoinHouseholdSheet` modal (deleted; it had no
+  /// other call site). Real codes are 5 characters (`share_list_sheet.dart`
+  /// precedent), not Stitch's fictional 6-digit mock.
+  Future<void> _joinWithCode() async {
+    final String code = _joinCodeCtrl.text.trim();
+    if (code.isEmpty) {
+      return;
+    }
+    setState(() {
+      _joinBusy = true;
+      _joinError = null;
+    });
+    try {
+      await widget.services.inviteService.redeemInvite(code);
+      if (!mounted) return;
+      setState(() {
+        _joinBusy = false;
+        _joined = true;
+        _joinCodeCtrl.clear();
+      });
+    } on RedeemException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _joinBusy = false;
+        _joinError = _messageFor(e.reason);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _joinBusy = false;
+        _joinError = 'Could not join. Check your connection and try again.';
+      });
+    }
+  }
+
+  String _messageFor(RedeemFailureReason reason) {
+    switch (reason) {
+      case RedeemFailureReason.alreadyRedeemed:
+        return 'That code has already been used.';
+      case RedeemFailureReason.expired:
+        return 'That code has expired.';
+      case RedeemFailureReason.notFound:
+        return "We couldn't find that code. Check it and try again.";
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.appBackground,
-      appBar: AppBar(
-        backgroundColor: AppColors.appBackground,
-        title: const Text('Settings'),
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
-          children: <Widget>[
-            _section(
-              eyebrow: 'SHARING',
-              description: 'Join a list someone else has shared with you using a one-time code.',
-              child: _Card(
+    return Theme(
+      data: FmAppTheme.light(),
+      child: Builder(
+        builder: (BuildContext context) {
+          final FmColorScheme colors = context.fmColors;
+          return Scaffold(
+            backgroundColor: colors.canvas,
+            body: SafeArea(
+              child: Column(
                 children: <Widget>[
-                  _SelectableRow(
-                    label: 'Join via code',
-                    selected: false,
-                    showTopBorder: false,
-                    onTap: () => showJoinHouseholdSheet(
-                      context,
-                      redeemInvite: widget.services.inviteService.redeemInvite,
+                  _header(colors),
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                      children: <Widget>[
+                        _accountCard(colors),
+                        const SizedBox(height: 14),
+                        _sharedListsCard(colors),
+                        const SizedBox(height: 14),
+                        _alexaCard(colors),
+                        const SizedBox(height: 14),
+                        _behaviorCard(colors),
+                        const SizedBox(height: 14),
+                        _privacyCard(colors),
+                        const SizedBox(height: 14),
+                        _aboutCard(colors),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 28),
-            _alexaSection(),
-            const SizedBox(height: 28),
-            _accountSection(),
-            const SizedBox(height: 28),
-            _privacySection(),
-            const SizedBox(height: 28),
-            _section(
-              eyebrow: 'ABOUT',
-              child: _Card(
+          );
+        },
+      ),
+    );
+  }
+
+  /// Branded header — same eyebrow/badge treatment as `ListsHomePage._header`
+  /// (STITCH-HANDOVER.md §2.1's resolved pattern), title "Settings". Stitch's
+  /// own header also has a "⋮" context menu button; omitted here — this
+  /// screen has no menu of its own actions the way a list's "⋮" does
+  /// (YAGNI, not an oversight).
+  Widget _header(FmColorScheme colors) {
+    return Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
+        boxShadow: FmShadow.card,
+      ),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: colors.green, borderRadius: BorderRadius.circular(8)),
+            child: Icon(Icons.eco, size: 18, color: colors.checkGlyph),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'FOOD MANAGER',
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colors.primary),
+                ),
+                Text(
+                  'Settings',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: colors.onSurface),
+                ),
+              ],
+            ),
+          ),
+          _offlineIndicator(colors),
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+            child: Icon(Icons.person, size: 18, color: colors.onPrimary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A quiet "you're offline" glyph beside the title (spec 012 follow-up), same convention as
+  /// `ListsHomePage._offlineIndicator`.
+  Widget _offlineIndicator(FmColorScheme colors) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.services.connectivityService.isOffline,
+      builder: (BuildContext context, bool offline, Widget? child) {
+        if (!offline) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Tooltip(
+            message: 'No network connection',
+            child: Icon(Icons.cloud_off, size: 18, color: colors.onSurfaceVariant, semanticLabel: 'No network connection'),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _card(FmColorScheme colors, {required List<Widget> children}) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+        boxShadow: FmShadow.card,
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+    );
+  }
+
+  Widget _cardHeader(
+    FmColorScheme colors, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    Color? badgeColor,
+    Color? iconColor,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: badgeColor ?? colors.tertiaryFixed, borderRadius: BorderRadius.circular(12)),
+          child: Icon(icon, size: 20, color: iconColor ?? colors.onTertiaryFixed),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+              Text(subtitle, style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// "Signed in" is a capability of the one account, shown separately from the Alexa link
+  /// (FR-001). A bare Sign out while connected is blocked (FR-030) — see [_signOut]. Stitch's
+  /// pulsing "Active Sync" badge and stock profile photo are fictional for this app (no
+  /// always-on sync signal, no Google profile-photo integration — `GoogleAccount` has no
+  /// `photoUrl`) — dropped rather than faked; an initial-letter avatar is used instead, the same
+  /// honest-substitution pattern as the Share List Sheet's collaborator rows (STITCH-HANDOVER.md §6).
+  Widget _accountCard(FmColorScheme colors) {
+    final bool signedIn = (_alexa?.signedIn ?? false) || _googleAccount != null;
+    final String? email = _alexa?.email ?? _googleAccount?.email;
+    return _card(colors, children: <Widget>[
+      Text('ACCOUNT',
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0, color: colors.primary)),
+      const SizedBox(height: 10),
+      if (signedIn) ...<Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: colors.surfaceContainerHigh, shape: BoxShape.circle),
+              child: Text(
+                (email ?? '?').substring(0, 1).toUpperCase(),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.primary),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _Row(
-                    label: 'Version',
-                    trailing: Text(
-                      _version,
-                      style: const TextStyle(
-                        fontFamily: monoFont,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.accentYellow,
-                        fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                  Text('Signed in as', style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+                  Text(email ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(Icons.link, size: 14, color: colors.outline),
+                      const SizedBox(width: 4),
+                      Text('Google Account connected', style: TextStyle(fontSize: 11, color: colors.outline)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _alexaBusy ? null : _signOut,
+            style: TextButton.styleFrom(
+              backgroundColor: colors.errorContainer.withValues(alpha: 0.4),
+              foregroundColor: colors.red,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: const Icon(Icons.logout, size: 18),
+            label: const Text('Sign out'),
+          ),
+        ),
+      ] else
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: _alexaBusy ? null : _signIn,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text('Sign in with Google'),
+          ),
+        ),
+    ]);
+  }
+
+  /// "Redeem invite code" inline in the card, matching Stitch's compact
+  /// pin-field + Join button (§18.3) — the old separate `showJoinHouseholdSheet`
+  /// modal is deleted, this was its only call site.
+  Widget _sharedListsCard(FmColorScheme colors) {
+    return _card(colors, children: <Widget>[
+      _cardHeader(colors,
+          icon: Icons.group_add,
+          title: 'Shared Lists',
+          subtitle: 'Join a family or household shopping pool'),
+      const SizedBox(height: 12),
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('Redeem invite code', style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _joinCodeCtrl,
+                    enabled: !_joinBusy,
+                    textAlign: TextAlign.center,
+                    textCapitalization: TextCapitalization.characters,
+                    maxLength: 5,
+                    style: TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
+                    decoration: InputDecoration(
+                      counterText: '',
+                      prefixIcon: Icon(Icons.pin, color: colors.outline, size: 20),
+                      hintText: 'Enter 5-digit code',
+                      filled: true,
+                      fillColor: colors.surfaceContainerLowest,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: _joinBusy ? null : _joinWithCode,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: _joinBusy
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimary),
+                        )
+                      : const Text('Join'),
+                ),
+              ],
+            ),
+            if (_joined) ...<Widget>[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(Icons.check_circle, size: 14, color: colors.primary),
+                  const SizedBox(width: 4),
+                  Text("You've joined the shared list.",
+                      style: TextStyle(fontSize: 12, color: colors.primary)),
+                ],
+              ),
+            ] else if (_joinError != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(_joinError!, style: TextStyle(fontSize: 12, color: colors.red)),
+            ],
+          ],
+        ),
+      ),
+    ]);
+  }
+
+  /// Alexa connection status + management (spec 012, FR-027). Mirrors the same
+  /// `VoiceLinkStatus` every list drawer renders from. Connecting, changing the
+  /// voice list, and disconnecting all live here; disconnecting keeps the user
+  /// signed in (FR-029). Stitch's masked "Amazon ID" row is fictional for this
+  /// app (Alexa is linked by Google identity, not a separate Amazon account) —
+  /// replaced with the real linked email, same as the pre-Stitch page.
+  Widget _alexaCard(FmColorScheme colors) {
+    final VoiceLinkStatus? alexa = _alexa;
+    final bool connected = alexa?.alexaLinked ?? false;
+    return _card(colors, children: <Widget>[
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.mic, size: 20, color: colors.primary),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Text('Amazon Alexa',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                    if (connected) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration:
+                            BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(999)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+                            ),
+                            const SizedBox(width: 4),
+                            Text('Connected',
+                                style: TextStyle(
+                                    fontSize: 11, fontWeight: FontWeight.w600, color: colors.onPrimaryFixedVariant)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                Text(
+                  connected
+                      ? 'Voice restock enabled for smart kitchen displays'
+                      : 'Connect Alexa so you can add to a list by voice.',
+                  style: TextStyle(fontSize: 13, color: colors.outline),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      if (!connected)
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: _alexaBusy ? null : _connectFromSettings,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text('Connect to Alexa'),
+          ),
+        )
+      else ...<Widget>[
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.sync, size: 18, color: colors.tertiary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+                    children: <InlineSpan>[
+                      const TextSpan(text: 'Signed in as '),
+                      TextSpan(
+                          text: alexa?.email ?? '',
+                          style: TextStyle(fontWeight: FontWeight.w700, color: colors.onSurface)),
+                    ],
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _alexaBusy ? null : () => widget.services.alexaConnectionService.refresh(),
+                icon: const Icon(Icons.refresh, size: 14),
+                label: const Text('Sync'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('Default Voice List', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+                Text('Spoken items land here', style: TextStyle(fontSize: 13, color: colors.outline)),
+              ],
+            ),
+            Row(
+              children: <Widget>[
+                if (alexa?.designatedListName != null)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration:
+                          BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(8)),
+                      child: Text(
+                        alexa!.designatedListName!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: _alexaBusy ? null : _changeVoiceList,
+                  style: TextButton.styleFrom(
+                    backgroundColor: colors.secondaryContainer,
+                    foregroundColor: colors.onSecondaryContainer,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                  ),
+                  child: const Text('Change'),
+                ),
+              ],
+            ),
+          ],
+        ),
+        if (alexa?.isStale ?? false) ...<Widget>[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _alexaBusy ? null : () => widget.services.alexaConnectionService.refresh(),
+            child: const Text("Couldn't refresh — Retry"),
+          ),
+        ],
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
+              ),
+              icon: const Icon(Icons.open_in_new, size: 14),
+              label: const Text('Connecting Alexa — help'),
+            ),
+            TextButton(
+              onPressed: _alexaBusy ? null : _disconnectAlexa,
+              style: TextButton.styleFrom(foregroundColor: colors.red),
+              child: const Text('Disconnect Alexa'),
+            ),
+          ],
+        ),
+      ],
+    ]);
+  }
+
+  /// "Pantry & List Behavior" (§18.4). Stitch's fictional 5-option auto-delete set (including a
+  /// "Never" option) and its illustrative density-preview art are restyled around this app's real
+  /// data: [AutoDeleteMinutes] has exactly 4 values (a clean 4-up segmented row, no odd span-2
+  /// "Never" cell needed) and [ListItemSize] maps 1:1 onto Stitch's Compact/Comfortable/Spacious
+  /// three-way density picker.
+  Widget _behaviorCard(FmColorScheme colors) {
+    return _card(colors, children: <Widget>[
+      _cardHeader(colors,
+          icon: Icons.tune, title: 'Pantry & List Behavior', subtitle: 'Customize cleanup and shopping view'),
+      const SizedBox(height: 16),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          Text('Auto-delete checked items', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+          Text(_autoDeleteMinutes.label,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.primary)),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
+        child: Row(
+          children: <Widget>[
+            for (final AutoDeleteMinutes option in AutoDeleteMinutes.values)
+              Expanded(
+                child: _pill(
+                  colors,
+                  label: '${option.minutes}m',
+                  selected: option == _autoDeleteMinutes,
+                  onTap: () => _selectAutoDelete(option),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          Text('Item row density', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+          Text(_listItemSize == ListItemSize.medium ? 'Comfortable (Default)' : _densityLabel(_listItemSize),
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.secondary)),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: <Widget>[
+          for (final ListItemSize option in ListItemSize.values) ...<Widget>[
+            if (option != ListItemSize.values.first) const SizedBox(width: 8),
+            Expanded(child: _densityOption(colors, option)),
+          ],
+        ],
+      ),
+    ]);
+  }
+
+  String _densityLabel(ListItemSize size) => switch (size) {
+        ListItemSize.small => 'Compact',
+        ListItemSize.medium => 'Comfortable (Default)',
+        ListItemSize.large => 'Spacious',
+      };
+
+  Widget _pill(FmColorScheme colors, {required String label, required bool selected, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? colors.surfaceContainerLowest : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: selected ? FmShadow.card : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? colors.primary : colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _densityOption(FmColorScheme colors, ListItemSize option) {
+    final bool selected = option == _listItemSize;
+    final ItemSizeSpec spec = option.spec;
+    return InkWell(
+      onTap: () => _selectItemSize(option),
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        decoration: BoxDecoration(
+          color: selected ? colors.secondaryContainer.withValues(alpha: 0.4) : colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: selected ? FmShadow.card : null,
+        ),
+        child: Column(
+          children: <Widget>[
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(color: colors.surfaceContainerLowest, borderRadius: BorderRadius.circular(4)),
+              child: Column(
+                children: <Widget>[
+                  Container(
+                    height: spec.checkboxSize / 4,
+                    margin: const EdgeInsets.only(bottom: 3),
+                    decoration: BoxDecoration(
+                      color: selected ? colors.secondaryFixedDim : colors.surfaceVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  FractionallySizedBox(
+                    widthFactor: 0.65,
+                    child: Container(
+                      height: spec.checkboxSize / 5,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? colors.secondaryFixedDim.withValues(alpha: 0.6)
+                            : colors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 28),
-            _section(
-              eyebrow: 'CHECKED ITEMS',
-              description: 'Checked items are automatically deleted after this time.',
-              child: _Card(
-                children: <Widget>[
-                  for (final AutoDeleteMinutes option in AutoDeleteMinutes.values)
-                    _SelectableRow(
-                      label: 'After ${option.minutes} minutes',
-                      selected: option == _autoDeleteMinutes,
-                      showTopBorder: option != AutoDeleteMinutes.values.first,
-                      onTap: () => _selectAutoDelete(option),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 28),
-            _section(
-              eyebrow: 'LIST ITEM SIZE',
-              description: 'Controls the row size of shopping list and category items.',
-              child: _Card(
-                children: <Widget>[
-                  for (final ListItemSize option in ListItemSize.values)
-                    _SelectableRow(
-                      label: option.label,
-                      selected: option == _listItemSize,
-                      showTopBorder: option != ListItemSize.values.first,
-                      onTap: () => _selectItemSize(option),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Alexa connection status + management (spec 012, FR-027). Mirrors the same
-  /// `VoiceLinkStatus` every list drawer renders from. Connecting, changing the
-  /// voice list, and disconnecting all live here; disconnecting keeps the user
-  /// signed in (FR-029).
-  Widget _alexaSection() {
-    final VoiceLinkStatus? alexa = _alexa;
-    final bool connected = alexa?.alexaLinked ?? false;
-    return _section(
-      eyebrow: 'ALEXA',
-      description: connected ? null : 'Connect Alexa so you can add to a list by voice.',
-      child: _Card(
-        children: <Widget>[
-          if (!connected)
-            _SelectableRow(
-              label: 'Connect to Alexa',
-              selected: false,
-              showTopBorder: false,
-              onTap: _alexaBusy ? null : _connectFromSettings,
-            )
-          else ...<Widget>[
-            _Row(
-              label: 'Connected',
-              trailing: Text(alexa?.email ?? '', style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
-            ),
-            if (alexa?.designatedListName != null)
-              _Row(
-                label: 'Voice list',
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(alexa!.designatedListName!, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
-                    TextButton(onPressed: _alexaBusy ? null : _changeVoiceList, child: const Text('Change')),
-                  ],
-                ),
-              )
-            else
-              _SelectableRow(
-                label: 'Choose a voice list',
-                selected: false,
-                showTopBorder: true,
-                onTap: _alexaBusy ? null : _changeVoiceList,
-              ),
-            _SelectableRow(
-              label: 'Disconnect Alexa',
-              selected: false,
-              showTopBorder: true,
-              onTap: _alexaBusy ? null : _disconnectAlexa,
-            ),
-          ],
-          if (alexa?.isStale ?? false)
-            _SelectableRow(
-              label: "Couldn't refresh — Retry",
-              selected: false,
-              showTopBorder: true,
-              onTap: _alexaBusy ? null : () => widget.services.alexaConnectionService.refresh(),
-            ),
-          _SelectableRow(
-            label: 'Connecting Alexa — help',
-            selected: false,
-            showTopBorder: true,
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// "Signed in" is a capability of the one account, shown separately from the Alexa link
-  /// (FR-001). A bare Sign out while connected is blocked (FR-030) — see [_signOut].
-  Widget _accountSection() {
-    final bool signedIn = (_alexa?.signedIn ?? false) || _googleAccount != null;
-    final String? email = _alexa?.email ?? _googleAccount?.email;
-    return _section(
-      eyebrow: 'ACCOUNT',
-      child: _Card(
-        children: <Widget>[
-          if (signedIn) ...<Widget>[
-            _Row(
-              label: 'Signed in as',
-              trailing: Text(email ?? '', style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
-            ),
-            _SelectableRow(
-              label: 'Sign out',
-              selected: false,
-              showTopBorder: true,
-              onTap: _alexaBusy ? null : _signOut,
-            ),
-          ] else
-            _SelectableRow(
-              label: 'Sign in with Google',
-              selected: false,
-              showTopBorder: false,
-              onTap: _alexaBusy ? null : _signIn,
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// Anonymous usage analytics disclosure + control (spec 012, FR-039). Defaults on.
-  Widget _privacySection() {
-    return _section(
-      eyebrow: 'PRIVACY',
-      description: 'Anonymous usage data helps improve the app. It never includes your lists, '
-          'items, email or name.',
-      child: _Card(
-        children: <Widget>[
-          Material(
-            type: MaterialType.transparency,
-            child: SwitchListTile(
-              value: _analyticsEnabled,
-              onChanged: _setAnalyticsEnabled,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-              title: const Text('Share anonymous usage data',
-                  style: TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w500)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _section({required String eyebrow, String? description, required Widget child}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          eyebrow,
-          style: const TextStyle(
-            color: AppColors.textMuted,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1.2,
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (description != null) ...<Widget>[
-          Text(
-            description,
-            style: const TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.5),
-          ),
-          const SizedBox(height: 12),
-        ],
-        child,
-      ],
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
-        border: Border.all(color: AppColors.borderStrong),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: children),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.trailing});
-
-  final String label;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          Text(label, style: const TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w500)),
-          trailing,
-        ],
-      ),
-    );
-  }
-}
-
-class _SelectableRow extends StatelessWidget {
-  const _SelectableRow({
-    required this.label,
-    required this.selected,
-    required this.showTopBorder,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool showTopBorder;
-
-  /// Null while the row's action is unavailable (e.g. an Alexa mutation is in flight). A null tap
-  /// handler makes the row non-actionable to screen readers instead of reporting a tappable row
-  /// that silently does nothing, and dims the label to match (A11Y).
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color labelColor = onTap == null
-        ? AppColors.textFaint
-        : (selected ? AppColors.textPrimary : AppColors.textSecondary);
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        decoration: BoxDecoration(
-          border: showTopBorder ? const Border(top: BorderSide(color: AppColors.borderStrong)) : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
+            const SizedBox(height: 6),
             Text(
-              label,
+              _densityLabel(option).replaceAll(' (Default)', ''),
               style: TextStyle(
-                color: labelColor,
-                fontSize: 15,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? colors.secondary : colors.onSurfaceVariant,
               ),
             ),
-            if (selected) const SizedBox(width: 20, height: 20, child: CustomPaint(painter: _CheckmarkPainter())),
           ],
         ),
       ),
     );
   }
-}
 
-class _CheckmarkPainter extends CustomPainter {
-  const _CheckmarkPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = AppColors.primary
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final Path path = Path()
-      ..moveTo(size.width * 0.18, size.height * 0.52)
-      ..lineTo(size.width * 0.42, size.height * 0.75)
-      ..lineTo(size.width * 0.85, size.height * 0.25);
-
-    canvas.drawPath(path, paint);
+  /// Anonymous usage analytics disclosure + control (spec 012, FR-039). Defaults on. Uses
+  /// [SwitchListTile] (not a bare [Switch]) so tapping the label — not just the thumb — toggles
+  /// it (A3); `SwitchListTile` already handles switch-vs-row tap disambiguation correctly, which
+  /// a hand-rolled `InkWell`-wrapped `Switch` would risk double-toggling.
+  Widget _privacyCard(FmColorScheme colors) {
+    return _card(colors, children: <Widget>[
+      _cardHeader(colors, icon: Icons.shield, title: 'Data & Privacy', subtitle: 'Your pantry choices stay private'),
+      const SizedBox(height: 4),
+      Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile(
+          value: _analyticsEnabled,
+          onChanged: _setAnalyticsEnabled,
+          activeThumbColor: colors.primary,
+          contentPadding: EdgeInsets.zero,
+          title: Text('Share anonymous usage data', style: TextStyle(fontSize: 15, color: colors.onSurface)),
+          subtitle: Text(
+            'Helps us improve grocery categorization and smart suggestions. It never includes '
+            'your lists, items, email or name.',
+            style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
+          ),
+        ),
+      ),
+    ]);
   }
 
-  @override
-  bool shouldRepaint(covariant _CheckmarkPainter oldDelegate) => false;
+  /// App Info & Legal (§18.6). Stitch's "Latest" pill claims an update-freshness check this app
+  /// doesn't perform — dropped rather than faked (same honesty rule as §6's collaborator pills).
+  /// "Open Source Licenses" is wired to Flutter's real built-in `showLicensePage` (auto-populated
+  /// from `pubspec.yaml`'s dependencies — a genuine, zero-content-risk addition). Stitch's "Terms
+  /// of Service"/"Privacy Policy" rows are NOT included: no such document or URL exists anywhere
+  /// in this repo to link to, and a row that does nothing when tapped would be a broken feature,
+  /// not a restyle — flagged back to the user rather than fabricated or silently dropped.
+  Widget _aboutCard(FmColorScheme colors) {
+    return _card(colors, children: <Widget>[
+      Row(
+        children: <Widget>[
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.eco, size: 22, color: colors.onPrimaryFixed),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('Food Manager', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                Text('Version $_version (Build $_buildNumber)', style: TextStyle(fontSize: 13, color: colors.outline)),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      InkWell(
+        onTap: () => showLicensePage(context: context, applicationName: 'Food Manager', applicationVersion: _version),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text('Open Source Licenses', style: TextStyle(fontSize: 15, color: colors.onSurface)),
+              Icon(Icons.chevron_right, size: 18, color: colors.outline),
+            ],
+          ),
+        ),
+      ),
+    ]);
+  }
 }

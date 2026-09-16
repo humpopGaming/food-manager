@@ -89,6 +89,9 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     required this.tertiaryFixed,
     required this.onTertiaryFixed,
     required this.surfaceContainerHighest,
+    required this.onPrimaryFixedVariant,
+    required this.secondaryFixedDim,
+    required this.surfaceVariant,
   });
 
   /// Dark theme — ported 1:1 from `tokens/colors.css` (ground truth).
@@ -165,7 +168,12 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         // values, not a real dark redesign.
         tertiaryFixed = const Color(0xFF1E2329),
         onTertiaryFixed = const Color(0xFFEAECEF),
-        surfaceContainerHighest = const Color(0xFF1E2329);
+        surfaceContainerHighest = const Color(0xFF1E2329),
+        // STITCH-HANDOVER.md §17/§18 (Settings): dark mode is dropped (see
+        // `green`'s comment above) — unmaintained passthrough values.
+        onPrimaryFixedVariant = const Color(0xFF1FD07A),
+        secondaryFixedDim = const Color(0xFF1FD07A),
+        surfaceVariant = const Color(0xFF1E2329);
 
   /// Light theme — derived (no prototype source). Surfaces invert
   /// luminance (near-white canvas, white card lifted a step above it,
@@ -280,6 +288,14 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
         tertiaryFixed = const Color(0xFFD9E6DA),
         onTertiaryFixed = const Color(0xFF131E17),
         surfaceContainerHighest = const Color(0xFFD8E3FB),
+        // STITCH-HANDOVER.md §17/§18 (Settings): real Stitch M3 tokens,
+        // source-verified via `settings.html`'s own `tailwind-config` dump.
+        // `onPrimaryFixedVariant` tints the Alexa "Connected" pill's text;
+        // `secondaryFixedDim`/`surfaceVariant` are decorative row-density
+        // preview swatches only (no real content behind them).
+        onPrimaryFixedVariant = const Color(0xFF07521F),
+        secondaryFixedDim = const Color(0xFF75DAA8),
+        surfaceVariant = const Color(0xFFD8E3FB),
         // Unlike checkGlyph (tuned for icon-scale content on a brand-color
         // fill, which only needs 3:1 non-text contrast and legitimately
         // flips white in light theme), small TEXT set directly on `green`
@@ -377,6 +393,11 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
   final Color onTertiaryFixed;
   final Color surfaceContainerHighest;
 
+  // Settings (STITCH-HANDOVER.md §17/§18) additions.
+  final Color onPrimaryFixedVariant;
+  final Color secondaryFixedDim;
+  final Color surfaceVariant;
+
   @override
   FmColorScheme copyWith({
     Color? canvas,
@@ -430,6 +451,9 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     Color? tertiaryFixed,
     Color? onTertiaryFixed,
     Color? surfaceContainerHighest,
+    Color? onPrimaryFixedVariant,
+    Color? secondaryFixedDim,
+    Color? surfaceVariant,
   }) {
     return FmColorScheme(
       canvas: canvas ?? this.canvas,
@@ -484,6 +508,9 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       tertiaryFixed: tertiaryFixed ?? this.tertiaryFixed,
       onTertiaryFixed: onTertiaryFixed ?? this.onTertiaryFixed,
       surfaceContainerHighest: surfaceContainerHighest ?? this.surfaceContainerHighest,
+      onPrimaryFixedVariant: onPrimaryFixedVariant ?? this.onPrimaryFixedVariant,
+      secondaryFixedDim: secondaryFixedDim ?? this.secondaryFixedDim,
+      surfaceVariant: surfaceVariant ?? this.surfaceVariant,
     );
   }
 
@@ -553,6 +580,10 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
       onTertiaryFixed: Color.lerp(onTertiaryFixed, other.onTertiaryFixed, t)!,
       surfaceContainerHighest:
           Color.lerp(surfaceContainerHighest, other.surfaceContainerHighest, t)!,
+      onPrimaryFixedVariant:
+          Color.lerp(onPrimaryFixedVariant, other.onPrimaryFixedVariant, t)!,
+      secondaryFixedDim: Color.lerp(secondaryFixedDim, other.secondaryFixedDim, t)!,
+      surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
     );
   }
 }

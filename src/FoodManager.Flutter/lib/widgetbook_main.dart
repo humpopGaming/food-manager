@@ -36,14 +36,6 @@ import 'design/nav/top_nav_bar.widgetbook.dart' as top_nav_bar;
 import 'design/overlays/bottom_sheet_shell.widgetbook.dart'
     as bottom_sheet_shell;
 import 'design/overlays/confirm_dialog.widgetbook.dart' as confirm_dialog;
-import 'design/settings/settings_group.widgetbook.dart' as settings_group;
-import 'design/settings/settings_option_picker_sheet.widgetbook.dart'
-    as settings_option_picker_sheet;
-import 'design/settings/settings_row.widgetbook.dart' as settings_row;
-import 'design/settings/voice_assistance_sheet.widgetbook.dart'
-    as voice_assistance_sheet;
-import 'design/settings/voice_assistant_detail.widgetbook.dart'
-    as voice_assistant_detail;
 
 void main() {
   runApp(const FoodManagerWidgetbookApp());
@@ -90,16 +82,6 @@ class FoodManagerWidgetbookApp extends StatelessWidget {
         WidgetbookFolder(
           name: 'overlays',
           children: [bottom_sheet_shell.useCases, confirm_dialog.useCases],
-        ),
-        WidgetbookFolder(
-          name: 'settings',
-          children: [
-            settings_group.useCases,
-            settings_option_picker_sheet.useCases,
-            settings_row.useCases,
-            voice_assistance_sheet.useCases,
-            voice_assistant_detail.useCases,
-          ],
         ),
       ],
       addons: [

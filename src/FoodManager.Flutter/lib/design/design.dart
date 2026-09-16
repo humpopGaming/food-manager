@@ -47,8 +47,3 @@ export 'nav/top_nav_bar.dart';
 export 'overlays/bottom_sheet_shell.dart';
 export 'overlays/confirm_dialog.dart';
 export 'overlays/destructive_confirm_dialog.dart';
-export 'settings/settings_group.dart';
-export 'settings/settings_option_picker_sheet.dart';
-export 'settings/settings_row.dart';
-export 'settings/voice_assistance_sheet.dart';
-export 'settings/voice_assistant_detail.dart';
