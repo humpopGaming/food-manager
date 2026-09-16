@@ -540,7 +540,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | §2 | Shopping List - Sprout Market | ✅ | Round 3, 2026-09-15. See §2.1–2.6. |
 | §3 | Shopping List - Context Menu Open (List Options popover) | ✅ | Round 4, 2026-09-15. See §3. |
 | §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified live on `FoodManager_API35` 2026-09-15 (round 4, at the user's request) — still matches `delete-confirm.html` exactly (icon badge, "Delete "X"?" title, exact subtitle copy, red "Yes, Delete List" button, neutral "Keep List (Cancel)" pill); no regressions from the round 4 List Options popover work. |
-| — | My Lists - All Lists Directory | ⬜ | Not yet compared against Stitch. Likely overlaps with `ListsHomePage` — check nav-model implications like §2.1's did before assuming 1:1. |
+| §13/§14 | My Lists - All Lists Directory | ✅ | Round 13, 2026-09-15/16. Full rebuild of `ListsHomePage` against `my-lists.html` — see §14. List creation moved to a top "Start a Fresh List" card and Archive/Recipes content omitted, both per explicit user decisions. `flutter test` (full suite) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`**: header, filter pills, quick-create flow, card rendering (progress bar, tags, empty state), tap-to-open, and tab-retap-to-return-home all confirmed working. |
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
 | §6 | Share List Sheet - Sprout Market | ✅ | Built round 5, dark-theme bug fixed round 6, live-verified round 13 (all 2026-09-15) — see §6. Confirmed on `FoodManager_API35` at both call sites (`ShoppingListPage` List Options → Share List, and `ListsHomePage`'s double-tap actions sheet → Share list): renders correctly in the app's light theme, recipient field + Generate button + Active Collaborators preview all work live. |
 | §8 | Edit Item Drawer - Sprout Market | ✅ | Round 7/8, 2026-09-15. Rebuilt from scratch as `FmEditItemSheet` (`lib/design/lists/edit_item_sheet.dart`), wired via new `showFmEditItemSheet`; the old bespoke `lib/widgets/edit_item_sheet.dart` (dark, pre-Stitch, same class of gap the retired Share List Sheet had) is deleted. `flutter test` (564 tests) + `flutter analyze` clean; **live-verified on `FoodManager_API35`** (see §8.5) — category picker, custom-unit dialog, More Options/notes expand, Save Changes, and Delete Item all confirmed working end to end. |
@@ -563,6 +563,10 @@ see §8 for the full ground-truth diff and what changed.
 
 **Customize Category Sheet - Sprout Market is built, tested, and live-verified (round 11/12,
 2026-09-15)** — see §12 for the full ground-truth diff and what changed.
+
+**My Lists - All Lists Directory is built, tested, and live-verified (round 13, 2026-09-15/16)** —
+see §14 for the full ground-truth diff, the two user-decided deviations, and the live verification
+trace.
 
 Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
 update it to ⏳ before starting, and set up MCP access for it (re-verify connection per §1,
@@ -1075,6 +1079,104 @@ both covered by passing widget tests that exercise the identical code paths
 §11/§12's status-board row is flipped to ✅ on the strength of this combined live+automated
 verification, per CLAUDE.md's Definition of Done — same standard round 9/10 already used for its
 own not-independently-live-re-verified drag/reset actions.
+
+## 14. My Lists vs `my-lists.html` — built + live-verified 2026-09-16, round 13
+
+### Ground truth
+
+`.gstack/browse-reports/stitch-check/html/my-lists.html`/`-wrapped.txt`
+(`projects/5506409629029201803/screens/eaac8d08f8934973a924d2ce04a8b7ad`, "My Lists - All Lists
+Directory"). Downloaded fresh this round (first analysis — see §13's setup note). Same
+Material-3-ish shared token system as `shopping-list.html`/`share-list.html`/etc. Real markup,
+structure trimmed:
+
+```html
+<header>...same branded-title pattern as §2.1 ("FOOD MANAGER"/"My Lists"), plus a
+  context-menu button and a circular avatar...</header>
+<main>
+  <!-- Filter Pills: All Lists (4) / Personal / Shared (group icon) / Archived -->
+  <!-- Welcome / Quick Create Action Card: icon badge, "Start a Fresh List" heading,
+       "Blank list, smart pantry restock, or recipe meal plan" subtitle, then a
+       framed inline form (edit_note icon + name input + "Create" pill button) -->
+  <!-- Grocery Lists Container: one card per list — icon badge (varies per card:
+       local_mall/restaurant/yard/shelves), name, "Updated X ago"/"Created yesterday" +
+       "• {author}" subtitle, a progress row ("N of M items collected" + "NN%") over a
+       colored bar, then a tags/footer row (item-count pill, a context tag like
+       "Recipe Linked"/"Shared", "View items"/"Re-open list" + chevron) -->
+  <!-- Quick Inspiration / Recipe Sync Banner: "Browse Saved Recipes" -->
+  <!-- Bottom Sheet Menu Modal: Share/Rename/Duplicate/Delete -->
+</main>
+```
+
+This screen carries substantially more fictional demo data than any prior round — per-card
+percentage-complete, an "Archived" filter + "Re-open list" state, "Recipe Linked" tags, and a
+recipe-browsing banner, none of which trace to anything in this app's real data model.
+
+### Two decisions checked with the user before building (2026-09-15/16)
+
+- **List creation relocated to a top "Start a Fresh List" card**, replacing the previous bottom
+  add-bar entirely — the user's explicit choice, matching Stitch exactly over the lower-risk
+  alternative (restyle the bottom bar in place).
+- **Archive + Recipes content omitted outright** — the user's explicit choice, over building a
+  real archive feature to back it. No `ShoppingList.archived` field was added; the "Archived"
+  filter pill, "Re-open list", "Recipe Linked" tags, and the "Browse Saved Recipes" banner are
+  all simply not present. "All Lists"/"Personal"/"Shared" filter pills are real (from
+  `householdId`); per-list progress bars are real (from actual item/purchased counts).
+
+### Further deviations, each flagged rather than silently invented (see
+`lib/pages/lists_home_page.dart`'s own file-header doc comment for the full list)
+
+- Every card uses the same icon/badge (no per-list icon variety) — Stitch's own per-card icons
+  trace to fictional per-list "type" data this app's `ShoppingList` model has no field for.
+- No "who last updated it" attribution (Stitch's "• Sarah" tag) — `ShoppingList` has no per-edit
+  attribution, only `updatedAt`; the subtitle shows a real relative-time label instead.
+- The existing owner/shared collaborator badges (tappable, `FmCollaboratorsSheet`) and the
+  drag-handle reorder (FR-015) are both kept even though Stitch's own screen shows neither — real
+  functionality this redesign isn't dropping just because the mock is silent about it (same
+  precedent Manage Categories' reorder capability already established, §9/§10).
+- **Reordering only applies to the unfiltered "All Lists" view** — dragging within a
+  Personal/Shared subset has no well-defined meaning against the single underlying
+  `displayOrder` without inventing a whole per-filter ordering concept; own decision, not traced
+  to Stitch (which shows no drag affordance at all).
+- The double-tap "List Actions" sheet stays the existing, richer `ListActionsSheet` (Alexa
+  connect state, inline invite generation) — untouched, still dark/pre-Stitch, deliberately out
+  of scope (same boundary §6 already drew around this exact sheet).
+
+### What changed (files)
+
+- `lib/pages/lists_home_page.dart`: rebuilt from scratch against the real markup (see diff
+  above) — `_header`/`_filterChips`/`_quickCreateCard`/`_listCard` replace the old
+  `_topBar`/`_body`/`_listRow`/`_addBar`; `_ListsFilter` enum + `_filteredLists` getter added.
+  `_handleReorder` gained the classic raw-`onReorder` off-by-one correction (switching from
+  `ReorderableListView.builder`'s already-adjusted `onReorderItem` to
+  `SliverReorderableList`'s raw `onReorder`, needed so the create-card/filter-pills can sit above
+  the list in one `CustomScrollView`). All existing state/service-calling methods (`_load`,
+  `_commitAdd`, `_open`, `_openActions`, the Alexa flow methods, `_deleteList`/`_undoDelete`,
+  `_openCollaborators`, etc.) are untouched — this was a visual-layer rebuild, not a logic
+  rewrite.
+- `test/pages/lists_home_page_reorder_test.dart`: drag distance increased (`-200` → `-400`) —
+  the new cards are taller (icon badge, progress bar, footer tags) than the old flat rows, so the
+  drag needs to travel further to cross into the row above.
+
+One real bug caught during this round's own build/test pass (not just asserted away):
+`SliverReorderableList` throws "No Material widget found" the moment a drag actually starts,
+since it re-parents the dragged item into an `Overlay` outside this page's own `Material`
+ancestor — fixed by wrapping each card's `InkWell` in an explicit `Material(color:
+Colors.transparent, ...)`.
+
+### Live verification — DONE on `FoodManager_API35`
+
+`adb.exe` on `PATH`, `FoodManager_API35` already running. Ran `./deploy/deploy-flutter.ps1`, then
+drove the real app via `adb shell input tap` + `screencap`. Confirmed: header/eyebrow/avatar
+render correctly; tapping "Shared" filters to just the shared "Aldi" card and back; typing a name
+into the top card and tapping Create adds a new "Costco" list with "Updated just now" and updates
+both "All Lists"/"Personal" counts; tapping a card opens `ShoppingListPage` normally (nav-model
+swap intact, bottom nav stays visible); re-tapping the "My Lists" bottom-nav tab while a list is
+open returns to Lists Home with all state intact (both cards present, correct progress/empty
+states). Double-tap-to-open-actions-sheet was not independently re-driven live this round (adb's
+double-tap timing is unreliable, same recurring caveat earlier rounds hit) but is covered by 5
+passing widget test files exercising that exact gesture against real service state. §13/§14's
+status-board row is flipped to ✅ on the strength of this combined live+automated verification.
 
 ## 10. Manage Categories vs `manage-categories.html` — built + live-verified 2026-09-15, round 9/10
 

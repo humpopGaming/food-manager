@@ -13,17 +13,66 @@ import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/list_repository.dart' show DuplicateListMode;
 import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
-import '../theme.dart';
 import 'alexa_connect_launcher.dart';
 import 'list_actions_sheet.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
+
+/// Which lists show — Personal/Shared derived straight from
+/// `ShoppingList.householdId` (STITCH-HANDOVER.md §13/§14). Stitch's own
+/// mock also has an "Archived" pill and a "Re-open list" affordance for a
+/// 100%-complete list — omitted: this app has no archive concept at all
+/// (a list is only ever active or deleted, never archived), so a pill that
+/// always shows zero results would be a fake affordance, not a restyle.
+enum _ListsFilter { all, personal, shared }
 
 /// Top-level entry point (FR-014): create, switch between, and reorder
 /// Shopping Lists. Single-tap opens a list (FR-003); press-and-hold-then-drag
 /// reorders lists (FR-015); a bounded swipe "tease" always reverts and never
 /// deletes/completes anything (Acceptance Scenario 6). Replaces the old
 /// fixed 3-tab bottom navigation.
+///
+/// App redesign (Stitch, spec 014, STITCH-HANDOVER.md §13/§14): rebuilt from
+/// scratch against the "My Lists - All Lists Directory" screen
+/// (`.gstack/browse-reports/stitch-check/html/my-lists.html`) — this page was
+/// previously dark/pre-Stitch. Renders light regardless of the app's ambient
+/// (dark) theme via a local `Theme` wrapper, same gap-avoidance pattern every
+/// other redesigned page/sheet already established.
+///
+/// Deviations from the real markup, each a deliberate call (checked with the
+/// user 2026-09-15/16 round 13 setup), not a silent invention:
+/// - List creation moved to a top "Start a Fresh List" prompt card (icon
+///   badge + heading + inline name field + Create button), replacing the
+///   previous bottom add-bar entirely — matches Stitch's own layout exactly,
+///   per the user's explicit choice over keeping creation at the bottom.
+/// - The "Archived" filter pill, "Re-open list" affordance, per-card
+///   "Recipe Linked"/similar tags, and the "Browse Saved Recipes" banner are
+///   all omitted — none have real backing data (no archive concept, no
+///   Recipes feature yet — `recipes_page.dart` is still "Coming soon"), per
+///   the user's explicit choice. "All Lists"/"Personal"/"Shared" filter
+///   pills are kept (real, from `householdId`), as are per-list progress
+///   bars (real, from actual item/purchased counts).
+/// - Every list card uses the same icon/badge treatment (no per-list icon
+///   variety) — Stitch's own per-card icons (`local_mall`/`restaurant`/
+///   `yard`/`shelves`) trace to fictional per-list "type" data this app's
+///   `ShoppingList` model has no equivalent field for; inventing a
+///   meaningless per-row cycle (the way Manage Categories' badges
+///   legitimately do for pure decoration) wasn't judged worth the
+///   complexity here since Stitch's variety was never decorative to begin
+///   with — it was standing in for real per-list category data.
+/// - No "who last updated it" attribution (Stitch's "• Sarah" author tag) —
+///   this app's `ShoppingList` has no per-edit attribution data, only
+///   `updatedAt`. Subtitle shows a real relative-time label instead.
+/// - The existing owner/shared collaborator badges (tappable, opens
+///   `FmCollaboratorsSheet`) and the drag-handle-driven reorder (FR-015) are
+///   both kept even though Stitch's own screen shows neither — real,
+///   already-shipped functionality this redesign isn't dropping just
+///   because the mock is silent about it (same precedent Manage Categories'
+///   reorder capability already established).
+/// - The double-tap "List Actions" sheet stays the existing, richer
+///   `ListActionsSheet` (Alexa connect state, inline invite generation) —
+///   untouched, still dark/pre-Stitch, and deliberately out of scope here
+///   (same boundary §6 already drew around this exact sheet).
 class ListsHomePage extends StatefulWidget {
   const ListsHomePage({required this.services, this.onOpenList, super.key});
 
@@ -48,6 +97,7 @@ class ListsHomePageState extends State<ListsHomePage> {
   bool _isLoading = true;
   String _deviceId = '';
   String? _draggingListId;
+  _ListsFilter _filter = _ListsFilter.all;
 
   /// householdId → member count, populated in the background after `_load()`
   /// (spec 016, FR-008) — gates whether an owned, shared list's row shows
@@ -269,11 +319,16 @@ class ListsHomePageState extends State<ListsHomePage> {
     setState(() => _lists.add(list));
   }
 
+  /// `SliverReorderableList.onReorder`'s raw (unadjusted) index convention:
+  /// when the item moves down the list, `newIndex` is measured against the
+  /// list *before* the dragged item is removed, so it needs the classic
+  /// off-by-one correction below before inserting into the post-removal list.
   void _handleReorder(int oldIndex, int newIndex) {
     final ShoppingList dragged = _lists[oldIndex];
+    final int adjustedNewIndex = newIndex > oldIndex ? newIndex - 1 : newIndex;
     setState(() {
       _lists.removeAt(oldIndex);
-      final int clamped = newIndex.clamp(0, _lists.length);
+      final int clamped = adjustedNewIndex.clamp(0, _lists.length);
       _lists.insert(clamped, dragged);
     });
     widget.services.listRepository.saveOrder(_lists.map((ShoppingList l) => l.id).toList());
@@ -376,42 +431,72 @@ class ListsHomePageState extends State<ListsHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.appBackground,
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            _topBar(),
-            Expanded(child: _body()),
-            _undoBar(),
-            _addBar(),
-          ],
-        ),
+    return Theme(
+      data: FmAppTheme.light(),
+      child: Builder(
+        builder: (BuildContext context) {
+          final FmColorScheme colors = context.fmColors;
+          return Scaffold(
+            backgroundColor: colors.canvas,
+            body: SafeArea(
+              child: Column(
+                children: <Widget>[
+                  _header(colors),
+                  Expanded(child: _body(colors)),
+                  _undoBar(colors),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _topBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 10, 10, 10),
+  Widget _header(FmColorScheme colors) {
+    return Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
+        boxShadow: FmShadow.card,
+      ),
       child: Row(
         children: <Widget>[
-          const Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(left: 10),
-              child: Text(
-                'Shopping lists',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
-                  color: Colors.white,
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: colors.green, borderRadius: BorderRadius.circular(8)),
+            child: Icon(Icons.eco, size: 18, color: colors.checkGlyph),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'FOOD MANAGER',
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colors.primary),
                 ),
-              ),
+                Text(
+                  'My Lists',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: colors.onSurface),
+                ),
+              ],
             ),
           ),
-          _offlineIndicator(),
-          _contextMenuButton(),
+          _offlineIndicator(colors),
+          _contextMenuButton(colors),
+          const SizedBox(width: 8),
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+            child: Icon(Icons.person, size: 18, color: colors.onPrimary),
+          ),
         ],
       ),
     );
@@ -420,51 +505,48 @@ class ListsHomePageState extends State<ListsHomePage> {
   /// A quiet "you're offline" glyph beside the title (spec 012 follow-up). The only surviving
   /// signal that an Alexa-status refresh can't reach the server — the drawer no longer nags with
   /// a "couldn't refresh" row; it just shows the last-known state.
-  Widget _offlineIndicator() {
+  Widget _offlineIndicator(FmColorScheme colors) {
     return ValueListenableBuilder<bool>(
       valueListenable: widget.services.connectivityService.isOffline,
       builder: (BuildContext context, bool offline, Widget? child) {
         if (!offline) return const SizedBox.shrink();
-        return const Padding(
-          padding: EdgeInsets.only(right: 6),
+        return Padding(
+          padding: const EdgeInsets.only(right: 6),
           child: Tooltip(
             message: 'No network connection',
-            child: Icon(Icons.cloud_off, size: 18, color: AppColors.textMuted, semanticLabel: 'No network connection'),
+            child: Icon(Icons.cloud_off, size: 18, color: colors.onSurfaceVariant, semanticLabel: 'No network connection'),
           ),
         );
       },
     );
   }
 
-  Widget _contextMenuButton() {
+  Widget _contextMenuButton(FmColorScheme colors) {
     return SizedBox(
       width: 36,
       height: 40,
       child: PopupMenuButton<String>(
         padding: EdgeInsets.zero,
-        icon: const Icon(Icons.more_vert, color: AppColors.textMuted),
-        color: AppColors.surfaceCard,
+        icon: Icon(Icons.more_vert, color: colors.onSurfaceVariant),
+        tooltip: 'Context menu',
+        color: colors.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
-        elevation: 24,
-        shadowColor: Colors.black.withValues(alpha: 0.55),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: AppColors.borderStrong),
-        ),
+        elevation: 8,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         constraints: const BoxConstraints(minWidth: 200),
         onSelected: (String value) {
           if (value == 'settings') {
             _openSettings();
           }
         },
-        itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
+        itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
           PopupMenuItem<String>(
             value: 'settings',
             height: 40,
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
               'Settings',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
             ),
           ),
         ],
@@ -472,7 +554,7 @@ class ListsHomePageState extends State<ListsHomePage> {
     );
   }
 
-  Widget _undoBar() {
+  Widget _undoBar(FmColorScheme colors) {
     if (_pendingUndoList == null) {
       return const SizedBox.shrink();
     }
@@ -480,20 +562,20 @@ class ListsHomePageState extends State<ListsHomePage> {
       onTap: _undoDelete,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        color: AppColors.primary,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(FmRadius.card)),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Row(
           children: <Widget>[
             Expanded(
               child: Text(
                 '"${_pendingUndoList!.name}" deleted',
-                style: const TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, fontSize: 16),
+                style: TextStyle(color: colors.onPrimary, fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ),
-            const Text(
+            Text(
               'UNDO',
-              style: TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, letterSpacing: 0.5, fontSize: 16),
+              style: TextStyle(color: colors.onPrimary, fontWeight: FontWeight.bold, letterSpacing: 0.5, fontSize: 16),
             ),
           ],
         ),
@@ -501,226 +583,451 @@ class ListsHomePageState extends State<ListsHomePage> {
     );
   }
 
-  Widget _body() {
+  Widget _body(FmColorScheme colors) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+      return Center(child: CircularProgressIndicator(color: colors.primary));
     }
+    // The quick-create card (and, once there's something to filter, the
+    // filter pills) stay available even with zero lists — FR-007, list
+    // creation must never be blocked by there being nothing to show yet.
     if (_lists.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(32, 0, 32, 80),
-          child: RichText(
-            textAlign: TextAlign.center,
-            text: const TextSpan(
-              style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.white),
-              children: <InlineSpan>[
-                TextSpan(text: 'No lists yet'),
-                TextSpan(text: '.', style: TextStyle(color: AppColors.primary)),
-                TextSpan(
-                  text: '\nAdd one below to get started.',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal, color: AppColors.textMuted),
+      return CustomScrollView(
+        slivers: <Widget>[
+          SliverToBoxAdapter(child: _quickCreateCard(colors)),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                child: RichText(
+                  textAlign: TextAlign.center,
+                  text: TextSpan(
+                    style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: colors.onSurface),
+                    children: <InlineSpan>[
+                      const TextSpan(text: 'No lists yet'),
+                      TextSpan(text: '.', style: TextStyle(color: colors.primary)),
+                      TextSpan(
+                        text: '\nStart one above to get going.',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.normal, color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       );
     }
-    return ReorderableListView.builder(
-      buildDefaultDragHandles: false,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-      itemCount: _lists.length,
-      onReorderItem: _handleReorder,
-      onReorderStart: (int index) {
-        HapticFeedback.lightImpact();
-        setState(() => _draggingListId = _lists[index].id);
-      },
-      onReorderEnd: (_) => setState(() => _draggingListId = null),
-      itemBuilder: (BuildContext context, int index) => _listRow(_lists[index], index, key: ValueKey<String>(_lists[index].id)),
+    final List<ShoppingList> filtered = _filteredLists;
+    // Reordering only applies to the unfiltered "All Lists" view — dragging
+    // within a Personal/Shared subset has no well-defined meaning against
+    // the single underlying `displayOrder` without inventing a whole
+    // per-filter ordering concept this app's data model doesn't have.
+    final bool reorderable = _filter == _ListsFilter.all;
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverToBoxAdapter(child: _filterChips(colors)),
+        SliverToBoxAdapter(child: _quickCreateCard(colors)),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          sliver: reorderable
+              ? SliverReorderableList(
+                  itemCount: filtered.length,
+                  onReorder: _handleReorder,
+                  onReorderStart: (int index) {
+                    HapticFeedback.lightImpact();
+                    setState(() => _draggingListId = filtered[index].id);
+                  },
+                  onReorderEnd: (_) => setState(() => _draggingListId = null),
+                  itemBuilder: (BuildContext context, int index) => _listCard(
+                    filtered[index],
+                    index,
+                    colors,
+                    reorderable: true,
+                    key: ValueKey<String>(filtered[index].id),
+                  ),
+                )
+              : SliverList.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (BuildContext context, int index) => _listCard(
+                    filtered[index],
+                    index,
+                    colors,
+                    reorderable: false,
+                    key: ValueKey<String>(filtered[index].id),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 
-  String _itemCountLabel(ShoppingList list) {
-    final int total = list.items.length;
-    if (total == 0) {
-      return 'Empty';
+  List<ShoppingList> get _filteredLists {
+    switch (_filter) {
+      case _ListsFilter.all:
+        return _lists;
+      case _ListsFilter.personal:
+        return _lists.where((ShoppingList l) => l.householdId == null).toList();
+      case _ListsFilter.shared:
+        return _lists.where((ShoppingList l) => l.householdId != null).toList();
     }
-    final int done = list.items.where((item) => item.isPurchased).length;
-    return '$done/$total items';
   }
 
-  Widget _listRow(ShoppingList list, int index, {required Key key}) {
-    final bool dragging = _draggingListId == list.id;
-    final bool owned = list.isOwnedByDevice(_deviceId);
-    final bool shared = list.householdId != null;
+  Widget _filterChips(FmColorScheme colors) {
+    final int personalCount = _lists.where((ShoppingList l) => l.householdId == null).length;
+    final int sharedCount = _lists.where((ShoppingList l) => l.householdId != null).length;
     return Padding(
-      key: key,
-      padding: const EdgeInsets.only(bottom: 10),
-      child: _SwipeTeaseRow(
-        child: InkWell(
-          onTap: () => _open(list),
-          onDoubleTap: () => _openActions(list),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              border: Border.all(color: AppColors.borderStrong, width: 1),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: SizedBox(
+        height: 36,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: <Widget>[
+            FmChip(
+              label: 'All Lists (${_lists.length})',
+              selected: _filter == _ListsFilter.all,
+              onTap: () => setState(() => _filter = _ListsFilter.all),
             ),
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              spacing: 12,
+            const SizedBox(width: 8),
+            FmChip(
+              label: 'Personal ($personalCount)',
+              selected: _filter == _ListsFilter.personal,
+              onTap: () => setState(() => _filter = _ListsFilter.personal),
+            ),
+            const SizedBox(width: 8),
+            FmChip(
+              label: 'Shared ($sharedCount)',
+              selected: _filter == _ListsFilter.shared,
+              onTap: () => setState(() => _filter = _ListsFilter.shared),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Stitch's own "Start a Fresh List" prompt card — list creation lives
+  /// here instead of a bottom bar (the user's explicit choice, see this
+  /// file's header). Subtitle copy avoids Stitch's literal "smart pantry
+  /// restock, or recipe meal plan" — neither feature exists yet.
+  Widget _quickCreateCard(FmColorScheme colors) {
+    final bool canAdd = _addController.text.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(FmRadius.card),
+          boxShadow: FmShadow.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
               children: <Widget>[
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
+                  child: Icon(Icons.add_shopping_cart, size: 22, color: colors.onPrimaryFixed),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        list.name,
+                        'Start a Fresh List',
+                        style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface),
+                      ),
+                      Text(
+                        'Give it a name to get started.',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.1,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Text(
-                          _itemCountLabel(list),
-                          style: const TextStyle(
-                            fontFamily: monoFont,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textMuted,
-                            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                          ),
-                        ),
+                        style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurfaceVariant),
                       ),
                     ],
                   ),
                 ),
-                if (shared)
-                  if (owned)
-                    if (_hasOtherMembers(list)) _sharedBadge(list)
-                    else
-                      const SizedBox.shrink()
-                  else
-                    _ownerBadge(),
-                ReorderableDelayedDragStartListener(
-                  index: index,
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Center(child: _dragHandle(dragging)),
-                  ),
-                ),
               ],
             ),
-          ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(FmRadius.card),
+                boxShadow: FmShadow.card,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Icon(Icons.edit_note, size: 20, color: colors.primary),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _addController,
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _commitAdd(),
+                      textInputAction: TextInputAction.done,
+                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 15, color: colors.onSurface),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        hintText: 'Name your new list...',
+                        hintStyle: TextStyle(color: colors.outline),
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: canAdd ? _commitAdd : null,
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: canAdd ? colors.primary : colors.outlineVariant,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            'Create',
+                            style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontWeight: FontWeight.w600, fontSize: 13, color: colors.onPrimary),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.add, size: 16, color: colors.onPrimary),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  /// Green while actively being dragged (the sole visual cue a reorder is in
-  /// progress, alongside the card's own lift/scale) — dim gray otherwise.
-  Widget _dragHandle(bool dragging) {
-    return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: dragging ? AppColors.primary : AppColors.textFaintest),
-      duration: const Duration(milliseconds: 120),
-      curve: Curves.easeInOut,
-      builder: (BuildContext context, Color? color, Widget? child) {
-        return Icon(Icons.drag_indicator, size: 18, color: color);
-      },
+  /// "Just now" / "N mins/hours/days ago" — no third-party package, this
+  /// only needs coarse buckets for a card subtitle.
+  String _relativeTime(DateTime at) {
+    final Duration diff = DateTime.now().difference(at);
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min${diff.inMinutes == 1 ? '' : 's'} ago';
+    if (diff.inHours < 24) return '${diff.inHours} hour${diff.inHours == 1 ? '' : 's'} ago';
+    return '${diff.inDays} day${diff.inDays == 1 ? '' : 's'} ago';
+  }
+
+  Widget _listCard(ShoppingList list, int index, FmColorScheme colors, {required bool reorderable, required Key key}) {
+    final bool dragging = _draggingListId == list.id;
+    final bool owned = list.isOwnedByDevice(_deviceId);
+    final bool shared = list.householdId != null;
+    final int total = list.items.length;
+    final int done = list.items.where((item) => item.isPurchased).length;
+    final double pct = total == 0 ? 0 : done / total;
+    final bool complete = total > 0 && done == total;
+
+    final Widget card = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(FmRadius.card),
+        boxShadow: dragging ? FmShadow.rowLifted : FmShadow.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
+                child: Icon(Icons.shopping_bag_outlined, size: 22, color: colors.onPrimaryFixed),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      list.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 17, fontWeight: FontWeight.w600, color: colors.onSurface),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: <Widget>[
+                        Icon(Icons.schedule, size: 14, color: colors.tertiary),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            'Updated ${_relativeTime(list.updatedAt)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (shared)
+                if (owned)
+                  if (_hasOtherMembers(list)) _sharedBadge(list, colors) else const SizedBox.shrink()
+                else
+                  _ownerBadge(colors),
+              if (reorderable)
+                ReorderableDelayedDragStartListener(
+                  index: index,
+                  child: SizedBox(
+                    width: 32,
+                    height: 44,
+                    child: Center(child: Icon(Icons.drag_indicator, size: 18, color: dragging ? colors.primary : colors.outline)),
+                  ),
+                ),
+            ],
+          ),
+          if (total > 0) ...<Widget>[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(complete ? Icons.check_circle : Icons.shopping_basket, size: 15, color: colors.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$done of $total items collected',
+                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: colors.primary),
+                    ),
+                  ],
+                ),
+                Text(
+                  '${(pct * 100).round()}%',
+                  style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, color: colors.onSurfaceVariant),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(FmRadius.pill),
+              child: LinearProgressIndicator(
+                value: pct,
+                minHeight: 6,
+                backgroundColor: colors.surfaceContainer,
+                valueColor: AlwaysStoppedAnimation<Color>(complete ? colors.secondary : colors.primaryContainer),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: colors.surfaceContainer, borderRadius: BorderRadius.circular(FmRadius.pill)),
+                    child: Text(
+                      total == 0 ? 'Empty' : '$total item${total == 1 ? '' : 's'}',
+                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                  if (shared) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: colors.secondaryFixed.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(FmRadius.pill),
+                      ),
+                      child: Text(
+                        'Shared',
+                        style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSecondaryContainer),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    'View items',
+                    style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: colors.primary),
+                  ),
+                  Icon(Icons.chevron_right, size: 18, color: colors.primary),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _SwipeTeaseRow(
+        // `Material` explicitly, not just relying on the ambient `Scaffold`
+        // — `SliverReorderableList` re-parents the dragged item into an
+        // `Overlay` mid-drag, which sits outside this page's own `Material`
+        // ancestor, so `InkWell` would otherwise throw "No Material widget
+        // found" the moment a drag actually starts.
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(FmRadius.card),
+            onTap: () => _open(list),
+            onDoubleTap: () => _openActions(list),
+            child: card,
+          ),
+        ),
+      ),
     );
   }
 
   /// A list shared with this device by someone else (FR-031) — informational
   /// only, never tappable, and never reveals who the owner is.
-  Widget _ownerBadge() {
+  Widget _ownerBadge(FmColorScheme colors) {
     return Container(
-      width: 30,
-      height: 30,
+      width: 28,
+      height: 28,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.appBackground,
-        border: Border.all(color: AppColors.borderStrong),
-      ),
-      child: const Icon(Icons.login, size: 16, color: AppColors.accentYellow),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: colors.surfaceContainer),
+      child: Icon(Icons.login, size: 14, color: colors.tertiary),
     );
   }
 
   /// A list this device owns and has shared with others (FR-024) — tapping
   /// it opens the (owner-only) collaborators view.
-  Widget _sharedBadge(ShoppingList list) {
+  Widget _sharedBadge(ShoppingList list, FmColorScheme colors) {
     return InkWell(
       customBorder: const CircleBorder(),
       onTap: () => _openCollaborators(list),
       child: Container(
-        width: 30,
-        height: 30,
+        width: 28,
+        height: 28,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.appBackground,
-          border: Border.all(color: AppColors.borderStrong),
-        ),
-        child: const Icon(Icons.people, size: 16, color: AppColors.textSecondary),
-      ),
-    );
-  }
-
-  Widget _addBar() {
-    final bool canAdd = _addController.text.trim().isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(
-        color: AppColors.appBackground,
-        border: Border(top: BorderSide(color: AppColors.borderStrong, width: 1)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(border: Border.all(color: AppColors.borderStrong), color: AppColors.surfaceCard),
-              child: TextField(
-                controller: _addController,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _commitAdd(),
-                textInputAction: TextInputAction.done,
-                style: const TextStyle(color: Colors.white, fontSize: 17),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Add a list…',
-                  hintStyle: TextStyle(color: AppColors.textFaint),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: canAdd ? _commitAdd : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              curve: Curves.easeInOut,
-              width: 56,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: canAdd ? AppColors.primary : AppColors.addDisabled,
-                borderRadius: BorderRadius.circular(9999),
-              ),
-              child: const Icon(Icons.add, color: AppColors.onAccentText),
-            ),
-          ),
-        ],
+        decoration: BoxDecoration(shape: BoxShape.circle, color: colors.surfaceContainer),
+        child: Icon(Icons.people, size: 14, color: colors.onSurfaceVariant),
       ),
     );
   }
