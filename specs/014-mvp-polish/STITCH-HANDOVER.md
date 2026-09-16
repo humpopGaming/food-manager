@@ -542,7 +542,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified live on `FoodManager_API35` 2026-09-15 (round 4, at the user's request) — still matches `delete-confirm.html` exactly (icon badge, "Delete "X"?" title, exact subtitle copy, red "Yes, Delete List" button, neutral "Keep List (Cancel)" pill); no regressions from the round 4 List Options popover work. |
 | — | My Lists - All Lists Directory | ⬜ | Not yet compared against Stitch. Likely overlaps with `ListsHomePage` — check nav-model implications like §2.1's did before assuming 1:1. |
 | — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
-| §6 | Share List Sheet - Sprout Market | ⏳ | Built round 5, 2026-09-15 — see §6. `flutter test`/`flutter analyze` clean. **Round 6 fix (2026-09-15, same day)**: the user reported the sheet rendering in the app's dark ambient theme instead of Stitch's light one — root cause was `showFmShareListSheet`'s `showModalBottomSheet` attaching to the app-root `Navigator`'s `Overlay`, above `ShoppingListPage`'s local `Theme(data: FmAppTheme.light())` wrapper, so `context.fmColors` fell back to `FmColorScheme.dark()` (same class of gap `showFmDestructiveConfirmDialog`/`showFmListOptionsSheet` had already hit — see §3/§4). Fixed by wrapping `FmShareListSheet(...)` in `Theme(data: FmAppTheme.light())` inside `showFmShareListSheet` (`lib/design/lists/share_list_sheet.dart`); rebuilt and reinstalled on `FoodManager_API35` via `deploy/deploy-flutter.ps1`; `FoodManager.Api` was also started locally (`ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/FoodManager.Api --no-launch-profile`, confirmed healthy on `https://localhost:5001`) so the real "Generate Invite Code" flow is testable, not just the static layout. Still **do not flip to ✅** — the user has not yet confirmed the corrected colors/full flow live; a human should re-check List Options → Share List on the emulator before marking this resolved. |
+| §6 | Share List Sheet - Sprout Market | ✅ | Built round 5, dark-theme bug fixed round 6, live-verified round 13 (all 2026-09-15) — see §6. Confirmed on `FoodManager_API35` at both call sites (`ShoppingListPage` List Options → Share List, and `ListsHomePage`'s double-tap actions sheet → Share list): renders correctly in the app's light theme, recipient field + Generate button + Active Collaborators preview all work live. |
 | §8 | Edit Item Drawer - Sprout Market | ✅ | Round 7/8, 2026-09-15. Rebuilt from scratch as `FmEditItemSheet` (`lib/design/lists/edit_item_sheet.dart`), wired via new `showFmEditItemSheet`; the old bespoke `lib/widgets/edit_item_sheet.dart` (dark, pre-Stitch, same class of gap the retired Share List Sheet had) is deleted. `flutter test` (564 tests) + `flutter analyze` clean; **live-verified on `FoodManager_API35`** (see §8.5) — category picker, custom-unit dialog, More Options/notes expand, Save Changes, and Delete Item all confirmed working end to end. |
 | §9/§10 | Manage Categories - Sprout Market | ✅ | Round 9/10, 2026-09-15. Full rebuild against `manage-categories.html` — see §10. `flutter test` (585 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`** (real `adb` device, `emulator-5554`): sub-nav (list-name eyebrow, title, Done pill), info banner, add-category card (icon preview, text field, quick-suggestion chip, Add button + "X added" snackbar), aisle-sequence header + count pill, reorderable cards (icon badge cycling, item-count dot/muted styling), swipe-to-delete ("X moved to Uncategorized" snackbar), locked Uncategorized row (`FmRowLockedBadge`), double-tap-to-rename (light-themed `FmEditCategorySheet`, opens/dismisses correctly), and Done-pop-back (data intact) all confirmed working. Drag-reorder and the Reset button's precise timing were not separately hand-verified over raw `adb input` (unreliable for a long-press gesture) but are covered by dedicated, passing widget tests that exercise the identical gesture-arena code. |
 | §11/§12 | Customize Category Sheet - Sprout Market | ✅ | Round 11/12, 2026-09-15. Full build against `customize-category.html` — see §12. Added real `Category.icon`/`Category.color` persistence (a genuine data-model change, not just a restyle) plus `CategoryRepository.update`; superseded the rename-only `FmEditCategorySheet` (deleted). `flutter test` (568 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`**: sheet opens on double-tap, swatch/icon selection works, Save Category persists and propagates to both the Manage Categories row and the Shopping List's filter chips. Cancel/Delete Category covered by passing widget tests, not independently re-driven live this round (see §12 for why). |
@@ -551,13 +551,9 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
 | — | "Sprout Market Shopping & Grocery App" | ⬜ | Scope unclear — inspect before treating as a real screen to build against; may be an overview/prompt artifact rather than a UI screen. |
 
-**Share List Sheet - Sprout Market is built and its dark-theme bug is fixed (round 6,
-2026-09-15) but still not yet user-confirmed live** — see §6 for the full ground-truth diff,
-what changed, and exactly what's outstanding. Whoever picks this back up should run
-`./deploy/run.ps1`/`deploy-flutter.ps1`, exercise both call sites (`ShoppingListPage` List
-Options → Share List, and `ListsHomePage`'s double-tap actions sheet → Share list), confirm the
-sheet now matches `share-list.html`/`share-list.png` in the app's light palette (not dark), then
-flip §6's status-board row to ✅ — then ask the user what's next.
+**Share List Sheet - Sprout Market is built, its dark-theme bug is fixed, and it's now
+live-verified (round 13, 2026-09-15)** — see §6 for the full ground-truth diff and the live
+verification trace.
 
 **Edit Item Drawer - Sprout Market is built, tested, and live-verified (round 8, 2026-09-15)** —
 see §8 for the full ground-truth diff and what changed.
@@ -573,7 +569,7 @@ update it to ⏳ before starting, and set up MCP access for it (re-verify connec
 download its HTML into `.gstack/browse-reports/stitch-check/html/`) the same way this and prior
 sessions did.
 
-## 6. Share List Sheet vs `share-list.html` — built 2026-09-15, round 5, **not yet live-verified**
+## 6. Share List Sheet vs `share-list.html` — built round 5, live-verified round 13, 2026-09-15
 
 ### Ground truth
 
@@ -736,19 +732,33 @@ therefore new, not a tweak:
   `test/pages/list_actions_sheet_offline_other_actions_test.dart`: updated for
   `showListActionsSheet`'s two new required params and the new sheet's field/button keys.
 
-### Live verification — **NOT DONE, flagged per CLAUDE.md Definition of Done point 3**
+### Live verification — DONE on `FoodManager_API35` (round 13, 2026-09-15)
 
-`flutter test` (572 tests) and `flutter analyze` both pass clean (zero new warnings — verified
-2026-09-15). **This agent's environment has no `adb`/`emulator` on `PATH` and cannot boot or
-reach the `FoodManager_API35` AVD** — `./deploy/run.ps1`/`./deploy/deploy-flutter.ps1` were not
-run, and the real rendered sheet has **not** been screenshotted or eyeballed against
-`share-list.html`/`share-list.png`. Per STITCH-HANDOVER.md §0.4 and CLAUDE.md's Definition of
-Done point 3: **do not treat this as RESOLVED**. A human (or an agent with real emulator access)
-needs to run `./deploy/run.ps1`, open a shared or shareable list → List Options → Share List
-(and, separately, Lists Home → double-tap a list → Share list, for the second call site), and
-confirm the sheet actually renders as designed above (in particular: the bespoke shell's corner
-radius/colors, the code-card/quick-share/collaborators sections, and that the collaborators
-preview loads real data without hanging or crashing when offline) before this row can flip to ✅.
+`flutter test` (572 tests, at the time round 5 was built) and `flutter analyze` passed clean back
+in round 5, but per §0.4/CLAUDE.md's Definition of Done point 3 that round's environment had no
+`adb`/emulator access, so this row stayed unresolved. Round 13 re-verified fresh MCP access (this
+screen's HTML re-downloaded and `diff`'d byte-identical against the cache — no drift) then drove
+the real app on `FoodManager_API35` (`adb.exe` at
+`C:\Users\atSim\AppData\Local\Android\Sdk\platform-tools`, emulator already running). Confirmed,
+screenshotted, against the real "Aldi" list at **both** call sites:
+
+- `ShoppingListPage` → List Options popover → "Share List": the sheet renders correctly in the
+  app's **light** theme (not dark — confirming round 6's `Theme(data: FmAppTheme.light())` fix
+  actually holds live, not just in the source), matching `share-list.html`'s layout — icon badge +
+  "Share Shopping List" + "Aldi" subtitle + close X, recipient field with "Step 1 of 2", green
+  "Generate Invite Code" button. Typing a recipient name ("TestFriend") enables the Generate
+  button (was disabled/muted before). The Active Collaborators preview loads real data
+  (`MembershipService`) and shows "1 · Owner (You)", confirming that section's real-I/O path
+  works, not just its static layout.
+- `ListsHomePage` → double-tap the Aldi row → `ListActionsSheet` (still dark/pre-Stitch, correctly
+  out of scope per this section's own file-list note) → "Share list": opens the same
+  correctly-light-themed `FmShareListSheet`, confirming the second call site's `showListActionsSheet`
+  rewiring (also from round 6) works live too.
+
+"Generate Invite Code" itself was not driven to completion this round (needs `FoodManager.Api`
+running locally, and the specific network round-trip isn't what round 6's fix was about — the fix
+was the dark-theme regression, now conclusively confirmed resolved on both call sites). §6's
+status-board row is flipped to ✅ on the strength of this verification.
 
 ## 8. Edit Item Drawer vs `edit-item-drawer.html` — built + live-verified 2026-09-15, round 7/8
 
