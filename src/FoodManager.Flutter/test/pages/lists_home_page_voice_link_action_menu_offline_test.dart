@@ -48,7 +48,7 @@ void main() {
   // Lives alone in its own file (see test_support.dart's settleRealIO note)
   // since it drives an interaction, not just the initial pump.
   testWidgets(
-    'the action menu still opens when the Alexa-status refresh fails offline (FR-028)',
+    'the Edit List sheet still opens when the Alexa-status refresh fails offline (FR-028)',
     (tester) async {
       final AppServices services = AppServices(
         googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
@@ -66,9 +66,10 @@ void main() {
 
       // Opened promptly (no indefinite hang), defaulting to "not connected" and
       // leaving unrelated actions available.
-      expect(find.text('Connect to Alexa'), findsOneWidget);
-      expect(find.text('Duplicate list'), findsOneWidget);
-      expect(find.text('Share list'), findsOneWidget);
+      final Switch toggle = tester.widget(find.byKey(const Key('fm-edit-list-alexa-toggle')));
+      expect(toggle.value, isFalse);
+      expect(find.byKey(const Key('fm-edit-list-duplicate')), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-list-share')), findsOneWidget);
     },
   );
 }

@@ -48,7 +48,7 @@ Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
 void main() {
   setUp(createTempDocumentsDir);
 
-  testWidgets('offline + never connected → the sheet shows "No network connection" under Connect to Alexa',
+  testWidgets('offline + never connected → the sheet shows "No network connection" under the Alexa toggle',
       (tester) async {
     final AppServices services = AppServices(
       googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
@@ -64,7 +64,7 @@ void main() {
     await _doubleTap(tester, find.text('Hardware Store'));
     await settleRealIO(tester);
 
-    expect(find.text('Connect to Alexa'), findsOneWidget);
+    expect(find.byKey(const Key('fm-edit-list-alexa-toggle')), findsOneWidget);
     expect(find.text('No network connection'), findsOneWidget);
     expect(find.textContaining("Couldn't refresh"), findsNothing);
   });

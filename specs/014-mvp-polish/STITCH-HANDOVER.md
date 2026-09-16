@@ -541,7 +541,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | §3 | Shopping List - Context Menu Open (List Options popover) | ✅ | Round 4, 2026-09-15. See §3. |
 | §4 | Delete List Confirmation - Sprout Market | ✅ | Round 1 + round 3 theming fix. Re-verified live on `FoodManager_API35` 2026-09-15 (round 4, at the user's request) — still matches `delete-confirm.html` exactly (icon badge, "Delete "X"?" title, exact subtitle copy, red "Yes, Delete List" button, neutral "Keep List (Cancel)" pill); no regressions from the round 4 List Options popover work. |
 | §13/§14 | My Lists - All Lists Directory | ✅ | Round 13, 2026-09-15/16. Full rebuild of `ListsHomePage` against `my-lists.html` — see §14. List creation moved to a top "Start a Fresh List" card and Archive/Recipes content omitted, both per explicit user decisions. `flutter test` (full suite) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`**: header, filter pills, quick-create flow, card rendering (progress bar, tags, empty state), tap-to-open, and tab-retap-to-return-home all confirmed working. |
-| — | Edit List Sheet - Sprout Market | ⬜ | Not yet compared. |
+| §15/§16 | Edit List Sheet - Sprout Market | ✅ | Round 14, 2026-09-16. Full rebuild against `edit-list-sheet.html` — see §16. Now the double-tap destination on My Lists (supersedes and deletes `ListActionsSheet`); added real `ShoppingList.icon`/`ShoppingList.color` persistence, closing §13/§14's flagged "no per-list icon variety" gap. `flutter test` (551 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`**, including catching and fixing a real save/reload race bug (icon/color silently discarded before the fix) — see §16. |
 | §6 | Share List Sheet - Sprout Market | ✅ | Built round 5, dark-theme bug fixed round 6, live-verified round 13 (all 2026-09-15) — see §6. Confirmed on `FoodManager_API35` at both call sites (`ShoppingListPage` List Options → Share List, and `ListsHomePage`'s double-tap actions sheet → Share list): renders correctly in the app's light theme, recipient field + Generate button + Active Collaborators preview all work live. |
 | §8 | Edit Item Drawer - Sprout Market | ✅ | Round 7/8, 2026-09-15. Rebuilt from scratch as `FmEditItemSheet` (`lib/design/lists/edit_item_sheet.dart`), wired via new `showFmEditItemSheet`; the old bespoke `lib/widgets/edit_item_sheet.dart` (dark, pre-Stitch, same class of gap the retired Share List Sheet had) is deleted. `flutter test` (564 tests) + `flutter analyze` clean; **live-verified on `FoodManager_API35`** (see §8.5) — category picker, custom-unit dialog, More Options/notes expand, Save Changes, and Delete Item all confirmed working end to end. |
 | §9/§10 | Manage Categories - Sprout Market | ✅ | Round 9/10, 2026-09-15. Full rebuild against `manage-categories.html` — see §10. `flutter test` (585 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`** (real `adb` device, `emulator-5554`): sub-nav (list-name eyebrow, title, Done pill), info banner, add-category card (icon preview, text field, quick-suggestion chip, Add button + "X added" snackbar), aisle-sequence header + count pill, reorderable cards (icon badge cycling, item-count dot/muted styling), swipe-to-delete ("X moved to Uncategorized" snackbar), locked Uncategorized row (`FmRowLockedBadge`), double-tap-to-rename (light-themed `FmEditCategorySheet`, opens/dismisses correctly), and Done-pop-back (data intact) all confirmed working. Drag-reorder and the Reset button's precise timing were not separately hand-verified over raw `adb input` (unreliable for a long-press gesture) but are covered by dedicated, passing widget tests that exercise the identical gesture-arena code. |
@@ -567,6 +567,10 @@ see §8 for the full ground-truth diff and what changed.
 **My Lists - All Lists Directory is built, tested, and live-verified (round 13, 2026-09-15/16)** —
 see §14 for the full ground-truth diff, the two user-decided deviations, and the live verification
 trace.
+
+**Edit List Sheet - Sprout Market is built, tested, and live-verified (round 14, 2026-09-16)** —
+see §16 for the full ground-truth diff, the double-tap-destination handoff from the now-deleted
+`ListActionsSheet`, and a real save/reload race bug caught and fixed live.
 
 Per §0's process contract: for every other not-yet-started row, ask the user which to pick up,
 update it to ⏳ before starting, and set up MCP access for it (re-verify connection per §1,
@@ -1138,9 +1142,10 @@ recipe-browsing banner, none of which trace to anything in this app's real data 
   Personal/Shared subset has no well-defined meaning against the single underlying
   `displayOrder` without inventing a whole per-filter ordering concept; own decision, not traced
   to Stitch (which shows no drag affordance at all).
-- The double-tap "List Actions" sheet stays the existing, richer `ListActionsSheet` (Alexa
-  connect state, inline invite generation) — untouched, still dark/pre-Stitch, deliberately out
-  of scope (same boundary §6 already drew around this exact sheet).
+- The double-tap "List Actions" sheet was flagged in round 13 as staying the existing, richer
+  `ListActionsSheet`, out of scope for this round — that boundary lasted exactly one round:
+  round 14 (STITCH-HANDOVER.md §15/§16) rebuilt that exact destination as `FmEditListSheet`
+  against Stitch's own "Edit List Sheet" screen, retiring `ListActionsSheet` entirely.
 
 ### What changed (files)
 
@@ -1177,6 +1182,153 @@ states). Double-tap-to-open-actions-sheet was not independently re-driven live t
 double-tap timing is unreliable, same recurring caveat earlier rounds hit) but is covered by 5
 passing widget test files exercising that exact gesture against real service state. §13/§14's
 status-board row is flipped to ✅ on the strength of this combined live+automated verification.
+
+## 16. Edit List Sheet vs `edit-list-sheet.html` — built + live-verified 2026-09-16, round 14
+
+### Ground truth
+
+`.gstack/browse-reports/stitch-check/html/edit-list-sheet.html`/`-wrapped.txt`
+(`projects/5506409629029201803/screens/5205327a343943c2a9318c91f4d41268`, "Edit List Details -
+Sprout Market"). This screen's own raw Tailwind palette (`sprout-*`/`mint-*`) is again distinct
+from the shared M3 system (§1's caveat), and its blurred background (a "My Lists" mock behind the
+sheet) uses yet another palette variant — irrelevant, only the foreground
+`data-purpose="edit-list-bottom-sheet"` sheet itself was built against. Real markup, structure
+trimmed:
+
+```html
+<div data-purpose="edit-list-bottom-sheet" class="... rounded-t-[32px] ...">
+  <!-- drag handle -->
+  <!-- header: live icon-preview badge + "Edit List Details" + list-name subtitle + close X -->
+  <div class="... space-y-5">
+    <!-- 1. List Name field (input + inline clear "x") -->
+    <!-- 2. Icon & Color Customizer: 7 horizontal icon buttons, 6 color-swatch circles -->
+    <!-- 3. Quick List Actions: Duplicate List / Share & Invite, 2-col grid -->
+    <!-- 4. Alexa Integration Card: icon + "Sync with Amazon Alexa" + "Default Voice" badge +
+         "Alexa, add oat milk to {listName}" + toggle switch + "Voice updates synced" +
+         "Settings" link -->
+    <!-- 5. Delete List section: ALWAYS-VISIBLE inline warning card (icon + "Delete '{name}'?" +
+         "This will remove all N items and unshare it from {person}. This action cannot be
+         undone." + Cancel/Delete Forever buttons) -->
+    <!-- Save List Changes button -->
+  </div>
+</div>
+```
+
+### The double-tap destination changes hands (again)
+
+Round 13 (§13/§14, same day) flagged the double-tap "List Actions" sheet as staying the existing
+`ListActionsSheet`, deliberately out of scope. This round is exactly that scope arriving: Stitch's
+"Edit List Sheet" **is** the redesigned double-tap destination, and it's a strict superset of what
+`ListActionsSheet` did (name + new icon/color customization + duplicate + share + Alexa + delete,
+all in one place) — so per the same precedent every prior superseding round established (Customize
+Category Sheet over `FmEditCategorySheet`, Edit Item Drawer over the old bespoke widget, Share List
+Sheet over the old bespoke widget), the old sheet is retired rather than kept alongside a second,
+competing destination. `lib/pages/list_actions_sheet.dart` (`ListActionsSheet`/
+`showListActionsSheet`) and its zero-real-call-site design-system twin
+`lib/design/lists/list_actions_sheet.dart` (`FmListActionsSheet`, a spec-008 port that was never
+actually wired to any page — same "orphaned duplicate" pattern `FmEditCategorySheet` and the old
+`lib/widgets/edit_item_sheet.dart` both were) are both deleted, along with their tests/widgetbook.
+`lib/pages/duplicate_list_sheet.dart` (the mode-picker `ListActionsSheet.duplicate` used) stays —
+still dark/pre-Stitch, out of scope, same boundary `FmCollaboratorsSheet`'s shared shell already
+drew for itself in an earlier round — `ListsHomePageState._handleDuplicate` now calls it directly.
+
+### Real, concrete data-model change (not a display-only restyle)
+
+Same reasoning §11/§12 (Customize Category Sheet) already gave for `Category`: this screen exists
+to let a user choose and persist a per-list icon/color, so `ShoppingList.icon`/`ShoppingList.color`
+(`models/shopping_list.dart`) and `ListRepository.updateAppearance` were added this round — building
+the picker with nowhere to save would leave it permanently half-finished. My Lists' own card badge
+(§13/§14) had already flagged "no per-list icon variety" as a real, known gap; this sheet is what
+closes it. `lib/design/tokens/list_swatches.dart` holds the 6-swatch palette (own dedicated content
+list, not `FmColorScheme` tokens — same reasoning `category_swatches.dart` already gives) and the
+7-icon catalog, both copied verbatim from the real markup (`edit-list-sheet-wrapped.txt` lines
+222-262) — no search/filter needed at this size, unlike the Customize Category Sheet's 30-icon
+grid.
+
+### Decisions flagged rather than silently invented
+
+- **The delete zone is collapsed behind a "Delete List" link by default**, expanding to Stitch's
+  inline warning+confirm UI only on tap — Stitch's own static markup renders it permanently open,
+  which would mean a destructive section is always on screen even when nobody asked for it.
+- **Copy changed**: Stitch's "This action cannot be undone" is false for this app — deleting a
+  list already offers a real ~4s undo toast (`ListsHomePageState._deleteList`) — so the inline
+  warning says so instead of the (inaccurate) irreversibility claim.
+- **The Alexa toggle is a real state-machine mapping, not a fictional on/off**: this app's Alexa
+  connection is per-Google-account with at most one *designated* voice list at a time (spec 012's
+  four-state matrix — `DrawerAlexaState`), not an independent per-list capability Stitch's toggle
+  implies. `FmEditListAlexaState` (this file's own presentation-only mirror of `DrawerAlexaState`,
+  decoupled from `services/`) drives the toggle: **notConnected** → off, any tap starts the real
+  connect flow; **thisList** → on, turning off calls the real `stopUsingThisListForAlexa`;
+  **otherList**/**noListChosen** → off, an owner turning on calls the real
+  `useThisListForAlexa` (re-point, not a fresh link — matches the retired sheet's own
+  "no re-link on re-point" behavior, still covered by
+  `lists_home_page_alexa_source_of_truth_test.dart`). Non-owners see the toggle disabled except in
+  the `notConnected` case (any member can start a first connection), matching the retired sheet's
+  owner-gating rule exactly.
+- **Owner-gating**: Share & Invite and the Delete zone are owner-only (hidden/absent for a
+  non-owner) — the name field and icon/color customizer are not gated, matching the retired
+  sheet's own rule that renaming has no owner check.
+
+### What changed (files)
+
+- `lib/models/shopping_list.dart`: added nullable `icon`/`color` fields + `fromJson`/`toJson`.
+- `lib/services/list_repository.dart`: added `updateAppearance(listId, {icon, color})` — separate
+  from `rename` (no validation, no sync-broadcast side effect, purely local/decorative).
+- `lib/design/tokens/list_swatches.dart` (new): `FmListSwatch`, `fmListSwatches` (6),
+  `fmListIconChoices` (7).
+- `lib/design/lists/edit_list_sheet.dart` (new): `FmEditListSheet` + `showFmEditListSheet` —
+  bespoke `rounded-t-[32px]` shell (same "own header/footer shape doesn't fit `FmBottomSheet`"
+  reasoning every other bespoke sheet this spec built already gives), `FmEditListAlexaState`,
+  `FmEditListResult`.
+- `lib/design/lists/edit_list_sheet.widgetbook.dart` (new): three use-cases (not connected;
+  owner + thisList; non-owner + otherList).
+- **Deleted**: `lib/pages/list_actions_sheet.dart`, `lib/design/lists/list_actions_sheet.dart`,
+  `lib/design/lists/list_actions_sheet.widgetbook.dart`, and their tests
+  (`test/design/lists/list_actions_sheet_test.dart`,
+  `test/pages/list_actions_sheet_test.dart`,
+  `test/pages/list_actions_sheet_offline_other_actions_test.dart`).
+- `lib/pages/lists_home_page.dart`: `_openActions` now opens `showFmEditListSheet`; new
+  `_mapAlexaState`, `_handleDuplicate`, `_openShareList` helpers; `_listCard`'s icon badge prefers
+  `list.icon`/the persisted swatch color over the decorative default when set (closing §13/§14's
+  flagged gap).
+- `test/design/lists/edit_list_sheet_test.dart` (new): header/close, name field validity, icon +
+  swatch selection, quick actions (incl. owner-gating), the full Alexa-toggle state matrix
+  (4 states × owner/non-owner), delete-zone collapse/expand/cancel/confirm, Save (21 tests).
+- `test/list_repository_test.dart`: new `updateAppearance` test.
+- `test/pages/lists_home_page_actions_sheet_instant_test.dart`,
+  `..._actions_sheet_offline_caption_test.dart`, `..._alexa_option_test.dart`,
+  `..._alexa_source_of_truth_test.dart`, `..._voice_link_action_menu_offline_test.dart`: rewritten
+  against the new sheet's keys (`fm-edit-list-*`) instead of the retired sheet's literal button
+  text — same interactions/assertions, new surface.
+
+One real bug caught live (not by the test suite — see below): `_openActions` fired `rename` and
+`updateAppearance` as two independent `unawaited` calls, then immediately `await _load()`.
+`_load()`'s `getAllOrdered()` could — and reproducibly did, live on-device — race ahead of the
+still-in-flight disk writes and overwrite the in-memory `_lists` with stale (pre-save) objects,
+silently discarding the just-saved icon/color (name survived only because the test list's name
+didn't happen to change). `JsonStore.update` itself serializes correctly (a `_writeChain`), so the
+two writes never corrupted each other on disk — the bug was purely that `_load()` didn't wait for
+either to finish. Fixed by chaining `rename().then((_) => updateAppearance(...))` into a captured
+`pendingSave` future and awaiting it before `_load()`. The widget-test suite (mocked repositories)
+never exercised real `JsonStore` I/O timing closely enough to catch this — worth remembering next
+time a save-then-reload sequence is built against the real file-backed repositories.
+
+### Live verification — DONE on `FoodManager_API35`
+
+`adb.exe` on `PATH`, `FoodManager_API35` already running. Ran `./deploy/deploy-flutter.ps1`, drove
+the app via `adb shell input tap` + `screencap`. adb's double-tap timing was unusually stubborn
+this round (many single-tap-only opens before one finally landed as a real double-tap — same
+recurring caveat every round's double-tap verification hits) but eventually succeeded: confirmed
+the sheet renders exactly per the ground truth above (icon-preview badge, name field, 7-icon/
+6-swatch picker, Duplicate List/Share & Invite buttons, Alexa card with the toggle correctly off
+for a not-yet-connected personal list, collapsed "Delete List" link, Save button); selecting the
+🍏 icon and the blue swatch updated the live header-badge preview immediately; **Save List
+Changes** closed the sheet and the "Costco" card's badge updated to the picked icon/color on Lists
+Home. Reopening the sheet initially showed the *default* state instead of the just-saved one —
+that's the race bug above, caught by this exact live check, not the test suite; after the fix,
+redeployed and reopening now correctly shows the picked apple/blue every time, including surviving
+a full app relaunch (confirmed real disk persistence, not just in-memory state). §15/§16's
+status-board row is flipped to ✅ on the strength of this verification.
 
 ## 10. Manage Categories vs `manage-categories.html` — built + live-verified 2026-09-15, round 9/10
 

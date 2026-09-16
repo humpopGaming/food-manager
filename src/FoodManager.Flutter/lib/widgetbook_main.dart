@@ -22,9 +22,9 @@ import 'design/lists/collaborators_sheet.widgetbook.dart'
 import 'design/lists/customize_category_sheet.widgetbook.dart'
     as customize_category_sheet;
 import 'design/lists/edit_item_sheet.widgetbook.dart' as edit_item_sheet;
+import 'design/lists/edit_list_sheet.widgetbook.dart' as edit_list_sheet;
 import 'design/lists/join_shared_list_sheet.widgetbook.dart'
     as join_shared_list_sheet;
-import 'design/lists/list_actions_sheet.widgetbook.dart' as list_actions_sheet;
 import 'design/lists/lists_home_empty_state.widgetbook.dart'
     as lists_home_empty_state;
 import 'design/lists/share_list_sheet.widgetbook.dart' as share_list_sheet;
@@ -76,7 +76,7 @@ class FoodManagerWidgetbookApp extends StatelessWidget {
             customize_category_sheet.useCases,
             edit_item_sheet.useCases,
             join_shared_list_sheet.useCases,
-            list_actions_sheet.useCases,
+            edit_list_sheet.useCases,
             lists_home_empty_state.useCases,
             share_list_sheet.useCases,
             shopping_empty_state.useCases,

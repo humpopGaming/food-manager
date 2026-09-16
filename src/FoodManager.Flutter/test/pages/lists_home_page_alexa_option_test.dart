@@ -40,8 +40,8 @@ Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
 void main() {
   setUp(createTempDocumentsDir);
 
-  // spec 012 (FR-024, T043): a not-connected list's menu shows a "Connect to Alexa" entry.
-  testWidgets('double-tapping a not-connected list shows "Connect to Alexa"', (tester) async {
+  // spec 012 (FR-024, T043): a not-connected list's Edit List sheet shows the Alexa toggle off.
+  testWidgets('double-tapping a not-connected list shows the Alexa toggle off', (tester) async {
     final services = AppServices(
       googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
       householdRepositoryOverride: _NotLinkedHousehold(),
@@ -51,10 +51,11 @@ void main() {
     await _doubleTap(tester, find.text('My List'));
     await settleRealIO(tester);
 
-    expect(find.text('Connect to Alexa'), findsOneWidget);
+    final Switch toggle = tester.widget(find.byKey(const Key('fm-edit-list-alexa-toggle')));
+    expect(toggle.value, isFalse);
   });
 
-  testWidgets('tapping "Connect to Alexa" opens the connect flow', (tester) async {
+  testWidgets('tapping the Alexa toggle while not connected opens the connect flow', (tester) async {
     final services = AppServices(
       googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
       householdRepositoryOverride: _NotLinkedHousehold(),
@@ -63,7 +64,7 @@ void main() {
 
     await _doubleTap(tester, find.text('My List'));
     await settleRealIO(tester);
-    await tester.tap(find.text('Connect to Alexa'));
+    await tester.tap(find.byKey(const Key('fm-edit-list-alexa-toggle')));
     await settleRealIO(tester);
 
     expect(find.text('Connect Food Manager to Alexa'), findsOneWidget);

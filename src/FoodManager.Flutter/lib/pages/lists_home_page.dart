@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../design/design.dart';
 import '../models/shopping_list.dart';
@@ -10,11 +11,12 @@ import '../services/alexa_connection_service.dart'
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
+import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart' show DuplicateListMode;
 import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import 'alexa_connect_launcher.dart';
-import 'list_actions_sheet.dart';
+import 'duplicate_list_sheet.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
 
@@ -69,10 +71,12 @@ enum _ListsFilter { all, personal, shared }
 ///   already-shipped functionality this redesign isn't dropping just
 ///   because the mock is silent about it (same precedent Manage Categories'
 ///   reorder capability already established).
-/// - The double-tap "List Actions" sheet stays the existing, richer
-///   `ListActionsSheet` (Alexa connect state, inline invite generation) —
-///   untouched, still dark/pre-Stitch, and deliberately out of scope here
-///   (same boundary §6 already drew around this exact sheet).
+/// - The double-tap destination (was the dark `ListActionsSheet`, spec
+///   014 round 14) is now `FmEditListSheet` (STITCH-HANDOVER.md §15/§16),
+///   built against the "Edit List Sheet" Stitch screen — a strict superset
+///   of the old sheet (name + new icon/color customization + duplicate +
+///   share + Alexa + delete, all in one place), so the old one was retired
+///   rather than kept alongside a second, competing destination.
 class ListsHomePage extends StatefulWidget {
   const ListsHomePage({required this.services, this.onOpenList, super.key});
 
@@ -207,6 +211,9 @@ class ListsHomePageState extends State<ListsHomePage> {
     });
   }
 
+  /// STITCH-HANDOVER.md §15/§16: `FmEditListSheet` supersedes the old dark
+  /// `ListActionsSheet` (now deleted) — a strict superset (name + icon/color
+  /// customization + duplicate + share + Alexa + delete, all in one place).
   Future<void> _openActions(ShoppingList list) async {
     // Everything the sheet needs is already in memory — the double tap opens it with zero
     // awaits so it feels instant. `_deviceId` is populated by `_load()` before any row is
@@ -220,26 +227,87 @@ class ListsHomePageState extends State<ListsHomePage> {
     final VoiceLinkStatus? status = alexa.status.value;
     final DrawerAlexaState alexaState = drawerAlexaState(status, list.householdId);
 
-    await showListActionsSheet(
+    // Chained (not `unawaited`) and captured here so `_load()` below can
+    // await it — otherwise `_load()`'s `getAllOrdered()` can race ahead of
+    // the still-in-flight disk write and immediately overwrite the local
+    // `_lists` with stale (pre-save) data, silently discarding the icon/
+    // color/name just committed.
+    Future<void>? pendingSave;
+    await showFmEditListSheet(
       context,
       currentName: list.name,
+      currentIcon: list.icon,
+      currentColor: list.color,
       isOwner: isOwner,
-      rename: (String name) => widget.services.listRepository.rename(list.id, name),
-      generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
-      viewerDeviceId: _deviceId,
-      loadCollaborators: () => _loadCollaboratorsPreview(list),
-      delete: () => _deleteList(list),
-      duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
-      alexaState: alexaState,
+      onSave: (FmEditListResult result) {
+        setState(() {
+          list.name = result.name;
+          list.icon = result.icon;
+          list.color = result.color;
+        });
+        pendingSave = widget.services.listRepository.rename(list.id, result.name).then(
+              (_) => widget.services.listRepository
+                  .updateAppearance(list.id, icon: result.icon, color: result.color),
+            );
+      },
+      onDuplicate: () => unawaited(_handleDuplicate(list)),
+      onDelete: () => unawaited(_deleteList(list)),
+      onShare: isOwner ? () => unawaited(_openShareList(list)) : null,
+      alexaState: _mapAlexaState(alexaState),
       alexaEmail: status?.email,
       otherListName: status?.designatedListName,
       offline: widget.services.connectivityService.isOffline.value,
-      connectToAlexa: () => _connectToAlexa(list),
-      useThisListForAlexa: () => _designateVoiceList(list),
-      stopUsingThisListForAlexa: () => _stopUsingVoiceList(list),
+      onConnectToAlexa: () => unawaited(_connectToAlexa(list)),
+      onUseThisListForAlexa: () => unawaited(_designateVoiceList(list)),
+      onStopUsingThisListForAlexa: () => unawaited(_stopUsingVoiceList(list)),
     );
+    if (pendingSave != null) {
+      await pendingSave;
+    }
     await _load();
   }
+
+  FmEditListAlexaState _mapAlexaState(DrawerAlexaState state) {
+    switch (state) {
+      case DrawerAlexaState.notConnected:
+        return FmEditListAlexaState.notConnected;
+      case DrawerAlexaState.thisList:
+        return FmEditListAlexaState.thisList;
+      case DrawerAlexaState.otherList:
+        return FmEditListAlexaState.otherList;
+      case DrawerAlexaState.noListChosen:
+        return FmEditListAlexaState.noListChosen;
+    }
+  }
+
+  Future<void> _handleDuplicate(ShoppingList list) async {
+    final DuplicateListMode? mode = await showDuplicateListSheet(context);
+    if (mode == null) {
+      return;
+    }
+    await widget.services.listRepository.duplicate(list.id, mode);
+    if (!mounted) {
+      return;
+    }
+    await _load();
+  }
+
+  Future<void> _openShareList(ShoppingList list) => showFmShareListSheet(
+        context,
+        listName: list.name,
+        viewerDeviceId: _deviceId,
+        generateInvite: (String recipientName) async {
+          final InviteResult result =
+              await widget.services.inviteService.generateInvite(list.id, recipientName);
+          return FmShareInviteResult(code: result.inviteCode, expiresAt: result.expiresAt);
+        },
+        loadCollaborators: () => _loadCollaboratorsPreview(list),
+        onShareText: (String code) => unawaited(SharePlus.instance
+            .share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
+        onShareWhatsApp: (String code) => unawaited(SharePlus.instance
+            .share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
+        onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
+      );
 
   Future<void> _connectToAlexa(ShoppingList list) => launchAlexaConnectFlow(
         context,
@@ -835,6 +903,9 @@ class ListsHomePageState extends State<ListsHomePage> {
     final int done = list.items.where((item) => item.isPurchased).length;
     final double pct = total == 0 ? 0 : done / total;
     final bool complete = total > 0 && done == total;
+    // STITCH-HANDOVER.md §13/§14 flagged "no per-list icon variety" — §15/§16's
+    // Edit List Sheet is what actually lets a user persist one, so prefer it here.
+    final FmListSwatch? swatch = fmListSwatchById(list.color);
 
     final Widget card = Container(
       padding: const EdgeInsets.all(14),
@@ -853,8 +924,13 @@ class ListsHomePageState extends State<ListsHomePage> {
                 width: 44,
                 height: 44,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
-                child: Icon(Icons.shopping_bag_outlined, size: 22, color: colors.onPrimaryFixed),
+                decoration: BoxDecoration(
+                  color: swatch != null ? swatch.color.withValues(alpha: 0.16) : colors.primaryFixed,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: list.icon != null
+                    ? Text(list.icon!, style: const TextStyle(fontSize: 20))
+                    : Icon(Icons.shopping_bag_outlined, size: 22, color: swatch?.color ?? colors.onPrimaryFixed),
               ),
               const SizedBox(width: 10),
               Expanded(
