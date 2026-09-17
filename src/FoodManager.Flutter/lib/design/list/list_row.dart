@@ -433,14 +433,22 @@ class _Checkbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // STITCH-HANDOVER.md §2.4: a filled `rounded-lg` (8px) square, not a
+    // STITCH-HANDOVER.md §2.4: a filled `rounded-lg` square, not a
     // bordered/transparent box — idle = a plain gray fill
     // (`surfaceContainer`), checked = a mint `secondaryContainer` fill with
-    // an `onSecondaryContainer` glyph (not the brand `green`).
+    // an `onSecondaryContainer` glyph (not the brand `green`). Stitch's real
+    // markup is `w-6 h-6 rounded-lg` — a fixed 24px box with an 8px corner
+    // radius (a 1:3 radius-to-size ratio). This used to hardcode 8px
+    // regardless of `boxSize`, so at the app's default "medium" density
+    // (21px box, per `FmSpacing.itemRow`) an 8px corner reads as nearly a
+    // full circle, not Stitch's rounded square — confirmed live on
+    // `FoodManager_API35` 2026-09-17, screenshot showed a plain circle.
+    // Scaling the radius with `boxSize` keeps Stitch's proportions at every
+    // density, not just the one round 3 happened to eyeball.
     final Widget visual = DecoratedBox(
       decoration: BoxDecoration(
         color: checked ? context.fmColors.secondaryContainer : context.fmColors.surfaceContainer,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(boxSize / 3),
       ),
       child: SizedBox(
         width: boxSize,

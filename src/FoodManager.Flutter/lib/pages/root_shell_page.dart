@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../design/theme.dart';
+import '../design/tokens/colors.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
-import '../theme.dart';
 import 'fridge_page.dart';
 import 'lists_home_page.dart';
 import 'recipes_page.dart';
@@ -94,28 +95,64 @@ class _RootShellPageState extends State<RootShellPage> {
           _returnToListsHome();
         }
       },
-      child: Scaffold(
-        body: IndexedStack(index: _selectedIndex, children: tabs),
-        bottomNavigationBar: NavigationBar(
-          backgroundColor: AppColors.surfaceCard,
-          // STITCH-HANDOVER.md §2.6: a pill behind the icon only, not a
-          // filled pill behind icon+label together (Flutter's `NavigationBar`
-          // already only ever indicates the icon slot — just retint it).
-          indicatorColor: const Color(0x9992F7C3),
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (int index) {
-            if (index == 0 && _selectedIndex == 0 && _selectedList != null) {
-              _returnToListsHome();
-              return;
-            }
-            setState(() => _selectedIndex = index);
+      // The bottom nav bar (and everything else this shell itself draws, as
+      // opposed to each tab's own content) must render in the app's light
+      // Stitch theme, not the ambient dark `buildAppTheme()` MaterialApp.theme
+      // (still used by not-yet-redesigned screens like Fridge/Recipes
+      // placeholders and the Alexa flow). Every individual "done" tab page
+      // already wraps itself in `FmAppTheme.light()` (T-SL-12), but this
+      // shell's own `Scaffold`/`NavigationBar` was never wrapped — regression
+      // found 2026-09-17: the bar rendered with a dark `AppColors.surfaceCard`
+      // fill and the ambient dark `ColorScheme`'s white icon/label colors on
+      // every single screen, visible everywhere, not just RootShellPage's own
+      // content. See STITCH-HANDOVER.md §2.6/§19 for the fix.
+      child: Theme(
+        data: FmAppTheme.light(),
+        child: Builder(
+          builder: (BuildContext context) {
+            final FmColorScheme colors = context.fmColors;
+            return Scaffold(
+              body: IndexedStack(index: _selectedIndex, children: tabs),
+              bottomNavigationBar: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  labelTextStyle: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+                    final bool selected = states.contains(WidgetState.selected);
+                    return TextStyle(
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? colors.primary : colors.onSurfaceVariant,
+                    );
+                  }),
+                  iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+                    final bool selected = states.contains(WidgetState.selected);
+                    return IconThemeData(color: selected ? colors.primary : colors.onSurfaceVariant);
+                  }),
+                ),
+                child: NavigationBar(
+                  backgroundColor: colors.surfaceContainerLowest.withValues(alpha: 0.95),
+                  surfaceTintColor: Colors.transparent,
+                  // STITCH-HANDOVER.md §2.6/my-lists.html's real nav markup:
+                  // a pill behind the icon only, `tertiaryFixed` (pale sage),
+                  // not the darker `secondaryContainer` guess round 3 shipped.
+                  indicatorColor: colors.tertiaryFixed,
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: (int index) {
+                    if (index == 0 && _selectedIndex == 0 && _selectedList != null) {
+                      _returnToListsHome();
+                      return;
+                    }
+                    setState(() => _selectedIndex = index);
+                  },
+                  destinations: const <NavigationDestination>[
+                    NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
+                    NavigationDestination(icon: Icon(Icons.kitchen_outlined), label: 'Pantry & Fridge'),
+                    NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
+                    NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+                  ],
+                ),
+              ),
+            );
           },
-          destinations: const <NavigationDestination>[
-            NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
-            NavigationDestination(icon: Icon(Icons.kitchen_outlined), label: 'Pantry & Fridge'),
-            NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
-            NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
-          ],
         ),
       ),
     );
