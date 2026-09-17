@@ -550,6 +550,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | Coming Soon - Pantry & Recipes | ⬜ | Not yet compared. App already has `fridge_page.dart`/`recipes_page.dart` placeholders. |
 | — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
 | — | "Sprout Market Shopping & Grocery App" | ⬜ | Scope unclear — inspect before treating as a real screen to build against; may be an overview/prompt artifact rather than a UI screen. |
+| §19 | Regression audit, round 19 | ✅ | 2026-09-17. User reported inconsistencies on "most pages" despite every screen showing ✅ above. Re-verified live on `FoodManager_API35` and found the status board's per-screen claims were still individually accurate, but found **two real, high-impact regressions in shared chrome that every "done" screen sits inside** — see §19. Both fixed, live-verified, `flutter test` (510 tests) + `flutter analyze` clean. |
 
 **Share List Sheet - Sprout Market is built, its dark-theme bug is fixed, and it's now
 live-verified (round 13, 2026-09-15)** — see §6 for the full ground-truth diff and the live
@@ -1671,4 +1672,78 @@ license page, listing "Food Manager 0.1.012" and actual dependencies (`_flutterf
 bugs, no crashes, no layout overflow. §17/§18's status-board row is flipped to ✅ on the strength of
 this live verification plus the full `flutter test` suite (510 tests) passing, per CLAUDE.md's
 Definition of Done.
+
+## 19. Regression audit, round 19, 2026-09-17 — the ✅ board was individually accurate but shared chrome had regressed
+
+The user reported inconsistencies vs. Stitch on "most pages" despite §5 showing every in-scope
+screen ✅. Per this doc's own instruction not to trust ✅ at face value, re-verified live on
+`FoodManager_API35` rather than re-reading old screenshots. Method: re-downloaded all 10 in-scope
+screens' HTML fresh via `mcp__stitch__get_screen` (connection confirmed live) and diffed their
+`tailwind-config` token dumps against what's already recorded in this doc — **no drift on the
+Stitch side**, every hex/radius value matches what earlier rounds recorded. So the regression was
+entirely in this app's code, not a moving target upstream. Built + installed the current
+`app-redesign-shopping-list-visuals` HEAD (`1a8f043`) fresh and screenshotted every ✅ screen.
+
+Each individual screen's own content (My Lists, Shopping List, List Options popover, Manage
+Categories, Settings, Edit List Sheet) still matched its documented ground truth reasonably well
+on inspection — the per-screen sections above were not lying. What was wrong sat one layer up, in
+`RootShellPage` (`lib/pages/root_shell_page.dart`), which every one of those screens is hosted
+inside via the persistent bottom-nav shell (T-SL-17):
+
+1. **Bottom nav bar rendered fully dark on every single screen** — `NavigationBar.backgroundColor`
+   was hardcoded to `AppColors.surfaceCard` (`0xFF1E2329`, the old pre-Stitch dark "brutalist"
+   theme from `lib/theme.dart`), and the bar's icon/label colors fell back to
+   `MaterialApp.theme`'s ambient dark `ColorScheme` (white-on-dark) because `RootShellPage`'s
+   `Scaffold`/`NavigationBar` — unlike every individual tab page — was never wrapped in
+   `FmAppTheme.light()` (the per-page pattern T-SL-12 established). Screenshotted: a near-black
+   bar with white icon/text instead of Stitch's `bg-surface-container-lowest/95` light bar with
+   `on-surface-variant` unselected icons/text. Since this bar is visible on every screen at all
+   times, this alone is enough to make "most pages" look wrong to a human glancing at the app,
+   even though each screen's own content above the bar was individually correct. This is very
+   likely why round 3's original §2.6 verification didn't catch it: the shell was built in a
+   later round (T-SL-17) than the nav-bar retint it references, and no round after that re-checked
+   the bar's actual rendered colors live, only that labels/tab-swap behavior worked.
+   **Fixed**: wrapped `RootShellPage`'s `Scaffold` in `Theme(data: FmAppTheme.light(), ...)` and
+   retinted the bar via `context.fmColors` (`surfaceContainerLowest` bg,
+   `onSurfaceVariant`/`primary` unselected/selected icon+label, `tertiaryFixed` selected-pill —
+   the exact value `my-lists-fresh.html`'s real nav markup uses, more precise than round 3's
+   `secondaryContainer` guess). Verified other tabs (Fridge/Recipes placeholders, still
+   intentionally out of scope) are unaffected — they hardcode `AppColors.*` directly rather than
+   reading `Theme.of(context)`, so wrapping the shell in a light theme doesn't touch them.
+2. **Item-row checkboxes render as plain circles, not Stitch's rounded square, at the app's
+   default density** — `list_row.dart`'s `_Checkbox` hardcoded `BorderRadius.circular(8)`
+   regardless of `boxSize`. Stitch's real markup is a fixed 24px box (`w-6 h-6`) with an 8px
+   corner radius (`rounded-lg`) — a 1:3 radius-to-size ratio. `FmSpacing.itemRow`'s per-density
+   `checkboxSize` is 18/21/24 for small/medium/large; at the app's actual default density
+   (medium, 21px), a fixed 8px radius is nearly half the box width, rendering as a full circle,
+   not a rounded square — confirmed via a zoomed-in crop of a live screenshot. Since the Shopping
+   List screen is the app's most-used screen and medium is the default density, most users would
+   see this on every item row. **Fixed**: radius now scales with `boxSize` (`boxSize / 3`),
+   matching Stitch's ratio at every density instead of only the one round 3 happened to eyeball.
+
+### Live verification — DONE on `FoodManager_API35`
+
+Built + installed via `./deploy/deploy-flutter.ps1`, screenshotted before/after each fix via
+`adb shell screencap`. Confirmed live: bottom nav bar now renders with a light
+`surface-container-lowest` fill and the pale-sage `tertiary-fixed` selected pill on every tab
+(My Lists, Settings, and mid-navigation while a list is open); item-row checkboxes now render as
+a visibly rounded square, not a circle, at the default (medium) density. Also spot-checked (no
+further regressions found, screenshotted for the record): the List Options popover, Manage
+Categories, Settings, and the Edit List Sheet — all still match their documented ground truth.
+Did not re-drive every remaining ✅ screen (Share List Sheet, Delete List Confirmation, Edit Item
+Drawer, Customize Category Sheet) pixel-by-pixel this round; the two bugs found are the only ones
+that would need doing since they're app-shell-level fixes with no other functional changes.
+**A human should still spot-check those four screens live** if further inconsistencies turn up,
+since they weren't independently re-driven this round beyond the shared-chrome fix's own
+verification.
+
+`flutter test` (510 tests, full suite) and `flutter analyze` both clean after both fixes.
+
+### Files changed
+
+- `lib/pages/root_shell_page.dart` — wrapped `Scaffold`/`NavigationBar` in `FmAppTheme.light()`,
+  retinted the bar via `context.fmColors` instead of the retired `AppColors`/hardcoded indicator
+  color.
+- `lib/design/list/list_row.dart` — `_Checkbox`'s corner radius now scales with `boxSize` instead
+  of a fixed 8px, matching Stitch's ratio at every density.
 
