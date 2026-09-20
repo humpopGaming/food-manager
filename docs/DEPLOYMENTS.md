@@ -6,9 +6,9 @@ _Regenerated on every run of [`deployment-status.yml`](../.github/workflows/depl
 
 | Component | dev | prod | baseline | |
 |---|---|---|---|---|
-| API · Api | v6  ·  2026-09-08 | v3  ·  2026-09-08 | — | ⚠️ prod v3 vs dev v6 |
-| API · AlexaLambda | 2026-09-08T21:02:36 | 2026-09-08T21:26:22 | — | ✅  |
-| API · SmokeTest | 2026-09-08T21:02:39 | 2026-09-08T21:26:24 | — | ✅  |
+| API · Api | v7  ·  2026-09-20 | v3  ·  2026-09-08 | — | ⚠️ prod v3 vs dev v7 |
+| API · AlexaLambda | 2026-09-20T08:14:33 | 2026-09-08T21:26:22 | — | ✅  |
+| API · SmokeTest | 2026-09-20T08:14:48 | 2026-09-08T21:26:24 | — | ✅  |
 | Alexa skill | SUCCEEDED | SUCCEEDED | — | ✅  |
 | Android app | 0.1.012 (completed)  ·  internal | (no release)  ·  production | 0.1.012+7 | ✅  |
 
