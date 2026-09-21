@@ -122,7 +122,7 @@ void main() {
     await tester.pump();
 
     // Still Produce's only active item, unaffected.
-    expect(find.text('PRODUCE'), findsOneWidget);
+    expect(find.text('Produce'), findsOneWidget);
     expect(find.text('Apples'), findsOneWidget);
   });
 
@@ -255,9 +255,9 @@ void main() {
     });
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    expect(find.text('PRODUCE'), findsOneWidget);
-    expect(find.text('DAIRY'), findsOneWidget);
-    final double dairyHeaderTopBeforeDrag = tester.getTopLeft(find.text('DAIRY')).dy;
+    expect(find.text('Produce'), findsOneWidget);
+    expect(find.text('Dairy'), findsOneWidget);
+    final double dairyHeaderTopBeforeDrag = tester.getTopLeft(find.text('Dairy')).dy;
 
     final TestGesture gesture = await tester.startGesture(tester.getCenter(find.text('Apples')));
     await tester.pump(kLongPressTimeout + kPressTimeout);
@@ -274,7 +274,7 @@ void main() {
     // actual on-screen position it paints animates over that duration.
     await tester.pump(FmMotion.displace);
 
-    final double dairyHeaderTopMidDrag = tester.getTopLeft(find.text('DAIRY')).dy;
+    final double dairyHeaderTopMidDrag = tester.getTopLeft(find.text('Dairy')).dy;
     expect(
       dairyHeaderTopMidDrag,
       lessThan(dairyHeaderTopBeforeDrag),
@@ -288,7 +288,7 @@ void main() {
 
     // After the drop, the header settles back to a real in-flow position
     // (not stuck at the mid-drag displaced offset).
-    expect(find.text('DAIRY'), findsOneWidget);
+    expect(find.text('Dairy'), findsOneWidget);
   });
 
   // T029 (this test reads persisted repository/correction state after the
@@ -319,9 +319,9 @@ void main() {
     });
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    expect(find.text('PRODUCE'), findsOneWidget);
-    expect(find.text('DAIRY'), findsOneWidget);
-    expect(_top(tester, 'PRODUCE'), lessThan(_top(tester, 'DAIRY')));
+    expect(find.text('Produce'), findsOneWidget);
+    expect(find.text('Dairy'), findsOneWidget);
+    expect(_top(tester, 'Produce'), lessThan(_top(tester, 'Dairy')));
 
     final TestGesture gesture = await tester.startGesture(tester.getCenter(find.text('Apples')));
     await tester.pump(kLongPressTimeout + kPressTimeout);

@@ -142,6 +142,20 @@ class ListRepository {
     });
   }
 
+  /// Persists the Edit List Sheet's icon/color customization
+  /// (STITCH-HANDOVER.md §15) — purely local/decorative, unlike [rename] it
+  /// has no validation and never broadcasts to other household members.
+  Future<void> updateAppearance(String listId, {String? icon, String? color}) {
+    return _store.update((Map<String, dynamic> doc) async {
+      final List<ShoppingList> lists = _listsOf(doc);
+      final ShoppingList target = lists.firstWhere((ShoppingList l) => l.id == listId);
+      if (icon != null) target.icon = icon;
+      if (color != null) target.color = color;
+      target.updatedAt = DateTime.now().toUtc();
+      _writeBack(doc, lists);
+    });
+  }
+
   /// Applies an already-confirmed remote rename directly to the local list —
   /// used by the `ListRenamed` SignalR handler (contracts §5), bypassing
   /// [rename]'s validation since this is a sync of another member's

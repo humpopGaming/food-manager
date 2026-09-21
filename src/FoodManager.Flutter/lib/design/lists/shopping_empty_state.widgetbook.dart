@@ -10,7 +10,7 @@ final WidgetbookComponent useCases = WidgetbookComponent(
   useCases: [
     WidgetbookUseCase(
       name: 'Static — zero items on the list',
-      builder: (context) => const FmShoppingEmptyState(),
+      builder: (context) => FmShoppingEmptyState(onAddStaple: (_) {}),
     ),
   ],
 );

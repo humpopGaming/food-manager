@@ -13,7 +13,9 @@
 /// `ShoppingListPage` and `CategoryManagementPage` in `lib/pages/`.
 library;
 
+export 'tokens/category_swatches.dart';
 export 'tokens/colors.dart';
+export 'tokens/list_swatches.dart';
 export 'tokens/shape.dart';
 export 'tokens/spacing.dart';
 export 'tokens/typography.dart';
@@ -28,21 +30,21 @@ export 'lists/add_category_bar.dart';
 export 'lists/add_item_bar.dart';
 export 'lists/add_list_bar.dart';
 export 'lists/all_done_notice.dart';
+export 'lists/category_filter.dart';
+export 'lists/category_filter_chips.dart';
 export 'lists/checked_items_section.dart';
 export 'lists/collaborators_sheet.dart';
-export 'lists/edit_category_sheet.dart';
+export 'lists/customize_category_sheet.dart';
 export 'lists/edit_item_sheet.dart';
+export 'lists/edit_list_sheet.dart';
 export 'lists/join_shared_list_sheet.dart';
-export 'lists/list_actions_sheet.dart';
+export 'lists/list_options_sheet.dart';
 export 'lists/lists_home_empty_state.dart';
 export 'lists/share_list_sheet.dart';
 export 'lists/shopping_empty_state.dart';
 export 'lists/shopping_progress_bar.dart';
+export 'nav/sub_page_header.dart';
 export 'nav/top_nav_bar.dart';
 export 'overlays/bottom_sheet_shell.dart';
 export 'overlays/confirm_dialog.dart';
-export 'settings/settings_group.dart';
-export 'settings/settings_option_picker_sheet.dart';
-export 'settings/settings_row.dart';
-export 'settings/voice_assistance_sheet.dart';
-export 'settings/voice_assistant_detail.dart';
+export 'overlays/destructive_confirm_dialog.dart';

@@ -23,6 +23,8 @@
 //   contract file's C-1 row.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -35,6 +37,7 @@ class FmRowDrag {
   const FmRowDrag({
     this.lifted = false,
     this.liftDy = 0,
+    this.tiltDegrees = 0,
     this.reorderActive = false,
     this.displacement = 0,
     this.onDragStart,
@@ -49,6 +52,10 @@ class FmRowDrag {
   /// Live vertical offset of the lifted row from its resting position
   /// (includes any auto-scroll compensation). 0 unless [lifted].
   final double liftDy;
+
+  /// Live rotation, in degrees, for the lifted row — see
+  /// `FmDrag.maxTiltDegrees`'s doc comment. 0 unless [lifted].
+  final double tiltDegrees;
 
   /// True while any drag is in flight in this list — selects the
   /// [FmMotion.displace] transition over `Duration.zero`.
@@ -89,6 +96,7 @@ class FmReorderableRowList extends StatefulWidget {
     this.canDrag,
     this.canDropAt,
     this.onDragStarted,
+    this.onDragEnded,
     this.padding,
     super.key,
   });
@@ -114,6 +122,12 @@ class FmReorderableRowList extends StatefulWidget {
   /// Fired once per drag, at lift, with the origin index (e.g.
   /// `HapticFeedback.lightImpact()`).
   final ValueChanged<int>? onDragStarted;
+
+  /// Fired once per drag, at release/settle, with the origin index (e.g.
+  /// a lighter `HapticFeedback.selectionClick()` bookend to
+  /// [onDragStarted] — MOTION-HAPTICS-SOUND-AUDIT.md §1). Fires whether or
+  /// not the drop actually changed the row's position.
+  final ValueChanged<int>? onDragEnded;
 
   final EdgeInsets? padding;
 
@@ -143,6 +157,14 @@ class _DragSession {
 
   double get liftDy =>
       (pointerGlobalY - pressGlobalY) + accumulatedScrollDelta;
+
+  /// Wall-clock time of the last `onDragUpdate`, for computing pointer
+  /// velocity between discrete gesture callbacks. Null until the first
+  /// update after press.
+  DateTime? lastMoveTime;
+
+  /// Live tilt angle in degrees — see `FmDrag.maxTiltDegrees`.
+  double tiltDegrees = 0;
 }
 
 class _FmReorderableRowListState extends State<FmReorderableRowList>
@@ -218,12 +240,60 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
     if (session == null) {
       return;
     }
+    final double previousY = session.pointerGlobalY;
+    final DateTime now = DateTime.now();
+    final DateTime? lastMoveTime = session.lastMoveTime;
     setState(() {
       session.pointerGlobalY = details.globalPosition.dy;
       _resolveTarget(session);
       _updateAutoScroll(session);
+      _updateTilt(session, previousY: previousY, now: now, lastMoveTime: lastMoveTime);
+      session.lastMoveTime = now;
+    });
+    _scheduleTiltSettle();
+  }
+
+  /// Pointer velocity between this update and the last one, mapped to a
+  /// clamped tilt angle (`FmDrag.maxTiltDegrees`/`tiltVelocityForMaxDegrees`
+  /// — see that doc comment for the "card dragged across a table" intent).
+  /// A no-op on the very first update after press (no prior timestamp to
+  /// diff against) or a same-frame duplicate callback (zero elapsed time).
+  void _updateTilt(
+    _DragSession session, {
+    required double previousY,
+    required DateTime now,
+    required DateTime? lastMoveTime,
+  }) {
+    if (lastMoveTime == null) {
+      return;
+    }
+    final int elapsedMicros = now.difference(lastMoveTime).inMicroseconds;
+    if (elapsedMicros <= 0) {
+      return;
+    }
+    final double deltaY = session.pointerGlobalY - previousY;
+    final double velocityPxPerSec = deltaY / (elapsedMicros / Duration.microsecondsPerSecond);
+    final double target =
+        (velocityPxPerSec / FmDrag.tiltVelocityForMaxDegrees) * FmDrag.maxTiltDegrees;
+    session.tiltDegrees = target.clamp(-FmDrag.maxTiltDegrees, FmDrag.maxTiltDegrees);
+  }
+
+  /// Restarted on every `onDragUpdate`; fires only once the pointer has
+  /// sat still for `FmDrag.tiltSettleDelay`, easing the tilt back to flat
+  /// (a drag has no velocity *between* pointer events, only *at* them, so
+  /// nothing else would ever bring the row level again while paused).
+  void _scheduleTiltSettle() {
+    _tiltSettleTimer?.cancel();
+    _tiltSettleTimer = Timer(FmDrag.tiltSettleDelay, () {
+      final _DragSession? session = _session;
+      if (session == null || session.tiltDegrees == 0) {
+        return;
+      }
+      setState(() => session.tiltDegrees = 0);
     });
   }
+
+  Timer? _tiltSettleTimer;
 
   void _resolveTarget(_DragSession session) {
     final double pointerY = session.pointerGlobalY;
@@ -256,7 +326,9 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
     final int origin = session.originIndex;
     final int? target = session.targetIndex;
     _stopAutoScroll();
+    _stopTiltSettleTimer();
     setState(() => _session = null);
+    widget.onDragEnded?.call(origin);
     if (target == null || target == origin) {
       return;
     }
@@ -276,7 +348,13 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
 
   void _cancelDrag() {
     _stopAutoScroll();
+    _stopTiltSettleTimer();
     _session = null;
+  }
+
+  void _stopTiltSettleTimer() {
+    _tiltSettleTimer?.cancel();
+    _tiltSettleTimer = null;
   }
 
   void _updateAutoScroll(_DragSession session) {
@@ -388,6 +466,7 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
       return FmRowDrag(
         lifted: true,
         liftDy: session.liftDy,
+        tiltDegrees: session.tiltDegrees,
         reorderActive: true,
         onDragStart: (LongPressStartDetails d) => _onDragStart(index, d),
         onDragUpdate: _onDragUpdate,
@@ -504,7 +583,7 @@ class _FmReorderableRowListState extends State<FmReorderableRowList>
           child: widget.itemBuilder(
             context,
             session.originIndex,
-            const FmRowDrag(lifted: true, reorderActive: true),
+            FmRowDrag(lifted: true, reorderActive: true, tiltDegrees: session.tiltDegrees),
           ),
         ),
       ),

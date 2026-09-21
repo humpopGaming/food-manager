@@ -32,8 +32,9 @@ param(
 $ErrorActionPreference = "Continue"
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $flutterProject = Join-Path $repoRoot "src\FoodManager.Flutter"
-if (-not $ApiBaseUrl) {
-    $ApiBaseUrl = if ($env:API_BASE_URL) { $env:API_BASE_URL } else { 'https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com' }
+if (-not $ApiBaseUrl) { $ApiBaseUrl = $env:API_BASE_URL }
+if (-not $ApiBaseUrl -and -not $SkipFlutterBuild) {
+    throw "No API base URL. Pass -ApiBaseUrl or set API_BASE_URL explicitly (no prod default — a release build must name its target)."
 }
 
 function Write-Step($text) { Write-Host "`n=== $text ===" -ForegroundColor Cyan }

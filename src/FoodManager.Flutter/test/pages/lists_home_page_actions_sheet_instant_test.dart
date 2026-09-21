@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/pages/lists_home_page.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -49,7 +50,7 @@ Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
 void main() {
   setUp(createTempDocumentsDir);
 
-  testWidgets('double-tap opens the actions sheet without waiting on a stalled Alexa-status refresh',
+  testWidgets('double-tap opens the Edit List sheet without waiting on a stalled Alexa-status refresh',
       (tester) async {
     final AppServices services = AppServices(
       googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
@@ -66,9 +67,10 @@ void main() {
     await settleRealIO(tester);
 
     // The sheet is up despite the still-pending refresh...
-    expect(find.text('Duplicate list'), findsOneWidget);
-    expect(find.text('Share list'), findsOneWidget);
-    expect(find.text('Connect to Alexa'), findsOneWidget);
+    expect(find.byType(FmEditListSheet), findsOneWidget);
+    expect(find.byKey(const Key('fm-edit-list-duplicate')), findsOneWidget);
+    expect(find.byKey(const Key('fm-edit-list-share')), findsOneWidget);
+    expect(find.byKey(const Key('fm-edit-list-alexa-toggle')), findsOneWidget);
     // ...and it never shows the old blocking "couldn't refresh / Retry" affordance.
     expect(find.textContaining("Couldn't refresh"), findsNothing);
     expect(find.widgetWithText(TextButton, 'Retry'), findsNothing);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/tokens/colors.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/pages/settings_page.dart';
 import 'package:food_manager/services/analytics_service.dart';
@@ -9,7 +10,6 @@ import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/settings_service.dart';
-import 'package:food_manager/theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../test_support.dart';
@@ -127,6 +127,7 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
 
     expect(find.text('Connected'), findsOneWidget);
     expect(find.textContaining('alice@example.com'), findsWidgets);
@@ -148,6 +149,8 @@ void main() {
     await pumpWithRealIO(tester, MaterialApp(home: SettingsPage(services: services)));
     await settleRealIO(tester);
 
+    await tester.scrollUntilVisible(find.text('Change'), 300.0, scrollable: find.byType(Scrollable).first);
+    await settleRealIO(tester);
     await tester.tap(find.text('Change'));
     await settleRealIO(tester);
     expect(find.text('Choose a list for Alexa'), findsOneWidget);
@@ -181,6 +184,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
     expect(household.disconnectCalled, isFalse); // confirmation not yet accepted
@@ -188,6 +193,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(household.disconnectCalled, isTrue);
+    // The ListView is sliver-backed: scrolling down to reach "Disconnect Alexa" above unmounted
+    // the (now off-screen) Account card. Scroll back up before asserting on it.
+    await tester.scrollUntilVisible(find.text('Signed in as'), -300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     expect(find.text('Signed in as'), findsOneWidget); // still signed in (FR-029)
   });
 
@@ -202,6 +211,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
@@ -210,6 +221,8 @@ void main() {
     expect(household.disconnectCalled, isTrue);
     expect(find.text('Retry'), findsOneWidget); // SnackBar retry affordance
     // Busy flag released → the row responds again (would hang forever without try/finally).
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
     expect(find.text('Disconnect Alexa?'), findsOneWidget);
@@ -227,33 +240,37 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
     await tester.pump(); // action started but gated — _alexaBusy is now true
 
-    final InkWell row = tester.widget(
-      find.ancestor(of: find.text('Disconnect Alexa'), matching: find.byType(InkWell)),
-    );
-    expect(row.onTap, isNull);
+    final TextButton row = tester.widget(find.widgetWithText(TextButton, 'Disconnect Alexa'));
+    expect(row.onPressed, isNull);
 
     household.gateDisconnect!.complete();
     await tester.pumpAndSettle();
   });
 
-  testWidgets('H: connected-account email + confirm-dialog body use textSecondary (WCAG 1.4.3)', (tester) async {
+  testWidgets('H: connected-account email + confirm-dialog body use a legible design-system token (WCAG 1.4.3)',
+      (tester) async {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(
       services: makeServices(status: _linked(listName: 'My List', listId: 'h1')),
     )));
     await tester.pumpAndSettle();
 
+    const FmColorScheme colors = FmColorScheme.light();
     final Text emailRow = tester.widget(find.text('alice@example.com').first);
-    expect(emailRow.style!.color, AppColors.textSecondary);
+    expect(emailRow.style!.color, colors.onSurface);
 
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
     final Text dialogBody = tester.widget(find.textContaining("Alexa will stop using your list"));
-    expect(dialogBody.style!.color, AppColors.textSecondary);
+    expect(dialogBody.style!.color, colors.onSurfaceVariant);
   });
 
   testWidgets('a bare Sign out while connected is refused and offers "Disconnect Alexa & sign out"', (tester) async {
@@ -327,14 +344,18 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    // Scroll the (now shorter) list back to the top so the ALEXA / ACCOUNT sections rebuild.
-    await tester.scrollUntilVisible(find.text('Connect to Alexa'), -300.0,
+    // Scroll the (now shorter) list back to the top so the ACCOUNT / ALEXA sections rebuild
+    // (this sliver-backed ListView only builds children that intersect the viewport).
+    await tester.scrollUntilVisible(find.text('Sign in with Google'), -300.0,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
 
     expect(find.text('Connected'), findsNothing);
-    expect(find.text('Connect to Alexa'), findsOneWidget);
     expect(find.text('Sign in with Google'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Connect to Alexa'), 300.0,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Connect to Alexa'), findsOneWidget);
   });
 
   testWidgets('F6: a bare Sign out refused with 409 routes to the combined Disconnect Alexa & sign out', (tester) async {
@@ -376,6 +397,11 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
+    // The Privacy card sits below the fold on the default test viewport — scroll it into view
+    // (this sliver-backed ListView only builds children that intersect the viewport).
+    await tester.scrollUntilVisible(find.text('Share anonymous usage data'), 300.0,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     expect(find.text('Share anonymous usage data'), findsOneWidget);
     await tester.ensureVisible(find.byType(Switch));
     await tester.pumpAndSettle();
@@ -400,6 +426,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Share anonymous usage data'), 300.0,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     expect(find.byType(SwitchListTile), findsOneWidget);
     await tester.ensureVisible(find.byType(SwitchListTile));
     await tester.pumpAndSettle();

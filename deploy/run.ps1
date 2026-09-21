@@ -36,4 +36,4 @@ if (-not $alreadyBooted) {
     Write-Host "Emulator already running, skipping startup." -ForegroundColor Green
 }
 
-& "$PSScriptRoot\deploy-flutter.ps1"
+& "$PSScriptRoot\deploy-flutter.ps1" -ApiBaseUrl 'https://10.0.2.2:5001'  # emulator -> local API on this machine

@@ -134,7 +134,10 @@ class FmToast extends StatelessWidget {
       key: const Key('fm-toast'),
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
-        color: isUndo ? colors.green : colors.surfaceCard,
+        // greenFill, not green: this fill carries `textOnAccent` (black)
+        // text on top and needs the lighter of the app's two greens to
+        // clear WCAG AA 4.5:1 — see FmColorScheme.greenFill's doc comment.
+        color: isUndo ? colors.greenFill : colors.surfaceCard,
         border: isUndo ? null : Border.all(color: colors.border),
       ),
       child: Column(

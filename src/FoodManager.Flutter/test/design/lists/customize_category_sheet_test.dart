@@ -1,0 +1,225 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:food_manager/design/design.dart';
+
+Future<void> _open(
+  WidgetTester tester, {
+  String currentName = 'Produce',
+  String? currentIcon,
+  String? currentColor,
+  ValueChanged<FmCustomizeCategoryResult>? onSave,
+  VoidCallback? onDelete,
+}) async {
+  // The sheet's full body (name field, 20-swatch grid, search+chips, 30-icon
+  // grid) doesn't fit the default 800x600 test surface — taps below the
+  // fold fail hit-testing without scrolling first. Matches
+  // `category_management_page_test.dart`'s own precedent for the same
+  // reason (its reorderable cards + fixed chrome).
+  addTearDown(tester.view.reset);
+  tester.view.physicalSize = const Size(1080, 3600);
+  tester.view.devicePixelRatio = 1.0;
+
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: FmAppTheme.light(),
+      home: Scaffold(
+        body: Builder(
+          builder: (BuildContext context) => Center(
+            child: ElevatedButton(
+              onPressed: () => showFmCustomizeCategorySheet(
+                context,
+                currentName: currentName,
+                currentIcon: currentIcon,
+                currentColor: currentColor,
+                onSave: onSave ?? (FmCustomizeCategoryResult r) {},
+                onDelete: onDelete ?? () {},
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('FmCustomizeCategorySheet — header', () {
+    testWidgets('shows the title and a close button that discards changes', (tester) async {
+      FmCustomizeCategoryResult? saved;
+      await _open(tester, onSave: (FmCustomizeCategoryResult r) => saved = r);
+
+      expect(find.text('Customize Category'), findsOneWidget);
+      expect(find.byKey(const Key('fm-customize-category-close')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('fm-customize-category-name-field')), 'Ignored');
+      await tester.tap(find.byKey(const Key('fm-customize-category-close')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('fm-customize-category-sheet')), findsNothing);
+      expect(saved, isNull);
+    });
+  });
+
+  group('FmCustomizeCategorySheet — name field', () {
+    testWidgets('pre-fills the current name; Save disabled when cleared', (tester) async {
+      await _open(tester, currentName: 'Dairy');
+
+      expect(find.text('Dairy'), findsOneWidget);
+      final Finder save = find.byKey(const Key('fm-customize-category-save'));
+      expect(tester.widget<InkWell>(save).onTap, isNotNull);
+
+      await tester.enterText(find.byKey(const Key('fm-customize-category-name-field')), '');
+      await tester.pump();
+
+      expect(tester.widget<InkWell>(save).onTap, isNull);
+    });
+  });
+
+  group('FmCustomizeCategorySheet — color swatches', () {
+    testWidgets('defaults to the first swatch, or the pre-selected one when given', (tester) async {
+      await _open(tester, currentColor: 'sky-blue');
+
+      final Finder selected = find.byKey(const Key('fm-customize-category-swatch-sky-blue'));
+      expect(selected, findsOneWidget);
+      expect(find.descendant(of: selected, matching: find.byIcon(Icons.check)), findsOneWidget);
+    });
+
+    testWidgets('tapping a swatch selects it and is reflected in the saved result', (tester) async {
+      FmCustomizeCategoryResult? saved;
+      await _open(tester, onSave: (FmCustomizeCategoryResult r) => saved = r);
+
+      await tester.tap(find.byKey(const Key('fm-customize-category-swatch-french-lavender')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-customize-category-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.color, 'french-lavender');
+    });
+  });
+
+  group('FmCustomizeCategorySheet — icon picker', () {
+    testWidgets('search filters the icon grid', (tester) async {
+      await _open(tester);
+
+      // Icons beyond the first ~2 rows aren't built until scrolled into
+      // the grid's own internal cache range — 🥩 (row 2) already is, no
+      // scroll needed for this pre-search assertion.
+      expect(find.byKey(const Key('fm-customize-category-icon-🥩')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('fm-customize-category-icon-search')), 'beverages');
+      await tester.pump();
+
+      // Filtering to the small "Beverages" group (4 icons) brings ☕ back
+      // within the grid's initial build range without needing a scroll.
+      expect(find.byKey(const Key('fm-customize-category-icon-☕')), findsOneWidget);
+      expect(find.byKey(const Key('fm-customize-category-icon-🥩')), findsNothing);
+    });
+
+    testWidgets('a category chip filters the icon grid', (tester) async {
+      await _open(tester);
+
+      // "Dairy" is off the initial viewport of the horizontally-scrolling
+      // chip row — scroll it into view before tapping.
+      final Finder dairyChip = find.byKey(const Key('fm-customize-category-chip-Dairy'));
+      await tester.dragUntilVisible(
+        dairyChip,
+        find.byKey(const Key('fm-customize-category-chips-scroll')),
+        const Offset(-80, 0),
+      );
+      await tester.ensureVisible(dairyChip);
+      await tester.pumpAndSettle();
+      await tester.tap(dairyChip);
+      await tester.pump();
+
+      expect(find.byKey(const Key('fm-customize-category-icon-🧀')), findsOneWidget);
+      expect(find.byKey(const Key('fm-customize-category-icon-🍎')), findsNothing);
+
+      final Finder allChip = find.byKey(const Key('fm-customize-category-chip-all'));
+      await tester.dragUntilVisible(
+        allChip,
+        find.byKey(const Key('fm-customize-category-chips-scroll')),
+        const Offset(80, 0),
+      );
+      await tester.ensureVisible(allChip);
+      await tester.pumpAndSettle();
+      await tester.tap(allChip);
+      await tester.pump();
+
+      expect(find.byKey(const Key('fm-customize-category-icon-🍎')), findsOneWidget);
+    });
+
+    testWidgets('tapping an icon selects it and is reflected in the saved result', (tester) async {
+      FmCustomizeCategoryResult? saved;
+      await _open(tester, onSave: (FmCustomizeCategoryResult r) => saved = r);
+
+      // 🍫 sits in the grid's last row — scroll it into view before tapping.
+      final Finder chocolateIcon = find.byKey(const Key('fm-customize-category-icon-🍫'));
+      await tester.dragUntilVisible(
+        chocolateIcon,
+        find.byKey(const Key('fm-customize-category-icon-grid')),
+        const Offset(0, -50),
+      );
+      await tester.ensureVisible(chocolateIcon);
+      await tester.pumpAndSettle();
+      await tester.tap(chocolateIcon);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-customize-category-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.icon, '🍫');
+    });
+  });
+
+  group('FmCustomizeCategorySheet — footer actions', () {
+    testWidgets('Cancel closes without saving', (tester) async {
+      FmCustomizeCategoryResult? saved;
+      await _open(tester, onSave: (FmCustomizeCategoryResult r) => saved = r);
+
+      await tester.enterText(find.byKey(const Key('fm-customize-category-name-field')), 'Renamed');
+      await tester.tap(find.byKey(const Key('fm-customize-category-cancel')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('fm-customize-category-sheet')), findsNothing);
+      expect(saved, isNull);
+    });
+
+    testWidgets('Save Category commits the trimmed name, icon, and color', (tester) async {
+      FmCustomizeCategoryResult? saved;
+      await _open(tester, currentName: 'Produce', onSave: (FmCustomizeCategoryResult r) => saved = r);
+
+      await tester.enterText(find.byKey(const Key('fm-customize-category-name-field')), '  Fresh Produce  ');
+      await tester.tap(find.byKey(const Key('fm-customize-category-icon-🥑')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-customize-category-swatch-fresh-mint')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-customize-category-save')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('fm-customize-category-sheet')), findsNothing);
+      expect(saved?.name, 'Fresh Produce');
+      expect(saved?.icon, '🥑');
+      expect(saved?.color, 'fresh-mint');
+    });
+
+    testWidgets('Delete Category closes the sheet and invokes onDelete, not onSave', (tester) async {
+      FmCustomizeCategoryResult? saved;
+      bool deleted = false;
+      await _open(
+        tester,
+        onSave: (FmCustomizeCategoryResult r) => saved = r,
+        onDelete: () => deleted = true,
+      );
+
+      await tester.tap(find.byKey(const Key('fm-customize-category-delete')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('fm-customize-category-sheet')), findsNothing);
+      expect(deleted, isTrue);
+      expect(saved, isNull);
+    });
+  });
+}

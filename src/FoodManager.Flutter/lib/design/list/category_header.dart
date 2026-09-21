@@ -43,56 +43,129 @@ import '../tokens/typography.dart';
 /// The shopping-list screen's category divider: an uppercase label (plus
 /// an optional active-item [count]) over a 3px green bottom rule, shown
 /// above each category's item group.
+///
+/// App redesign (Stitch, spec 014): Stitch's category headers carry a
+/// leading emoji per category (🥬 Produce, 🧀 Dairy, 🫙 Pantry, ...).
+/// [icon] is an optional leading glyph — callers resolve it (see
+/// `categoryIconFor` in this file) rather than this widget owning any
+/// category-name knowledge. `Category.icon` (STITCH-HANDOVER.md §11/§12,
+/// Customize Category Sheet) now persists a real user choice when set —
+/// callers pass `category.icon ?? categoryIconFor(category.name)`, falling
+/// back to this display-only, name-keyword-derived default only when the
+/// user hasn't customized that category yet.
 class FmCategoryHeader extends StatelessWidget {
-  const FmCategoryHeader({required this.label, this.count, super.key});
+  const FmCategoryHeader({required this.label, this.count, this.icon, super.key});
 
   final String label;
 
   /// Active (unchecked) item count for this category. Omitted when null.
   final int? count;
 
+  /// Leading emoji/glyph, e.g. from [categoryIconFor]. Omitted when null.
+  final String? icon;
+
   @override
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.canvas,
-        border: Border(
-          bottom: BorderSide(
-            color: colors.green,
-            width: FmBorderWidth.active,
-          ),
-        ),
+    // STITCH-HANDOVER.md §2.3: real Stitch markup has no bottom rule at all
+    // (the earlier green underline here was a round-2 invention), the label
+    // is title case (not uppercased), the emoji sits in its own small
+    // rounded-square badge, and the count is a "N items" pill, not a bare
+    // number.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        FmSpacing.categoryHeaderPadX,
+        FmSpacing.categoryHeaderPadTop,
+        FmSpacing.categoryHeaderPadX,
+        FmSpacing.categoryHeaderPadBottom,
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          FmSpacing.categoryHeaderPadX,
-          FmSpacing.categoryHeaderPadTop,
-          FmSpacing.categoryHeaderPadX,
-          FmSpacing.categoryHeaderPadBottom,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(icon!, style: const TextStyle(fontSize: 13)),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    style: FmTypography.categoryHeader.copyWith(color: colors.onSurface),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (count != null) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainer,
+                borderRadius: BorderRadius.circular(FmRadius.pill),
+              ),
               child: Text(
-                label.toUpperCase(),
-                style: FmTypography.categoryHeader.copyWith(color: colors.textHi),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                '$count items',
+                style: FmTypography.categoryHeaderCount
+                    .copyWith(color: colors.onSurfaceVariant),
               ),
             ),
-            if (count != null) ...[
-              const SizedBox(width: 8),
-              Text(
-                '$count',
-                style: FmTypography.categoryHeaderCount
-                    .copyWith(color: colors.yellow),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
+}
+
+/// Name-keyword → emoji fallback for [FmCategoryHeader.icon] and
+/// `FmCategoryFilterChips`, until a real per-category icon exists (see this
+/// file's header comment). Matches on substrings so e.g. "Fresh Produce &
+/// Herbs" and "Produce" both resolve; first match wins; unmatched
+/// categories fall back to a generic cart glyph rather than nothing, so
+/// every header/chip has a consistent leading icon.
+String categoryIconFor(String categoryName) {
+  final String n = categoryName.toLowerCase();
+  const List<(String, String)> rules = [
+    ('produce', '🥬'),
+    ('fruit', '🥬'),
+    ('veg', '🥬'),
+    ('dairy', '🧀'),
+    ('bakery', '🧀'),
+    ('deli', '🧀'),
+    ('pantry', '🫙'),
+    ('essential', '🫙'),
+    ('meat', '🥩'),
+    ('seafood', '🐟'),
+    ('fish', '🐟'),
+    ('frozen', '🧊'),
+    ('beverage', '🥤'),
+    ('drink', '🥤'),
+    ('snack', '🍿'),
+    ('household', '🧽'),
+    ('cleaning', '🧽'),
+    ('baby', '🍼'),
+    ('pet', '🐾'),
+    ('health', '💊'),
+    ('beauty', '💄'),
+  ];
+  for (final (String keyword, String icon) in rules) {
+    if (n.contains(keyword)) {
+      return icon;
+    }
+  }
+  return '🛒';
 }

@@ -60,7 +60,7 @@ data "aws_iam_policy_document" "deploy_permissions" {
       "lambda:GetAlias",
       "lambda:InvokeFunction", # deploy-aws.yml post-deploy smoke check
     ]
-    resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:lambda-foodmgr-*"]
+    resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:lambda-foodmgr-*-${var.env}-*"]
   }
 
   statement {
@@ -211,7 +211,7 @@ data "aws_iam_policy_document" "lambda_runtime_permissions" {
     sid       = "SecretsRead"
     effect    = "Allow"
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:secret-foodmgr-*"]
+    resources = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:secret-foodmgr-*-${var.env}-*"]
   }
 
   statement {

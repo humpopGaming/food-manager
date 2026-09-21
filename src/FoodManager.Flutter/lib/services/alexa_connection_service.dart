@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'analytics_service.dart';
+import 'error_reporting_service.dart' show ErrorReporter;
 import 'google_sign_in_service.dart';
 import 'household_repository.dart';
 import 'session_token_store.dart';
@@ -138,13 +139,16 @@ class AlexaConnectionService {
     required AnalyticsService analytics,
     GoogleSignInService? googleSignInService,
     VoiceLinkStatusStore? voiceLinkStatusStore,
-  })  : _household = householdRepository,
+    ErrorReporter? onError,
+  })  : _onError = onError,
+        _household = householdRepository,
         _store = sessionTokenStore,
         _analytics = analytics,
         _googleSignIn = googleSignInService,
         _voiceStore = voiceLinkStatusStore ?? VoiceLinkStatusStore();
 
   final HouseholdRepository _household;
+  final ErrorReporter? _onError;
   final SessionTokenStore _store;
   final AnalyticsService _analytics;
   final GoogleSignInService? _googleSignIn;
@@ -194,11 +198,15 @@ class AlexaConnectionService {
   /// Refreshes [status]. On a network failure the last-known value is retained and marked
   /// [VoiceLinkStatus.isStale]; it **never** flips to "not connected" (FR-028, spec 009 posture).
   Future<void> refresh() async {
+    String idToken = '';
     try {
-      final String idToken = await _idTokenOrEmpty();
+      idToken = await _idTokenOrEmpty();
       status.value = await _household.fetchVoiceLinkStatus(idToken);
       unawaited(_persistStatus());
-    } catch (_) {
+    } catch (error, stack) {
+      // A 401 with no id token is just "not signed in" — an expected state, not a fault.
+      final bool notSignedIn = idToken.isEmpty && error is HouseholdRequestException && error.statusCode == 401;
+      if (!notSignedIn) _onError?.call(error, stack, 'alexa.refresh_status');
       final VoiceLinkStatus? previous = status.value;
       if (previous != null) {
         status.value = previous.copyWith(isStale: true);
@@ -286,7 +294,8 @@ class AlexaConnectionService {
         originatingListId: _originatingListId,
         originatingListName: _originatingListName,
       );
-    } catch (_) {
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'alexa.link_status');
       await _fail(ConnectFailureReason.network);
       return false;
     }
@@ -380,7 +389,8 @@ class AlexaConnectionService {
     try {
       final account = await _googleSignIn.signIn();
       return account != null;
-    } catch (_) {
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'alexa.google_sign_in');
       return false;
     }
   }

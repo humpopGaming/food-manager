@@ -5,21 +5,31 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'design/theme.dart';
 import 'pages/analytics_disclosure.dart';
-import 'pages/lists_home_page.dart';
+import 'pages/root_shell_page.dart';
 import 'services/app_services.dart';
 import 'services/list_migration.dart';
-import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // One-time, idempotent migration to the multi-list `lists.json` model
-  // (research.md §6) — must run before anything reads it.
-  await ListMigration().run();
   final AppServices services = AppServices();
+  // Registered before any other startup work so a failure there is captured, not lost.
   services.errorReportingService
     ..registerGlobalHandlers()
     ..startAutomaticFlushing();
+  // One-time, idempotent migration to the multi-list `lists.json` model
+  // (research.md §6) — must run before anything reads it. A failure is recorded (persisted to the
+  // outbox before the rethrow) and then still surfaces, as it did before.
+  try {
+    await ListMigration().run();
+  } catch (error, stackTrace) {
+    await services.errorReportingService.captureError(error, stackTrace, screen: 'startup_migration');
+    rethrow;
+  }
+  // Hydrate the dark-mode preference before the first frame so
+  // `MaterialApp.themeMode` never flashes the wrong theme on cold start.
+  await services.settingsService.getThemeMode();
   // Rehydrates Google sign-in state left over from a previous session (e.g.
   // the "Set as Alexa voice list" option on Lists Home depends on it) —
   // otherwise every cold start reads as signed-out until the user re-signs
@@ -47,13 +57,22 @@ Future<FirebaseAnalyticsObserver?> _initFirebase(AppServices services) async {
     if (kDebugMode) {
       debugPrint('Firebase Analytics unavailable (google-services.json missing?): $error');
     }
-    unawaited(services.errorReportingService.captureError(error, stackTrace, screen: 'firebase_init'));
+    // Missing google-services.json is expected in debug/test builds; in a release build it means
+    // analytics is silently off for everyone, which is worth knowing about.
+    if (!kDebugMode) {
+      unawaited(services.errorReportingService.captureError(error, stackTrace, screen: 'firebase_init'));
+    }
     return null;
   }
 }
 
-/// Root widget: dark Material theme + a single `Navigator` stack rooted at
-/// Lists Home (FR-014), replacing the old fixed 3-tab bottom navigation.
+/// Root widget: light/dark `FmAppTheme` (following the device setting, or
+/// the user's Settings override — spec 014 dark-mode follow-up) + a single
+/// `Navigator` stack, rooted at [RootShellPage] (spec 014, T-SL-17) — a
+/// 4-tab bottom-nav shell (List / Fridge / Recipes / Settings) wrapping the
+/// same Lists-Home-first flow (FR-014) this app has always used. See
+/// [RootShellPage]'s own header for how that shell coexists with this
+/// single `Navigator`.
 class FoodManagerApp extends StatefulWidget {
   const FoodManagerApp({required this.services, this.analyticsObserver, super.key});
 
@@ -102,15 +121,32 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   Widget build(BuildContext context) {
     final AppServices services = widget.services;
     final FirebaseAnalyticsObserver? analyticsObserver = widget.analyticsObserver;
-    return MaterialApp(
-      title: 'FoodManager',
-      debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-      navigatorKey: _navigatorKey,
-      navigatorObservers: <NavigatorObserver>[
-        if (analyticsObserver != null) analyticsObserver,
-      ],
-      home: ListsHomePage(services: services),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: services.settingsService.themeModeNotifier,
+      builder: (BuildContext context, ThemeMode themeMode, _) {
+        return MaterialApp(
+          title: 'FoodManager',
+          debugShowCheckedModeBanner: false,
+          // Every Stitch-redesigned screen/sheet/dialog resolves its own
+          // `Theme` against `FmAppTheme.of(Theme.of(context).brightness)`
+          // (dark-mode follow-up, 2026-09-18) rather than reading this
+          // ambient theme directly — see `FmColorSchemeContext`'s fallback
+          // doc comment for why every one of those needs its own local
+          // `Theme` at all. The handful of screens not yet migrated to the
+          // design system (the Alexa connect/troubleshooting flow) hardcode
+          // `AppColors.*` (legacy `theme.dart`) rather than reading the
+          // ambient `Theme`, so switching this from the old `buildAppTheme()`
+          // to `FmAppTheme` doesn't change how they render.
+          theme: FmAppTheme.light(),
+          darkTheme: FmAppTheme.dark(),
+          themeMode: themeMode,
+          navigatorKey: _navigatorKey,
+          navigatorObservers: <NavigatorObserver>[
+            if (analyticsObserver != null) analyticsObserver,
+          ],
+          home: RootShellPage(services: services),
+        );
+      },
     );
   }
 }

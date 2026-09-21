@@ -14,6 +14,8 @@ class ShoppingList {
     this.ownerDeviceId,
     required this.createdAt,
     required this.updatedAt,
+    this.icon,
+    this.color,
   });
 
   factory ShoppingList.fromJson(Map<String, dynamic> json) {
@@ -31,6 +33,8 @@ class ShoppingList {
       ownerDeviceId: json['ownerDeviceId'] as String?,
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
+      icon: json['icon'] as String?,
+      color: json['color'] as String?,
     );
   }
 
@@ -44,6 +48,14 @@ class ShoppingList {
   final DateTime createdAt;
   DateTime updatedAt;
 
+  /// User-chosen emoji (Edit List Sheet, STITCH-HANDOVER.md §15). Null falls
+  /// back to a code-drawn default badge (`Icons.shopping_bag_outlined`).
+  String? icon;
+
+  /// User-chosen accent swatch id (`fmListSwatches`). Null falls back to the
+  /// default decorative badge tint.
+  String? color;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'name': name,
@@ -54,6 +66,8 @@ class ShoppingList {
         'ownerDeviceId': ownerDeviceId,
         'createdAt': createdAt.toUtc().toIso8601String(),
         'updatedAt': updatedAt.toUtc().toIso8601String(),
+        if (icon != null) 'icon': icon,
+        if (color != null) 'color': color,
       };
 
   /// Whether [deviceId] owns this list — true for any unshared list (no

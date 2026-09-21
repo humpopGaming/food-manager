@@ -112,6 +112,20 @@ void main() {
     expect(renamed.updatedAt.isAfter(beforeUpdate), isTrue);
   });
 
+  test('updateAppearance persists icon and color independently of name', () async {
+    final ListRepository repo = ListRepository();
+    final ShoppingList seeded = (await repo.getAllOrdered()).first;
+    final DateTime beforeUpdate = seeded.updatedAt;
+
+    await repo.updateAppearance(seeded.id, icon: '🍏', color: 'sky-blue');
+
+    final ShoppingList updated = await repo.getById(seeded.id);
+    expect(updated.name, seeded.name);
+    expect(updated.icon, '🍏');
+    expect(updated.color, 'sky-blue');
+    expect(updated.updatedAt.isAfter(beforeUpdate), isTrue);
+  });
+
   test('delete permanently removes the list and its items, leaving others untouched', () async {
     final ListRepository repo = ListRepository();
     final ShoppingList first = (await repo.getAllOrdered()).first;

@@ -8,6 +8,15 @@ import 'package:food_manager/services/app_services.dart';
 
 import '../test_support.dart';
 
+// Interaction tests that need real (non-fake-time) async I/O to settle after
+// the initial pump — rename, reorder-persist, reset-layout, and the pushed-
+// route navigation test — live in their own single-test files
+// (category_management_page_{rename,reorder_persist,reset_layout,
+// navigation}_test.dart), per test_support.dart's `settleRealIO` doc comment:
+// such an interaction must not be followed by another test in the same file.
+// This file only covers pure-UI assertions (no repository I/O started after
+// the initial `pumpWithRealIO`).
+
 Future<ShoppingList> _seedList(WidgetTester tester, AppServices services) async {
   final ShoppingList? list = await tester.runAsync(() async {
     final List<ShoppingList> lists = await services.listRepository.getAllOrdered();
@@ -26,9 +35,11 @@ double _top(WidgetTester tester, String text) =>
 void main() {
   setUp(createTempDocumentsDir);
 
-  // Spec 010 US3 (FR-001/FR-002) — see also Phase 5 T043/T044.
-  testWidgets('DOUBLE-TAP TO EDIT is visible below the AppBar and above '
-      'the list', (tester) async {
+  // STITCH-HANDOVER.md §9/§10: this screen's own sub-nav bar (back + list
+  // name eyebrow + "Manage Categories" title + "Done" pill), not a standard
+  // AppBar — see category_management_page.dart's header for why.
+  testWidgets('the sub-nav shows the list name and "Manage Categories", '
+      'and the info banner is visible above the category list', (tester) async {
     final AppServices services = AppServices();
     final ShoppingList list = await _seedList(tester, services);
     await pumpWithRealIO(
@@ -36,30 +47,28 @@ void main() {
       MaterialApp(home: CategoryManagementPage(services: services, list: list)),
     );
 
-    expect(find.text('DOUBLE-TAP TO EDIT'), findsOneWidget);
-    final double appBarBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
-    final double hintTop = tester.getTopLeft(find.text('DOUBLE-TAP TO EDIT')).dy;
-    final double hintBottom = tester.getBottomLeft(find.text('DOUBLE-TAP TO EDIT')).dy;
-    expect(hintTop, greaterThanOrEqualTo(appBarBottom));
-    expect(hintBottom, lessThan(_top(tester, 'PRODUCE')));
+    expect(find.text(list.name.toUpperCase()), findsOneWidget);
+    expect(find.text('Manage Categories'), findsOneWidget);
+    expect(find.text('Organize In-Store Flow'), findsOneWidget);
+    expect(find.text('Produce'), findsOneWidget);
   });
 
   group('locked row', () {
-    // The drag grip's real 48dp hit-testable footprint (fixed post-analyze,
-    // see list_row.dart's `_Checkbox`/`FmRowDragGrip` header notes) makes
-    // each category row taller than before. With the default 800x600 test
-    // surface, the 10-category seed list's later rows (HOUSEHOLD,
-    // UNCATEGORIZED) fall outside `ListView.builder`'s cache extent and
+    // The drag grip's real 48dp hit-testable footprint, plus this round's
+    // taller Stitch-styled cards (icon badge + item-count line), makes each
+    // category row taller than before. With the default 800x600 test
+    // surface, the 10-category seed list's later rows (Household,
+    // Uncategorized) fall outside `ListView.builder`'s cache extent and
     // never get built. Use a tall surface so every seeded row is actually
     // laid out, matching these tests' original assumption.
     Future<void> useTallSurface(WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1080, 3000);
+      tester.view.physicalSize = const Size(1080, 3600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
     }
 
-    testWidgets('the Uncategorised row renders FmRowLockedBadge and no grip',
+    testWidgets('the Uncategorized row renders FmRowLockedBadge and no grip',
         (tester) async {
       await useTallSurface(tester);
       final AppServices services = AppServices();
@@ -69,7 +78,7 @@ void main() {
         MaterialApp(home: CategoryManagementPage(services: services, list: list)),
       );
 
-      expect(find.text('UNCATEGORIZED'), findsOneWidget);
+      expect(find.text('Uncategorized'), findsOneWidget);
       expect(find.byType(FmRowLockedBadge), findsOneWidget);
       expect(find.byType(FmRowDragGrip), findsNWidgets(9)); // every other category
     });
@@ -85,7 +94,7 @@ void main() {
       );
 
       final TestGesture gesture =
-          await tester.startGesture(tester.getCenter(find.text('UNCATEGORIZED')));
+          await tester.startGesture(tester.getCenter(find.text('Uncategorized')));
       await tester.pump(kLongPressTimeout + kPressTimeout);
       await gesture.moveBy(const Offset(0, -300));
       await tester.pump();
@@ -94,12 +103,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500)); // let any residual scroll momentum settle
 
       // Order is unaffected by the attempted drag — Household still
-      // immediately precedes the still-last Uncategorised row.
-      expect(_top(tester, 'UNCATEGORIZED'), greaterThan(_top(tester, 'HOUSEHOLD')));
+      // immediately precedes the still-last Uncategorized row.
+      expect(_top(tester, 'Uncategorized'), greaterThan(_top(tester, 'Household')));
     });
 
     testWidgets(
-        'dragging a category below Uncategorised clamps so Uncategorised '
+        'dragging a category below Uncategorized clamps so Uncategorized '
         'always stays last', (tester) async {
       await useTallSurface(tester);
       final AppServices services = AppServices();
@@ -110,14 +119,14 @@ void main() {
       );
 
       final TestGesture gesture =
-          await tester.startGesture(tester.getCenter(find.text('HOUSEHOLD')));
+          await tester.startGesture(tester.getCenter(find.text('Household')));
       await tester.pump(kLongPressTimeout + kPressTimeout);
-      await gesture.moveBy(const Offset(0, 400)); // try to drag past Uncategorised
+      await gesture.moveBy(const Offset(0, 400)); // try to drag past Uncategorized
       await tester.pump();
       await gesture.up();
       await tester.pump();
 
-      expect(_top(tester, 'UNCATEGORIZED'), greaterThan(_top(tester, 'HOUSEHOLD')));
+      expect(_top(tester, 'Uncategorized'), greaterThan(_top(tester, 'Household')));
     });
   });
 
@@ -132,16 +141,27 @@ void main() {
         MaterialApp(home: CategoryManagementPage(services: services, list: list)),
       );
 
-      await tester.drag(find.text('PRODUCE'), const Offset(-500, 0));
+      await tester.drag(find.text('Produce'), const Offset(-500, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('PRODUCE'), findsNothing);
+      expect(find.text('Produce'), findsNothing);
     });
 
     testWidgets(
         'a long-press-then-vertical-pan does not fire the delete swipe',
         (tester) async {
+      // The default 800x600 surface leaves so little viewport under this
+      // screen's fixed chrome that a long-press's own press point can fall
+      // within the reorder engine's auto-scroll edge threshold, scrolling
+      // Produce (index 0) out of view even on a small, intentionally
+      // -vertical pan — a tall surface removes that confound so this test
+      // actually exercises the swipe/drag gesture arena, not viewport size.
+      tester.view.physicalSize = const Size(1080, 3600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       final AppServices services = AppServices();
       final ShoppingList list = await _seedList(tester, services);
       await pumpWithRealIO(
@@ -150,7 +170,7 @@ void main() {
       );
 
       final TestGesture gesture =
-          await tester.startGesture(tester.getCenter(find.text('PRODUCE')));
+          await tester.startGesture(tester.getCenter(find.text('Produce')));
       await tester.pump(kLongPressTimeout + kPressTimeout);
       await gesture.moveBy(const Offset(0, 60));
       await tester.pump();
@@ -158,79 +178,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('PRODUCE'), findsOneWidget);
+      expect(find.text('Produce'), findsOneWidget);
     });
-  });
-
-  // T026 (this test reads persisted repository state after the gesture via
-  // real I/O, so it is deliberately the LAST test in this file — see
-  // test_support.dart's settleRealIO doc comment on why an interaction that
-  // needs real I/O afterward should not be followed by another test in the
-  // same file).
-  testWidgets(
-      'long-press-dragging a category reorders _categories and persists '
-      'via ListRepository.setCategoryOrder', (tester) async {
-    final AppServices services = AppServices();
-    final ShoppingList list = await _seedList(tester, services);
-    await pumpWithRealIO(
-      tester,
-      MaterialApp(home: CategoryManagementPage(services: services, list: list)),
-    );
-
-    expect(_top(tester, 'PRODUCE'), lessThan(_top(tester, 'DAIRY')));
-
-    final TestGesture gesture =
-        await tester.startGesture(tester.getCenter(find.text('PRODUCE')));
-    await tester.pump(kLongPressTimeout + kPressTimeout);
-    // Drag Produce (index 0) down past Dairy (index 1).
-    await gesture.moveBy(const Offset(0, 90));
-    await tester.pump();
-    await gesture.up();
-    await tester.pump();
-
-    expect(_top(tester, 'DAIRY'), lessThan(_top(tester, 'PRODUCE')));
-
-    await settleRealIO(tester);
-
-    final ShoppingList reloaded =
-        (await tester.runAsync(() => services.listRepository.getById(list.id)))!;
-    final int produceIndex = reloaded.categoryOrder.indexOf('00000000-0000-0000-0000-000000000000');
-    final int dairyIndex = reloaded.categoryOrder.indexOf('00000000-0001-0001-0001-000000000000');
-    expect(dairyIndex, lessThan(produceIndex));
-  });
-
-  // T041 (this test uses tester.runAsync for a navigation push, which —
-  // like T026's settleRealIO above — leaves the test binding unable to
-  // reliably service real async I/O for whichever test runs next in this
-  // file (test_support.dart's doc comment on this). Deliberately last.
-  testWidgets('renders an AppBar titled "Manage Categories" with a back '
-      'button that pops the route', (tester) async {
-    final AppServices services = AppServices();
-    final ShoppingList list = await _seedList(tester, services);
-    final GlobalKey<NavigatorState> navKey = GlobalKey<NavigatorState>();
-    await pumpWithRealIO(
-      tester,
-      MaterialApp(navigatorKey: navKey, home: const Scaffold(body: Text('base'))),
-    );
-
-    await tester.runAsync(() async {
-      navKey.currentState!.push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => CategoryManagementPage(services: services, list: list),
-        ),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-    });
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400)); // push transition
-
-    expect(find.widgetWithText(AppBar, 'Manage Categories'), findsOneWidget);
-    expect(find.byType(BackButton), findsOneWidget);
-
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CategoryManagementPage), findsNothing);
-    expect(find.text('base'), findsOneWidget);
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../design/design.dart';
 import '../models/shopping_list.dart';
@@ -10,36 +11,103 @@ import '../services/alexa_connection_service.dart'
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
+import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart' show DuplicateListMode;
 import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
-import '../theme.dart';
 import 'alexa_connect_launcher.dart';
-import 'list_actions_sheet.dart';
+import 'duplicate_list_sheet.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
+
+/// Which lists show — Personal/Shared derived straight from
+/// `ShoppingList.householdId` (STITCH-HANDOVER.md §13/§14). Stitch's own
+/// mock also has an "Archived" pill and a "Re-open list" affordance for a
+/// 100%-complete list — omitted: this app has no archive concept at all
+/// (a list is only ever active or deleted, never archived), so a pill that
+/// always shows zero results would be a fake affordance, not a restyle.
+enum _ListsFilter { all, personal, shared }
 
 /// Top-level entry point (FR-014): create, switch between, and reorder
 /// Shopping Lists. Single-tap opens a list (FR-003); press-and-hold-then-drag
 /// reorders lists (FR-015); a bounded swipe "tease" always reverts and never
 /// deletes/completes anything (Acceptance Scenario 6). Replaces the old
 /// fixed 3-tab bottom navigation.
+///
+/// App redesign (Stitch, spec 014, STITCH-HANDOVER.md §13/§14): rebuilt from
+/// scratch against the "My Lists - All Lists Directory" screen
+/// (`.gstack/browse-reports/stitch-check/html/my-lists.html`) — this page was
+/// previously dark/pre-Stitch. Renders light regardless of the app's ambient
+/// (dark) theme via a local `Theme` wrapper, same gap-avoidance pattern every
+/// other redesigned page/sheet already established.
+///
+/// Deviations from the real markup, each a deliberate call (checked with the
+/// user 2026-09-15/16 round 13 setup), not a silent invention:
+/// - List creation moved to a top "Start a Fresh List" prompt card (icon
+///   badge + heading + inline name field + Create button), replacing the
+///   previous bottom add-bar entirely — matches Stitch's own layout exactly,
+///   per the user's explicit choice over keeping creation at the bottom.
+/// - The "Archived" filter pill, "Re-open list" affordance, per-card
+///   "Recipe Linked"/similar tags, and the "Browse Saved Recipes" banner are
+///   all omitted — none have real backing data (no archive concept, no
+///   Recipes feature yet — `recipes_page.dart` is still "Coming soon"), per
+///   the user's explicit choice. "All Lists"/"Personal"/"Shared" filter
+///   pills are kept (real, from `householdId`), as are per-list progress
+///   bars (real, from actual item/purchased counts).
+/// - Every list card uses the same icon/badge treatment (no per-list icon
+///   variety) — Stitch's own per-card icons (`local_mall`/`restaurant`/
+///   `yard`/`shelves`) trace to fictional per-list "type" data this app's
+///   `ShoppingList` model has no equivalent field for; inventing a
+///   meaningless per-row cycle (the way Manage Categories' badges
+///   legitimately do for pure decoration) wasn't judged worth the
+///   complexity here since Stitch's variety was never decorative to begin
+///   with — it was standing in for real per-list category data.
+/// - No "who last updated it" attribution (Stitch's "• Sarah" author tag) —
+///   this app's `ShoppingList` has no per-edit attribution data, only
+///   `updatedAt`. Subtitle shows a real relative-time label instead.
+/// - The existing owner/shared collaborator badges (tappable, opens
+///   `FmCollaboratorsSheet`) and the drag-handle-driven reorder (FR-015) are
+///   both kept even though Stitch's own screen shows neither — real,
+///   already-shipped functionality this redesign isn't dropping just
+///   because the mock is silent about it (same precedent Manage Categories'
+///   reorder capability already established).
+/// - The double-tap destination (was the dark `ListActionsSheet`, spec
+///   014 round 14) is now `FmEditListSheet` (STITCH-HANDOVER.md §15/§16),
+///   built against the "Edit List Sheet" Stitch screen — a strict superset
+///   of the old sheet (name + new icon/color customization + duplicate +
+///   share + Alexa + delete, all in one place), so the old one was retired
+///   rather than kept alongside a second, competing destination.
 class ListsHomePage extends StatefulWidget {
-  const ListsHomePage({required this.services, super.key});
+  const ListsHomePage({required this.services, this.onOpenList, this.onOpenSettings, super.key});
 
   final AppServices services;
 
+  /// When provided (by `RootShellPage`, so the bottom nav bar stays visible
+  /// while a list is open — STITCH-HANDOVER.md's nav-model decision,
+  /// 2026-09-15), opening a list calls this instead of pushing
+  /// `ShoppingListPage` onto the app `Navigator`. Null falls back to the
+  /// original push-based behavior (e.g. `lists_home_page_navigate_test.dart`
+  /// pumps this page standalone, with no shell above it to supply one).
+  final ValueChanged<ShoppingList>? onOpenList;
+
+  /// Set by [RootShellPage] to switch to the Settings tab (keeping the
+  /// bottom nav bar visible) instead of pushing [SettingsPage] onto the app
+  /// `Navigator`, which would cover the shell full-screen, bar included.
+  /// Null falls back to the original push-based behavior (standalone tests).
+  final VoidCallback? onOpenSettings;
+
   @override
-  State<ListsHomePage> createState() => _ListsHomePageState();
+  State<ListsHomePage> createState() => ListsHomePageState();
 }
 
-class _ListsHomePageState extends State<ListsHomePage> {
+class ListsHomePageState extends State<ListsHomePage> {
   final TextEditingController _addController = TextEditingController();
 
   List<ShoppingList> _lists = <ShoppingList>[];
   bool _isLoading = true;
   String _deviceId = '';
   String? _draggingListId;
+  _ListsFilter _filter = _ListsFilter.all;
 
   /// householdId → member count, populated in the background after `_load()`
   /// (spec 016, FR-008) — gates whether an owned, shared list's row shows
@@ -110,10 +178,17 @@ class _ListsHomePageState extends State<ListsHomePage> {
     if (!mounted) {
       return;
     }
+    // Light tick confirms the new list now exists (MOTION-HAPTICS-SOUND-
+    // AUDIT.md §3) without the user having to visually hunt for its card.
+    HapticFeedback.selectionClick();
     setState(() => _lists.add(created));
   }
 
   Future<void> _open(ShoppingList list) async {
+    if (widget.onOpenList != null) {
+      widget.onOpenList!(list);
+      return;
+    }
     // If the list was deleted while open, ShoppingListPage pops carrying the
     // deleted list back, so its undo toast can be offered here instead
     // (FR-018, Acceptance Scenario 2 — the user is returned to Lists Home).
@@ -122,16 +197,32 @@ class _ListsHomePageState extends State<ListsHomePage> {
     );
     await _load();
     if (deleted != null && mounted) {
-      _clearPendingUndo();
-      setState(() => _pendingUndoList = deleted);
-      _undoTimer = Timer(const Duration(seconds: 4), () {
-        if (mounted) {
-          setState(_clearPendingUndo);
-        }
-      });
+      showUndoForDeletedList(deleted);
     }
   }
 
+  /// Reloads this page's list data — public so `RootShellPage` can trigger a
+  /// refresh (via a `GlobalKey<ListsHomePageState>`) after a list is deleted
+  /// from `ShoppingListPage` embedded as tab content, mirroring what `_open`
+  /// already did for the push-based fallback path above.
+  Future<void> refresh() => _load();
+
+  /// Surfaces the deleted-list undo toast — public for the same reason as
+  /// [refresh], called by `RootShellPage` when `ShoppingListPage.onDeleted`
+  /// fires.
+  void showUndoForDeletedList(ShoppingList deleted) {
+    _clearPendingUndo();
+    setState(() => _pendingUndoList = deleted);
+    _undoTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) {
+        setState(_clearPendingUndo);
+      }
+    });
+  }
+
+  /// STITCH-HANDOVER.md §15/§16: `FmEditListSheet` supersedes the old dark
+  /// `ListActionsSheet` (now deleted) — a strict superset (name + icon/color
+  /// customization + duplicate + share + Alexa + delete, all in one place).
   Future<void> _openActions(ShoppingList list) async {
     // Everything the sheet needs is already in memory — the double tap opens it with zero
     // awaits so it feels instant. `_deviceId` is populated by `_load()` before any row is
@@ -145,24 +236,91 @@ class _ListsHomePageState extends State<ListsHomePage> {
     final VoiceLinkStatus? status = alexa.status.value;
     final DrawerAlexaState alexaState = drawerAlexaState(status, list.householdId);
 
-    await showListActionsSheet(
+    // Chained (not `unawaited`) and captured here so `_load()` below can
+    // await it — otherwise `_load()`'s `getAllOrdered()` can race ahead of
+    // the still-in-flight disk write and immediately overwrite the local
+    // `_lists` with stale (pre-save) data, silently discarding the icon/
+    // color/name just committed.
+    Future<void>? pendingSave;
+    await showFmEditListSheet(
       context,
       currentName: list.name,
+      currentIcon: list.icon,
+      currentColor: list.color,
       isOwner: isOwner,
-      rename: (String name) => widget.services.listRepository.rename(list.id, name),
-      generateInvite: (String inviteeLabel) => widget.services.inviteService.generateInvite(list.id, inviteeLabel),
-      delete: () => _deleteList(list),
-      duplicate: (DuplicateListMode mode) => widget.services.listRepository.duplicate(list.id, mode),
-      alexaState: alexaState,
+      onSave: (FmEditListResult result) {
+        setState(() {
+          list.name = result.name;
+          list.icon = result.icon;
+          list.color = result.color;
+        });
+        pendingSave = widget.services.listRepository.rename(list.id, result.name).then(
+              (_) => widget.services.listRepository.updateAppearance(list.id, icon: result.icon, color: result.color),
+            );
+      },
+      onDuplicate: () => unawaited(_handleDuplicate(list)),
+      onDelete: () => unawaited(_deleteList(list)),
+      onShare: isOwner ? () => unawaited(_openShareList(list)) : null,
+      alexaState: _mapAlexaState(alexaState),
       alexaEmail: status?.email,
       otherListName: status?.designatedListName,
       offline: widget.services.connectivityService.isOffline.value,
-      connectToAlexa: () => _connectToAlexa(list),
-      useThisListForAlexa: () => _designateVoiceList(list),
-      stopUsingThisListForAlexa: () => _stopUsingVoiceList(list),
+      onConnectToAlexa: () => unawaited(_connectToAlexa(list)),
+      onUseThisListForAlexa: () => unawaited(_designateVoiceList(list)),
+      onStopUsingThisListForAlexa: () => unawaited(_stopUsingVoiceList(list)),
     );
+    if (pendingSave != null) {
+      await pendingSave;
+    }
     await _load();
   }
+
+  FmEditListAlexaState _mapAlexaState(DrawerAlexaState state) {
+    switch (state) {
+      case DrawerAlexaState.notConnected:
+        return FmEditListAlexaState.notConnected;
+      case DrawerAlexaState.thisList:
+        return FmEditListAlexaState.thisList;
+      case DrawerAlexaState.otherList:
+        return FmEditListAlexaState.otherList;
+      case DrawerAlexaState.noListChosen:
+        return FmEditListAlexaState.noListChosen;
+    }
+  }
+
+  Future<void> _handleDuplicate(ShoppingList list) async {
+    final DuplicateListMode? mode = await showDuplicateListSheet(context);
+    if (mode == null) {
+      return;
+    }
+    await widget.services.listRepository.duplicate(list.id, mode);
+    if (!mounted) {
+      return;
+    }
+    await _load();
+  }
+
+  Future<void> _openShareList(ShoppingList list) => showFmShareListSheet(
+        context,
+        listName: list.name,
+        viewerDeviceId: _deviceId,
+        generateInvite: (String recipientName) async {
+          final InviteResult result;
+          try {
+            result = await widget.services.inviteService.generateInvite(list.id, recipientName);
+          } catch (error, stack) {
+            widget.services.errorReportingService.report(error, stack, 'share.generate_invite');
+            rethrow;
+          }
+          return FmShareInviteResult(code: result.inviteCode, expiresAt: result.expiresAt);
+        },
+        loadCollaborators: () => _loadCollaboratorsPreview(list),
+        onShareText: (String code) => unawaited(
+            SharePlus.instance.share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
+        onShareWhatsApp: (String code) => unawaited(
+            SharePlus.instance.share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
+        onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
+      );
 
   Future<void> _connectToAlexa(ShoppingList list) => launchAlexaConnectFlow(
         context,
@@ -177,8 +335,7 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
   Future<void> _designateVoiceList(ShoppingList list) async {
     try {
-      await widget.services.alexaConnectionService
-          .designateVoiceList(list.id, from: AnalyticsEntryPoint.listDrawer);
+      await widget.services.alexaConnectionService.designateVoiceList(list.id, from: AnalyticsEntryPoint.listDrawer);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('"${list.name}" is now your Alexa voice list.')),
@@ -242,20 +399,51 @@ class _ListsHomePageState extends State<ListsHomePage> {
     setState(() => _lists.add(list));
   }
 
+  /// `SliverReorderableList.onReorder`'s raw (unadjusted) index convention:
+  /// when the item moves down the list, `newIndex` is measured against the
+  /// list *before* the dragged item is removed, so it needs the classic
+  /// off-by-one correction below before inserting into the post-removal list.
   void _handleReorder(int oldIndex, int newIndex) {
     final ShoppingList dragged = _lists[oldIndex];
+    final int adjustedNewIndex = newIndex > oldIndex ? newIndex - 1 : newIndex;
     setState(() {
       _lists.removeAt(oldIndex);
-      final int clamped = newIndex.clamp(0, _lists.length);
+      final int clamped = adjustedNewIndex.clamp(0, _lists.length);
       _lists.insert(clamped, dragged);
     });
     widget.services.listRepository.saveOrder(_lists.map((ShoppingList l) => l.id).toList());
   }
 
   void _openSettings() {
+    if (widget.onOpenSettings != null) {
+      widget.onOpenSettings!();
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
     );
+  }
+
+  /// Loads the Active Collaborators preview embedded in the Share List
+  /// sheet (STITCH-HANDOVER.md §6), reached from this page's double-tap
+  /// actions sheet. `list.householdId` (unlike `ShoppingListPage`'s own
+  /// version of this loader) is always current here — this page reloads
+  /// its whole list from `_load()` right after the actions sheet closes
+  /// (see `_openActions`), so there's no first-share-staleness gap to guard
+  /// against re-reading disk for. `MembershipService.getMembers` already
+  /// degrades gracefully to its last-known-good cache when offline.
+  Future<List<FmCollaboratorPerson>> _loadCollaboratorsPreview(ShoppingList list) async {
+    final String? householdId = list.householdId;
+    if (householdId == null) {
+      return <FmCollaboratorPerson>[
+        FmCollaboratorPerson(id: _deviceId, label: 'You', isOwner: true, joinedAt: DateTime.now()),
+      ];
+    }
+    final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    return members
+        .map((MembershipInfo m) =>
+            FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+        .toList();
   }
 
   /// Opens the real collaborators sheet (spec 016, US2) for [list], which
@@ -327,42 +515,73 @@ class _ListsHomePageState extends State<ListsHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.appBackground,
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            _topBar(),
-            Expanded(child: _body()),
-            _undoBar(),
-            _addBar(),
-          ],
-        ),
+    return Theme(
+      data: FmAppTheme.of(Theme.of(context).brightness),
+      child: Builder(
+        builder: (BuildContext context) {
+          final FmColorScheme colors = context.fmColors;
+          return Scaffold(
+            backgroundColor: colors.canvas,
+            body: SafeArea(
+              child: Column(
+                children: <Widget>[
+                  _header(colors),
+                  Expanded(child: _body(colors)),
+                  _undoBar(colors),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _topBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 10, 10, 10),
+  Widget _header(FmColorScheme colors) {
+    return Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
+        boxShadow: FmShadow.card,
+      ),
       child: Row(
         children: <Widget>[
-          const Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(left: 10),
-              child: Text(
-                'Shopping lists',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
-                  color: Colors.white,
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: colors.green, borderRadius: BorderRadius.circular(8)),
+            child: Icon(Icons.eco, size: 18, color: colors.checkGlyph),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'FOOD MANAGER',
+                  style:
+                      TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colors.primary),
                 ),
-              ),
+                Text(
+                  'My Lists',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: colors.onSurface),
+                ),
+              ],
             ),
           ),
-          _offlineIndicator(),
-          _contextMenuButton(),
+          _offlineIndicator(colors),
+          _contextMenuButton(colors),
+          const SizedBox(width: 8),
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+            child: Icon(Icons.person, size: 18, color: colors.onPrimary),
+          ),
         ],
       ),
     );
@@ -371,51 +590,49 @@ class _ListsHomePageState extends State<ListsHomePage> {
   /// A quiet "you're offline" glyph beside the title (spec 012 follow-up). The only surviving
   /// signal that an Alexa-status refresh can't reach the server — the drawer no longer nags with
   /// a "couldn't refresh" row; it just shows the last-known state.
-  Widget _offlineIndicator() {
+  Widget _offlineIndicator(FmColorScheme colors) {
     return ValueListenableBuilder<bool>(
       valueListenable: widget.services.connectivityService.isOffline,
       builder: (BuildContext context, bool offline, Widget? child) {
         if (!offline) return const SizedBox.shrink();
-        return const Padding(
-          padding: EdgeInsets.only(right: 6),
+        return Padding(
+          padding: const EdgeInsets.only(right: 6),
           child: Tooltip(
             message: 'No network connection',
-            child: Icon(Icons.cloud_off, size: 18, color: AppColors.textMuted, semanticLabel: 'No network connection'),
+            child:
+                Icon(Icons.cloud_off, size: 18, color: colors.onSurfaceVariant, semanticLabel: 'No network connection'),
           ),
         );
       },
     );
   }
 
-  Widget _contextMenuButton() {
+  Widget _contextMenuButton(FmColorScheme colors) {
     return SizedBox(
       width: 36,
       height: 40,
       child: PopupMenuButton<String>(
         padding: EdgeInsets.zero,
-        icon: const Icon(Icons.more_vert, color: AppColors.textMuted),
-        color: AppColors.surfaceCard,
+        icon: Icon(Icons.more_vert, color: colors.onSurfaceVariant),
+        tooltip: 'Context menu',
+        color: colors.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
-        elevation: 24,
-        shadowColor: Colors.black.withValues(alpha: 0.55),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: AppColors.borderStrong),
-        ),
+        elevation: 8,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         constraints: const BoxConstraints(minWidth: 200),
         onSelected: (String value) {
           if (value == 'settings') {
             _openSettings();
           }
         },
-        itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
+        itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
           PopupMenuItem<String>(
             value: 'settings',
             height: 40,
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
               'Settings',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
             ),
           ),
         ],
@@ -423,7 +640,7 @@ class _ListsHomePageState extends State<ListsHomePage> {
     );
   }
 
-  Widget _undoBar() {
+  Widget _undoBar(FmColorScheme colors) {
     if (_pendingUndoList == null) {
       return const SizedBox.shrink();
     }
@@ -431,20 +648,20 @@ class _ListsHomePageState extends State<ListsHomePage> {
       onTap: _undoDelete,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        color: AppColors.primary,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(FmRadius.card)),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Row(
           children: <Widget>[
             Expanded(
               child: Text(
                 '"${_pendingUndoList!.name}" deleted',
-                style: const TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, fontSize: 16),
+                style: TextStyle(color: colors.onPrimary, fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ),
-            const Text(
+            Text(
               'UNDO',
-              style: TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, letterSpacing: 0.5, fontSize: 16),
+              style: TextStyle(color: colors.onPrimary, fontWeight: FontWeight.bold, letterSpacing: 0.5, fontSize: 16),
             ),
           ],
         ),
@@ -452,226 +669,493 @@ class _ListsHomePageState extends State<ListsHomePage> {
     );
   }
 
-  Widget _body() {
+  Widget _body(FmColorScheme colors) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+      return Center(child: CircularProgressIndicator(color: colors.primary));
     }
+    // The quick-create card (and, once there's something to filter, the
+    // filter pills) stay available even with zero lists — FR-007, list
+    // creation must never be blocked by there being nothing to show yet.
     if (_lists.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(32, 0, 32, 80),
-          child: RichText(
-            textAlign: TextAlign.center,
-            text: const TextSpan(
-              style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.white),
-              children: <InlineSpan>[
-                TextSpan(text: 'No lists yet'),
-                TextSpan(text: '.', style: TextStyle(color: AppColors.primary)),
-                TextSpan(
-                  text: '\nAdd one below to get started.',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal, color: AppColors.textMuted),
+      return CustomScrollView(
+        slivers: <Widget>[
+          SliverToBoxAdapter(child: _quickCreateCard(colors)),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                child: RichText(
+                  textAlign: TextAlign.center,
+                  text: TextSpan(
+                    style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: colors.onSurface),
+                    children: <InlineSpan>[
+                      const TextSpan(text: 'No lists yet'),
+                      TextSpan(text: '.', style: TextStyle(color: colors.primary)),
+                      TextSpan(
+                        text: '\nStart one above to get going.',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.normal, color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       );
     }
-    return ReorderableListView.builder(
-      buildDefaultDragHandles: false,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-      itemCount: _lists.length,
-      onReorderItem: _handleReorder,
-      onReorderStart: (int index) {
-        HapticFeedback.lightImpact();
-        setState(() => _draggingListId = _lists[index].id);
-      },
-      onReorderEnd: (_) => setState(() => _draggingListId = null),
-      itemBuilder: (BuildContext context, int index) => _listRow(_lists[index], index, key: ValueKey<String>(_lists[index].id)),
+    final List<ShoppingList> filtered = _filteredLists;
+    // Reordering only applies to the unfiltered "All Lists" view — dragging
+    // within a Personal/Shared subset has no well-defined meaning against
+    // the single underlying `displayOrder` without inventing a whole
+    // per-filter ordering concept this app's data model doesn't have.
+    final bool reorderable = _filter == _ListsFilter.all;
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverToBoxAdapter(child: _filterChips(colors)),
+        SliverToBoxAdapter(child: _quickCreateCard(colors)),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          sliver: reorderable
+              ? SliverReorderableList(
+                  itemCount: filtered.length,
+                  onReorder: _handleReorder,
+                  onReorderStart: (int index) {
+                    HapticFeedback.lightImpact();
+                    setState(() => _draggingListId = filtered[index].id);
+                  },
+                  onReorderEnd: (_) {
+                    // Light bookend to the pickup tick above — confirms the
+                    // card landed without needing to watch it settle
+                    // (MOTION-HAPTICS-SOUND-AUDIT.md §3/§1, kept lighter
+                    // than the lightImpact() pickup tick).
+                    HapticFeedback.selectionClick();
+                    setState(() => _draggingListId = null);
+                  },
+                  itemBuilder: (BuildContext context, int index) => _listCard(
+                    filtered[index],
+                    index,
+                    colors,
+                    reorderable: true,
+                    key: ValueKey<String>(filtered[index].id),
+                  ),
+                )
+              : SliverList.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (BuildContext context, int index) => _listCard(
+                    filtered[index],
+                    index,
+                    colors,
+                    reorderable: false,
+                    key: ValueKey<String>(filtered[index].id),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 
-  String _itemCountLabel(ShoppingList list) {
-    final int total = list.items.length;
-    if (total == 0) {
-      return 'Empty';
+  List<ShoppingList> get _filteredLists {
+    switch (_filter) {
+      case _ListsFilter.all:
+        return _lists;
+      case _ListsFilter.personal:
+        return _lists.where((ShoppingList l) => l.householdId == null).toList();
+      case _ListsFilter.shared:
+        return _lists.where((ShoppingList l) => l.householdId != null).toList();
     }
-    final int done = list.items.where((item) => item.isPurchased).length;
-    return '$done/$total items';
   }
 
-  Widget _listRow(ShoppingList list, int index, {required Key key}) {
-    final bool dragging = _draggingListId == list.id;
-    final bool owned = list.isOwnedByDevice(_deviceId);
-    final bool shared = list.householdId != null;
+  Widget _filterChips(FmColorScheme colors) {
+    final int personalCount = _lists.where((ShoppingList l) => l.householdId == null).length;
+    final int sharedCount = _lists.where((ShoppingList l) => l.householdId != null).length;
     return Padding(
-      key: key,
-      padding: const EdgeInsets.only(bottom: 10),
-      child: _SwipeTeaseRow(
-        child: InkWell(
-          onTap: () => _open(list),
-          onDoubleTap: () => _openActions(list),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              border: Border.all(color: AppColors.borderStrong, width: 1),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: SizedBox(
+        height: 36,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: <Widget>[
+            FmChip(
+              label: 'All Lists (${_lists.length})',
+              selected: _filter == _ListsFilter.all,
+              onTap: () => setState(() => _filter = _ListsFilter.all),
             ),
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              spacing: 12,
+            const SizedBox(width: 8),
+            FmChip(
+              label: 'Personal ($personalCount)',
+              selected: _filter == _ListsFilter.personal,
+              onTap: () => setState(() => _filter = _ListsFilter.personal),
+            ),
+            const SizedBox(width: 8),
+            FmChip(
+              label: 'Shared ($sharedCount)',
+              selected: _filter == _ListsFilter.shared,
+              onTap: () => setState(() => _filter = _ListsFilter.shared),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Stitch's own "Start a Fresh List" prompt card — list creation lives
+  /// here instead of a bottom bar (the user's explicit choice, see this
+  /// file's header). Subtitle copy avoids Stitch's literal "smart pantry
+  /// restock, or recipe meal plan" — neither feature exists yet.
+  Widget _quickCreateCard(FmColorScheme colors) {
+    final bool canAdd = _addController.text.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(FmRadius.card),
+          boxShadow: FmShadow.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
               children: <Widget>[
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
+                  child: Icon(Icons.add_shopping_cart, size: 22, color: colors.onPrimaryFixed),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        list.name,
+                        'Start a Fresh List',
+                        style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface),
+                      ),
+                      Text(
+                        'Give it a name to get started.',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.1,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Text(
-                          _itemCountLabel(list),
-                          style: const TextStyle(
-                            fontFamily: monoFont,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textMuted,
-                            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                          ),
-                        ),
+                        style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurfaceVariant),
                       ),
                     ],
                   ),
                 ),
-                if (shared)
-                  if (owned)
-                    if (_hasOtherMembers(list)) _sharedBadge(list)
-                    else
-                      const SizedBox.shrink()
-                  else
-                    _ownerBadge(),
-                ReorderableDelayedDragStartListener(
-                  index: index,
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Center(child: _dragHandle(dragging)),
-                  ),
-                ),
               ],
             ),
-          ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(FmRadius.card),
+                boxShadow: FmShadow.card,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Icon(Icons.edit_note, size: 20, color: colors.primary),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _addController,
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _commitAdd(),
+                      textInputAction: TextInputAction.done,
+                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 15, color: colors.onSurface),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        hintText: 'Name your new list...',
+                        hintStyle: TextStyle(color: colors.outline),
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: canAdd ? _commitAdd : null,
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: canAdd ? colors.primary : colors.outlineVariant,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            'Create',
+                            style: TextStyle(
+                                fontFamily: FmTypography.bodyFontFamily,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                                color: colors.onPrimary),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.add, size: 16, color: colors.onPrimary),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  /// Green while actively being dragged (the sole visual cue a reorder is in
-  /// progress, alongside the card's own lift/scale) — dim gray otherwise.
-  Widget _dragHandle(bool dragging) {
-    return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: dragging ? AppColors.primary : AppColors.textFaintest),
-      duration: const Duration(milliseconds: 120),
-      curve: Curves.easeInOut,
-      builder: (BuildContext context, Color? color, Widget? child) {
-        return Icon(Icons.drag_indicator, size: 18, color: color);
-      },
+  /// "Just now" / "N mins/hours/days ago" — no third-party package, this
+  /// only needs coarse buckets for a card subtitle.
+  String _relativeTime(DateTime at) {
+    final Duration diff = DateTime.now().difference(at);
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min${diff.inMinutes == 1 ? '' : 's'} ago';
+    if (diff.inHours < 24) return '${diff.inHours} hour${diff.inHours == 1 ? '' : 's'} ago';
+    return '${diff.inDays} day${diff.inDays == 1 ? '' : 's'} ago';
+  }
+
+  Widget _listCard(ShoppingList list, int index, FmColorScheme colors, {required bool reorderable, required Key key}) {
+    final bool dragging = _draggingListId == list.id;
+    final bool owned = list.isOwnedByDevice(_deviceId);
+    final bool shared = list.householdId != null;
+    final int total = list.items.length;
+    final int done = list.items.where((item) => item.isPurchased).length;
+    final double pct = total == 0 ? 0 : done / total;
+    final bool complete = total > 0 && done == total;
+    // STITCH-HANDOVER.md §13/§14 flagged "no per-list icon variety" — §15/§16's
+    // Edit List Sheet is what actually lets a user persist one, so prefer it here.
+    final FmListSwatch? swatch = fmListSwatchById(list.color);
+
+    final Widget card = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(FmRadius.card),
+        boxShadow: dragging ? FmShadow.rowLifted : FmShadow.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: swatch != null ? swatch.color.withValues(alpha: 0.16) : colors.primaryFixed,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: list.icon != null
+                    ? Text(list.icon!, style: const TextStyle(fontSize: 20))
+                    : Icon(Icons.shopping_bag_outlined, size: 22, color: swatch?.color ?? colors.onPrimaryFixed),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      list.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: <Widget>[
+                        Icon(Icons.schedule, size: 14, color: colors.tertiary),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            'Updated ${_relativeTime(list.updatedAt)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (shared)
+                if (owned)
+                  if (_hasOtherMembers(list)) _sharedBadge(list, colors) else const SizedBox.shrink()
+                else
+                  _ownerBadge(colors),
+              if (reorderable)
+                ReorderableDelayedDragStartListener(
+                  index: index,
+                  child: SizedBox(
+                    width: 32,
+                    height: 44,
+                    child: Center(
+                        child: Icon(Icons.drag_indicator, size: 18, color: dragging ? colors.primary : colors.outline)),
+                  ),
+                ),
+            ],
+          ),
+          if (total > 0) ...<Widget>[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(complete ? Icons.check_circle : Icons.shopping_basket, size: 15, color: colors.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$done of $total items collected',
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.primary),
+                    ),
+                  ],
+                ),
+                Text(
+                  '${(pct * 100).round()}%',
+                  style:
+                      TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, color: colors.onSurfaceVariant),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(FmRadius.pill),
+              child: LinearProgressIndicator(
+                value: pct,
+                minHeight: 6,
+                backgroundColor: colors.surfaceContainer,
+                valueColor: AlwaysStoppedAnimation<Color>(complete ? colors.secondary : colors.primaryContainer),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                        color: colors.surfaceContainer, borderRadius: BorderRadius.circular(FmRadius.pill)),
+                    child: Text(
+                      total == 0 ? 'Empty' : '$total item${total == 1 ? '' : 's'}',
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                  if (shared) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: colors.secondaryFixed.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(FmRadius.pill),
+                      ),
+                      child: Text(
+                        'Shared',
+                        style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSecondaryContainer),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    'View items',
+                    style: TextStyle(
+                        fontFamily: FmTypography.bodyFontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.primary),
+                  ),
+                  Icon(Icons.chevron_right, size: 18, color: colors.primary),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _SwipeTeaseRow(
+        // `Material` explicitly, not just relying on the ambient `Scaffold`
+        // — `SliverReorderableList` re-parents the dragged item into an
+        // `Overlay` mid-drag, which sits outside this page's own `Material`
+        // ancestor, so `InkWell` would otherwise throw "No Material widget
+        // found" the moment a drag actually starts.
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(FmRadius.card),
+            onTap: () => _open(list),
+            onDoubleTap: () => _openActions(list),
+            child: card,
+          ),
+        ),
+      ),
     );
   }
 
   /// A list shared with this device by someone else (FR-031) — informational
   /// only, never tappable, and never reveals who the owner is.
-  Widget _ownerBadge() {
+  Widget _ownerBadge(FmColorScheme colors) {
     return Container(
-      width: 30,
-      height: 30,
+      width: 28,
+      height: 28,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.appBackground,
-        border: Border.all(color: AppColors.borderStrong),
-      ),
-      child: const Icon(Icons.login, size: 16, color: AppColors.accentYellow),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: colors.surfaceContainer),
+      child: Icon(Icons.login, size: 14, color: colors.tertiary),
     );
   }
 
   /// A list this device owns and has shared with others (FR-024) — tapping
   /// it opens the (owner-only) collaborators view.
-  Widget _sharedBadge(ShoppingList list) {
+  Widget _sharedBadge(ShoppingList list, FmColorScheme colors) {
     return InkWell(
       customBorder: const CircleBorder(),
       onTap: () => _openCollaborators(list),
       child: Container(
-        width: 30,
-        height: 30,
+        width: 28,
+        height: 28,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.appBackground,
-          border: Border.all(color: AppColors.borderStrong),
-        ),
-        child: const Icon(Icons.people, size: 16, color: AppColors.textSecondary),
-      ),
-    );
-  }
-
-  Widget _addBar() {
-    final bool canAdd = _addController.text.trim().isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(
-        color: AppColors.appBackground,
-        border: Border(top: BorderSide(color: AppColors.borderStrong, width: 1)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(border: Border.all(color: AppColors.borderStrong), color: AppColors.surfaceCard),
-              child: TextField(
-                controller: _addController,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _commitAdd(),
-                textInputAction: TextInputAction.done,
-                style: const TextStyle(color: Colors.white, fontSize: 17),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Add a list…',
-                  hintStyle: TextStyle(color: AppColors.textFaint),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: canAdd ? _commitAdd : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              curve: Curves.easeInOut,
-              width: 56,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: canAdd ? AppColors.primary : AppColors.addDisabled,
-                borderRadius: BorderRadius.circular(9999),
-              ),
-              child: const Icon(Icons.add, color: AppColors.onAccentText),
-            ),
-          ),
-        ],
+        decoration: BoxDecoration(shape: BoxShape.circle, color: colors.surfaceContainer),
+        child: Icon(Icons.people, size: 14, color: colors.onSurfaceVariant),
       ),
     );
   }

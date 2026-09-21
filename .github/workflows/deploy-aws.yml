@@ -3,7 +3,7 @@ name: Deploy to AWS
 # Manual trigger — the cutover / redeploy pipeline (spec 013 tasks.md T8/T48/T50).
 # Requires: infra/ Terraform applied for the target env (roles + functions exist), and
 # the maintainer's explicit go-ahead before the first `prod` run. Production data
-# migration + Azure decommission are separate, even-more-gated manual steps.
+# migration is a separate, even-more-gated manual step.
 on:
   workflow_dispatch:
     inputs:

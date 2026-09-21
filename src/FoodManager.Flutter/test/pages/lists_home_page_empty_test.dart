@@ -20,10 +20,10 @@ void main() {
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Delete list'));
+    await tester.tap(find.text('Delete List'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.tap(find.text('Yes, Delete List'));
     await settleRealIO(tester);
 
     final Iterable<String> richTextContents =

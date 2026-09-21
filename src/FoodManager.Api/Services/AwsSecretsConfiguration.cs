@@ -7,7 +7,7 @@ namespace FoodManager.Api.Services;
 /// <summary>Pulls the OAuth client secrets out of AWS Secrets Manager and folds them into
 /// <see cref="IConfiguration"/> at startup (design doc T12 / spec 013 T47), so the rest of
 /// <c>Program.cs</c> keeps reading plain config keys (<c>GoogleSignIn:ClientId</c>, …) with
-/// no idea where the value came from — same keys the Azure App Service settings populated.
+/// no idea where the value came from.
 ///
 /// <para>Only runs when <c>Secrets:GoogleOAuthSecretId</c> / <c>Secrets:AlexaOAuthSecretId</c>
 /// are configured (the AWS Lambda sets them from <c>infra/lambda.tf</c>); local dev and CI,

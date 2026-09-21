@@ -29,6 +29,8 @@ resource "aws_lambda_function" "smoke_test" {
       API_BASE_URL   = aws_apigatewayv2_stage.default.invoke_url
       ALARM_SNS_ARN  = aws_sns_topic.alerts.arn
       ALEXA_SKILL_ID = var.alexa_skill_id
+      # Empty means the data-path check is skipped — see var.synthetic_household_id.
+      SYNTHETIC_HOUSEHOLD_ID = var.synthetic_household_id
     }
   }
 
@@ -128,5 +130,136 @@ resource "aws_codedeploy_deployment_group" "api" {
   alarm_configuration {
     enabled = true
     alarms  = [aws_cloudwatch_metric_alarm.api_error_rate.alarm_name]
+  }
+}
+
+# ── Error visibility ─────────────────────────────────────────────────────────────────────────
+# ASP.NET Core's exception handler turns an unhandled exception into a 500 *response*, so the
+# Lambda "Errors" metric (api_error_rate above) never increments for it. These cover that gap.
+
+# Explicitly managed log groups: sets retention (the implicit ones never expire) and guarantees
+# the group exists before the metric filters below attach to it. If a group already exists in the
+# account (it does once a function has run), import it before the first apply, e.g.:
+#   terraform import aws_cloudwatch_log_group.api   /aws/lambda/lambda-foodmgr-api-<env>-euw1
+#   terraform import aws_cloudwatch_log_group.alexa /aws/lambda/lambda-foodmgr-alexa-<env>-euw1
+#   terraform import aws_cloudwatch_log_group.smoke /aws/lambda/lambda-foodmgr-smoke-<env>-euw1
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/lambda/${aws_lambda_function.api.function_name}"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_cloudwatch_log_group" "alexa" {
+  name              = "/aws/lambda/${aws_lambda_function.alexa.function_name}"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_cloudwatch_log_group" "smoke" {
+  name              = "/aws/lambda/${aws_lambda_function.smoke_test.function_name}"
+  retention_in_days = var.log_retention_days
+}
+
+# Every server exception and client-forwarded error is logged as a "logged-event" line tagged
+# origin=server or origin=client (Services/CloudWatchLogEventSink.cs; the Alexa Lambda writes the
+# same shape). Server errors page; client reports are expected background noise, so they are only
+# counted and alarmed on a volume spike.
+resource "aws_cloudwatch_log_metric_filter" "api_server_errors" {
+  name           = "foodmgr-server-errors-${var.env}"
+  log_group_name = aws_cloudwatch_log_group.api.name
+  pattern        = "\"logged-event\" -\"origin=client\""
+
+  metric_transformation {
+    name          = "ServerErrorEvents"
+    namespace     = "FoodManager/Errors"
+    value         = "1"
+    default_value = "0"
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "alexa_server_errors" {
+  name           = "foodmgr-alexa-server-errors-${var.env}"
+  log_group_name = aws_cloudwatch_log_group.alexa.name
+  pattern        = "\"logged-event\""
+
+  metric_transformation {
+    name          = "ServerErrorEvents"
+    namespace     = "FoodManager/Errors"
+    value         = "1"
+    default_value = "0"
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "client_errors" {
+  name           = "foodmgr-client-errors-${var.env}"
+  log_group_name = aws_cloudwatch_log_group.api.name
+  pattern        = "\"logged-event\" \"origin=client\""
+
+  metric_transformation {
+    name          = "ClientErrorEvents"
+    namespace     = "FoodManager/Errors"
+    value         = "1"
+    default_value = "0"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "server_error_events" {
+  alarm_name          = "cw-alarm-foodmgr-server-errors-${var.env}"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "ServerErrorEvents"
+  namespace           = "FoodManager/Errors"
+  period              = 300
+  statistic           = "Sum"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+}
+
+# Client reports arrive continuously from real devices; alarm only on a spike (a new crash loop or
+# a bad release), not on every report. The reports themselves are queryable in CloudWatch Logs
+# Insights: filter @message like /origin=client/.
+resource "aws_cloudwatch_metric_alarm" "client_error_spike" {
+  alarm_name          = "cw-alarm-foodmgr-client-error-spike-${var.env}"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "ClientErrorEvents"
+  namespace           = "FoodManager/Errors"
+  period              = 900
+  statistic           = "Sum"
+  threshold           = 25
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+}
+
+# API Gateway-level 5xx: catches 500s returned by the handler as well as integration failures.
+resource "aws_cloudwatch_metric_alarm" "api_gateway_5xx" {
+  alarm_name          = "cw-alarm-foodmgr-apigw-5xx-${var.env}"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "5xx"
+  namespace           = "AWS/ApiGateway"
+  period              = 300
+  statistic           = "Sum"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  dimensions = {
+    ApiId = aws_apigatewayv2_api.http_api.id
+  }
+}
+
+# The Alexa Lambda had no alarm at all — a failing voice path was invisible.
+resource "aws_cloudwatch_metric_alarm" "alexa_error_rate" {
+  alarm_name          = "cw-alarm-foodmgr-alexa-errors-${var.env}"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "Errors"
+  namespace           = "AWS/Lambda"
+  period              = 300
+  statistic           = "Sum"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  dimensions = {
+    FunctionName = aws_lambda_function.alexa.function_name
   }
 }
