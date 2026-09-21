@@ -47,28 +47,28 @@ void main() {
     });
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    expect(find.text('PRODUCE'), findsOneWidget);
-    expect(find.text('DAIRY'), findsNothing); // no Dairy section yet — no items in it
+    expect(find.text('Produce'), findsOneWidget);
+    expect(find.text('Dairy'), findsNothing); // no Dairy section yet — no items in it
 
     await tester.tap(find.text('Apples'));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('Apples'));
     await tester.pumpAndSettle();
 
-    // The edit sheet is open, pre-selecting Apples' current category (Produce).
-    expect(find.byKey(const Key('edit-item-category-dropdown')), findsOneWidget);
+    // The edit drawer is open, pre-selecting Apples' current category (Produce).
+    expect(find.byKey(const Key('fm-edit-item-category-button')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('edit-item-category-dropdown')));
+    await tester.tap(find.byKey(const Key('fm-edit-item-category-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Dairy').last);
+    await tester.tap(find.byKey(Key('fm-edit-item-category-option-$_dairyId')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byKey(const Key('fm-edit-item-save')));
     await tester.pumpAndSettle();
 
     // Apples now shows under a (newly-appeared) DAIRY section.
-    expect(find.text('DAIRY'), findsOneWidget);
-    expect(find.text('PRODUCE'), findsNothing);
+    expect(find.text('Dairy'), findsOneWidget);
+    expect(find.text('Produce'), findsNothing);
 
     await settleRealIO(tester);
 
@@ -107,10 +107,10 @@ void main() {
     await tester.tap(find.text('Apples'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byKey(const Key('fm-edit-item-save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('PRODUCE'), findsOneWidget);
+    expect(find.text('Produce'), findsOneWidget);
 
     await settleRealIO(tester);
 

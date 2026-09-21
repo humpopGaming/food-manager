@@ -22,7 +22,12 @@ import 'spacing.dart';
 class FmTypography {
   const FmTypography._();
 
-  static const String bodyFontFamily = 'Inter';
+  // App redesign (Stitch, spec 014): Plus Jakarta Sans replaces Inter as the
+  // single body/headline/label family across every screen the redesign
+  // touches, starting with the Shopping List screen. Inter stays bundled
+  // (see pubspec.yaml) until every remaining `Fm*` caller has been
+  // redesigned, per docs/adr/0004's deprecate-in-place approach.
+  static const String bodyFontFamily = 'PlusJakartaSans';
   static const String numberFontFamily = 'JetBrainsMono';
 
   /// `nameStyle`: weight 600, -0.1px tracking, sized per density.
@@ -70,11 +75,14 @@ class FmTypography {
   /// the `<span>` inside `group.headerStyle`'s div, not density-scaled.
   /// Uppercasing is applied by `FmCategoryHeader` (`text-transform` has no
   /// Dart `TextStyle` equivalent).
+  // STITCH-HANDOVER.md §2.3: real Stitch markup's `text-headline-sm`
+  // (18px/24 line-height/600 weight, no letter-spacing) — sized for a
+  // title-case label, not the earlier small/bold/spaced-out uppercase look.
   static const TextStyle categoryHeader = TextStyle(
     fontFamily: bodyFontFamily,
-    fontWeight: FontWeight.w700,
-    fontSize: 13,
-    letterSpacing: 1.2,
+    fontWeight: FontWeight.w600,
+    fontSize: 18,
+    height: 24 / 18,
   );
 
   /// The category-management screen's row label (`FmListRow`,
@@ -91,15 +99,15 @@ class FmTypography {
         height: 1.3,
       );
 
-  /// `FmCategoryHeader`'s optional active-item count — `font:600 14px
-  /// 'JetBrains Mono',monospace` (`group.count`'s span style). Color
-  /// (`colors.yellow`) applied by the caller.
+  /// `FmCategoryHeader`'s optional active-item count pill (STITCH-HANDOVER.md
+  /// §2.3: real Stitch markup's `text-label-sm`, plain body font — not
+  /// mono/JetBrains, and no longer a bare number). Color (`onSurfaceVariant`)
+  /// applied by the caller.
   static const TextStyle categoryHeaderCount = TextStyle(
-    fontFamily: numberFontFamily,
-    fontWeight: FontWeight.w600,
-    fontSize: 14,
-    height: 1,
-    fontFeatures: [FontFeature.tabularFigures()],
+    fontFamily: bodyFontFamily,
+    fontWeight: FontWeight.w500,
+    fontSize: 11,
+    letterSpacing: 0.3,
   );
 
   /// `FmListsHomeEmptyState`'s title ("No lists yet") — `Food Manager.

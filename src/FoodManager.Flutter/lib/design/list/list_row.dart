@@ -74,6 +74,20 @@
 //   underline-through, 2px thick), not the browser default black/inherit
 //   line `ItemRow.jsx` would render.
 //
+// App redesign (Stitch, spec 014 round 2) addition:
+// - `cardStyle` is an opt-in flag (default false), not a blanket restyle.
+//   Only `ShoppingListPage` passes `cardStyle: true`, getting Stitch's
+//   rounded, bordered, shadowed, gapped card look instead (see
+//   `tokens/shape.dart`'s `FmRadius.card`/`FmShadow.card` for the values
+//   and their own note on why this deviates from `DESIGN.md`'s flat,
+//   shadow-less item-row spec for this Stitch-sourced track).
+//   `CategoryManagementPage` (spec 010) no longer composes `FmListRow` at
+//   all as of STITCH-HANDOVER.md §9/§10 — it was rebuilt against
+//   `manage-categories.html` with its own bespoke row (icon badge + item
+//   count + drag grip), since Stitch's category row shape doesn't fit this
+//   component's checkbox-centric contract. It still reuses this file's
+//   `FmRowDragGrip`/`FmRowLockedBadge`.
+//
 // Spec 010 (unify-list-row-component) additions:
 // - `FmListRow` (renamed here from `FmItemRow`) deliberately merges the
 //   design project's separate `lists/ItemRow` and `lists/CategoryRow`
@@ -91,7 +105,11 @@
 //   independent (an item can be struck without being purchased).
 library;
 
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
 import '../tokens/colors.dart';
@@ -141,6 +159,7 @@ class FmListRow extends StatelessWidget {
     this.onTitleTap,
     this.onTitleDoubleTap,
     this.drag = FmRowDrag.disabled,
+    this.cardStyle = false,
     super.key,
   });
 
@@ -174,6 +193,11 @@ class FmListRow extends StatelessWidget {
   /// [FmRowDrag.disabled] for rows that never participate.
   final FmRowDrag drag;
 
+  /// App redesign (Stitch, spec 014 round 2) opt-in — see this file's
+  /// header. Rounded corners + subtle border/shadow + a gap below instead
+  /// of the left accent stripe + bottom divider.
+  final bool cardStyle;
+
   @override
   Widget build(BuildContext context) {
     final FmItemRowDensityValues sz = FmSpacing.itemRow[density]!;
@@ -184,8 +208,19 @@ class FmListRow extends StatelessWidget {
             drag.onDragEnd != null);
     final bool hasTitleTap = onTitleTap != null || onTitleDoubleTap != null;
 
-    final Color background =
-        drag.lifted ? context.fmColors.border : context.fmColors.canvas;
+    // Real Stitch markup (`shopping-list.html`'s checked `<article>`): a
+    // checked/struck card swaps its whole background from
+    // `surface-container-lowest` to a dimmer `surface-container-low/70`
+    // and drops to `opacity-85` — the card visually recedes, not just its
+    // title text growing a strikethrough (found 2026-09-17 design QA: this
+    // widget previously only ever used `surfaceCard`, regardless of
+    // `checked`/`struck`).
+    final bool dimmed = cardStyle && (checked || struck);
+    final Color background = drag.lifted
+        ? context.fmColors.border
+        : (cardStyle
+            ? (dimmed ? context.fmColors.surfaceContainerLow : context.fmColors.surfaceCard)
+            : context.fmColors.canvas);
     // Locked rows (the "Uncategorised" category) keep a dim, non-active
     // left-border accent — distinct from both the green "active/draggable"
     // and transparent "checked" states — matching the pre-unification
@@ -269,10 +304,27 @@ class FmListRow extends StatelessWidget {
               ),
               if (qty != null && qty!.isNotEmpty) ...[
                 const SizedBox(width: 8),
-                Text(
-                  qty!,
-                  style: FmTypography.qty(density).copyWith(
-                    color: checked ? context.fmColors.textFaint : context.fmColors.textMuted,
+                // STITCH-HANDOVER.md §2.4: a colored pill badge next to the
+                // name, not plain trailing text — muted when checked.
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: checked ? context.fmColors.surfaceContainer : context.fmColors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    qty!,
+                    // A struck/checked row previously only struck the
+                    // title — the qty chip's own text kept no decoration
+                    // at all, so "Bread · Qty 1" visibly left "Qty 1"
+                    // un-struck (found 2026-09-18). Same mechanism as the
+                    // title just above.
+                    style: FmTypography.qty(density).copyWith(
+                      color: checked ? context.fmColors.onSurfaceVariant : context.fmColors.primary,
+                      decoration: (checked || struck) ? TextDecoration.lineThrough : TextDecoration.none,
+                      decorationColor: context.fmColors.green,
+                      decorationThickness: 2,
+                    ),
                   ),
                 ),
               ],
@@ -283,9 +335,14 @@ class FmListRow extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 note!,
+                // Same fix as the qty chip above — the note previously
+                // kept no decoration at all on a struck/checked row.
                 style: FmTypography.itemNote(density).copyWith(
                   color:
                       checked ? context.fmColors.noteCheckedDim : context.fmColors.textMuted,
+                  decoration: (checked || struck) ? TextDecoration.lineThrough : TextDecoration.none,
+                  decorationColor: context.fmColors.green,
+                  decorationThickness: 2,
                 ),
               ),
             ),
@@ -308,8 +365,7 @@ class FmListRow extends StatelessWidget {
     // there is no gesture-arena ambiguity between "tap to check" and
     // "long-press to drag" (L-10, L-12).
     final Widget titleRegion = (draggable || hasTitleTap)
-        ? GestureDetector(
-            behavior: HitTestBehavior.opaque,
+        ? _TitleTapRegion(
             // `titleColumn` already carries an explicit `Semantics` node
             // describing this region's label/button/tap/custom-actions —
             // without this, GestureDetector's own default (unlabeled)
@@ -327,24 +383,40 @@ class FmListRow extends StatelessWidget {
           )
         : titleAndTrailing;
 
-    return AnimatedContainer(
+    final BoxDecoration decoration = cardStyle
+        ? BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(FmRadius.card),
+            border: Border.all(color: context.fmColors.borderSubtle),
+            boxShadow: drag.lifted ? FmShadow.rowLifted : FmShadow.card,
+          )
+        : BoxDecoration(
+            color: background,
+            border: Border(
+              left: BorderSide(color: leftBorderColor, width: FmBorderWidth.active),
+              bottom: BorderSide(
+                color: context.fmColors.borderSubtle,
+                width: FmBorderWidth.divider,
+              ),
+            ),
+            boxShadow: drag.lifted ? FmShadow.rowLifted : null,
+          );
+
+    final Widget card = AnimatedContainer(
       duration: duration,
       curve: FmMotion.displaceCurve,
       transformAlignment: Alignment.center,
+      // Real Stitch markup insets every row 16px from the screen edge —
+      // the same gutter the progress bar/filter chips/category headers
+      // already use — via the shared `px-margin-mobile` on their common
+      // container, not a per-card margin. This widget has no such shared
+      // ancestor padding, so the inset is added directly here (found
+      // 2026-09-17 design QA: cards previously ran edge-to-edge).
+      margin: cardStyle ? const EdgeInsets.fromLTRB(16, 0, 16, 8) : EdgeInsets.zero,
       transform: Matrix4.identity()
         ..translateByDouble(0.0, translateY, 0.0, 1.0)
         ..scaleByDouble(scale, scale, scale, 1),
-      decoration: BoxDecoration(
-        color: background,
-        border: Border(
-          left: BorderSide(color: leftBorderColor, width: FmBorderWidth.active),
-          bottom: BorderSide(
-            color: context.fmColors.borderSubtle,
-            width: FmBorderWidth.divider,
-          ),
-        ),
-        boxShadow: drag.lifted ? FmShadow.rowLifted : null,
-      ),
+      decoration: decoration,
       padding: EdgeInsets.fromLTRB(
         FmSpacing.rowPadXLeft,
         sz.rowPadY,
@@ -375,6 +447,117 @@ class FmListRow extends StatelessWidget {
         ],
       ),
     );
+
+    // Drag tilt (`FmDrag.maxTiltDegrees`): ALWAYS wrapped, never
+    // conditionally on `drag.lifted` — only the *value* passed to `turns`
+    // varies (0 for every non-lifted row, live for the lifted one).
+    // Conditionally wrapping only while lifted would change this build's
+    // widget *type* at this tree position the instant a drag starts,
+    // which — per this row's own long-press `GestureDetector` living
+    // inside `card`'s subtree, below this wrapper — unmounts and remounts
+    // that element (and its active long-press recognizer) mid-gesture,
+    // silently dropping every subsequent `onLongPressMoveUpdate`/
+    // `onLongPressEnd` for that pointer. This is the exact same class of
+    // bug `reorderable_row_list.dart`'s own header comment documents for
+    // its `Opacity` wrapper one layer up — found the same way, via this
+    // change's own reorder widget-test regressions (drag start fired,
+    // `moveBy` silently no-op'd, drop landed the item back at its origin).
+    final Widget tilted = AnimatedRotation(
+      turns: drag.lifted ? drag.tiltDegrees / 360 : 0,
+      duration: FmDrag.tiltDuration,
+      curve: FmDrag.tiltCurve,
+      child: card,
+    );
+
+    // Stitch's `opacity-85` on the whole checked/struck `<article>` — the
+    // dimmed background alone (above) reads as a mere color swap; the
+    // opacity is what actually sells "pushed into the background".
+    return dimmed ? Opacity(opacity: 0.85, child: tilted) : tilted;
+  }
+}
+
+/// Manual single/double-tap disambiguation for the title region, standing
+/// in for a plain `GestureDetector` with both `onTap` and `onDoubleTap` set.
+///
+/// Giving one `GestureDetector` both callbacks makes Flutter's own gesture
+/// arena hold `onTap` for the full, fixed `kDoubleTapTimeout` (300ms) on
+/// EVERY tap, waiting to see whether a second tap promotes it to
+/// `onDoubleTap` — a lag a user directly noticed on the shopping list's
+/// single-tap-to-strike-through gesture (found 2026-09-18, after an
+/// earlier round already removed a separate, redundant page-level delay
+/// stacked on top of this same native one). Resolving the ambiguity here
+/// instead, with our own shorter timer, cuts that wait to
+/// [_doubleTapWindow] (220ms) — still a comfortable double-tap gap, just
+/// not artificially padded out to Flutter's one-size-fits-all constant.
+/// [onDoubleTap] null (no double-tap need at this call site) skips the
+/// wait entirely: [onTap] fires immediately, like a plain `GestureDetector`
+/// with only `onTap` set.
+class _TitleTapRegion extends StatefulWidget {
+  const _TitleTapRegion({
+    required this.child,
+    required this.excludeFromSemantics,
+    this.onTap,
+    this.onDoubleTap,
+    this.onLongPressStart,
+    this.onLongPressMoveUpdate,
+    this.onLongPressEnd,
+    this.onLongPressCancel,
+  });
+
+  final Widget child;
+  final bool excludeFromSemantics;
+  final VoidCallback? onTap;
+  final VoidCallback? onDoubleTap;
+  final GestureLongPressStartCallback? onLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onLongPressMoveUpdate;
+  final GestureLongPressEndCallback? onLongPressEnd;
+  final GestureLongPressCancelCallback? onLongPressCancel;
+
+  @override
+  State<_TitleTapRegion> createState() => _TitleTapRegionState();
+}
+
+class _TitleTapRegionState extends State<_TitleTapRegion> {
+  static const Duration _doubleTapWindow = Duration(milliseconds: 220);
+
+  Timer? _pendingTap;
+
+  @override
+  void dispose() {
+    _pendingTap?.cancel();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (widget.onDoubleTap == null) {
+      widget.onTap?.call();
+      return;
+    }
+    final Timer? pending = _pendingTap;
+    if (pending != null) {
+      pending.cancel();
+      _pendingTap = null;
+      widget.onDoubleTap!();
+      return;
+    }
+    _pendingTap = Timer(_doubleTapWindow, () {
+      _pendingTap = null;
+      widget.onTap?.call();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: widget.excludeFromSemantics,
+      onTap: (widget.onTap != null || widget.onDoubleTap != null) ? _handleTap : null,
+      onLongPressStart: widget.onLongPressStart,
+      onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
+      onLongPressEnd: widget.onLongPressEnd,
+      onLongPressCancel: widget.onLongPressCancel,
+      child: widget.child,
+    );
   }
 }
 
@@ -393,13 +576,22 @@ class _Checkbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // STITCH-HANDOVER.md §2.4: a filled `rounded-lg` square, not a
+    // bordered/transparent box — idle = a plain gray fill
+    // (`surfaceContainer`), checked = a mint `secondaryContainer` fill with
+    // an `onSecondaryContainer` glyph (not the brand `green`). Stitch's real
+    // markup is `w-6 h-6 rounded-lg` — a fixed 24px box with an 8px corner
+    // radius (a 1:3 radius-to-size ratio). This used to hardcode 8px
+    // regardless of `boxSize`, so at the app's default "medium" density
+    // (21px box, per `FmSpacing.itemRow`) an 8px corner reads as nearly a
+    // full circle, not Stitch's rounded square — confirmed live on
+    // `FoodManager_API35` 2026-09-17, screenshot showed a plain circle.
+    // Scaling the radius with `boxSize` keeps Stitch's proportions at every
+    // density, not just the one round 3 happened to eyeball.
     final Widget visual = DecoratedBox(
       decoration: BoxDecoration(
-        color: checked ? context.fmColors.green : const Color(0x00000000),
-        border: Border.all(
-          color: checked ? context.fmColors.green : context.fmColors.checkboxIdleBorder,
-          width: FmBorderWidth.checkbox,
-        ),
+        color: checked ? context.fmColors.secondaryContainer : context.fmColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(boxSize / 3),
       ),
       child: SizedBox(
         width: boxSize,
@@ -412,7 +604,7 @@ class _Checkbox extends StatelessWidget {
                   child: CustomPaint(
                     painter: _CheckmarkPainter(
                       renderedSize: iconSize,
-                      color: context.fmColors.checkGlyph,
+                      color: context.fmColors.onSecondaryContainer,
                     ),
                   ),
                 ),
@@ -431,7 +623,15 @@ class _Checkbox extends StatelessWidget {
       height: FmSpacing.tapTargetMinAndroid,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onChanged == null ? null : () => onChanged!(!checked),
+        onTap: onChanged == null
+            ? null
+            : () {
+                // The single most frequent tap in the app — a light tick
+                // confirms it registered without the user needing to look
+                // (MOTION-HAPTICS-SOUND-AUDIT.md §1).
+                HapticFeedback.selectionClick();
+                onChanged!(!checked);
+              },
         child: Center(child: visual),
       ),
     );

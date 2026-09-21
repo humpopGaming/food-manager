@@ -7,6 +7,7 @@ import '../models/category_correction.dart';
 import 'category_matcher.dart';
 import 'correction_service.dart';
 import 'embedder.dart';
+import 'error_reporting_service.dart' show ErrorReporter;
 import 'seed_dictionary.dart';
 
 /// Suggests a category for a new shopping item by running a weighted k-NN
@@ -26,10 +27,13 @@ class AiCategorizationService {
     this._embedder, {
     required CorrectionService correctionService,
     Future<SeedDictionary> Function()? seedDictionaryLoader,
-  })  : _correctionService = correctionService,
+    ErrorReporter? onError,
+  })  : _onError = onError,
+        _correctionService = correctionService,
         _seedDictionaryLoader = seedDictionaryLoader ?? SeedDictionary.load;
 
   final Embedder _embedder;
+  final ErrorReporter? _onError;
   final CorrectionService _correctionService;
   final Future<SeedDictionary> Function() _seedDictionaryLoader;
 
@@ -49,6 +53,10 @@ class AiCategorizationService {
 
     final List<double> rawEmbedding = await _embedder.embed(itemName.trim());
     if (rawEmbedding.isEmpty) {
+      // The embedder returns empty only when its model/worker failed to load — the on-device
+      // categorisation feature is then down for this session. (Deduped by the reporter.)
+      _onError?.call(StateError('Embedder returned no vector (model failed to load)'), StackTrace.current,
+          'categorization.embedder_unavailable');
       return kUncategorizedId;
     }
     final List<double> itemEmbedding = _normalize(rawEmbedding);
@@ -114,6 +122,11 @@ class AiCategorizationService {
     }
     final SeedDictionary dictionary = await (_seedDictionaryFuture ??= _seedDictionaryLoader());
     _seedDictionary = dictionary;
+    if (loaded == null && dictionary.isEmpty) {
+      // The loader degrades to empty on any corrupt/missing asset (it never throws); without this
+      // the categorisation quality drop would be invisible. Reported once (the load is memoised).
+      _onError?.call(StateError('Seed dictionary loaded empty'), StackTrace.current, 'categorization.seed_dictionary');
+    }
     return dictionary;
   }
 

@@ -51,7 +51,7 @@ Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
 void main() {
   setUp(createTempDocumentsDir);
 
-  testWidgets('"Use this list instead" re-points via designate (no re-link) and updates from the notifier', (tester) async {
+  testWidgets('toggling the Alexa switch on re-points via designate (no re-link) and updates from the notifier', (tester) async {
     final household = _FakeHousehold()..designated = 'some-other-household';
     final services = AppServices(
       googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
@@ -65,10 +65,11 @@ void main() {
 
     await _doubleTap(tester, find.text('My List'));
     await settleRealIO(tester);
-    // Another list is designated → "Use this list instead".
-    expect(find.text('Use this list instead'), findsOneWidget);
+    // Another list is designated → the toggle starts off.
+    final Switch toggleBefore = tester.widget(find.byKey(const Key('fm-edit-list-alexa-toggle')));
+    expect(toggleBefore.value, isFalse);
 
-    await tester.tap(find.text('Use this list instead'));
+    await tester.tap(find.byKey(const Key('fm-edit-list-alexa-toggle')));
     await settleRealIO(tester);
 
     expect(household.designateCalls, 1);

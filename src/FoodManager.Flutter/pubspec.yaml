@@ -83,12 +83,18 @@ flutter:
           weight: 500
         - asset: fonts/JetBrainsMono-Bold.ttf
           weight: 700
+    # App redesign (Stitch, spec 014): variable font covering the full weight
+    # axis in one file — Inter/JetBrainsMono above stay bundled until every
+    # screen still using them is redesigned (see docs/adr/0004).
+    - family: PlusJakartaSans
+      fonts:
+        - asset: fonts/PlusJakartaSans-Variable.ttf
 
-# Placeholder launcher icon — a simple checklist glyph, generated as a stand-in
-# for real branding. Regenerate via `dart run flutter_launcher_icons` after
-# replacing assets/icon/icon.png and assets/icon/icon_foreground.png.
+# Real launcher icon (2026-09-21): shopping-cart/checklist mark, sourced from
+# assets/icon/icon.svg + icon_foreground.svg (rendered to PNG via resvg-cli).
+# Regenerate via `dart run flutter_launcher_icons` after changing either SVG.
 flutter_launcher_icons:
   android: true
   image_path: "assets/icon/icon.png"
-  adaptive_icon_background: "#2E7A5C"
+  adaptive_icon_background: "#FAF7F2"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"

@@ -9,8 +9,10 @@ import 'package:food_manager/design/design.dart';
 const FmColorScheme _colors = FmColorScheme.dark();
 
 void main() {
+  // STITCH-HANDOVER.md §2.3 (2026-09-15): the real Stitch markup keeps the
+  // label in title case (no uppercasing) and has no bottom rule at all.
   testWidgets(
-    'FmCategoryHeader uppercases the label and shows a green bottom rule',
+    'FmCategoryHeader keeps the label in title case and has no bottom rule',
     (tester) async {
       await tester.pumpWidget(
         const Directionality(
@@ -19,17 +21,9 @@ void main() {
         ),
       );
 
-      expect(find.text('DAIRY'), findsOneWidget);
-      expect(find.text('Dairy'), findsNothing);
-
-      final DecoratedBox box = tester.widget<DecoratedBox>(
-        find.byType(DecoratedBox).first,
-      );
-      final BoxDecoration decoration = box.decoration as BoxDecoration;
-      expect(decoration.color, _colors.canvas);
-      final Border border = decoration.border! as Border;
-      expect(border.bottom.color, _colors.green);
-      expect(border.bottom.width, FmBorderWidth.active);
+      expect(find.text('Dairy'), findsOneWidget);
+      expect(find.text('DAIRY'), findsNothing);
+      expect(find.byType(DecoratedBox), findsNothing);
     },
   );
 
@@ -41,12 +35,12 @@ void main() {
       ),
     );
 
-    expect(find.text('DAIRY'), findsOneWidget);
+    expect(find.text('Dairy'), findsOneWidget);
     // Only the label Text should be present — no count Text sibling.
     expect(find.byType(Text), findsOneWidget);
   });
 
-  testWidgets('shows the active-item count in yellow mono when provided',
+  testWidgets('shows the active-item count as an "N items" pill when provided',
       (tester) async {
     await tester.pumpWidget(
       const Directionality(
@@ -55,9 +49,8 @@ void main() {
       ),
     );
 
-    final Text countText = tester.widget<Text>(find.text('4'));
-    expect(countText.style!.color, _colors.yellow);
-    expect(countText.style!.fontFamily, FmTypography.numberFontFamily);
+    final Text countText = tester.widget<Text>(find.text('4 items'));
+    expect(countText.style!.color, _colors.onSurfaceVariant);
   });
 
   testWidgets(
@@ -78,6 +71,6 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(find.text('12'), findsOneWidget);
+    expect(find.text('12 items'), findsOneWidget);
   });
 }

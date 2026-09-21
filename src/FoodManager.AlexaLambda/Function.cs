@@ -29,7 +29,8 @@ public class Function
 
     public Function()
     {
-        var tableName = Environment.GetEnvironmentVariable("DYNAMODB_TABLE_NAME") ?? "ddb-foodmgr-core-prod-euw1";
+        var tableName = Environment.GetEnvironmentVariable("DYNAMODB_TABLE_NAME")
+            ?? throw new InvalidOperationException("DYNAMODB_TABLE_NAME is not set (no default — a fallback could point one environment at another's table).");
         var serviceUrl = Environment.GetEnvironmentVariable("DYNAMODB_SERVICE_URL"); // unset in prod; DynamoDB Local override for local testing
         var provider = new DynamoDbClientProvider(tableName, serviceUrl);
 
@@ -44,11 +45,40 @@ public class Function
 
     public async Task<SkillResponse> FunctionHandler(SkillRequest skillRequest, ILambdaContext context)
     {
-        var result = await _controller.Post(skillRequest);
-        return result switch
+        IActionResult result;
+        try
         {
-            OkObjectResult { Value: SkillResponse response } => response,
-            _ => ResponseBuilder.Tell("Sorry, something went wrong. Please try again."),
-        };
+            result = await _controller.Post(skillRequest);
+        }
+        catch (Exception ex)
+        {
+            // Logged in the same "logged-event" shape the API's CloudWatchLogEventSink writes, so
+            // infra/monitoring.tf's metric filter + alarm cover this Lambda too. The user hears a
+            // spoken apology rather than Alexa's generic "there was a problem with the skill".
+            LogFailure(context, "AlexaLambda.FunctionHandler", ex.GetType().FullName, ex.Message, ex.StackTrace);
+            return ResponseBuilder.Tell("Sorry, something went wrong. Please try again.");
+        }
+
+        switch (result)
+        {
+            case OkObjectResult { Value: SkillResponse response }:
+                return response;
+            default:
+                LogFailure(context, "AlexaLambda.FunctionHandler", result.GetType().Name,
+                    "Controller returned a non-skill-response result.", null);
+                return ResponseBuilder.Tell("Sorry, something went wrong. Please try again.");
+        }
+    }
+
+    private static void LogFailure(ILambdaContext context, string source, string? exceptionType, string message, string? stackTrace)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            @event = "logged-event",
+            type = "server-error",
+            source,
+            payload = new { message, exceptionType, stackTrace },
+        });
+        context.Logger.LogError($"logged-event origin=server {payload}");
     }
 }

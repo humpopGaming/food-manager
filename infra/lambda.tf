@@ -118,10 +118,24 @@ resource "aws_apigatewayv2_route" "default" {
   target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
 }
 
+# POST /events is unauthenticated (devices report errors before/without sign-in), so it gets its
+# own route with tight throttling — a flood can't run up log volume or trigger alarm noise.
+resource "aws_apigatewayv2_route" "events" {
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "POST /events"
+  target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
+}
+
 resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.http_api.id
   name        = "$default"
   auto_deploy = true
+
+  route_settings {
+    route_key              = aws_apigatewayv2_route.events.route_key
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
+  }
 }
 
 resource "aws_lambda_permission" "apigw_invoke" {

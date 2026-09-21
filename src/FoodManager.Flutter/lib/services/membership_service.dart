@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import '../models/household_info.dart';
 import 'api_config.dart';
 import 'connectivity_service.dart';
+import 'error_reporting_service.dart' show ErrorReporter;
 import 'household_repository.dart';
 import 'json_store.dart';
 
@@ -60,7 +61,9 @@ class MembershipService {
     required ConnectivityService connectivityService,
     String baseUrl = apiBaseUrl,
     JsonStore? cacheStore,
-  })  : _householdRepository = householdRepository,
+    ErrorReporter? onError,
+  })  : _onError = onError,
+        _householdRepository = householdRepository,
         _connectivityService = connectivityService,
         _baseUrl = baseUrl,
         _cache = cacheStore ??
@@ -73,6 +76,7 @@ class MembershipService {
   final ConnectivityService _connectivityService;
   final String _baseUrl;
   final JsonStore _cache;
+  final ErrorReporter? _onError;
 
   Future<List<MembershipInfo>> getMembers(String householdId) async {
     if (_connectivityService.isOffline.value) {
@@ -87,7 +91,8 @@ class MembershipService {
           response.map((dynamic e) => MembershipInfo.fromJson(e as Map<String, dynamic>)).toList();
       await _writeCache(householdId, members);
       return members;
-    } catch (_) {
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'membership.get_members');
       return _readCache(householdId);
     }
   }

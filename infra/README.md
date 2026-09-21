@@ -14,8 +14,7 @@ Terraform owns each Lambda function's **existence and configuration**, not its *
 from `lifecycle.ignore_changes` tracking — real code deploys go through
 `dotnet lambda package` + `aws lambda update-function-code` (quickstart.md), never
 `terraform apply`. This is deliberate: it means `terraform apply` can safely run
-repeatedly (idempotent, matches the "safe to re-run" property this repo's
-`deploy-api.ps1`/`main.bicep` already document for Azure) without ever clobbering a
+repeatedly (idempotent, safe to re-run) without ever clobbering a
 real deployment's code with an empty stub.
 
 ## Before running `terraform init`/`plan`/`apply`
@@ -35,6 +34,18 @@ real deployment's code with an empty stub.
 4. **Supply the `*_oauth_client_id`/`*_oauth_client_secret` and `alert_email`
    variables** — via `terraform.tfvars` (gitignored) or `-var` flags, never committed.
 
+## Log groups (import once per environment)
+
+`monitoring.tf` manages the three Lambda log groups (retention + the error metric filters). If a
+group already exists in the account, import it before the first `apply` or the apply fails with
+`ResourceAlreadyExistsException`:
+
+```
+terraform import aws_cloudwatch_log_group.api   /aws/lambda/lambda-foodmgr-api-<env>-euw1
+terraform import aws_cloudwatch_log_group.alexa /aws/lambda/lambda-foodmgr-alexa-<env>-euw1
+terraform import aws_cloudwatch_log_group.smoke /aws/lambda/lambda-foodmgr-smoke-<env>-euw1
+```
+
 ## Running it
 
 ```powershell
@@ -47,4 +58,4 @@ terraform apply tfplan          # requires explicit confirmation before running 
 
 **`terraform apply` is a real-money, real-infrastructure action** — per this project's
 risk posture, get an explicit go-ahead before running it against the real AWS account,
-same as the production data migration and Azure decommission steps in tasks.md.
+same as the production data migration step in tasks.md.

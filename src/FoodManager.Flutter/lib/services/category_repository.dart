@@ -64,11 +64,16 @@ class CategoryRepository {
     await _reassignAcrossAllLists(from: id, to: kUncategorizedId);
   }
 
-  Future<void> rename(String id, String newName) {
+  /// Applies the Customize Category Sheet's committed changes (name, icon,
+  /// color — STITCH-HANDOVER.md §11/§12). Each param only overwrites the
+  /// field it carries; omit a param to leave that field untouched.
+  Future<void> update(String id, {String? name, String? icon, String? color}) {
     return _store.update((Map<String, dynamic> doc) async {
       final List<Category> categories = _categoriesOf(doc);
       final Category target = categories.firstWhere((Category c) => c.id == id);
-      target.name = newName;
+      if (name != null) target.name = name;
+      if (icon != null) target.icon = icon;
+      if (color != null) target.color = color;
       _writeBack(doc, categories);
     });
   }

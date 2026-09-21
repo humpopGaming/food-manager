@@ -12,6 +12,8 @@ class Category {
     required this.name,
     required this.isSystemDefault,
     required this.createdAt,
+    this.icon,
+    this.color,
   });
 
   factory Category.fromJson(Map<String, dynamic> json) {
@@ -20,6 +22,8 @@ class Category {
       name: json['name'] as String,
       isSystemDefault: json['isSystemDefault'] as bool? ?? false,
       createdAt: DateTime.parse(json['createdAt'] as String),
+      icon: json['icon'] as String?,
+      color: json['color'] as String?,
     );
   }
 
@@ -28,10 +32,20 @@ class Category {
   final bool isSystemDefault;
   final DateTime createdAt;
 
+  /// User-chosen emoji (Customize Category Sheet, STITCH-HANDOVER.md §11/§12).
+  /// Null falls back to the name-keyword-derived default (`categoryIconFor`).
+  String? icon;
+
+  /// User-chosen background swatch id (`fmCategorySwatches`), null falls
+  /// back to display-only decorative defaults.
+  String? color;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'name': name,
         'isSystemDefault': isSystemDefault,
         'createdAt': createdAt.toUtc().toIso8601String(),
+        if (icon != null) 'icon': icon,
+        if (color != null) 'color': color,
       };
 }

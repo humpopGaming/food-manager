@@ -32,21 +32,29 @@
 // - Submit-button shape: `addBtnStyle`'s `borderRadius:'10px'` — the
 //   pre-migration page used a fully round pill
 //   (`BorderRadius.circular(9999)`), corrected here to match.
-// - The quantity field's `opacity: s.newItem.trim() ? 1 : 0.5` (enabled
-//   only once a name is typed) is ported as `enabled` on both the field
-//   and its stepper buttons, with 0.5 opacity applied via `Opacity`
-//   wrapping the whole quantity field.
+//
+// STITCH-HANDOVER.md §2.5 (2026-09-15): T-SL-15's pill-bar restyle above was
+// itself built from a screenshot, not Stitch's real generated markup, and
+// doesn't match it — the real "Floating Add Item Dock" is a different
+// pattern entirely: a `rounded-2xl` card that hovers above the bottom nav
+// (not a bar flush with the screen edge), a single input field with
+// placeholder text and no floating label, a compact inline `− [n] +`
+// stepper, and a `rounded-xl` (not circular) submit button. Rebuilt to
+// match; every `fm-add-item-bar-*` `Key` is unchanged so existing tests
+// (`add_item_bar_test.dart`,
+// `shopping_list_page_add_bar_keyboard_test.dart`/`_add_item_quantity_test`)
+// still address the same controls.
 library;
 
 import 'package:flutter/material.dart';
 
 import '../tokens/colors.dart';
 import '../tokens/shape.dart';
-import '../tokens/spacing.dart';
 import '../tokens/typography.dart';
 
-/// The shopping-list screen's add-item bar: a name field, a quantity
-/// stepper field (enabled once a name is typed), and a submit button.
+/// The shopping-list screen's floating add-item dock: a name field, a
+/// compact quantity stepper (enabled once a name is typed), and a submit
+/// button.
 class FmAddItemBar extends StatefulWidget {
   const FmAddItemBar({required this.onSubmit, super.key});
 
@@ -115,162 +123,107 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
     final FmColorScheme colors = context.fmColors;
     final bool canSubmit = _canSubmit;
 
-    return ColoredBox(
-      color: colors.canvas,
-      child: Container(
-        height: FmSpacing.addItemBarHeight,
-        padding: const EdgeInsets.fromLTRB(
-          FmSpacing.addItemBarPadX,
-          FmSpacing.addItemBarPadTop,
-          FmSpacing.addItemBarPadX,
-          FmSpacing.addItemBarPadTop,
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+        border: Border.all(color: colors.outlineVariant),
+        boxShadow: FmShadow.subtle,
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          Expanded(child: _nameField(colors)),
+          _qtyStepper(colors, canSubmit),
+          _submitButton(colors, canSubmit),
+        ],
+      ),
+    );
+  }
+
+  Widget _nameField(FmColorScheme colors) {
+    return Container(
+      height: 44,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: TextField(
+        key: const Key('fm-add-item-bar-name'),
+        controller: _nameController,
+        onSubmitted: (_) => _submit(),
+        textInputAction: TextInputAction.next,
+        style: FmTypography.addBarInput.copyWith(color: colors.onSurface),
+        decoration: InputDecoration(
+          isDense: true,
+          isCollapsed: true,
+          border: InputBorder.none,
+          hintText: 'Add item name (e.g. Oat milk)...',
+          hintStyle: FmTypography.addBarInput.copyWith(color: colors.textFaint),
         ),
+      ),
+    );
+  }
+
+  Widget _qtyStepper(FmColorScheme colors, bool enabled) {
+    return AnimatedOpacity(
+      key: const Key('fm-add-item-bar-qty-field-opacity'),
+      opacity: enabled ? 1 : 0.5,
+      duration: FmMotion.addButtonBg,
+      curve: FmMotion.addButtonBgCurve,
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: colors.border, width: FmBorderWidth.divider),
-          ),
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
-          spacing: FmSpacing.addBarGap,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(child: _nameField(colors)),
-            _qtyField(colors, canSubmit),
-            _submitButton(colors, canSubmit),
+            _miniStepButton(
+              colors,
+              key: const Key('fm-add-item-bar-qty-dec'),
+              enabled: enabled && _canDecrement,
+              up: false,
+              onTap: () => _adjustQty(-1),
+            ),
+            SizedBox(
+              width: 28,
+              child: TextField(
+                key: const Key('fm-add-item-bar-qty'),
+                controller: _qtyController,
+                enabled: enabled,
+                onSubmitted: (_) => _submit(),
+                textAlign: TextAlign.center,
+                keyboardType: TextInputType.number,
+                style: FmTypography.addBarQtyInput.copyWith(color: colors.onSurface),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                ),
+              ),
+            ),
+            _miniStepButton(
+              colors,
+              key: const Key('fm-add-item-bar-qty-inc'),
+              enabled: enabled,
+              up: true,
+              onTap: () => _adjustQty(1),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _nameField(FmColorScheme colors) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.border,
-        borderRadius: BorderRadius.circular(FmSpacing.addBarFieldRadius),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            top: FmSpacing.addBarLabelTop,
-            left: FmSpacing.addBarLabelLeft,
-            child: IgnorePointer(
-              child: Text(
-                'Name',
-                style: FmTypography.addBarLabel.copyWith(color: colors.textMuted),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              FmSpacing.addBarInputPadX,
-              FmSpacing.addBarInputPadTop,
-              FmSpacing.addBarInputPadX,
-              FmSpacing.addBarInputPadBottom,
-            ),
-            child: TextField(
-              key: const Key('fm-add-item-bar-name'),
-              controller: _nameController,
-              onSubmitted: (_) => _submit(),
-              textInputAction: TextInputAction.next,
-              style: FmTypography.addBarInput.copyWith(color: colors.textPrimary),
-              decoration: InputDecoration(
-                isDense: true,
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: 'Add an item',
-                hintStyle: FmTypography.addBarInput.copyWith(color: colors.textFaint),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _qtyField(FmColorScheme colors, bool enabled) {
-    return AnimatedOpacity(
-      key: const Key('fm-add-item-bar-qty-field-opacity'),
-      opacity: enabled ? 1 : 0.5,
-      duration: FmMotion.addButtonBg,
-      curve: FmMotion.addButtonBgCurve,
-      child: SizedBox(
-        width: FmSpacing.addItemBarQtyFieldWidth,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.border,
-            borderRadius: BorderRadius.circular(FmSpacing.addBarFieldRadius),
-          ),
-          child: Stack(
-            children: [
-              Positioned(
-                top: FmSpacing.addBarLabelTop,
-                left: FmSpacing.addBarLabelLeft,
-                child: IgnorePointer(
-                  child: Text(
-                    'Quantity',
-                    style: FmTypography.addBarLabel.copyWith(color: colors.textMuted),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  FmSpacing.addBarInputPadX,
-                  FmSpacing.addBarInputPadTop,
-                  FmSpacing.addItemBarQtyStepColWidth,
-                  FmSpacing.addBarInputPadBottom,
-                ),
-                child: TextField(
-                  key: const Key('fm-add-item-bar-qty'),
-                  controller: _qtyController,
-                  enabled: enabled,
-                  onSubmitted: (_) => _submit(),
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  style: FmTypography.addBarQtyInput.copyWith(color: colors.textPrimary),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 0,
-                right: 0,
-                bottom: 0,
-                width: FmSpacing.addItemBarQtyStepColWidth,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(left: BorderSide(color: colors.canvas)),
-                  ),
-                  child: Column(
-                    children: [
-                      _miniStepButton(
-                        colors,
-                        key: const Key('fm-add-item-bar-qty-inc'),
-                        enabled: enabled,
-                        up: true,
-                        onTap: () => _adjustQty(1),
-                      ),
-                      _miniStepButton(
-                        colors,
-                        key: const Key('fm-add-item-bar-qty-dec'),
-                        enabled: enabled && _canDecrement,
-                        up: false,
-                        onTap: () => _adjustQty(-1),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
+  /// STITCH-HANDOVER.md §2.5: a small `rounded-lg` square button with its
+  /// own `shadow-sm`, not a bare chevron in an unstyled column slot.
   Widget _miniStepButton(
     FmColorScheme colors, {
     required Key key,
@@ -278,19 +231,24 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
     required bool up,
     required VoidCallback onTap,
   }) {
-    return Expanded(
-      child: GestureDetector(
-        key: key,
-        onTap: enabled ? onTap : null,
-        behavior: HitTestBehavior.opaque,
-        child: Center(
-          child: CustomPaint(
-            size: const Size(10, 10),
-            painter: _ChevronCaretPainter(
-              color: enabled ? colors.textSecondary : colors.textDisabled,
-              up: up,
-            ),
-          ),
+    return GestureDetector(
+      key: key,
+      onTap: enabled ? onTap : null,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: FmShadow.card,
+        ),
+        child: CustomPaint(
+          size: const Size(14, 14),
+          painter: up
+              ? _PlusPainter(color: enabled ? colors.textSecondary : colors.textDisabled)
+              : _MinusPainter(color: enabled ? colors.textSecondary : colors.textDisabled),
         ),
       ),
     );
@@ -303,15 +261,23 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
       child: AnimatedContainer(
         duration: FmMotion.addButtonBg,
         curve: FmMotion.addButtonBgCurve,
-        width: FmSpacing.addBarFieldHeight,
+        width: 44,
+        height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: canSubmit ? colors.green : colors.border,
-          borderRadius: BorderRadius.circular(FmSpacing.addItemBarButtonRadius),
+          // STITCH-HANDOVER.md §2.5: a rounded square (`rounded-xl`, 12px),
+          // not a true circle.
+          //
+          // Light theme uses the Stitch add button's own fill (`sprout-700`,
+          // #276735), a shade lighter than `colors.primary` (#1F642E).
+          // Always green, even with an empty field (tapping it is still a
+          // no-op then) — matches the Stitch design.
+          color: Theme.of(context).brightness == Brightness.light ? const Color(0xFF276735) : colors.primary,
+          borderRadius: BorderRadius.circular(12),
         ),
         child: CustomPaint(
           size: const Size(24, 24),
-          painter: _PlusPainter(color: canSubmit ? colors.canvas : colors.textMuted),
+          painter: _PlusPainter(color: colors.onPrimary),
         ),
       ),
     );
@@ -342,37 +308,27 @@ class _PlusPainter extends CustomPainter {
   bool shouldRepaint(_PlusPainter oldDelegate) => oldDelegate.color != color;
 }
 
-/// Mini stepper caret, `M18 15l-6-6-6 6` (up) / `M6 9l6 6 6-6` (down),
-/// 24x24 viewBox, `stroke-width:2.4`.
-class _ChevronCaretPainter extends CustomPainter {
-  const _ChevronCaretPainter({required this.color, required this.up});
+/// The compact stepper's decrement glyph — `M5 12h14`, 24x24 viewBox,
+/// `stroke-width:2.6` (STITCH-HANDOVER.md §2.5: a plain "−", not a chevron —
+/// the real dock's stepper is a horizontal `− [n] +` row, not a vertical
+/// up/down pair).
+class _MinusPainter extends CustomPainter {
+  const _MinusPainter({required this.color});
 
   final Color color;
-  final bool up;
 
   @override
   void paint(Canvas canvas, Size size) {
     final Paint paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4 * size.width / 24
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = 2.6 * size.width / 24
+      ..strokeCap = StrokeCap.round;
     double x(double v) => size.width * (v / 24);
     double y(double v) => size.height * (v / 24);
-    final Path path = up
-        ? (Path()
-          ..moveTo(x(18), y(15))
-          ..lineTo(x(12), y(9))
-          ..lineTo(x(6), y(15)))
-        : (Path()
-          ..moveTo(x(6), y(9))
-          ..lineTo(x(12), y(15))
-          ..lineTo(x(18), y(9)));
-    canvas.drawPath(path, paint);
+    canvas.drawLine(Offset(x(5), y(12)), Offset(x(19), y(12)), paint);
   }
 
   @override
-  bool shouldRepaint(covariant _ChevronCaretPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.up != up;
+  bool shouldRepaint(_MinusPainter oldDelegate) => oldDelegate.color != color;
 }

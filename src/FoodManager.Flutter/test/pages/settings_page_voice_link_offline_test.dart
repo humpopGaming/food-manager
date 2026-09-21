@@ -71,6 +71,7 @@ void main() {
 
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('alice@example.com'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Connect to Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
       expect(find.text('Connect to Alexa'), findsOneWidget);
     },
   );

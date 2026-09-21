@@ -7,6 +7,7 @@ import '../models/household_info.dart';
 import '../models/outbox_record.dart';
 import '../models/shopping_item.dart';
 import 'api_config.dart';
+import 'error_reporting_service.dart' show ErrorReporter;
 import 'household_repository.dart';
 import 'list_repository.dart';
 import 'outbox_repository.dart';
@@ -36,13 +37,16 @@ class HouseholdSyncService {
     required HouseholdRepository householdRepository,
     required ListRepository listRepository,
     String baseUrl = apiBaseUrl,
-  })  : _outboxRepository = outboxRepository,
+    ErrorReporter? onError,
+  })  : _onError = onError,
+        _outboxRepository = outboxRepository,
         _householdRepository = householdRepository,
         _listRepository = listRepository,
         _baseUrl = baseUrl;
 
   final OutboxRepository _outboxRepository;
   final HouseholdRepository _householdRepository;
+  final ErrorReporter? _onError;
   final ListRepository _listRepository;
   final String _baseUrl;
 
@@ -174,6 +178,9 @@ class HouseholdSyncService {
       final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await response.drain<void>();
+        if (response.statusCode >= 500) {
+          _onError?.call(StateError('HTTP ${response.statusCode} from fetch items'), StackTrace.current, 'household_sync.fetch_items');
+        }
         return _FetchItemsResult(items: null, accessRevoked: response.statusCode == 403);
       }
       final String body = await utf8.decoder.bind(response).join();
@@ -182,7 +189,8 @@ class HouseholdSyncService {
         items: decoded.map((dynamic e) => ShoppingItem.fromJson(e as Map<String, dynamic>)).toList(),
         accessRevoked: false,
       );
-    } catch (_) {
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'household_sync.fetch_items');
       return const _FetchItemsResult(items: null, accessRevoked: false);
     } finally {
       httpClient.close(force: true);
@@ -248,8 +256,12 @@ class HouseholdSyncService {
       final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));
       await response.drain<void>();
 
+      if (response.statusCode >= 500) {
+        _onError?.call(StateError('HTTP ${response.statusCode} from $method'), StackTrace.current, 'household_sync.request');
+      }
       return response.statusCode >= 200 && response.statusCode < 300;
-    } catch (_) {
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'household_sync.request');
       return false;
     } finally {
       httpClient.close(force: true);

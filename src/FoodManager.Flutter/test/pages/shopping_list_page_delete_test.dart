@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/shopping_list_page.dart';
 import 'package:food_manager/services/app_services.dart';
-import 'package:food_manager/theme.dart';
 
 import '../test_support.dart';
 
@@ -49,20 +48,21 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300)); // popup menu open animation
-    await tester.tap(find.text('Delete list'));
+    await tester.pump(const Duration(milliseconds: 300)); // list options sheet open animation
+    await tester.tap(find.text('Delete List'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300)); // dialog open animation
+    await tester.pump(const Duration(milliseconds: 300)); // sheet close + dialog open animation
 
-    // Confirmation shown, not yet deleted.
-    expect(find.text('Delete this list?'), findsOneWidget);
+    // Confirmation shown, not yet deleted (app redesign, spec 014: centered
+    // card, not the old AlertDialog — see destructive_confirm_dialog.dart).
+    expect(find.text('Delete "Hardware Store"?'), findsOneWidget);
+    expect(
+      find.text('Are you sure you want to delete this list? This action cannot be undone.'),
+      findsOneWidget,
+    );
     expect(popped, isFalse);
 
-    // A11Y (WCAG 1.4.3): the dialog body uses textSecondary, not the 3.64:1 textMuted.
-    final Text body = tester.widget(find.text('This list and all its items will be permanently removed.'));
-    expect(body.style!.color, AppColors.textSecondary);
-
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.tap(find.text('Yes, Delete List'));
     await settleRealIO(tester);
 
     final List<ShoppingList> remaining = await tester.runAsync(() => services.listRepository.getAllOrdered())

@@ -28,8 +28,8 @@
   token-independent checks run.
 
 .PARAMETER FunctionName
-  Lambda function name. Defaults to lambda-foodmgr-alexa-prod-euw1 (pass
-  lambda-foodmgr-alexa-dev-euw1 to hit dev).
+  Lambda function name (required, no default): lambda-foodmgr-alexa-dev-euw1 or
+  lambda-foodmgr-alexa-prod-euw1.
 
 .PARAMETER Region
   AWS region. Defaults to eu-west-1.
@@ -47,7 +47,7 @@
 #>
 param(
     [string]$AccessToken = "",
-    [string]$FunctionName = "lambda-foodmgr-alexa-prod-euw1",
+    [Parameter(Mandatory)][string]$FunctionName, # lambda-foodmgr-alexa-dev-euw1 or -prod-euw1; deliberately no default
     [string]$Region = "eu-west-1",
     [string]$AwsCliPath = "aws"
 )

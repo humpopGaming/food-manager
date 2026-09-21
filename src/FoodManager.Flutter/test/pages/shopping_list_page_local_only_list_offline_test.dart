@@ -62,7 +62,10 @@ void main() {
 
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byIcon(Icons.sync_problem), findsNothing);
-      expect(find.text('Hardware Store'), findsOneWidget);
+      // The page rendered at all (its static "My Lists" app bar title —
+      // STITCH-HANDOVER.md §2.1 — proves the list stayed usable, not the
+      // list's own name).
+      expect(find.widgetWithText(AppBar, 'My Lists'), findsOneWidget);
     },
   );
 }

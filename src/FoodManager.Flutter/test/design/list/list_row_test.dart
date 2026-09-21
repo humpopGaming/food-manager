@@ -41,8 +41,10 @@ void main() {
       expect(nameText.style!.color, _colors.textPrimary);
       expect(find.text('Not 2%'), findsOneWidget);
 
+      // STITCH-HANDOVER.md §2.4: qty renders as a colored pill badge now —
+      // `primary` text when unchecked, not plain `textMuted`.
       final Text qtyText = _findText(tester, '2 L');
-      expect(qtyText.style!.color, _colors.textMuted);
+      expect(qtyText.style!.color, _colors.primary);
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),
@@ -76,11 +78,18 @@ void main() {
       expect(nameText.style!.decorationColor, _colors.green);
       expect(nameText.style!.color, _colors.textMuted);
 
+      // STITCH-HANDOVER.md §2.4: the qty pill mutes to `onSurfaceVariant`
+      // when checked, not plain `textFaint`.
       final Text qtyText = _findText(tester, '1');
-      expect(qtyText.style!.color, _colors.textFaint);
+      expect(qtyText.style!.color, _colors.onSurfaceVariant);
+      // A checked/struck row previously left the qty chip and note text
+      // with no strikethrough at all — only the title got one (found
+      // 2026-09-18: "Bread · Qty 1" visibly left "Qty 1" un-struck).
+      expect(qtyText.style!.decoration, TextDecoration.lineThrough);
 
       final Text noteText = _findText(tester, 'Fresh');
       expect(noteText.style!.color, _colors.noteCheckedDim);
+      expect(noteText.style!.decoration, TextDecoration.lineThrough);
 
       final AnimatedContainer animated = tester.widget<AnimatedContainer>(
         find.byType(AnimatedContainer),
@@ -272,15 +281,21 @@ void main() {
         ),
       );
 
+      // `FmListRow` disambiguates single vs. double tap itself (a
+      // `_TitleTapRegion` timer, not a plain `GestureDetector`'s native
+      // `onTap`+`onDoubleTap` combo — that forces Flutter's own gesture
+      // arena to hold `onTap` for the full, fixed `kDoubleTapTimeout`
+      // (300ms) on every tap, a lag found 2026-09-18) — so a single tap
+      // resolves after its own shorter 220ms window, not Flutter's.
       await tester.tap(find.text('Milk'));
       await tester.pump(const Duration(milliseconds: 500));
       expect(tapped, isTrue);
       expect(toggled, isNull);
 
       await tester.tap(find.text('Milk'));
-      await tester.pump(kDoubleTapMinTime);
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.text('Milk'));
-      await tester.pump(kDoubleTapTimeout);
+      await tester.pump(const Duration(milliseconds: 300));
       expect(doubleTapped, isTrue);
       expect(toggled, isNull);
     });

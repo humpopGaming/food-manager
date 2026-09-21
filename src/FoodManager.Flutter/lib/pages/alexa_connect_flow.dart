@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../design/design.dart';
 import '../services/alexa_connection_service.dart';
 import '../services/analytics_service.dart';
-import '../theme.dart';
 import 'alexa_troubleshooting_page.dart';
 
 /// The guided connect journey (US1). Pages bind only — all linking logic and every state
@@ -30,6 +31,12 @@ class AlexaConnectFlowPage extends StatefulWidget {
 class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
   bool _troubleshootingShown = false;
 
+  /// Guards the one-time success haptic below against firing again if the
+  /// listener fires more than once while already `succeeded` (this flow
+  /// has no path back out of `succeeded` today, but the guard costs
+  /// nothing and keeps the reserved-strong haptic tier from repeating).
+  bool _successHapticFired = false;
+
   @override
   void initState() {
     super.initState();
@@ -48,6 +55,18 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
   /// still attached (the page is merely covered, not disposed) and must not push a second copy.
   void _onFlowChanged() {
     final ConnectFlowState state = widget.connectionService.flow.value.state;
+    if (state == ConnectFlowState.succeeded && !_successHapticFired) {
+      // The one reserved-strong haptic in the app (MOTION-HAPTICS-SOUND-
+      // AUDIT.md §7) — a rare, high-stakes success the user has actively
+      // been waiting for, sometimes after retrying. Deliberately
+      // `heavyImpact()`, distinct from the `mediumImpact()` used for
+      // every delete confirmation elsewhere: the audit's own vocabulary
+      // section names this tier "reserved-strong" and says it must not
+      // feel like anything else in the app, which `mediumImpact()` alone
+      // wouldn't deliver since that's already spent on delete.
+      _successHapticFired = true;
+      HapticFeedback.heavyImpact();
+    }
     if (state == ConnectFlowState.failed && !_troubleshootingShown) {
       _troubleshootingShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -66,64 +85,118 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.appBackground,
-      appBar: AppBar(title: const Text('Connect to Alexa')),
-      body: ValueListenableBuilder<ConnectFlowStatus>(
-        valueListenable: widget.connectionService.flow,
-        builder: (BuildContext context, ConnectFlowStatus status, _) {
-          return switch (status.state) {
-            // `failed` renders the same instructions as `idle`: the troubleshooting page is pushed
-            // on top a moment later (see _onFlowChanged), but if the user backs out of it without
-            // succeeding, this page must still show something to retry from — not a blank screen.
-            ConnectFlowState.idle || ConnectFlowState.failed => _instructions(),
-            ConnectFlowState.confirming => _working('Checking your connection…'),
-            ConnectFlowState.succeeded => _success(context),
-          };
-        },
+    // Local light theme: this route is pushed onto the app-root Navigator, outside any page's own
+    // `Theme` wrapper, so without it `context.fmColors` would fall back to the dark scheme.
+    return Theme(
+      data: FmAppTheme.of(Theme.of(context).brightness),
+      child: Builder(
+        builder: (BuildContext context) => Scaffold(
+          backgroundColor: context.fmColors.canvas,
+          body: SafeArea(
+            child: Column(
+              children: <Widget>[
+                const FmSubPageHeader(title: 'Connect to Alexa'),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    child: ValueListenableBuilder<ConnectFlowStatus>(
+                      valueListenable: widget.connectionService.flow,
+                      builder: (BuildContext context, ConnectFlowStatus status, _) {
+                        final FmColorScheme colors = context.fmColors;
+                        return switch (status.state) {
+                          // `failed` renders the same instructions as `idle`: the troubleshooting page is
+                          // pushed on top a moment later (see _onFlowChanged), but if the user backs out
+                          // of it without succeeding, this page must still show something to retry from.
+                          ConnectFlowState.idle || ConnectFlowState.failed => _instructions(colors),
+                          ConnectFlowState.confirming => _working(colors, 'Checking your connection…'),
+                          ConnectFlowState.succeeded => _success(context, colors),
+                        };
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _pad(List<Widget> children) => Padding(
-        padding: const EdgeInsets.all(24),
+  Widget _card(FmColorScheme colors, List<Widget> children) => Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+          boxShadow: FmShadow.card,
+        ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 
-  Widget _instructions() => _pad(<Widget>[
-        const Text('Connect Food Manager to Alexa',
-            style: TextStyle(color: AppColors.textPrimary, fontSize: 20, fontWeight: FontWeight.w700)),
+  Widget _primaryButton(FmColorScheme colors,
+          {required Key key, required VoidCallback onPressed, required String label}) =>
+      ElevatedButton(
+        key: key,
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      );
+
+  Widget _instructions(FmColorScheme colors) => _card(colors, <Widget>[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: colors.tertiaryFixed, borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.mic_none, size: 24, color: colors.onTertiaryFixed),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text('Connect Food Manager to Alexa',
+            style: TextStyle(color: colors.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'In the Alexa app, search Skills for "Food Manager", enable it, and sign in with the '
           "same Google account you use here. Once you've enabled the skill, tap below to check "
           'the connection.'
           '\n\n'
           'When it works, this list becomes your Alexa voice list.',
-          style: TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),
         ),
         const SizedBox(height: 24),
-        FilledButton(
+        _primaryButton(
+          colors,
           key: const Key('connect-flow-confirm'),
           onPressed: () => widget.connectionService.confirmLink(),
-          child: const Text('Check connection'),
+          label: 'Check connection',
         ),
       ]);
 
-  Widget _working(String label) => _pad(<Widget>[
-        const SizedBox(height: 40),
-        const Center(child: CircularProgressIndicator()),
+  Widget _working(FmColorScheme colors, String label) => _card(colors, <Widget>[
+        const SizedBox(height: 16),
+        Center(child: CircularProgressIndicator(color: colors.primary)),
         const SizedBox(height: 24),
         Semantics(
           liveRegion: true,
-          child: Text(label, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary)),
+          child:
+              Text(label, textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14)),
         ),
+        const SizedBox(height: 16),
       ]);
 
-  Widget _success(BuildContext context) => _pad(<Widget>[
-        const Icon(Icons.check_circle, color: AppColors.primary, size: 48),
+  Widget _success(BuildContext context, FmColorScheme colors) => _card(colors, <Widget>[
+        Center(child: _SuccessCheckmark(reduceMotion: MediaQuery.of(context).disableAnimations)),
         const SizedBox(height: 16),
-        const Text('Connected', style: TextStyle(color: AppColors.textPrimary, fontSize: 20, fontWeight: FontWeight.w700)),
+        Text('Connected',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colors.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         Text(
           widget.connectionService.lastDesignationSkipped == 'not_owner'
@@ -132,13 +205,41 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
               : widget.connectionService.status.value?.designatedListName != null
                   ? 'Alexa is now using "${widget.connectionService.status.value!.designatedListName}".'
                   : "You're connected. Choose which list Alexa should use.",
-          style: const TextStyle(color: AppColors.textSecondary),
+          textAlign: TextAlign.center,
+          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),
         ),
         const SizedBox(height: 24),
-        FilledButton(
+        _primaryButton(
+          colors,
           key: const Key('connect-flow-done'),
           onPressed: () => Navigator.of(context).maybePop(),
-          child: const Text('Done'),
+          label: 'Done',
         ),
       ]);
+}
+
+/// One-time fade/scale entrance for the connect flow's success icon —
+/// a genuine milestone the user has been actively waiting for, sometimes
+/// after retrying, so it earns a clearer moment than a routine state
+/// change (MOTION-HAPTICS-SOUND-AUDIT.md §7). Plays once on mount, never
+/// loops; skips straight to the settled state under the OS reduce-motion
+/// setting.
+class _SuccessCheckmark extends StatelessWidget {
+  const _SuccessCheckmark({required this.reduceMotion});
+
+  final bool reduceMotion;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+      tween: Tween<double>(begin: reduceMotion ? 1 : 0, end: 1),
+      builder: (BuildContext context, double t, Widget? child) => Opacity(
+        opacity: t,
+        child: Transform.scale(scale: 0.7 + (0.3 * t), child: child),
+      ),
+      child: Icon(Icons.check_circle, color: context.fmColors.primary, size: 48),
+    );
+  }
 }

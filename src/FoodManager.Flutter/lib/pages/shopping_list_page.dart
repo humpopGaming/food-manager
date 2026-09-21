@@ -2,29 +2,27 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../design/design.dart';
 import '../models/category.dart';
 import '../models/category_correction.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
-import '../services/alexa_connection_service.dart'
-    show DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
+import '../services/alexa_connection_service.dart' show DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
 import '../services/household_repository.dart';
+import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart';
 import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../services/shopping_list_repository.dart';
-import '../theme.dart';
-import '../widgets/edit_item_sheet.dart';
 import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
-import 'share_list_sheet.dart';
 
 FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
 
@@ -34,8 +32,12 @@ sealed class _Row {
 }
 
 class _HeaderRow extends _Row {
-  const _HeaderRow(this.category);
+  const _HeaderRow(this.category, {required this.count});
   final Category category;
+
+  /// Active (unchecked) item count in this category — rendered as
+  /// [FmCategoryHeader]'s "N items" pill (STITCH-HANDOVER.md §2.3).
+  final int count;
 }
 
 class _ItemRow extends _Row {
@@ -68,23 +70,45 @@ class _FooterSpacerRow extends _Row {
 /// pushing from Lists Home (FR-003). Port of `Views/ShoppingListPage.xaml` +
 /// `ShoppingListViewModel`.
 class ShoppingListPage extends StatefulWidget {
-  const ShoppingListPage({required this.services, required this.list, super.key});
+  const ShoppingListPage({
+    required this.services,
+    required this.list,
+    this.onDeleted,
+    this.onOpenSettings,
+    super.key,
+  });
 
   final AppServices services;
   final ShoppingList list;
+
+  /// Invoked with the deleted list instead of `Navigator.pop`ping it, when
+  /// this page is shown as tab content inside `RootShellPage` rather than
+  /// pushed onto the app `Navigator` (there's no route to pop back to).
+  /// When null, falls back to the original `Navigator.of(context).pop(list)`
+  /// so pages/tests that still push this directly are unaffected.
+  final ValueChanged<ShoppingList>? onDeleted;
+
+  /// Set by [RootShellPage] to switch to the Settings tab (keeping the
+  /// bottom nav bar visible) instead of pushing [SettingsPage] onto the app
+  /// `Navigator`, which would cover the shell full-screen, bar included.
+  /// Null falls back to the original push-based behavior (standalone tests).
+  final VoidCallback? onOpenSettings;
 
   @override
   State<ShoppingListPage> createState() => _ShoppingListPageState();
 }
 
 class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerProviderStateMixin {
-  late final ShoppingListRepository _shoppingListRepository =
-      widget.services.shoppingListRepositoryFor(widget.list);
+  late final ShoppingListRepository _shoppingListRepository = widget.services.shoppingListRepositoryFor(widget.list);
 
   List<ShoppingItem> _allItems = <ShoppingItem>[];
   List<Category> _categories = <Category>[];
   bool _isLoading = true;
   bool _checkedSectionExpanded = false;
+  // App redesign (Stitch, spec 014): category filter chips, new to this
+  // screen (see tasks.md gap analysis) — defaults to "All", matching the
+  // screen's previous (implicit, unfiltered) behaviour.
+  CategoryFilter _categoryFilter = const CategoryFilter.all();
   bool _isOwner = true;
   String _deviceId = '';
   // Bound to the single AlexaConnectionService notifier (spec 012, research.md §7) — this page
@@ -111,8 +135,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   ShoppingItem? _pendingUndoItem;
   late final AnimationController _undoCountdownController;
 
-  final Map<String, Timer> _pendingSingleTaps = <String, Timer>{};
-  static const Duration _doubleTapWindow = Duration(milliseconds: 260);
+  // STITCH-HANDOVER.md §3.1: the List Options popover anchors below-right
+  // of this "⋮" button rather than sliding up as a bottom sheet.
+  final GlobalKey _listOptionsButtonKey = GlobalKey();
 
   bool get _isListEmpty => _allItems.isEmpty;
   List<ShoppingItem> get _checkedItems => _allItems.where((ShoppingItem i) => i.isPurchased).toList();
@@ -159,9 +184,6 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     _undoTimer?.cancel();
     _undoCountdownController.dispose();
     _autoDeleteTimer?.cancel();
-    for (final Timer timer in _pendingSingleTaps.values) {
-      timer.cancel();
-    }
     widget.services.alexaConnectionService.status.removeListener(_onAlexaStatusChanged);
     widget.services.shoppingHubClient.onListDeleted = null;
     widget.services.shoppingHubClient.onReconciled = null;
@@ -276,23 +298,17 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// deleted list so it can offer an undo toast there (FR-018, Acceptance
   /// Scenario 2) — mirroring existing Item-deletion undo behavior.
   Future<void> _deleteList() async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        title: const Text('Delete this list?', style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text(
-          "This list and all its items will be permanently removed.",
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
-          ),
-        ],
-      ),
+    // App redesign (Stitch, spec 014): centered card, not the old
+    // AlertDialog — see destructive_confirm_dialog.dart's header. No
+    // confirmation checkbox, matching Stitch's own already-settled decision
+    // for this screen.
+    final bool? confirmed = await showFmDestructiveConfirmDialog(
+      context,
+      icon: Icons.delete_outline,
+      title: 'Delete "${widget.list.name}"?',
+      message: 'Are you sure you want to delete this list? This action cannot be undone.',
+      confirmLabel: 'Yes, Delete List',
+      cancelLabel: 'Keep List (Cancel)',
     );
     if (confirmed != true) {
       return;
@@ -301,7 +317,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     if (!mounted) {
       return;
     }
-    Navigator.of(context).pop(widget.list);
+    if (widget.onDeleted != null) {
+      widget.onDeleted!(widget.list);
+    } else {
+      Navigator.of(context).pop(widget.list);
+    }
   }
 
   /// Opens the real collaborators sheet (spec 016, US2). See
@@ -367,6 +387,78 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     unawaited(_refreshMemberCount(householdId));
   }
 
+  /// Opens the Share Shopping List sheet (STITCH-HANDOVER.md §6) — owner
+  /// only, generates a fresh invite and previews current collaborators via
+  /// [_loadShareCollaborators]. `share_plus`/clipboard side effects (the
+  /// actual "Text"/"WhatsApp"/"Copy" behavior) live here, not on the
+  /// design-system widget, matching `FmCollaboratorsSheet`'s own
+  /// caller-owns-persistence/side-effects split.
+  Future<void> _openShareList() async {
+    await showFmShareListSheet(
+      context,
+      listName: widget.list.name,
+      viewerDeviceId: _deviceId,
+      generateInvite: (String recipientName) async {
+        try {
+          final InviteResult result =
+              await widget.services.inviteService.generateInvite(widget.list.id, recipientName);
+          return FmShareInviteResult(code: result.inviteCode, expiresAt: result.expiresAt);
+        } catch (error, stack) {
+          // The sheet shows its own retry message; this keeps the cause.
+          widget.services.errorReportingService.report(error, stack, 'share.generate_invite');
+          rethrow;
+        }
+      },
+      loadCollaborators: _loadShareCollaborators,
+      onShareText: (String code) => unawaited(_shareInviteCode(code)),
+      onShareWhatsApp: (String code) => unawaited(_shareInviteCode(code)),
+      onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
+    );
+  }
+
+  /// `share_plus` opens the OS share sheet with whatever apps (Messages,
+  /// WhatsApp, etc.) the user has installed — same as the retired page's
+  /// own `_shareVia`, there's no way to target a specific app directly, so
+  /// both the "Text / SMS" and "WhatsApp" quick-share buttons funnel here.
+  Future<void> _shareInviteCode(String code) async {
+    unawaited(SharePlus.instance.share(
+      ShareParams(text: 'Join my Food Manager list — use code $code to join.'),
+    ));
+  }
+
+  /// Loads the collaborators preview embedded in the share sheet. Re-reads
+  /// the list from disk (rather than trusting `_listHouseholdId`, which may
+  /// still be `null` the very first time this list is ever shared, before
+  /// this page's own state has picked up the household `generateInvite`
+  /// just established) so the preview reflects reality even on a first
+  /// share — falls back to a single locally-known "You" row when no
+  /// household exists yet at all. Network/offline failures are already
+  /// handled gracefully one layer down by `MembershipService.getMembers`
+  /// (falls back to its last-known-good cache — see its own doc comment);
+  /// this method adds nothing on top beyond passing that through, so a slow
+  /// or absent connection degrades to stale-but-present data, never a hang
+  /// or a crash.
+  Future<List<FmCollaboratorPerson>> _loadShareCollaborators() async {
+    final ShoppingList current = await widget.services.listRepository.getById(widget.list.id);
+    final String? householdId = current.householdId;
+    if (householdId != null && householdId != _householdId) {
+      if (mounted) {
+        setState(() => _householdId = householdId);
+      }
+    }
+    if (householdId == null) {
+      return <FmCollaboratorPerson>[
+        FmCollaboratorPerson(id: _deviceId, label: 'You', isOwner: true, joinedAt: DateTime.now()),
+      ];
+    }
+    final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    unawaited(_refreshMemberCount(householdId));
+    return members
+        .map((MembershipInfo m) =>
+            FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+        .toList();
+  }
+
   void _startAutoDeleteSweep() {
     _autoDeleteTimer ??= Timer.periodic(const Duration(seconds: 20), (_) => _sweepAutoDelete());
   }
@@ -393,6 +485,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   List<MapEntry<Category, List<ShoppingItem>>> _groupedItems() {
     final List<MapEntry<Category, List<ShoppingItem>>> result = <MapEntry<Category, List<ShoppingItem>>>[];
     for (final Category category in _categories) {
+      if (!_categoryFilter.isAll && _categoryFilter.categoryId != category.id) {
+        continue;
+      }
       final List<ShoppingItem> items =
           _allItems.where((ShoppingItem i) => !i.isPurchased && i.categoryId == category.id).toList();
       if (items.isNotEmpty) {
@@ -400,6 +495,19 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       }
     }
     return result;
+  }
+
+  /// Active (unchecked) item count per category — for the filter chips'
+  /// counts, unaffected by [_categoryFilter] itself (a chip always shows
+  /// its own category's true count, not the filtered one).
+  Map<String, int> _activeCountsByCategory() {
+    final Map<String, int> counts = <String, int>{};
+    for (final ShoppingItem item in _allItems) {
+      if (!item.isPurchased) {
+        counts[item.categoryId] = (counts[item.categoryId] ?? 0) + 1;
+      }
+    }
+    return counts;
   }
 
   void _showToast(String message) {
@@ -464,44 +572,65 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     await _shoppingListRepository.update(item);
   }
 
+  // `FmListRow`'s title `GestureDetector` already wires `onTap`/
+  // `onDoubleTap` natively (see `list_row_test.dart`'s "L-12" case) —
+  // Flutter's own gesture arena holds `onTap` for `kDoubleTapTimeout`
+  // (~300ms) precisely so a second tap can promote it to `onDoubleTap`
+  // instead. This method previously ALSO ran its own separate
+  // `Timer`-based single/double-tap disambiguation on top of that native
+  // one — a redundant second wait that stacked to a visibly sluggish
+  // ~550ms lag before a single tap's strike-through took effect (found
+  // 2026-09-18). Removed: `onTap` firing this method now means "resolved
+  // as a single tap" and strikes through immediately; `onDoubleTap`
+  // firing `_handleNameDoubleTap` (below) is the only double-tap path.
   void _handleNameSingleTap(ShoppingItem item) {
-    _pendingSingleTaps[item.id]?.cancel();
-    _pendingSingleTaps[item.id] = Timer(_doubleTapWindow, () {
-      _pendingSingleTaps.remove(item.id);
-      _toggleStruck(item);
-    });
+    // Same light tier as the checkbox — a peer state change, not a
+    // heavier or lighter class of action (MOTION-HAPTICS-SOUND-AUDIT.md
+    // §1).
+    HapticFeedback.selectionClick();
+    unawaited(_toggleStruck(item));
   }
 
   Future<void> _handleNameDoubleTap(ShoppingItem item) async {
-    _pendingSingleTaps[item.id]?.cancel();
-    _pendingSingleTaps.remove(item.id);
     final String originalCategoryId = item.categoryId;
-    final EditItemResult? result = await showEditItemSheet(context, item, categories: _categories);
-    if (result == null) {
-      return;
-    }
-    setState(() {
-      item.name = result.name;
-      item.categoryId = result.categoryId;
-      item.quantity = result.quantity;
-      item.unit = result.unit;
-      item.note = result.note;
-    });
-    await _shoppingListRepository.update(item);
-    // Recategorising via the dropdown is the same user intent as
-    // drag-to-recategorise ("this item belongs in category X") — record it
-    // the same way, only when the category actually changed (spec 015 US2,
-    // FR-004/FR-005).
-    if (result.categoryId != originalCategoryId) {
-      await widget.services.correctionService.record(
-        CategoryCorrection(
-          itemName: item.name,
-          originalCategoryId: originalCategoryId,
-          correctedCategoryId: result.categoryId,
-          timestamp: DateTime.now().toUtc(),
-        ),
-      );
-    }
+    await showFmEditItemSheet(
+      context,
+      listName: widget.list.name,
+      name: item.name,
+      categoryId: item.categoryId,
+      categories: _categories
+          .map(
+              (Category c) => FmEditItemCategoryOption(id: c.id, name: c.name, icon: c.icon ?? categoryIconFor(c.name)))
+          .toList(),
+      quantity: item.quantity,
+      unit: item.unit,
+      note: item.note,
+      onDone: (FmEditItemSheetResult result) async {
+        setState(() {
+          item.name = result.name;
+          item.categoryId = result.categoryId;
+          item.quantity = result.quantity;
+          item.unit = result.unit;
+          item.note = result.note;
+        });
+        await _shoppingListRepository.update(item);
+        // Recategorising via the selector is the same user intent as
+        // drag-to-recategorise ("this item belongs in category X") — record
+        // it the same way, only when the category actually changed (spec
+        // 015 US2, FR-004/FR-005).
+        if (result.categoryId != originalCategoryId) {
+          await widget.services.correctionService.record(
+            CategoryCorrection(
+              itemName: item.name,
+              originalCategoryId: originalCategoryId,
+              correctedCategoryId: result.categoryId,
+              timestamp: DateTime.now().toUtc(),
+            ),
+          );
+        }
+      },
+      onDelete: () => _deleteItem(item),
+    );
   }
 
   void _clearPendingUndo() {
@@ -623,158 +752,351 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     await _shoppingListRepository.saveAll(_allItems);
   }
 
-  /// The Alexa four-state matrix as overflow-menu items (FR-024). "Connect to Alexa" always
-  /// shows when not connected; re-point / stop are owner-only.
-  List<PopupMenuEntry<String>> _alexaMenuItems() {
+  /// The Alexa four-state matrix (FR-024), as a single option row — Stitch's
+  /// "LIST OPTIONS" sheet shows one "Connect Alexa" row (badge "VOICE"),
+  /// not a multi-item menu, so each state maps to that one row's
+  /// title/description/action rather than a variable-length list. `null`
+  /// when the current state has nothing for this device to do (e.g.
+  /// non-owner viewing `thisList`/`otherList`/`noListChosen`).
+  FmListOptionRow? _alexaOptionRow() {
+    // STITCH-HANDOVER.md §3.2: `graphic_eq` (Flutter's `Icons.graphic_eq`),
+    // secondary-tinted badge, and a trailing `link` glyph instead of the
+    // default chevron — not `mic_none`/chevron like every other row.
     switch (_drawerAlexaState) {
       case DrawerAlexaState.notConnected:
-        return const <PopupMenuEntry<String>>[
-          PopupMenuItem<String>(value: 'connect-to-alexa', child: Text('Connect to Alexa')),
-        ];
+        return FmListOptionRow(
+          icon: Icons.graphic_eq,
+          title: 'Connect Alexa',
+          description: 'Voice sync & additions',
+          badge: 'VOICE',
+          tint: FmListOptionTint.secondary,
+          trailingIcon: Icons.link,
+          onTap: () => unawaited(_connectToAlexa()),
+        );
       case DrawerAlexaState.thisList:
-        return <PopupMenuEntry<String>>[
-          if (_isOwner)
-            const PopupMenuItem<String>(
-                value: 'stop-using-this-list-for-alexa', child: Text('Stop using this list for Alexa')),
-        ];
+        return _isOwner
+            ? FmListOptionRow(
+                icon: Icons.graphic_eq,
+                title: 'Stop using this list for Alexa',
+                description: 'Voice sync & additions',
+                badge: 'VOICE',
+                tint: FmListOptionTint.secondary,
+                trailingIcon: Icons.link,
+                onTap: () => unawaited(_unlinkVoiceList()),
+              )
+            : null;
       case DrawerAlexaState.otherList:
-        return <PopupMenuEntry<String>>[
-          if (_isOwner)
-            const PopupMenuItem<String>(value: 'use-this-list-for-alexa', child: Text('Use this list instead')),
-        ];
+        return _isOwner
+            ? FmListOptionRow(
+                icon: Icons.graphic_eq,
+                title: 'Use this list instead',
+                description: 'Voice sync & additions',
+                badge: 'VOICE',
+                tint: FmListOptionTint.secondary,
+                trailingIcon: Icons.link,
+                onTap: () => unawaited(_designateVoiceList()),
+              )
+            : null;
       case DrawerAlexaState.noListChosen:
-        return <PopupMenuEntry<String>>[
-          if (_isOwner)
-            const PopupMenuItem<String>(value: 'use-this-list-for-alexa', child: Text('Use this list for Alexa')),
-        ];
+        return _isOwner
+            ? FmListOptionRow(
+                icon: Icons.graphic_eq,
+                title: 'Use this list for Alexa',
+                description: 'Voice sync & additions',
+                badge: 'VOICE',
+                tint: FmListOptionTint.secondary,
+                trailingIcon: Icons.link,
+                onTap: () => unawaited(_designateVoiceList()),
+              )
+            : null;
     }
+  }
+
+  /// App redesign (Stitch, spec 014): replaces the old `PopupMenuButton`
+  /// overflow menu with Stitch's "LIST OPTIONS" sheet (icon + title +
+  /// description rows, a separated destructive row) — see
+  /// list_options_sheet.dart's header.
+  Future<void> _openListOptions() async {
+    final int activeCount = _allItems.where((ShoppingItem i) => !i.isPurchased).length;
+    final FmListOptionRow? alexaRow = _alexaOptionRow();
+    await showFmListOptionsSheet(
+      context,
+      anchorKey: _listOptionsButtonKey,
+      itemCount: activeCount,
+      rows: <FmListOptionRow>[
+        FmListOptionRow(
+          icon: Icons.category_outlined,
+          title: 'Manage Categories',
+          description: 'Organize & custom aisles',
+          onTap: () => unawaited(
+            Navigator.of(context)
+                .push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
+                  ),
+                )
+                // The pushed page may have reordered (or renamed/added/
+                // deleted) categories — reload so this page reflects it the
+                // instant it regains focus, not just on next launch.
+                .then((_) => unawaited(_load())),
+          ),
+        ),
+        if (_isOwner)
+          FmListOptionRow(
+            icon: Icons.ios_share,
+            title: 'Share List',
+            description: 'Invite with a 5-digit code',
+            onTap: () => unawaited(_openShareList()),
+          ),
+        if (alexaRow != null) alexaRow,
+        FmListOptionRow(
+          icon: Icons.settings_outlined,
+          title: 'Settings',
+          description: 'Row density & preferences',
+          tint: FmListOptionTint.tertiary,
+          onTap: () {
+            if (widget.onOpenSettings != null) {
+              widget.onOpenSettings!();
+              return;
+            }
+            Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
+            );
+          },
+        ),
+      ],
+      destructiveRow: _isOwner
+          ? FmListOptionRow(
+              icon: Icons.delete_outline,
+              title: 'Delete List',
+              description: 'Archive or remove permanently',
+              destructive: true,
+              onTap: () => unawaited(_deleteList()),
+            )
+          : null,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.appBackground,
-      appBar: AppBar(
-        backgroundColor: AppColors.appBackground,
-        title: Text(widget.list.name),
-        actions: <Widget>[
-          if (_alexaStatus?.isStale ?? false)
-            IconButton(
-              icon: const Icon(Icons.sync_problem, color: AppColors.textSecondary, size: 20),
-              tooltip: "Couldn't refresh Alexa status — tap to retry",
-              onPressed: () => widget.services.alexaConnectionService.refresh(),
-            ),
-          // FR-008: only once the list actually has someone besides its
-          // owner on it — any member (not just the owner) can view who else
-          // is on the list.
-          if ((_memberCount ?? 0) > 1)
-            IconButton(
-              icon: const Icon(Icons.people, color: AppColors.textSecondary, size: 20),
-              tooltip: 'Shared with',
-              onPressed: () => unawaited(_openCollaborators()),
-            ),
-          PopupMenuButton<String>(
-            onSelected: (String value) {
-              if (value == 'manage-categories') {
-                Navigator.of(context)
-                    .push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
-                      ),
-                    )
-                    // The pushed page may have reordered (or renamed/added/
-                    // deleted) categories — reload so this page reflects it
-                    // the instant it regains focus, not just on next launch.
-                    .then((_) => unawaited(_load()));
-              } else if (value == 'delete-list') {
-                unawaited(_deleteList());
-              } else if (value == 'connect-to-alexa') {
-                unawaited(_connectToAlexa());
-              } else if (value == 'use-this-list-for-alexa') {
-                unawaited(_designateVoiceList());
-              } else if (value == 'stop-using-this-list-for-alexa') {
-                unawaited(_unlinkVoiceList());
-              } else if (value == 'settings') {
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
-                );
-              } else if (value == 'share-list') {
-                unawaited(showShareListSheet(
-                  context,
-                  generateInvite: (String inviteeLabel) =>
-                      widget.services.inviteService.generateInvite(widget.list.id, inviteeLabel),
-                ));
-              }
-            },
-            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-              const PopupMenuItem<String>(value: 'manage-categories', child: Text('Manage categories')),
-              if (_isOwner)
-                const PopupMenuItem<String>(value: 'share-list', child: Text('Share list')),
-              ..._alexaMenuItems(),
-              if (_isOwner)
-                const PopupMenuItem<String>(value: 'delete-list', child: Text('Delete list')),
-              const PopupMenuItem<String>(value: 'settings', child: Text('Settings')),
+    // App redesign round 2 (Stitch, spec 014): this screen renders via the
+    // design system regardless of the app's own ambient theme — see
+    // tasks.md "Round 2" for why this is scoped to a local `Theme` wrapper
+    // rather than a global flip. Every color below reads `context.fmColors`
+    // (resolved against this wrapper's `FmAppTheme.of(...)`, light or dark
+    // per the device/Settings preference — dark-mode follow-up,
+    // 2026-09-18), not the raw `AppColors.*` constants the not-yet-migrated
+    // Alexa flow uses.
+    return Theme(
+      data: FmAppTheme.of(Theme.of(context).brightness),
+      child: Builder(
+        builder: (BuildContext context) => Scaffold(
+          backgroundColor: context.fmColors.canvas,
+          appBar: AppBar(
+            // Matches `RootShellPage`'s bottom `NavigationBar` fill exactly
+            // (`root_shell_page.dart`: `surfaceContainerLowest` at 95%
+            // alpha) — this previously used `canvas` instead, a visibly
+            // different (and, pre-fix, differently-toned) color from the
+            // bottom bar the user is otherwise happy with (found
+            // 2026-09-17 design QA).
+            backgroundColor: context.fmColors.surfaceContainerLowest.withValues(alpha: 0.95),
+            // STITCH-HANDOVER.md §2.1 / nav-model decision (2026-09-15): this
+            // page is now tab-0 content inside `RootShellPage`'s
+            // `IndexedStack` rather than a pushed route — the "My Lists"
+            // bottom-nav tab returns to Lists Home, so there is no back
+            // arrow to imply.
+            automaticallyImplyLeading: false,
+            title: _brandedTitle(context),
+            actions: <Widget>[
+              if (_alexaStatus?.isStale ?? false)
+                IconButton(
+                  icon: Icon(Icons.sync_problem, color: context.fmColors.textSecondary, size: 20),
+                  tooltip: "Couldn't refresh Alexa status — tap to retry",
+                  onPressed: () => widget.services.alexaConnectionService.refresh(),
+                ),
+              // FR-008: only once the list actually has someone besides its
+              // owner on it — any member (not just the owner) can view who else
+              // is on the list.
+              if ((_memberCount ?? 0) > 1)
+                IconButton(
+                  icon: Icon(Icons.people, color: context.fmColors.textSecondary, size: 20),
+                  tooltip: 'Shared with',
+                  onPressed: () => unawaited(_openCollaborators()),
+                ),
+              IconButton(
+                key: _listOptionsButtonKey,
+                icon: const Icon(Icons.more_vert),
+                tooltip: 'List options',
+                onPressed: () => unawaited(_openListOptions()),
+              ),
             ],
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            _progressBar(),
-            Expanded(child: _body()),
-            _toastOrUndoBar(),
-            _addItemBar(),
-          ],
+          body: SafeArea(
+            child: Stack(
+              children: <Widget>[
+                Column(
+                  children: <Widget>[
+                    _progressBar(context),
+                    if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
+                    Expanded(child: _body()),
+                  ],
+                ),
+                // STITCH-HANDOVER.md §2.5: a floating dock hovering above
+                // the page's own bottom edge, not a bar in the Column's own
+                // flow — see `FmAddItemBar`'s header. The undo/AI toast
+                // used to sit in the Column above, in the exact same
+                // bottom-of-screen region this Positioned dock occupies —
+                // since a Stack paints later children on top, the dock
+                // rendered OVER the toast, hiding its "UNDO" button behind
+                // an unresponsive add-item bar (found 2026-09-18). Both now
+                // share this one Positioned group, toast stacked directly
+                // above the dock in a plain Column, so there's no overlap
+                // regardless of either one's exact height.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _toastOrUndoBar(context),
+                      _addItemBar(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _progressBar() {
-    return SizedBox(
-      height: 3,
-      child: Stack(
-        children: <Widget>[
-          Container(color: AppColors.borderStrong),
-          AnimatedFractionallySizedBox(
-            duration: const Duration(milliseconds: 350),
-            curve: Curves.easeOut,
-            widthFactor: _progress.clamp(0, 1),
-            child: Container(color: AppColors.primary),
+  /// Stitch's branded header structure (logo glyph + small eyebrow label +
+  /// title), carried over with the app's own identity rather than Stitch's
+  /// "Sprout Shopping Logo" / "SPROUT MARKET" placeholder branding (see
+  /// tasks.md T-SL-13) — the eyebrow reads "FOOD MANAGER".
+  ///
+  /// Nav-model decision (2026-09-15, STITCH-HANDOVER.md §2.1): the title is
+  /// the literal static string "My Lists", matching Stitch exactly, not this
+  /// list's own name — this page no longer has a back arrow (see
+  /// `automaticallyImplyLeading: false` above); the "My Lists" bottom-nav tab
+  /// is how a user returns to Lists Home instead. The logo stays a
+  /// code-drawn glyph rather than Stitch's generated PNG asset — bundling
+  /// that Google-hosted image is a separate decision, not made here.
+  Widget _brandedTitle(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(color: context.fmColors.green, borderRadius: BorderRadius.circular(8)),
+          child: Icon(Icons.eco, size: 18, color: context.fmColors.checkGlyph),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'FOOD MANAGER',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: context.fmColors.primary,
+                ),
+              ),
+              Text(
+                'My Lists',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.fmColors.onSurface),
+              ),
+            ],
           ),
-        ],
+        ),
+      ],
+    );
+  }
+
+  Widget _progressBar(BuildContext context) {
+    // Real Stitch markup (STITCH-HANDOVER.md, `shopping-list.html`): a
+    // `surface-container-low` track with a `secondary-container` fill, not
+    // the brand green — `<section class="px-margin-mobile pt-2 pb-1">`
+    // wrapping `<div class="w-full h-1.5 ... rounded-full ...">`: 16px
+    // side margin, a 6px-tall (`h-1.5`) fully-rounded track, with 8px above
+    // and 4px below before the filter chips. This previously had none of
+    // that (full-bleed, square, 3px, no spacing) — found 2026-09-17 design
+    // QA.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: SizedBox(
+          height: 6,
+          child: Stack(
+            children: <Widget>[
+              Container(color: context.fmColors.surfaceContainerLow),
+              AnimatedFractionallySizedBox(
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOut,
+                widthFactor: _progress.clamp(0, 1),
+                child: Container(color: context.fmColors.secondaryContainer),
+              ),
+            ],
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _categoryFilterChips() {
+    return FmCategoryFilterChips(
+      categories: _categories,
+      counts: _activeCountsByCategory(),
+      totalCount: _allItems.where((ShoppingItem i) => !i.isPurchased).length,
+      selected: _categoryFilter,
+      onSelect: (CategoryFilter filter) => setState(() => _categoryFilter = filter),
     );
   }
 
   Widget _body() {
     return ValueListenableBuilder<ListItemSize>(
       valueListenable: widget.services.settingsService.itemSizeNotifier,
-      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(itemSize),
+      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(context, itemSize),
     );
   }
 
-  Widget _bodyForSize(ListItemSize itemSize) {
+  Widget _bodyForSize(BuildContext context, ListItemSize itemSize) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+      return Center(child: CircularProgressIndicator(color: context.fmColors.green));
     }
 
     if (_isListEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(32, 0, 32, 80),
-          child: RichText(
-            textAlign: TextAlign.center,
-            text: TextSpan(
-              style: TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: Colors.white),
-              children: <InlineSpan>[
-                TextSpan(text: 'Nothing to grab'),
-                TextSpan(text: '.', style: TextStyle(color: AppColors.primary)),
-              ],
-            ),
-          ),
+      // A single, one-time gentle fade/rise-in — the empty state is the
+      // one place DESIGN.md's Motion section allows a moment of
+      // personality (MOTION-HAPTICS-SOUND-AUDIT.md §6). Skips straight to
+      // the settled state under the OS reduce-motion setting; it must
+      // never loop or replay while the empty state sits static on screen,
+      // so this animates once per fresh appearance of this branch, not on
+      // every rebuild (Flutter's implicit-animation semantics: the same
+      // begin/end tween on an already-mounted TweenAnimationBuilder is a
+      // no-op, it only plays on first mount).
+      final bool reduceMotion = MediaQuery.of(context).disableAnimations;
+      return TweenAnimationBuilder<double>(
+        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+        tween: Tween<double>(begin: reduceMotion ? 1 : 0, end: 1),
+        builder: (BuildContext context, double t, Widget? child) => Opacity(
+          opacity: t,
+          child: Transform.translate(offset: Offset(0, (1 - t) * 12), child: child),
         ),
+        // Staples go through the same path as typing into the add bar, so
+        // categorisation, duplicate handling and the toast all behave alike.
+        child: FmShoppingEmptyState(onAddStaple: (String name) => unawaited(_commitAddItem(name, 1))),
       );
     }
 
@@ -785,19 +1107,22 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       canDrag: (int i) => rows[i] is _ItemRow,
       canDropAt: (int i) => rows[i] is _ItemRow || rows[i] is _HeaderRow,
       onDragStarted: (_) => HapticFeedback.lightImpact(),
+      // Lighter bookend to the pickup tick above (MOTION-HAPTICS-SOUND-
+      // AUDIT.md §1).
+      onDragEnded: (_) => HapticFeedback.selectionClick(),
       // `_handleReorder`/`_applyReorder` are byte-for-byte unchanged from
       // before this migration (spec 010 contract C-1/D5) — the engine emits
       // (oldIndex, newIndex) in the exact convention these already expect.
       onReorder: (int oldIndex, int newIndex) => _handleReorder(rows, oldIndex, newIndex),
       itemBuilder: (BuildContext context, int index, FmRowDrag drag) =>
-          _buildRowWidget(rows[index], drag, density),
+          _buildRowWidget(context, rows[index], drag, density),
     );
   }
 
   List<_Row> _buildRows() {
     final List<_Row> rows = <_Row>[];
     for (final MapEntry<Category, List<ShoppingItem>> group in _groupedItems()) {
-      rows.add(_HeaderRow(group.key));
+      rows.add(_HeaderRow(group.key, count: group.value.length));
       for (final ShoppingItem item in group.value) {
         rows.add(_ItemRow(item));
       }
@@ -818,7 +1143,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return rows;
   }
 
-  Widget _buildRowWidget(_Row row, FmRowDrag drag, FmDensity density) {
+  Widget _buildRowWidget(BuildContext context, _Row row, FmRowDrag drag, FmDensity density) {
     if (row is _HeaderRow) {
       // Non-draggable but very much in-flow: without `FmRowDisplacement`
       // here, this header stayed frozen at its original screen position
@@ -830,17 +1155,33 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return FmRowDisplacement(
         key: ValueKey<String>('header-${row.category.id}'),
         drag: drag,
-        child: FmCategoryHeader(label: row.category.name),
+        // STITCH-HANDOVER.md §2.4: no shared bordered/rounded "tray" box
+        // around a category's header + items — just plain gap spacing
+        // (`gap-5` between category groups in the real markup).
+        child: Padding(
+          padding: const EdgeInsets.only(top: 20),
+          child: FmCategoryHeader(
+            label: row.category.name,
+            icon: row.category.icon ?? categoryIconFor(row.category.name),
+            count: row.count,
+          ),
+        ),
       );
     }
     if (row is _ItemRow) {
-      return _itemRow(row.item, drag, density, key: ValueKey<String>('item-${row.item.id}'));
+      return _itemRow(
+        context,
+        row.item,
+        drag,
+        density,
+        key: ValueKey<String>('item-${row.item.id}'),
+      );
     }
     if (row is _CheckedHeaderRow) {
       return FmRowDisplacement(
         key: const ValueKey<String>('checked-header'),
         drag: drag,
-        child: _checkedSectionHeader(),
+        child: _checkedSectionHeader(context),
       );
     }
     if (row is _CheckedNoticeRow) {
@@ -853,13 +1194,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-            child: Text('All checked items are auto deleted', style: TextStyle(fontSize: 12, color: context.fmColors.textFaint)),
+            child: Text('All checked items are auto deleted',
+                style: TextStyle(fontSize: 12, color: context.fmColors.textFaint)),
           ),
         ),
       );
     }
     if (row is _CheckedItemRow) {
-      return _checkedItemRow(row.item, density, key: ValueKey<String>('checked-item-${row.item.id}'));
+      return _checkedItemRow(context, row.item, density, key: ValueKey<String>('checked-item-${row.item.id}'));
     }
     if (row is _EmptyNoticeRow) {
       return FmRowDisplacement(
@@ -876,20 +1218,48 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return FmRowDisplacement(
       key: const ValueKey<String>('footer-spacer'),
       drag: drag,
-      child: const SizedBox(height: 16),
+      // Tall enough to clear the floating add-item dock (§2.5) pinned over
+      // the bottom of this page's own body.
+      child: const SizedBox(height: 96),
     );
   }
 
-  Widget _itemRow(ShoppingItem item, FmRowDrag drag, FmDensity density, {required Key key}) {
+  Widget _itemRow(
+    BuildContext context,
+    ShoppingItem item,
+    FmRowDrag drag,
+    FmDensity density, {
+    required Key key,
+  }) {
     return Dismissible(
       key: key,
-      background: _swipeBackground(alignEnd: false, color: context.fmColors.green, symbol: '✓'),
-      secondaryBackground: _swipeBackground(alignEnd: true, color: context.fmColors.red, symbol: '✕'),
+      background: _swipeBackground(
+        alignEnd: false,
+        color: context.fmColors.green,
+        icon: Icons.check,
+        label: 'Checked',
+      ),
+      secondaryBackground: _swipeBackground(
+        alignEnd: true,
+        color: context.fmColors.red,
+        icon: Icons.delete,
+        label: 'Deleted',
+      ),
       confirmDismiss: (DismissDirection direction) async {
         if (direction == DismissDirection.startToEnd) {
+          // Same light tier as a direct checkbox tap — swiping to check
+          // off is the same class of action (MOTION-HAPTICS-SOUND-
+          // AUDIT.md §1).
+          HapticFeedback.selectionClick();
           await _togglePurchased(item);
           return false; // Check-off: row stays, list re-groups on rebuild.
         }
+        // Firmer, distinct tap right at the commit threshold — swipe-to-
+        // delete is destructive-feeling even with Undo available
+        // (MOTION-HAPTICS-SOUND-AUDIT.md §1). `confirmDismiss` only fires
+        // once, on release past the threshold, so this never fires per
+        // pixel of swipe.
+        HapticFeedback.mediumImpact();
         return true; // Delete: swipe left removes the row.
       },
       onDismissed: (_) => _deleteItem(item),
@@ -906,28 +1276,73 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         onTitleTap: () => _handleNameSingleTap(item),
         onTitleDoubleTap: () => _handleNameDoubleTap(item),
         drag: drag,
+        cardStyle: true,
       ),
     );
   }
 
+  // Real Stitch markup (`shopping-list.html`): the chip always reads
+  // "Qty {n}" (e.g. "Qty 1", "Qty 3"), never a bare number — this
+  // previously rendered just the number (plus unit, if any), which read
+  // as an unlabeled stray digit next to the item name (found 2026-09-17
+  // design QA).
   String? _qtyLabel(ShoppingItem item) {
     final String? quantity = item.quantity == null ? null : '${item.quantity!.toInt()}';
     if (quantity == null && item.unit == null) {
       return null;
     }
-    return <String>[if (quantity != null) quantity, if (item.unit != null) item.unit!].join(' ');
+    return <String>[if (quantity != null) 'Qty $quantity', if (item.unit != null) item.unit!].join(' ');
   }
 
-  Widget _swipeBackground({required bool alignEnd, required Color color, required String symbol}) {
+  // STITCH-HANDOVER.md "Shopping List - Swipe to Delete & Undo Toast": the
+  // real markup wraps the row and its reveal in one `rounded-xl
+  // overflow-hidden` container — a solid brand-color fill, an uppercase
+  // label, and a circular white/20%-fill icon badge, right-aligned for
+  // delete (`justify-end`). The check-off direction has no Stitch source
+  // (that screen only demonstrates delete) — mirrored here with the same
+  // shape/wording pattern, left-aligned to match the swipe-right gesture
+  // that reveals it, using the app's existing green/red swipe-direction
+  // colors rather than inventing new ones.
+  Widget _swipeBackground({
+    required bool alignEnd,
+    required Color color,
+    required IconData icon,
+    required String label,
+  }) {
+    final List<Widget> content = <Widget>[
+      Text(
+        label.toUpperCase(),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.8,
+        ),
+      ),
+      const SizedBox(width: 8),
+      Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.2),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, size: 20, color: Colors.white),
+      ),
+    ];
     return Container(
-      color: color,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(FmRadius.card)),
       alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Text(symbol, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: alignEnd ? content : content.reversed.toList(),
+      ),
     );
   }
 
-  Widget _checkedSectionHeader() {
+  Widget _checkedSectionHeader(BuildContext context) {
     return GestureDetector(
       onTap: () => setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
       child: Container(
@@ -958,11 +1373,23 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// is retired in favor of the shared component) — `checked: true` hides
   /// the grip and disables dragging regardless of `trailing`/`drag`, so
   /// this row simply passes `FmRowDrag.disabled` and `trailing: none`.
-  Widget _checkedItemRow(ShoppingItem item, FmDensity density, {required Key key}) {
+  Widget _checkedItemRow(BuildContext context, ShoppingItem item, FmDensity density, {required Key key}) {
     return Dismissible(
       key: key,
       direction: DismissDirection.endToStart,
-      background: _swipeBackground(alignEnd: true, color: context.fmColors.red, symbol: '✕'),
+      background: _swipeBackground(
+        alignEnd: true,
+        color: context.fmColors.red,
+        icon: Icons.delete,
+        label: 'Deleted',
+      ),
+      confirmDismiss: (_) async {
+        // Same "point of no return" tap as the active-row delete swipe
+        // above (MOTION-HAPTICS-SOUND-AUDIT.md §1) — only fires once, on
+        // release past the threshold.
+        HapticFeedback.mediumImpact();
+        return true;
+      },
       onDismissed: (_) => _deleteItem(item),
       child: FmListRow(
         title: item.name,
@@ -975,33 +1402,94 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         density: density,
         onToggle: (_) => _togglePurchased(item),
         drag: FmRowDrag.disabled,
+        cardStyle: true,
       ),
     );
   }
 
-  Widget _toastOrUndoBar() {
+  // STITCH-HANDOVER.md "Shopping List - Swipe to Delete & Undo Toast": the
+  // real markup is a dark floating "toast" card (`bg-[#16221a]`, not the
+  // app's usual light surfaces) — a `delete`-icon badge, "<name>" removed
+  // text, a light-green `primary-fixed` UNDO pill, and a thin depleting
+  // progress bar along the bottom edge. Unlike most of this app's Stitch
+  // restyles, this element intentionally stays dark regardless of theme —
+  // the same non-token-shared treatment the Delete List confirmation dialog
+  // already established (STITCH-HANDOVER.md §4) for a Stitch screen with its
+  // own standalone palette; `#ffb4ab` (the icon glyph color) is ported
+  // as the literal hex Stitch specifies, matching Material's own dark-theme
+  // error color rather than inventing a token for a single call site.
+  Widget _toastOrUndoBar(BuildContext context) {
     if (_pendingUndoItem != null) {
+      const Color cardBg = Color(0xFF16221A);
+      const Color errorGlyph = Color(0xFFFFB4AB);
+      final Color undoBg = context.fmColors.primaryFixed;
+      final Color undoText = context.fmColors.onPrimaryFixed;
+      final Color trackColor = Colors.white.withValues(alpha: 0.1);
+      final Color fillColor = context.fmColors.secondaryFixed;
       return GestureDetector(
         onTap: _undoDelete,
         behavior: HitTestBehavior.opaque,
         child: Container(
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          color: AppColors.primary,
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(FmRadius.card),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(color: Color(0x47000000), blurRadius: 30, offset: Offset(0, 8)),
+            ],
+          ),
           child: Stack(
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: Row(
                   children: <Widget>[
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: context.fmColors.errorContainer.withValues(alpha: 0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.delete, size: 17, color: errorGlyph),
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        '"${_pendingUndoItem!.name}" removed',
-                        style: const TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold),
+                      child: RichText(
+                        overflow: TextOverflow.ellipsis,
+                        text: TextSpan(
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                          children: <InlineSpan>[
+                            TextSpan(
+                              text: '"${_pendingUndoItem!.name}"',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const TextSpan(text: ' removed'),
+                          ],
+                        ),
                       ),
                     ),
-                    const Text(
-                      'UNDO',
-                      style: TextStyle(color: AppColors.onAccentText, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                    const SizedBox(width: 8),
+                    Semantics(
+                      button: true,
+                      label: 'Undo delete',
+                      excludeSemantics: true,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: undoBg, borderRadius: BorderRadius.circular(8)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(Icons.undo, size: 16, color: undoText),
+                            const SizedBox(width: 4),
+                            Text(
+                              'UNDO',
+                              style: TextStyle(color: undoText, fontWeight: FontWeight.w600, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1011,10 +1499,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                 right: 0,
                 bottom: 0,
                 child: SizedBox(
-                  height: 3,
+                  height: 2,
                   child: Stack(
                     children: <Widget>[
-                      Container(color: AppColors.onAccentText.withValues(alpha: 0.18)),
+                      Container(color: trackColor),
                       AnimatedBuilder(
                         animation: _undoCountdownController,
                         builder: (BuildContext context, Widget? _) {
@@ -1022,7 +1510,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                             alignment: Alignment.centerLeft,
                             child: FractionallySizedBox(
                               widthFactor: (1 - _undoCountdownController.value).clamp(0, 1),
-                              child: Container(color: AppColors.onAccentText),
+                              child: Container(color: fillColor),
                             ),
                           );
                         },
@@ -1040,13 +1528,20 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return Container(
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        decoration: BoxDecoration(color: AppColors.surfaceCard, border: Border.all(color: AppColors.borderStrong)),
+        decoration:
+            BoxDecoration(color: context.fmColors.surfaceCard, border: Border.all(color: context.fmColors.border)),
         child: Row(
           children: <Widget>[
-            const Text('✦', style: TextStyle(color: AppColors.primary)),
+            Text('✦', style: TextStyle(color: context.fmColors.green)),
             const SizedBox(width: 10),
-            Expanded(child: Text(_toastMessage!, style: const TextStyle(color: AppColors.textPrimary))),
-            const Text('AI', style: TextStyle(fontFamily: monoFont, fontWeight: FontWeight.bold, color: AppColors.primary)),
+            Expanded(child: Text(_toastMessage!, style: TextStyle(color: context.fmColors.textPrimary))),
+            Text(
+              'AI',
+              style: TextStyle(
+                  fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.bold,
+                  color: context.fmColors.green),
+            ),
           ],
         ),
       );

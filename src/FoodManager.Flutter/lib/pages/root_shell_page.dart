@@ -1,0 +1,182 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../design/theme.dart';
+import '../design/tokens/colors.dart';
+import '../models/shopping_list.dart';
+import '../services/app_services.dart';
+import 'fridge_page.dart';
+import 'lists_home_page.dart';
+import 'recipes_page.dart';
+import 'settings_page.dart';
+import 'shopping_list_page.dart';
+
+/// App-level 4-tab shell (spec 014, T-SL-17): List / Fridge / Recipes /
+/// Settings, matching Stitch's Shopping List mockup's persistent bottom bar.
+/// The app previously had no persistent bottom navigation at all — just a
+/// single `Navigator` stack rooted directly at [ListsHomePage] (see
+/// `main.dart`'s prior doc comment, itself describing a removal of an
+/// earlier 3-tab bar). This reintroduces a bottom bar as this shell's own
+/// `IndexedStack`, one layer above that same single-`Navigator` stack.
+///
+/// Nav-model decision (2026-09-15, STITCH-HANDOVER.md §2.1/§2.6): Stitch's
+/// real Shopping List screen has no back arrow and a bottom-nav tab
+/// literally labeled "My Lists" — the user resolved the resulting
+/// per-list-vs-unified-view question by keeping this app's real multi-list
+/// architecture, but moving the "back to Lists Home" affordance from an
+/// app-bar back arrow onto that same bottom-nav tab. So tab 0 ("My Lists")
+/// is no longer just `ListsHomePage` pushing `ShoppingListPage` onto the app
+/// `Navigator` (which would cover this shell, bar included, full-screen);
+/// instead this shell itself tracks which list (if any) is open and swaps
+/// tab 0's own content between the two pages, keeping the bottom nav bar
+/// visible the whole time. Tapping "My Lists" while a list is already open
+/// (or the Android back gesture) returns to Lists Home. Every OTHER tab's
+/// root page still pushes its own sub-pages onto the app's one `Navigator`
+/// as before (nothing about Fridge/Recipes/Settings changes here).
+///
+/// Fridge and Recipes (T-SL-17 follow-up) are placeholder tabs — see
+/// [FridgePage]/[RecipesPage]'s own headers; Settings is the same
+/// [SettingsPage] also reachable via each list's List Options sheet, now
+/// also a top-level destination (both entry points push/show the same
+/// widget, no conflict).
+class RootShellPage extends StatefulWidget {
+  const RootShellPage({required this.services, super.key});
+
+  final AppServices services;
+
+  @override
+  State<RootShellPage> createState() => _RootShellPageState();
+}
+
+class _RootShellPageState extends State<RootShellPage> {
+  int _selectedIndex = 0;
+  ShoppingList? _selectedList;
+  final GlobalKey<ListsHomePageState> _listsHomeKey = GlobalKey<ListsHomePageState>();
+
+  void _openList(ShoppingList list) {
+    setState(() => _selectedList = list);
+  }
+
+  /// Tapping "My Lists" while a list is open, or the Android back gesture,
+  /// both return to Lists Home the same way.
+  void _returnToListsHome() {
+    setState(() => _selectedList = null);
+  }
+
+  void _onListDeleted(ShoppingList deleted) {
+    setState(() => _selectedList = null);
+    final ListsHomePageState? listsHome = _listsHomeKey.currentState;
+    listsHome?.showUndoForDeletedList(deleted);
+    unawaited(listsHome?.refresh());
+  }
+
+  /// Passed to tab 0's content (`ListsHomePage`/`ShoppingListPage`) so their
+  /// "Settings" entry points (drawer item, List Options sheet row) switch
+  /// this shell's own selected tab instead of pushing `SettingsPage` onto
+  /// the app `Navigator` — a push would cover the whole shell full-screen,
+  /// bar included, hiding the bottom nav bar the Stitch design keeps
+  /// persistent everywhere (bug found 2026-09-17).
+  void _openSettingsTab() {
+    setState(() => _selectedIndex = 3);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget tab0 = _selectedList == null
+        ? ListsHomePage(
+            key: _listsHomeKey,
+            services: widget.services,
+            onOpenList: _openList,
+            onOpenSettings: _openSettingsTab,
+          )
+        : ShoppingListPage(
+            services: widget.services,
+            list: _selectedList!,
+            onDeleted: _onListDeleted,
+            onOpenSettings: _openSettingsTab,
+          );
+
+    final List<Widget> tabs = <Widget>[
+      tab0,
+      const FridgePage(),
+      const RecipesPage(),
+      SettingsPage(services: widget.services),
+    ];
+
+    return PopScope(
+      // Only intercept the system back gesture while a list is open on tab
+      // 0 — every other state (Lists Home itself, any other tab) keeps
+      // Android's normal back behavior (exiting the app at this root
+      // screen), same as before this shell tracked list selection.
+      canPop: !(_selectedIndex == 0 && _selectedList != null),
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (!didPop) {
+          _returnToListsHome();
+        }
+      },
+      // The bottom nav bar (and everything else this shell itself draws, as
+      // opposed to each tab's own content) must render in the app's Stitch
+      // theme (`FmAppTheme`, light or dark per the device/Settings
+      // preference — dark-mode follow-up, 2026-09-18), not the legacy
+      // `buildAppTheme()` (still used only by the not-yet-redesigned Alexa
+      // flow, which hardcodes `AppColors.*` directly and doesn't read the
+      // ambient `Theme` regardless). Every individual "done" tab page
+      // already wraps itself in `FmAppTheme.of(...)` (T-SL-12), but this
+      // shell's own `Scaffold`/`NavigationBar` was never wrapped — regression
+      // found 2026-09-17: the bar rendered with a dark `AppColors.surfaceCard`
+      // fill and the ambient dark `ColorScheme`'s white icon/label colors on
+      // every single screen, visible everywhere, not just RootShellPage's own
+      // content. See STITCH-HANDOVER.md §2.6/§19 for the fix.
+      child: Theme(
+        data: FmAppTheme.of(Theme.of(context).brightness),
+        child: Builder(
+          builder: (BuildContext context) {
+            final FmColorScheme colors = context.fmColors;
+            return Scaffold(
+              body: IndexedStack(index: _selectedIndex, children: tabs),
+              bottomNavigationBar: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  labelTextStyle: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+                    final bool selected = states.contains(WidgetState.selected);
+                    return TextStyle(
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? colors.primary : colors.onSurfaceVariant,
+                    );
+                  }),
+                  iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+                    final bool selected = states.contains(WidgetState.selected);
+                    return IconThemeData(color: selected ? colors.primary : colors.onSurfaceVariant);
+                  }),
+                ),
+                child: NavigationBar(
+                  backgroundColor: colors.surfaceContainerLowest.withValues(alpha: 0.95),
+                  surfaceTintColor: Colors.transparent,
+                  // STITCH-HANDOVER.md §2.6/my-lists.html's real nav markup:
+                  // a pill behind the icon only, `tertiaryFixed` (pale sage),
+                  // not the darker `secondaryContainer` guess round 3 shipped.
+                  indicatorColor: colors.tertiaryFixed,
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: (int index) {
+                    if (index == 0 && _selectedIndex == 0 && _selectedList != null) {
+                      _returnToListsHome();
+                      return;
+                    }
+                    setState(() => _selectedIndex = index);
+                  },
+                  destinations: const <NavigationDestination>[
+                    NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
+                    NavigationDestination(icon: Icon(Icons.kitchen_outlined), label: 'Pantry & Fridge'),
+                    NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
+                    NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

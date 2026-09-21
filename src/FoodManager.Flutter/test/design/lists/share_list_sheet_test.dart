@@ -1,32 +1,38 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:food_manager/design/design.dart';
 
+final List<FmCollaboratorPerson> _people = <FmCollaboratorPerson>[
+  FmCollaboratorPerson(id: 'owner-device', label: 'Priya', isOwner: true, joinedAt: DateTime(2026, 1, 1)),
+  FmCollaboratorPerson(id: 'member-device', label: 'Alex', isOwner: false, joinedAt: DateTime(2026, 2, 1)),
+];
+
 Future<void> _open(
   WidgetTester tester, {
-  required Future<String> Function(String name) generateCode,
-  void Function(String label, String code)? onShareText,
-  void Function(String label, String code)? onShareWhatsApp,
+  required Future<FmShareInviteResult> Function(String name) generateInvite,
+  Future<List<FmCollaboratorPerson>> Function()? loadCollaborators,
+  void Function(String code)? onShareText,
+  void Function(String code)? onShareWhatsApp,
   void Function(String code)? onCopyCode,
+  String viewerDeviceId = 'owner-device',
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      theme: FmAppTheme.dark(),
+      theme: FmAppTheme.light(),
       home: Scaffold(
         body: Builder(
           builder: (BuildContext context) => Center(
             child: ElevatedButton(
-              onPressed: () => showFmBottomSheet<void>(
+              onPressed: () => showFmShareListSheet(
                 context,
-                builder: (_) => FmShareListSheet(
-                  generateCode: generateCode,
-                  onShareText: onShareText,
-                  onShareWhatsApp: onShareWhatsApp,
-                  onCopyCode: onCopyCode,
-                ),
+                listName: 'Weekly Essentials & Groceries',
+                viewerDeviceId: viewerDeviceId,
+                generateInvite: generateInvite,
+                loadCollaborators: loadCollaborators ?? () async => _people,
+                onShareText: onShareText,
+                onShareWhatsApp: onShareWhatsApp,
+                onCopyCode: onCopyCode,
               ),
               child: const Text('open'),
             ),
@@ -40,186 +46,223 @@ Future<void> _open(
 }
 
 void main() {
-  group('FmShareListSheet — placeholder vs revealed code', () {
-    testWidgets('shows placeholder dashes before a code is generated', (tester) async {
-      await _open(tester, generateCode: (String name) async => '12345');
-
-      expect(find.text('– – – – –'), findsOneWidget);
-      expect(find.byKey(const Key('fm-share-list-share-row')), findsNothing);
-    });
-
-    testWidgets('generating a code reveals it and shows the share-via row', (tester) async {
-      await _open(tester, generateCode: (String name) async => '48213');
-
-      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Priya');
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('48213'), findsOneWidget);
-      expect(find.text('– – – – –'), findsNothing);
-      expect(find.byKey(const Key('fm-share-list-share-row')), findsOneWidget);
-      expect(find.byKey(const Key('fm-share-list-share-text')), findsOneWidget);
-      expect(find.byKey(const Key('fm-share-list-share-whatsapp')), findsOneWidget);
-      expect(find.byKey(const Key('fm-share-list-copy')), findsOneWidget);
-      expect(find.text('Copy text'), findsOneWidget);
-    });
-
-    testWidgets('generate button is disabled until the name field is non-empty', (tester) async {
-      bool called = false;
+  group('FmShareListSheet — header', () {
+    testWidgets('shows the list name as the subtitle and a close button', (tester) async {
       await _open(
         tester,
-        generateCode: (String name) async {
-          called = true;
-          return '11111';
-        },
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '12345', expiresAt: DateTime.now().add(const Duration(hours: 1))),
       );
 
-      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      expect(find.text('Share Shopping List'), findsOneWidget);
+      expect(find.text('Weekly Essentials & Groceries'), findsOneWidget);
+      expect(find.byKey(const Key('fm-share-list-close')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('fm-share-list-close')));
       await tester.pumpAndSettle();
 
-      expect(called, isFalse);
-      expect(find.text('– – – – –'), findsOneWidget);
-    });
-
-    testWidgets('name field becomes read-only once a code is generated', (tester) async {
-      await _open(tester, generateCode: (String name) async => '55555');
-
-      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Priya');
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
-      await tester.pumpAndSettle();
-
-      final TextField field = tester.widget<TextField>(find.byKey(const Key('fm-share-list-name-field')));
-      expect(field.readOnly, isTrue);
+      expect(find.byKey(const Key('fm-share-list-sheet')), findsNothing);
     });
   });
 
-  group('FmShareListSheet — share-via actions', () {
-    Future<void> openWithCode(WidgetTester tester, {
-      void Function(String label, String code)? onShareText,
-      void Function(String label, String code)? onShareWhatsApp,
+  group('FmShareListSheet — generating a code', () {
+    testWidgets('no code shown before generating; Generate disabled until a name is entered', (tester) async {
+      await _open(
+        tester,
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '00000', expiresAt: DateTime.now().add(const Duration(hours: 1))),
+      );
+
+      expect(find.byKey(const Key('fm-share-list-code')), findsNothing);
+      final Finder generate = find.byKey(const Key('fm-share-list-generate'));
+      expect(generate, findsOneWidget);
+      expect(tester.widget<InkWell>(generate).onTap, isNull);
+    });
+
+    testWidgets('entering a name and generating reveals the real code and expiry', (tester) async {
+      String? nameSeen;
+      await _open(
+        tester,
+        generateInvite: (String name) async {
+          nameSeen = name;
+          return FmShareInviteResult(code: '48213', expiresAt: DateTime.now().add(const Duration(hours: 1)));
+        },
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Alex & Jamie');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      await tester.pumpAndSettle();
+
+      expect(nameSeen, 'Alex & Jamie');
+      expect(find.text('48213'), findsOneWidget);
+      expect(find.textContaining('Active'), findsOneWidget);
+      expect(find.byKey(const Key('fm-share-list-generate')), findsNothing);
+      expect(find.byKey(const Key('fm-share-list-code-card')), findsOneWidget);
+    });
+
+    testWidgets('shows an error and retry when generateInvite throws', (tester) async {
+      int attempts = 0;
+      await _open(
+        tester,
+        generateInvite: (String name) async {
+          attempts++;
+          if (attempts == 1) {
+            throw Exception('network down');
+          }
+          return FmShareInviteResult(code: '33333', expiresAt: DateTime.now().add(const Duration(hours: 1)));
+        },
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Alex');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Could not generate'), findsOneWidget);
+      expect(attempts, 1);
+
+      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 2);
+      expect(find.text('33333'), findsOneWidget);
+    });
+
+    testWidgets('Regenerate re-runs generateInvite for a fresh code', (tester) async {
+      int calls = 0;
+      await _open(
+        tester,
+        generateInvite: (String name) async {
+          calls++;
+          return FmShareInviteResult(
+            code: calls == 1 ? '11111' : '22222',
+            expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          );
+        },
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Alex');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('11111'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('fm-share-list-regenerate')));
+      await tester.pumpAndSettle();
+
+      expect(calls, 2);
+      expect(find.text('22222'), findsOneWidget);
+      expect(find.text('11111'), findsNothing);
+    });
+  });
+
+  group('FmShareListSheet — quick share', () {
+    Future<void> openWithCode(
+      WidgetTester tester, {
+      void Function(String code)? onShareText,
+      void Function(String code)? onShareWhatsApp,
       void Function(String code)? onCopyCode,
     }) async {
       await _open(
         tester,
-        generateCode: (String name) async => '90210',
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '90210', expiresAt: DateTime.now().add(const Duration(hours: 1))),
         onShareText: onShareText,
         onShareWhatsApp: onShareWhatsApp,
         onCopyCode: onCopyCode,
       );
-      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Priya');
+      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Alex');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('fm-share-list-generate')));
       await tester.pumpAndSettle();
     }
 
-    testWidgets('tapping Text invokes onShareText with the label and code', (tester) async {
-      String? capturedLabel;
-      String? capturedCode;
-      await openWithCode(
-        tester,
-        onShareText: (String label, String code) {
-          capturedLabel = label;
-          capturedCode = code;
-        },
-      );
+    testWidgets('has Text/SMS, WhatsApp, and Copy Code (not Copy Link) options', (tester) async {
+      await openWithCode(tester);
+
+      expect(find.byKey(const Key('fm-share-list-share-text')), findsOneWidget);
+      expect(find.byKey(const Key('fm-share-list-share-whatsapp')), findsOneWidget);
+      expect(find.byKey(const Key('fm-share-list-copy-quick')), findsOneWidget);
+      expect(find.text('Copy Code'), findsOneWidget);
+      expect(find.textContaining('Link'), findsNothing);
+    });
+
+    testWidgets('tapping Text invokes onShareText with the code', (tester) async {
+      String? captured;
+      await openWithCode(tester, onShareText: (String code) => captured = code);
 
       await tester.tap(find.byKey(const Key('fm-share-list-share-text')));
       await tester.pumpAndSettle();
 
-      expect(capturedLabel, 'Text');
-      expect(capturedCode, '90210');
+      expect(captured, '90210');
     });
 
-    testWidgets('tapping WhatsApp invokes onShareWhatsApp with the label and code', (tester) async {
-      String? capturedLabel;
-      String? capturedCode;
-      await openWithCode(
-        tester,
-        onShareWhatsApp: (String label, String code) {
-          capturedLabel = label;
-          capturedCode = code;
-        },
-      );
+    testWidgets('tapping WhatsApp invokes onShareWhatsApp with the code', (tester) async {
+      String? captured;
+      await openWithCode(tester, onShareWhatsApp: (String code) => captured = code);
 
       await tester.tap(find.byKey(const Key('fm-share-list-share-whatsapp')));
       await tester.pumpAndSettle();
 
-      expect(capturedLabel, 'WhatsApp');
-      expect(capturedCode, '90210');
+      expect(captured, '90210');
     });
 
-    testWidgets('tapping Copy text invokes onCopyCode and shows a Copied confirmation', (tester) async {
-      String? copied;
-      await openWithCode(
-        tester,
-        onCopyCode: (String code) => copied = code,
-      );
+    testWidgets('tapping the code-card Copy button invokes onCopyCode and shows Copied', (tester) async {
+      String? captured;
+      await openWithCode(tester, onCopyCode: (String code) => captured = code);
 
       await tester.tap(find.byKey(const Key('fm-share-list-copy')));
       await tester.pumpAndSettle();
 
-      expect(copied, '90210');
+      expect(captured, '90210');
       expect(find.text('Copied'), findsOneWidget);
     });
   });
 
-  group('FmShareListSheet — loading/failure', () {
-    testWidgets('shows a loading state while generateCode is pending', (tester) async {
-      final Completer<String> completer = Completer<String>();
-      await _open(tester, generateCode: (String name) => completer.future);
-
-      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Priya');
+  group('FmShareListSheet — collaborators preview', () {
+    testWidgets('shows loaded collaborators honestly (Owner/Member, no fictional access tiers)', (tester) async {
+      await _open(
+        tester,
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '12345', expiresAt: DateTime.now().add(const Duration(hours: 1))),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
-      await tester.pump();
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-      completer.complete('22222');
-      await tester.pumpAndSettle();
-      expect(find.text('22222'), findsOneWidget);
+      expect(find.text('ACTIVE COLLABORATORS (2)'), findsOneWidget);
+      expect(find.text('Priya'), findsOneWidget);
+      expect(find.text('Owner (You)'), findsOneWidget);
+      expect(find.text('Alex'), findsOneWidget);
+      expect(find.text('Joined via invite'), findsOneWidget);
+      expect(find.text('Full access'), findsNothing);
+      expect(find.text('Can edit'), findsNothing);
     });
 
-    testWidgets('shows an error and a retry action when generateCode throws', (tester) async {
+    testWidgets('a failing load shows a retry action, not a crash or a stuck spinner', (tester) async {
       int attempts = 0;
       await _open(
         tester,
-        generateCode: (String name) async {
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '12345', expiresAt: DateTime.now().add(const Duration(hours: 1))),
+        loadCollaborators: () async {
           attempts++;
           if (attempts == 1) {
-            throw Exception('network down');
+            throw Exception('offline');
           }
-          return '33333';
+          return _people;
         },
       );
-
-      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Priya');
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('fm-share-list-retry')), findsOneWidget);
-      expect(find.text('– – – – –'), findsNothing);
+      expect(find.byKey(const Key('fm-share-list-collaborators-retry')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
 
-      await tester.tap(find.byKey(const Key('fm-share-list-retry')));
+      await tester.tap(find.byKey(const Key('fm-share-list-collaborators-retry')));
       await tester.pumpAndSettle();
 
-      expect(find.text('33333'), findsOneWidget);
-    });
-  });
-
-  group('FmShareListSheet — dismissal', () {
-    testWidgets('Done closes the sheet', (tester) async {
-      await _open(tester, generateCode: (String name) async => '12345');
-
-      expect(find.byKey(const Key('fm-share-list-sheet')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('fm-share-list-done')));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('fm-share-list-sheet')), findsNothing);
+      expect(attempts, 2);
+      expect(find.text('Priya'), findsOneWidget);
     });
   });
 }

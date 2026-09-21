@@ -2,6 +2,9 @@
 
 _Last updated 2026-09-07 by the publish agent._
 
+> The open items below are now tracked in `/RELEASE-CHECKLIST.md` (repo root), the single
+> pre-release list. Update that file, not this one.
+
 ## DONE (agent)
 
 | Step | Result |
