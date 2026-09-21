@@ -74,4 +74,34 @@ public class EventsControllerTests
         Assert.Equal(201, created.StatusCode);
         _mockSink.Verify(s => s.TrackAsync("corrections-review-placeholder", "client", It.IsAny<JsonElement>()), Times.Once);
     }
+
+    [Theory]
+    [InlineData("has space")]
+    [InlineData("UPPER")]
+    [InlineData("new\nline")]
+    [InlineData("")]
+    public async Task Post_MalformedType_Returns400AndDoesNotSend(string type)
+    {
+        var request = new EventSubmissionRequest { Type = type, Payload = JToken.Parse("{}") };
+
+        var result = await _controller.Post(request);
+
+        Assert.Equal(400, ((ObjectResult)result).StatusCode);
+        _mockSink.Verify(s => s.TrackAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Post_OversizedPayload_Returns413AndDoesNotSend()
+    {
+        var request = new EventSubmissionRequest
+        {
+            Type = "client-error",
+            Payload = JToken.FromObject(new { message = new string('x', EventsController.MaxPayloadChars + 1) })
+        };
+
+        var result = await _controller.Post(request);
+
+        Assert.Equal(413, ((ObjectResult)result).StatusCode);
+        _mockSink.Verify(s => s.TrackAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()), Times.Never);
+    }
 }

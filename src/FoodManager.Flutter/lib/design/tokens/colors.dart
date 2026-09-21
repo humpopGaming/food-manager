@@ -26,6 +26,13 @@
 // status hues are kept but retuned for contrast on a light ground, text
 // ramp inverts) since no prototype source exists for it. See spec.md
 // Assumptions.
+//
+// 2026-09-18 SUPERSEDED: the "dark traces 1:1 to the prototype" line above
+// no longer describes `.dark()`. The app's redesign moved to the Stitch
+// "Botanical Market & Pantry" system for light mode (see that constructor's
+// own comments) and Stitch later published a matching dark system,
+// "Botanical Nocturne" — `.dark()` now traces to that instead of the
+// original pre-Stitch prototype. See `.dark()`'s own doc comment.
 library;
 
 import 'package:flutter/material.dart';
@@ -94,86 +101,90 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
     required this.surfaceVariant,
   });
 
-  /// Dark theme — ported 1:1 from `tokens/colors.css` (ground truth).
+  /// Resolves to [dark] or [light] for the given [Brightness] — the one
+  /// place callers that only have a `Brightness` (not a `BuildContext`
+  /// already carrying the extension) should reach for instead of
+  /// duplicating the `brightness == Brightness.dark ? ... : ...` check.
+  static FmColorScheme resolve(Brightness brightness) =>
+      brightness == Brightness.dark ? const FmColorScheme.dark() : const FmColorScheme.light();
+
+  /// Dark theme — "Botanical Nocturne", Stitch's dedicated dark design
+  /// system for this project (`mcp__stitch__list_design_systems`, pulled
+  /// 2026-09-18), not a re-tune of the old pre-Stitch dark palette this
+  /// replaces. M3-named fields below are ported 1:1 from its
+  /// `designMd`/`namedColors` token dump (the same underscored M3 field
+  /// names `.light()` above sources from, e.g. `primary_container`,
+  /// `surface_container_highest`) — note the token dump has a decoy
+  /// hyphenated `surface-container-highest: #2c3f35` alongside the real
+  /// underscored `surface_container_highest: #303632`; the underscored one
+  /// is the M3-canonical value used here, matching how `.light()` was
+  /// sourced. The legacy ad hoc fields (`canvas`, `green`, `textPrimary`,
+  /// etc. — pre-dating the M3 set) are mapped onto Botanical Nocturne's own
+  /// custom surface/text/accent tokens and component spec (checkbox/button
+  /// literal hex values called out in its `styleGuidelines`) by matching
+  /// role, not name — e.g. `checkGlyph` isn't an M3 field, but the style
+  /// guide states the checked checkbox glyph is `#121814`, so that's what's
+  /// used here. `textFaint`/`textDisabled`/`noteCheckedDim` have no direct
+  /// source (same situation `.light()`'s header note describes for its own
+  /// full palette) — derived by continuing the surrounding ramp.
   const FmColorScheme.dark()
-      : canvas = const Color(0xFF0B0E11),
-        canvasAlt = const Color(0xFF0D1013),
-        surfaceCard = const Color(0xFF1E2329),
-        surfaceLocked = const Color(0xFF14181C),
-        border = const Color(0xFF2B3139),
-        borderSubtle = const Color(0xFF1A1F24),
-        yellow = const Color(0xFFFCD535),
-        green = const Color(0xFF1FD07A),
-        // Dark theme is dropped (2026-09-14 check-in — Stitch is
-        // light-only) and not being re-tuned; greenFill mirrors green
-        // unchanged here.
-        greenFill = const Color(0xFF1FD07A),
-        greenMuted = const Color(0xFF1B3B2C),
-        statusOnline = const Color(0xFF0ECB81),
-        red = const Color(0xFFF6465D),
-        textHi = const Color(0xFFFFFFFF),
-        textPrimary = const Color(0xFFEAECEF),
-        textTertiary = const Color(0xFFC7CCD1),
-        textSecondary = const Color(0xFF9AA3AF),
-        textMuted = const Color(0xFF707A8A),
-        textFaint = const Color(0xFF5A6270),
-        textDisabled = const Color(0xFF454B54),
-        checkboxIdleBorder = const Color(0xFF3A4048),
-        noteCheckedDim = const Color(0xFF4E5561),
-        checkGlyph = const Color(0xFF181A20),
-        textStruck = const Color(0xFF8B95A1),
-        // Genuinely the same value in both themes — see `.light()`'s
-        // comment. (2026-08-15 critic review: an earlier version of this
-        // constructor left dark's value at #181A20 instead, which still
-        // cleared 4.5:1 here but contradicted the "same value, doesn't
-        // need to flip" comment on the field itself — unified to match.)
-        textOnAccent = const Color(0xFF000000),
-        // Dark mode is dropped (see `green`'s comment above) — the Stitch
-        // M3 token set below has no dark-mode source at all, so these are
-        // unmaintained passthrough values (dark's own pre-existing greens/
-        // surfaces), not a real dark redesign.
-        primary = const Color(0xFF1FD07A),
-        onPrimary = const Color(0xFF0B0E11),
-        // STITCH-HANDOVER.md §7/§8 (Edit Item Drawer): dark mode is dropped
-        // (see `green`'s comment above) — unmaintained passthrough value.
-        primaryContainer = const Color(0xFF1FD07A),
-        secondaryContainer = const Color(0xFF1B3B2C),
-        onSecondaryContainer = const Color(0xFF1FD07A),
-        surfaceContainerLowest = const Color(0xFF14181C),
-        surfaceContainerLow = const Color(0xFF1A1F24),
-        surfaceContainer = const Color(0xFF1E2329),
-        onSurface = const Color(0xFFEAECEF),
-        onSurfaceVariant = const Color(0xFF9AA3AF),
-        outline = const Color(0xFF3A4048),
-        outlineVariant = const Color(0xFF2B3139),
-        errorContainer = const Color(0xFF3B1418),
-        // Dark mode is dropped (see `green`'s comment above) — unmaintained
-        // passthrough values, not a real dark redesign.
-        tertiary = const Color(0xFF9AA3AF),
-        tertiaryContainer = const Color(0xFF1E2329),
-        onTertiary = const Color(0xFF0B0E11),
-        onTertiaryContainer = const Color(0xFFEAECEF),
-        // STITCH-HANDOVER.md §6 (Share List Sheet): dark mode is dropped
-        // (see `green`'s comment above) — unmaintained passthrough values,
-        // not a real dark redesign.
-        secondary = const Color(0xFF1FD07A),
-        primaryFixed = const Color(0xFF1B3B2C),
-        onPrimaryFixed = const Color(0xFF1FD07A),
-        primaryFixedDim = const Color(0xFF1B3B2C),
-        secondaryFixed = const Color(0xFF1B3B2C),
-        onSecondaryFixed = const Color(0xFF1FD07A),
-        surfaceContainerHigh = const Color(0xFF1E2329),
-        // STITCH-HANDOVER.md §9/§10 (Manage Categories): dark mode is
-        // dropped (see `green`'s comment above) — unmaintained passthrough
-        // values, not a real dark redesign.
-        tertiaryFixed = const Color(0xFF1E2329),
-        onTertiaryFixed = const Color(0xFFEAECEF),
-        surfaceContainerHighest = const Color(0xFF1E2329),
-        // STITCH-HANDOVER.md §17/§18 (Settings): dark mode is dropped (see
-        // `green`'s comment above) — unmaintained passthrough values.
-        onPrimaryFixedVariant = const Color(0xFF1FD07A),
-        secondaryFixedDim = const Color(0xFF1FD07A),
-        surfaceVariant = const Color(0xFF1E2329);
+      : canvas = const Color(0xFF18221C), // surface-canvas
+        canvasAlt = const Color(0xFF121814), // surface-base
+        surfaceCard = const Color(0xFF1F2D25), // surface-card
+        surfaceLocked = const Color(0xFF0A100C), // surface_container_lowest
+        border = const Color(0xFF2D3F34), // border-subtle
+        borderSubtle = const Color(0xFF171D19), // surface_container_low
+        yellow = const Color(0xFFE6C35C), // secondary / accent-honey
+        green = const Color(0xFF76DB8C), // primary (bright, for on-dark legibility)
+        greenFill = const Color(0xFF52B76C), // primary_container / styleguide primary button fill
+        greenMuted = const Color(0xFF1D3827), // badge-produce-bg
+        statusOnline = const Color(0xFF73DBA1), // tertiary / accent-mint
+        red = const Color(0xFFFFB4AB), // error
+        textHi = const Color(0xFFF1F5F2), // text-primary
+        textPrimary = const Color(0xFFDEE4DD), // on-surface
+        textTertiary = const Color(0xFFBECABC), // on-surface-variant
+        textSecondary = const Color(0xFF9BB3A3), // text-secondary
+        textMuted = const Color(0xFF688070), // text-muted
+        textFaint = const Color(0xFF536557), // derived, between text-muted and outline-variant
+        textDisabled = const Color(0xFF3F4A3F), // outline-variant
+        checkboxIdleBorder = const Color(0xFF3D5244), // styleguide: unchecked checkbox border
+        noteCheckedDim = const Color(0xFF7A9186), // derived, between text-secondary and text-muted
+        checkGlyph = const Color(0xFF121814), // styleguide: checked checkbox glyph
+        textStruck = const Color(0xFF688070), // styleguide: completed-row text
+        // Styleguide: primary/secondary button label color (`#121814`) —
+        // stays a fixed dark ink like `.light()`'s value, just a different
+        // one (this theme's own deep-charcoal ink, not pure black).
+        textOnAccent = const Color(0xFF121814),
+        primary = const Color(0xFF76DB8C),
+        onPrimary = const Color(0xFF003916),
+        primaryContainer = const Color(0xFF52B76C),
+        secondaryContainer = const Color(0xFF856A01),
+        onSecondaryContainer = const Color(0xFFFFEFCA),
+        surfaceContainerLowest = const Color(0xFF0A100C),
+        surfaceContainerLow = const Color(0xFF171D19),
+        surfaceContainer = const Color(0xFF1B211D),
+        onSurface = const Color(0xFFDEE4DD),
+        onSurfaceVariant = const Color(0xFFBECABC),
+        outline = const Color(0xFF889487),
+        outlineVariant = const Color(0xFF3F4A3F),
+        errorContainer = const Color(0xFF93000A),
+        tertiary = const Color(0xFF73DBA1),
+        tertiaryContainer = const Color(0xFF4DB680),
+        onTertiary = const Color(0xFF003921),
+        onTertiaryContainer = const Color(0xFF004327),
+        secondary = const Color(0xFFE6C35C),
+        primaryFixed = const Color(0xFF92F8A6),
+        onPrimaryFixed = const Color(0xFF00210A),
+        primaryFixedDim = const Color(0xFF76DB8C),
+        secondaryFixed = const Color(0xFFFFE08A),
+        onSecondaryFixed = const Color(0xFF241A00),
+        surfaceContainerHigh = const Color(0xFF252B27),
+        tertiaryFixed = const Color(0xFF8FF8BC),
+        onTertiaryFixed = const Color(0xFF002111),
+        surfaceContainerHighest = const Color(0xFF303632),
+        onPrimaryFixedVariant = const Color(0xFF005324),
+        secondaryFixedDim = const Color(0xFFE6C35C),
+        surfaceVariant = const Color(0xFF303632);
 
   /// Light theme — derived (no prototype source). Surfaces invert
   /// luminance (near-white canvas, white card lifted a step above it,
@@ -183,7 +194,15 @@ class FmColorScheme extends ThemeExtension<FmColorScheme> {
   /// inverts (near-black primary down to a light-gray disabled step) using
   /// the same number of steps as the dark ramp.
   const FmColorScheme.light()
-      : canvas = const Color(0xFFF7F8F9),
+      // 2026-09-17 (Shopping List design QA): real Stitch `background`/
+      // `surface` token (both `#f9f9ff`, source-verified via
+      // `shopping-list.html`'s own `tailwind-config` dump), replacing the
+      // pre-Stitch derived `#F7F8F9` — visibly the wrong shade next to
+      // Stitch's own screens once compared side by side. `canvas` has no
+      // other live call site to regress (`FmListRow`'s non-`cardStyle`
+      // branch and the widgetbook preview are the only others, neither
+      // reachable from a shipped screen).
+      : canvas = const Color(0xFFF9F9FF),
         canvasAlt = const Color(0xFFEFF1F3),
         surfaceCard = const Color(0xFFFFFFFF),
         surfaceLocked = const Color(0xFFEDEFF1),

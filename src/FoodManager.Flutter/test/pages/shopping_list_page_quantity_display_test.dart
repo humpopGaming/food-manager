@@ -21,7 +21,7 @@ ShoppingItem _item(String name, {double? quantity}) {
 void main() {
   setUp(createTempDocumentsDir);
 
-  testWidgets('an item added with quantity 1 shows "1" on its row',
+  testWidgets('an item added with quantity 1 shows "Qty 1" on its row',
       (tester) async {
     late final AppServices services;
     late final ShoppingList list;
@@ -32,14 +32,11 @@ void main() {
     });
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    // findsWidgets, not findsOneWidget: the add bar's own quantity field
-    // also defaults to displaying "1" — this asserts the row's quantity
-    // label renders, not that it's the only "1" on screen.
     expect(find.text('Apples'), findsOneWidget);
-    expect(find.text('1'), findsWidgets);
+    expect(find.text('Qty 1'), findsOneWidget);
   });
 
-  testWidgets('an item added with quantity 3 shows "3" on its row',
+  testWidgets('an item added with quantity 3 shows "Qty 3" on its row',
       (tester) async {
     late final AppServices services;
     late final ShoppingList list;
@@ -50,6 +47,6 @@ void main() {
     });
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    expect(find.text('3'), findsOneWidget);
+    expect(find.text('Qty 3'), findsOneWidget);
   });
 }

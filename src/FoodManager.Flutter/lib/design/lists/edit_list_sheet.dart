@@ -38,6 +38,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import '../tokens/colors.dart';
@@ -127,6 +128,7 @@ class FmEditListSheet extends StatefulWidget {
 
 class _FmEditListSheetState extends State<FmEditListSheet> {
   late final TextEditingController _nameController = TextEditingController(text: widget.currentName);
+  late final FocusNode _nameFocusNode = FocusNode();
   late String _selectedIcon = widget.currentIcon ?? fmListIconChoices.first;
   late String _selectedSwatchId = fmListSwatchById(widget.currentColor)?.id ?? fmDefaultListSwatch.id;
   bool _deleteZoneOpen = false;
@@ -135,11 +137,13 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   void initState() {
     super.initState();
     _nameController.addListener(() => setState(() {}));
+    _nameFocusNode.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _nameFocusNode.dispose();
     super.dispose();
   }
 
@@ -163,6 +167,10 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   }
 
   void _delete() {
+    // Medium-weight haptic — same tier as every other delete confirmation
+    // in the app (MOTION-HAPTICS-SOUND-AUDIT.md §5): destructive commits
+    // should feel identical wherever they're triggered from.
+    HapticFeedback.mediumImpact();
     Navigator.of(context).maybePop();
     widget.onDelete();
   }
@@ -274,7 +282,10 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
             width: 32,
             height: 32,
             child: Material(
-              color: colors.surfaceContainerLow,
+              // No permanent fill (bug found 2026-09-17: this rendered as a
+              // persistent light-grey circle behind the X, not just a
+              // tap-feedback ripple) — transparent until pressed.
+              color: Colors.transparent,
               shape: const CircleBorder(),
               child: InkWell(
                 key: const Key('fm-edit-list-close'),
@@ -303,31 +314,53 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   }
 
   Widget _nameField(FmColorScheme colors) {
+    // Letting `InputDecoration` own the field's box (border + fill +
+    // contentPadding) rather than wrapping a `Container`-with-fixed-height
+    // around an `isCollapsed` `TextField` — the latter left the text
+    // pinned to the top instead of vertically centered (bug found
+    // 2026-09-17): `isCollapsed` strips the decorator's own centering
+    // logic, and a `textAlignVertical` hint on top of a parent-forced
+    // tight height did not visibly correct it either. The decorator's
+    // normal (non-collapsed) layout centers content within
+    // `contentPadding` by construction, so this is centered unconditionally
+    // rather than fighting the collapsed layout further.
+    final OutlineInputBorder border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: colors.outlineVariant),
+    );
+    final bool showClear = _nameFocusNode.hasFocus && _nameController.text.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         _sectionLabel(colors, 'LIST NAME'),
         const SizedBox(height: 6),
-        Container(
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            border: Border.all(color: colors.outlineVariant),
-            borderRadius: BorderRadius.circular(12),
+        TextField(
+          key: const Key('fm-edit-list-name-field'),
+          controller: _nameController,
+          focusNode: _nameFocusNode,
+          style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: colors.surfaceContainerLow,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            border: border,
+            enabledBorder: border,
+            focusedBorder: border,
+            hintText: 'List name',
+            hintStyle: TextStyle(color: colors.outline),
+            suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            suffixIcon: showClear
+                ? IconButton(
+                    key: const Key('fm-edit-list-name-clear'),
+                    icon: Icon(Icons.close, size: 16, color: colors.onSurfaceVariant),
+                    padding: EdgeInsets.zero,
+                    splashRadius: 16,
+                    onPressed: _nameController.clear,
+                  )
+                : null,
           ),
-          child: TextField(
-            key: const Key('fm-edit-list-name-field'),
-            controller: _nameController,
-            style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface),
-            decoration: InputDecoration(
-              isCollapsed: true,
-              border: InputBorder.none,
-              hintText: 'List name',
-              hintStyle: TextStyle(color: colors.outline),
-            ),
-            onSubmitted: (_) => _save(),
-          ),
+          onSubmitted: (_) => _save(),
         ),
       ],
     );
@@ -652,7 +685,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
 
 /// Presents [FmEditListSheet] via `showModalBottomSheet` directly (a bespoke
 /// shell, not `showFmBottomSheet` — same reasoning `showFmCustomizeCategorySheet`
-/// already gives for its own sheet). Wraps in `FmAppTheme.light()` for the
+/// already gives for its own sheet). Wraps in `FmAppTheme.of(...)` for the
 /// same gap-avoidance reason those sheets document.
 Future<void> showFmEditListSheet(
   BuildContext context, {
@@ -672,12 +705,13 @@ Future<void> showFmEditListSheet(
   VoidCallback? onUseThisListForAlexa,
   VoidCallback? onStopUsingThisListForAlexa,
 }) {
+  final Brightness brightness = Theme.of(context).brightness;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (_) => Theme(
-      data: FmAppTheme.light(),
+      data: FmAppTheme.of(brightness),
       child: FmEditListSheet(
         currentName: currentName,
         currentIcon: currentIcon,

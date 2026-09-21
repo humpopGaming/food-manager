@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/outbox_record.dart';
 import 'package:food_manager/services/error_reporting_service.dart';
 import 'package:food_manager/services/events_client.dart';
 import 'package:food_manager/services/outbox_repository.dart';
@@ -127,4 +128,141 @@ void main() {
     expect(afterSecondFlush, hasLength(1));
     expect(afterSecondFlush.single.payload['marker'], 'still-pending');
   });
+
+  test('flush leaves non-error outbox records (household sync) untouched and unsent', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final FakeEventsClient client = FakeEventsClient();
+    final ErrorReportingService service = ErrorReportingService(outboxRepository: outbox, eventsClient: client);
+
+    await outbox.enqueue('household-item-add', <String, dynamic>{'marker': 'sync'});
+    await outbox.enqueue('client-error', <String, dynamic>{'marker': 'err'});
+
+    await service.flush();
+
+    expect(client.sent.map((s) => s['type']).toList(), <String>['client-error']);
+    final remaining = await outbox.list();
+    expect(remaining.map((r) => r.type).toList(), <String>['household-item-add']);
+  });
+
+  test('flush stops at the first undelivered record instead of retrying the rest while offline', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final FakeEventsClient client = FakeEventsClient(deliverIds: <String>{'never-matches'});
+    final ErrorReportingService service = ErrorReportingService(outboxRepository: outbox, eventsClient: client);
+
+    await outbox.enqueue('client-error', <String, dynamic>{'marker': 'a'});
+    await outbox.enqueue('client-error', <String, dynamic>{'marker': 'b'});
+    await outbox.enqueue('client-error', <String, dynamic>{'marker': 'c'});
+
+    await service.flush();
+
+    expect(client.sent, hasLength(1));
+  });
+
+  test('overlapping flushes send each record only once', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final FakeEventsClient client = FakeEventsClient();
+    final ErrorReportingService service = ErrorReportingService(outboxRepository: outbox, eventsClient: client);
+
+    await outbox.enqueue('client-error', <String, dynamic>{'marker': 'only'});
+
+    await Future.wait(<Future<void>>[service.flush(), service.flush(), service.flush()]);
+
+    expect(client.sent, hasLength(1));
+  });
+
+  test('records older than a week are discarded rather than retried forever', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final FakeEventsClient client = FakeEventsClient(deliverIds: <String>{'never-matches'});
+    final ErrorReportingService service = ErrorReportingService(
+      outboxRepository: outbox,
+      eventsClient: client,
+      now: () => DateTime.now().toUtc().add(const Duration(days: 8)),
+    );
+
+    await outbox.enqueue('client-error', <String, dynamic>{'marker': 'stale'});
+    await service.flush();
+
+    expect(client.sent, isEmpty);
+    expect(await outbox.list(), isEmpty);
+  });
+
+  test('nothing is captured or queued while the analytics/diagnostics consent is off', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final FakeEventsClient client = FakeEventsClient();
+    final ErrorReportingService service = ErrorReportingService(
+      outboxRepository: outbox,
+      eventsClient: client,
+      isEnabled: () async => false,
+    );
+
+    await service.captureError(Exception('boom'), StackTrace.current, screen: 'x');
+
+    expect(await outbox.list(), isEmpty);
+  });
+
+  test('captureError never throws even if the outbox is unusable', () async {
+    final ErrorReportingService service = ErrorReportingService(
+      outboxRepository: ThrowingOutbox(),
+      eventsClient: FakeEventsClient(),
+    );
+
+    await expectLater(service.captureError(Exception('boom'), StackTrace.current), completes);
+  });
+
+  test('a handled error is recorded with handled=true and its context', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final ErrorReportingService service = ErrorReportingService(
+      outboxRepository: outbox,
+      eventsClient: FakeEventsClient(deliverIds: <String>{'never-matches'}),
+    );
+
+    await service.captureError(Exception('nope'), StackTrace.current, handled: true, context: 'household_sync.fetch');
+
+    final payload = (await outbox.list()).single.payload;
+    expect(payload['handled'], isTrue);
+    expect(payload['context'], 'household_sync.fetch');
+  });
+
+  test('the same error repeating in a burst is recorded once', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final ErrorReportingService service = ErrorReportingService(
+      outboxRepository: outbox,
+      eventsClient: FakeEventsClient(deliverIds: <String>{'never-matches'}),
+    );
+
+    for (int i = 0; i < 20; i++) {
+      await service.captureError(Exception('loop'), StackTrace.current, screen: 'x');
+    }
+
+    expect(await outbox.list(), hasLength(1));
+  });
+
+  test('user-identifying and secret content is redacted and payload size is capped', () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final ErrorReportingService service = ErrorReportingService(
+      outboxRepository: outbox,
+      eventsClient: FakeEventsClient(deliverIds: <String>{'never-matches'}),
+    );
+    final String jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2lnbmF0dXJl';
+
+    await service.captureError(
+      Exception('failed for alice@example.com Authorization: Bearer abc123 token $jwt '
+          'GET https://host/x?deviceId=secret123&y=1 ${'z' * 5000}'),
+      StackTrace.fromString('a' * 20000),
+    );
+
+    final payload = (await outbox.list()).single.payload;
+    final String message = payload['message'] as String;
+    expect(message, isNot(contains('alice@example.com')));
+    expect(message, isNot(contains('abc123')));
+    expect(message, isNot(contains(jwt)));
+    expect(message, isNot(contains('secret123')));
+    expect(message.length, lessThanOrEqualTo(1000));
+    expect((payload['stackTrace'] as String).length, lessThanOrEqualTo(8000));
+  });
+}
+
+class ThrowingOutbox extends OutboxRepository {
+  @override
+  Future<OutboxRecord> enqueue(String type, Map<String, dynamic> payload) => throw StateError('disk full');
 }

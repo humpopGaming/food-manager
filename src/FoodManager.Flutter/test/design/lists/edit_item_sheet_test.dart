@@ -305,7 +305,9 @@ void main() {
       expect(find.byKey(const Key('fm-edit-item-sheet')), findsNothing);
     });
 
-    testWidgets('an emptied name falls back to the original name', (tester) async {
+    testWidgets(
+        'an emptied name disables Save — the only way out is Delete Item, '
+        'not a silent fallback to the original name', (tester) async {
       FmEditItemSheetResult? result;
       await _open(
         tester,
@@ -317,14 +319,29 @@ void main() {
         find.byKey(const Key('fm-edit-item-name-field')),
         '   ',
       );
+      await tester.pump();
+
+      final InkWell saveInkWell = tester.widget<InkWell>(find.byKey(const Key('fm-edit-item-save')));
+      expect(saveInkWell.onTap, isNull);
+
       await tester.tap(find.byKey(const Key('fm-edit-item-save')));
       await tester.pumpAndSettle();
 
-      expect(result!.name, 'Milk');
+      expect(result, isNull);
+      expect(find.byKey(const Key('fm-edit-item-sheet')), findsOneWidget);
     });
 
-    testWidgets('the name field\'s clear button empties it', (tester) async {
+    testWidgets(
+        "the name field's clear button only shows while focused, and empties "
+        'it', (tester) async {
       await _open(tester, name: 'Milk');
+
+      expect(find.byKey(const Key('fm-edit-item-name-clear')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('fm-edit-item-name-field')));
+      await tester.pump();
+
+      expect(find.byKey(const Key('fm-edit-item-name-clear')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('fm-edit-item-name-clear')));
       await tester.pump();
@@ -333,6 +350,8 @@ void main() {
         find.byKey(const Key('fm-edit-item-name-field')),
       );
       expect(nameField.controller!.text, isEmpty);
+      // Emptying it hides the clear button again (nothing left to clear).
+      expect(find.byKey(const Key('fm-edit-item-name-clear')), findsNothing);
     });
   });
 

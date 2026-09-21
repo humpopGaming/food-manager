@@ -5,6 +5,7 @@ import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/models/household_info.dart';
 import 'package:food_manager/services/alexa_connection_service.dart';
 import 'package:food_manager/services/analytics_service.dart';
+import 'package:food_manager/services/error_reporting_service.dart' show ErrorReporter;
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/session_token_store.dart';
@@ -44,6 +45,7 @@ class _FakeHousehold extends HouseholdRepository {
     designatedListName: null, alexaLinked: false, signedIn: false,
   );
   bool failFetch = false;
+  int failFetchStatusCode = 503;
   int fetchCalls = 0;
 
   final List<LinkStatusResult> linkStatusQueue = <LinkStatusResult>[];
@@ -66,7 +68,7 @@ class _FakeHousehold extends HouseholdRepository {
   @override
   Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async {
     fetchCalls++;
-    if (failFetch) throw HouseholdRequestException(statusCode: 503, body: 'down');
+    if (failFetch) throw HouseholdRequestException(statusCode: failFetchStatusCode, body: 'down');
     return statusToReturn;
   }
 
@@ -140,7 +142,9 @@ class _Ctx {
   final _RecordingSink sink;
   final _MapSecure secure;
 
-  AlexaConnectionService build({VoiceLinkStatusStore? voiceLinkStatusStore}) => AlexaConnectionService(
+  AlexaConnectionService build({VoiceLinkStatusStore? voiceLinkStatusStore, ErrorReporter? onError}) =>
+      AlexaConnectionService(
+        onError: onError,
         householdRepository: household,
         sessionTokenStore: SessionTokenStore(store: secure),
         analytics: AnalyticsService(
@@ -375,6 +379,32 @@ void main() {
 
       expect(svc.status.value!.alexaLinked, isTrue, reason: 'never flips to not-connected');
       expect(svc.status.value!.isStale, isTrue);
+    });
+
+    test('a 401 while signed out is the normal not-signed-in state, not an error to report', () async {
+      final ctx = _Ctx(); // no Google account -> empty id token
+      ctx.household
+        ..failFetch = true
+        ..failFetchStatusCode = 401;
+      final List<String> reported = <String>[];
+      final svc = ctx.build(onError: (Object e, StackTrace? s, String context) => reported.add(context));
+
+      await svc.refresh();
+
+      expect(reported, isEmpty);
+    });
+
+    test('a server failure, or a 401 for a signed-in user, is reported', () async {
+      final ctx = _Ctx(google: _FakeGoogle(account: const GoogleAccount(email: 'alice@example.com', name: 'Alice')));
+      final List<String> reported = <String>[];
+      final svc = ctx.build(onError: (Object e, StackTrace? s, String context) => reported.add(context));
+
+      ctx.household.failFetch = true;
+      await svc.refresh(); // 503
+      ctx.household.failFetchStatusCode = 401;
+      await svc.refresh(); // token rejected despite being signed in
+
+      expect(reported, <String>['alexa.refresh_status', 'alexa.refresh_status']);
     });
 
     test('markSignedOut clears the status', () async {

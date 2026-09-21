@@ -57,4 +57,43 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'opening Settings from a list\'s List Options sheet keeps the bottom nav visible '
+    '(bug found 2026-09-17: this used to push SettingsPage full-screen, hiding it)',
+    (tester) async {
+      final AppServices services = AppServices();
+
+      await pumpWithRealIO(
+        tester,
+        MaterialApp(home: RootShellPage(services: services)),
+      );
+
+      await tester.tap(find.text('My List'));
+      await settleRealIO(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Tap by the row's unique description (not "Settings" — that label
+      // also appears on the bottom nav's own Settings destination).
+      await tester.tap(find.text('Row density & preferences'));
+      await settleRealIO(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Landed on the Settings tab, with the bottom nav bar still visible.
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.byIcon(Icons.settings_outlined),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

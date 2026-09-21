@@ -127,6 +127,7 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
 
     expect(find.text('Connected'), findsOneWidget);
     expect(find.textContaining('alice@example.com'), findsWidgets);
@@ -148,7 +149,7 @@ void main() {
     await pumpWithRealIO(tester, MaterialApp(home: SettingsPage(services: services)));
     await settleRealIO(tester);
 
-    await tester.ensureVisible(find.text('Change'));
+    await tester.scrollUntilVisible(find.text('Change'), 300.0, scrollable: find.byType(Scrollable).first);
     await settleRealIO(tester);
     await tester.tap(find.text('Change'));
     await settleRealIO(tester);
@@ -183,7 +184,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Disconnect Alexa'));
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
@@ -210,7 +211,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Disconnect Alexa'));
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
@@ -220,7 +221,7 @@ void main() {
     expect(household.disconnectCalled, isTrue);
     expect(find.text('Retry'), findsOneWidget); // SnackBar retry affordance
     // Busy flag released → the row responds again (would hang forever without try/finally).
-    await tester.ensureVisible(find.text('Disconnect Alexa'));
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
@@ -239,7 +240,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Disconnect Alexa'));
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
@@ -264,7 +265,7 @@ void main() {
     final Text emailRow = tester.widget(find.text('alice@example.com').first);
     expect(emailRow.style!.color, colors.onSurface);
 
-    await tester.ensureVisible(find.text('Disconnect Alexa'));
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();

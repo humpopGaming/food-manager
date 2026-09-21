@@ -46,6 +46,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import '../tokens/colors.dart';
@@ -154,6 +155,7 @@ class FmEditItemSheet extends StatefulWidget {
 class _FmEditItemSheetState extends State<FmEditItemSheet> {
   late final TextEditingController _nameController =
       TextEditingController(text: widget.name);
+  late final FocusNode _nameFocusNode = FocusNode();
   late final TextEditingController _noteController =
       TextEditingController(text: widget.note ?? '');
 
@@ -172,17 +174,31 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
   bool _notesExpanded = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Drives the name field's focus-only clear button (below) and the
+    // Save button's disabled-when-empty state (found 2026-09-18 QA).
+    _nameController.addListener(() => setState(() {}));
+    _nameFocusNode.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
+    _nameFocusNode.dispose();
     _noteController.dispose();
     super.dispose();
   }
 
   void _bumpQty(int delta) {
+    // Same light tier as any other quick, frequent single-tap control
+    // (MOTION-HAPTICS-SOUND-AUDIT.md §5).
+    HapticFeedback.selectionClick();
     setState(() => _qty = (_qty + delta).clamp(1, 999999999));
   }
 
   void _selectUnit(String unit) {
+    HapticFeedback.selectionClick();
     setState(() => _unit = unit);
   }
 
@@ -235,7 +251,7 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) => Theme(
-        data: FmAppTheme.light(),
+        data: FmAppTheme.of(Theme.of(context).brightness),
         child: _CategoryPickerSheet(
           categories: widget.categories,
           selectedCategoryId: _selectedCategoryId,
@@ -243,6 +259,7 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
       ),
     );
     if (picked != null) {
+      HapticFeedback.selectionClick();
       setState(() => _selectedCategoryId = picked);
     }
   }
@@ -251,12 +268,23 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
     setState(() => _notesExpanded = !_notesExpanded);
   }
 
+  bool get _canSave => _nameController.text.trim().isNotEmpty;
+
   void _save() {
     final String trimmedName = _nameController.text.trim();
+    // Clearing the name field must NOT silently fall back to the
+    // original name on Save — the only way to remove an item once its
+    // name is cleared is Delete Item, not a no-op Save (found 2026-09-18
+    // QA). The Save button below is already disabled whenever this is
+    // empty; this guard is defense-in-depth against a direct `_save()`
+    // call (e.g. `TextField.onSubmitted`).
+    if (!_canSave) {
+      return;
+    }
     final String trimmedNote = _noteController.text.trim();
     widget.onDone(
       FmEditItemSheetResult(
-        name: trimmedName.isEmpty ? widget.name : trimmedName,
+        name: trimmedName,
         categoryId: _selectedCategoryId,
         quantity: _qty.toDouble(),
         unit: _unit.trim().isEmpty ? null : _unit.trim(),
@@ -267,6 +295,9 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
   }
 
   void _delete() {
+    // Same medium-weight haptic as every other delete confirmation in the
+    // app (MOTION-HAPTICS-SOUND-AUDIT.md §5).
+    HapticFeedback.mediumImpact();
     Navigator.of(context).maybePop();
     widget.onDelete();
   }
@@ -383,7 +414,10 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
             width: 36,
             height: 36,
             child: Material(
-              color: colors.surfaceContainerLow,
+              // No permanent fill — a plain X, ripple-only on tap (found
+              // 2026-09-18 QA, same fix already made on the Edit List
+              // sheet's own close button).
+              color: Colors.transparent,
               shape: const CircleBorder(),
               child: InkWell(
                 key: const Key('fm-edit-item-close'),
@@ -411,43 +445,51 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
   }
 
   Widget _nameField(FmColorScheme colors) {
+    // Letting `InputDecoration` own the field's box (border + fill +
+    // contentPadding) rather than wrapping a `Container`-with-fixed-height
+    // around an `isCollapsed` `TextField` — the latter is what left the
+    // Edit List sheet's own name field text pinned to the top instead of
+    // vertically centered (STITCH-HANDOVER.md's edit_list_sheet.dart fix,
+    // 2026-09-17): `isCollapsed` strips the decorator's own centering
+    // logic. Built the same corrected way here from the start.
+    //
+    // The clear ("x") button is also gated on focus now (found 2026-09-18
+    // QA: it previously showed permanently, with a filled circle behind
+    // it that Stitch's own markup doesn't have either — same fix already
+    // made on the Edit List sheet's name field/close button).
+    final OutlineInputBorder border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide.none,
+    );
+    final bool showClear = _nameFocusNode.hasFocus && _nameController.text.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         _fieldLabel(colors, 'Item Name'),
         const SizedBox(height: 6),
-        Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  key: const Key('fm-edit-item-name-field'),
-                  controller: _nameController,
-                  style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 15, color: colors.onSurface),
-                  decoration: const InputDecoration(isDense: true, isCollapsed: true, border: InputBorder.none),
-                ),
-              ),
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: Material(
-                  color: colors.outlineVariant.withValues(alpha: 0.7),
-                  shape: const CircleBorder(),
-                  child: InkWell(
+        TextField(
+          key: const Key('fm-edit-item-name-field'),
+          controller: _nameController,
+          focusNode: _nameFocusNode,
+          style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 15, color: colors.onSurface),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: colors.surfaceContainerLow,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            border: border,
+            enabledBorder: border,
+            focusedBorder: border,
+            suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            suffixIcon: showClear
+                ? IconButton(
                     key: const Key('fm-edit-item-name-clear'),
-                    customBorder: const CircleBorder(),
-                    onTap: () => _nameController.clear(),
-                    child: Icon(Icons.close, size: 14, color: colors.onSurfaceVariant),
-                  ),
-                ),
-              ),
-            ],
+                    icon: Icon(Icons.close, size: 16, color: colors.onSurfaceVariant),
+                    padding: EdgeInsets.zero,
+                    splashRadius: 16,
+                    onPressed: _nameController.clear,
+                  )
+                : null,
           ),
         ),
       ],
@@ -513,8 +555,12 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
       children: <Widget>[
         _fieldLabel(colors, 'Quantity & Unit'),
         const SizedBox(height: 8),
+        // Real Stitch markup: `flex items-center gap-3` — the shorter
+        // (32px) unit-pill row centers vertically against the taller
+        // (48px) stepper, not top-aligned against it (found 2026-09-18
+        // QA).
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
             Container(
               height: 48,
@@ -524,9 +570,14 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: colors.surfaceContainerHigh.withValues(alpha: 0.4)),
               ),
+              // Real Stitch markup (`edit-item-drawer.html`'s stepper):
+              // `gap-1` (4px) between all three children — this had no
+              // gap at all, the number sitting flush against both
+              // buttons (found 2026-09-18 QA).
               child: Row(
                 children: <Widget>[
                   _qtyStepButton(colors, key: const Key('fm-edit-item-qty-dec'), icon: Icons.remove, onTap: () => _bumpQty(-1)),
+                  const SizedBox(width: 4),
                   SizedBox(
                     width: 32,
                     child: Text(
@@ -540,6 +591,7 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 4),
                   _qtyStepButton(colors, key: const Key('fm-edit-item-qty-inc'), icon: Icons.add, onTap: () => _bumpQty(1)),
                 ],
               ),
@@ -601,8 +653,11 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
         key: key,
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
+        // Real Stitch markup: `px-3 py-2` (12px/8px) around `label-md`
+        // (12px/16px line-height) text — a 32px total height, not the
+        // 36px this previously used (found 2026-09-18 QA).
         child: Container(
-          height: 36,
+          height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.center,
           child: Text(
@@ -762,12 +817,16 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Material(
-            color: colors.primaryContainer,
+            // Disabled (dimmed, unresponsive) once the name is cleared —
+            // the only way out of that state is Delete Item below, not a
+            // Save that would otherwise silently keep the old name (found
+            // 2026-09-18 QA).
+            color: _canSave ? colors.primaryContainer : colors.primaryContainer.withValues(alpha: 0.4),
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
               key: const Key('fm-edit-item-save'),
               borderRadius: BorderRadius.circular(12),
-              onTap: _save,
+              onTap: _canSave ? _save : null,
               child: Container(
                 height: 48,
                 alignment: Alignment.center,
@@ -896,7 +955,7 @@ class _CategoryPickerSheet extends StatelessWidget {
 /// shell, not `showFmBottomSheet` — this drawer needs its own icon-free
 /// title+subtitle+close header and footer actions, not the shared shell's
 /// fixed Done-only slot; same reasoning `showFmShareListSheet` already gives
-/// for its own sheet). Wraps in `FmAppTheme.light()` for the same reason
+/// for its own sheet). Wraps in `FmAppTheme.of(...)` for the same reason
 /// `showFmShareListSheet`/`showFmDestructiveConfirmDialog`/
 /// `showFmListOptionsSheet` all do: `showModalBottomSheet`'s route attaches
 /// above any page-local `Theme` wrapper, so `context.fmColors` would
@@ -913,12 +972,13 @@ Future<void> showFmEditItemSheet(
   String? unit,
   String? note,
 }) {
+  final Brightness brightness = Theme.of(context).brightness;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (_) => Theme(
-      data: FmAppTheme.light(),
+      data: FmAppTheme.of(brightness),
       child: FmEditItemSheet(
         listName: listName,
         name: name,

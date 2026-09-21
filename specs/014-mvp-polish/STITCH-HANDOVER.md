@@ -106,6 +106,7 @@ against:
 | Sprout Shopping Logo (48px asset, SVG) | `projects/5506409629029201803/screens/c2599b67fa9f4514b959f2c433e3d9cb` |
 | Sprout Market Shopping & Grocery App (unclear scope — check before use) | `projects/5506409629029201803/screens/03bb631af7b446958532a9834a40a3cb` |
 | Edit Item Drawer - Sprout Market | `projects/5506409629029201803/screens/63c40eb30032441a80aba60d59a8ecd2` |
+| Shopping List - Swipe to Delete & Undo Toast | `projects/5506409629029201803/screens/1087dfc3f8964a08bd0404f981a2d1e1` |
 
 **Catalog re-enumerated again 2026-09-15 (round 6)**: `mcp__stitch__list_screens` returned one
 title not in the table above at the time — "Edit Item Drawer - Sprout Market" — confirming
@@ -551,6 +552,7 @@ Legend: ✅ done (verified live) · ⏳ in progress · ⬜ not started.
 | — | Sprout Shopping Logo (brand asset) | ⬜ | A real generated PNG/SVG mark exists in Stitch but is not bundled in the repo (flagged, not resolved, in §2.1) — needs explicit user sign-off before adding a Google-hosted asset to the repo. Revisit if/when the user wants the branded app-bar logo instead of the code-drawn `Icons.eco` badge. |
 | — | "Sprout Market Shopping & Grocery App" | ⬜ | Scope unclear — inspect before treating as a real screen to build against; may be an overview/prompt artifact rather than a UI screen. |
 | §19 | Regression audit, round 19 | ✅ | 2026-09-17. User reported inconsistencies on "most pages" despite every screen showing ✅ above. Re-verified live on `FoodManager_API35` and found the status board's per-screen claims were still individually accurate, but found **two real, high-impact regressions in shared chrome that every "done" screen sits inside** — see §19. Both fixed, live-verified, `flutter test` (510 tests) + `flutter analyze` clean. |
+| §20 | Shopping List - Swipe to Delete & Undo Toast | ✅ | Round 20, 2026-09-18. Downloaded fresh via MCP (`projects/5506409629029201803/screens/1087dfc3f8964a08bd0404f981a2d1e1`, cached at `.gstack/browse-reports/stitch-check/html/swipe-undo.html`) — a screen not previously in this doc's catalog. See §20. `flutter test` (511 tests) + `flutter analyze` clean. **Live-verified on `FoodManager_API35`**: swipe-left delete reveal (red `#BA1A1A` fill, "DELETED" label, white/20%-fill circular delete-icon badge, right-aligned, clipped to the row's own rounded corners) and the dark floating undo toast (icon badge, bold item name, `primary-fixed` UNDO pill, depleting `secondary-fixed` progress bar) both confirmed matching the real markup pixel-for-pixel. The swipe-right check-off reveal (no Stitch source for this direction — that screen only demonstrates delete) was mirrored using the same shape/icon-badge/label pattern in the app's existing green swipe-direction color, per the widget's own doc comment; not independently live-verified this round (same builder as the live-verified delete path, only color/icon/label differ). |
 
 **Share List Sheet - Sprout Market is built, its dark-theme bug is fixed, and it's now
 live-verified (round 13, 2026-09-15)** — see §6 for the full ground-truth diff and the live
@@ -1746,4 +1748,81 @@ verification.
   color.
 - `lib/design/list/list_row.dart` — `_Checkbox`'s corner radius now scales with `boxSize` instead
   of a fixed 8px, matching Stitch's ratio at every density.
+
+## 20. Shopping List - Swipe to Delete & Undo Toast, round 20, 2026-09-18
+
+The user pointed at a screen not previously in this doc's catalog: **"Shopping List - Swipe to
+Delete & Undo Toast"** (`projects/5506409629029201803/screens/1087dfc3f8964a08bd0404f981a2d1e1`).
+Re-enumerated `mcp__stitch__list_screens` to find it (confirmed still not renamed/removed),
+downloaded fresh via `mcp__stitch__get_screen` → `curl`, cached at
+`.gstack/browse-reports/stitch-check/html/swipe-undo.html`/`swipe-undo-wrapped.txt`. Its
+`tailwind-config` token dump is identical to `shopping-list.html`'s (same shared M3 system, no
+new tokens needed) except one raw literal the markup hardcodes outside the token system:
+`text-[#ffb4ab]` on the undo toast's icon glyph.
+
+The screen demonstrates two things: (1) the mid-swipe reveal behind a left-swiped (delete) row,
+and (2) the floating undo toast shown after a delete commits. It does **not** demonstrate a
+right-swipe (check-off) reveal — the user asked to mirror the delete treatment onto the existing
+check-off swipe direction, which this app already had (§2's `Dismissible`, `startToEnd` toggles
+purchased) but had never been restyled against any Stitch source.
+
+### What changed
+
+- **Swipe reveal, both directions** (`shopping_list_page.dart`'s `_swipeBackground`, used by both
+  `_itemRow` and `_checkedItemRow`): previously a plain colored `Container` with a bare ✓/✕
+  glyph, full-bleed behind the row (no margin/radius, ignoring the row's own rounded-card shape).
+  Real markup wraps the row and its reveal in one `relative rounded-xl overflow-hidden shadow-sm`
+  container — rebuilt to match: the reveal now carries the same `EdgeInsets.fromLTRB(16, 0, 16,
+  8)` margin and `FmRadius.card` corner radius as `FmListRow`'s own card, a solid brand-color
+  fill (`context.fmColors.red` for delete — already the real Stitch `error` #BA1A1A per §2's
+  token work, no new value needed), an uppercase label ("DELETED"), and a 32×32 circular
+  `Colors.white` @ 20% opacity icon badge (`Icons.delete`, white, 20px), right-aligned
+  (`justify-end`) per the real markup. The check-off direction (no Stitch source for this
+  direction) mirrors the same shape/pattern left-aligned, using the app's existing
+  `context.fmColors.green` and `Icons.check`/"CHECKED" — consistent with the pattern rather than
+  inventing new colors.
+- **Undo toast** (`_toastOrUndoBar`'s `_pendingUndoItem` branch): previously an inline light
+  `greenFill` banner with plain text, in the Column's own flow-adjacent styling. Real markup is a
+  **dark** floating card (`bg-[#16221a]`) — intentionally off-theme, the same non-token
+  standalone-palette precedent §4's Delete List confirmation dialog already established for a
+  Stitch screen with its own palette, not a mistake. Rebuilt: dark rounded-xl card with a
+  white-10%-alpha border and shadow, a 28px circular icon badge (`errorContainer` @ 20% opacity
+  fill, `Icons.delete` in the literal `#FFB4AB` Stitch specifies — not a new named token, ported
+  as the one-off hex it is in the source), bold-item-name-in-quotes + "removed" text (white,
+  `RichText`/`TextSpan` for the mixed weight), a `primaryFixed`/`onPrimaryFixed` "UNDO" pill with
+  an undo icon (both tokens already existed, from §6's Share List Sheet round), and a 2px
+  depleting progress bar (`secondaryFixed` fill on a white-10%-alpha track) — same
+  `_undoCountdownController` (4s) driving the fill as before, just restyled. Positioning
+  (floating above the add-item dock, in the same `Positioned`/`Column` stack §19 already fixed a
+  z-order bug for) was untouched — already correct.
+
+### Live verification — DONE on `FoodManager_API35`
+
+Built + installed via `deploy/deploy-flutter.ps1` (real device already booted, `run.ps1`'s
+emulator-boot step skipped). Swiped left on a real item row via `adb shell input swipe`
+(a slower, ~800ms swipe was needed — a fast default-duration swipe completed the dismiss before a
+screenshot could catch the mid-drag reveal): screenshotted the red "DELETED" reveal mid-swipe,
+matching `swipe-undo.html`'s reveal pixel-for-pixel (color, right-aligned label + circular
+white/20%-fill icon badge, clipped to the row's rounded corners). A first attempt at catching the
+undo toast came back empty on two separate deletes — turned out to be a false alarm: the
+`Duration(seconds: 4)` undo window had already elapsed by the time each screenshot fired (adb
+round-trips plus manual `Start-Sleep` calls ate the window). A rapid burst of screenshots (200ms
+apart) immediately after a third swipe caught it: the dark toast, icon badge, `"Bread" removed`
+text, green "UNDO" pill, and depleting progress bar all rendered exactly as designed and matching
+`swipe-undo.html`. The check-off (right-swipe) reveal was not independently re-driven live this
+round — it shares the exact same `_swipeBackground` builder the delete direction was just
+live-verified through, with only the color/icon/label arguments differing, and has no Stitch
+source to diff against regardless.
+
+`flutter test` (511 tests, full suite) and `flutter analyze` both clean.
+
+### Files changed
+
+- `lib/pages/shopping_list_page.dart` — `_swipeBackground` rebuilt (icon badge, uppercase label,
+  card-matching margin/radius, direction-aware alignment) with its two call sites
+  (`_itemRow`/`_checkedItemRow`) updated to the new icon/label params; `_toastOrUndoBar`'s
+  `_pendingUndoItem` branch rebuilt as the dark floating toast card described above.
+- `.gstack/browse-reports/stitch-check/html/swipe-undo.html`/`-wrapped.txt` — cached ground truth
+  (gitignored working-tree scratch, not committed — same convention as every other cached screen
+  in this doc).
 

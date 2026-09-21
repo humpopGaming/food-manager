@@ -50,7 +50,7 @@ void main() {
         find.byKey(const Key('fm-toast')),
       );
       final BoxDecoration decoration = card.decoration! as BoxDecoration;
-      expect(decoration.color, FmColorScheme.dark().green);
+      expect(decoration.color, FmColorScheme.dark().greenFill);
       expect(decoration.border, isNull);
     });
 

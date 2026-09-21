@@ -40,6 +40,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import '../tokens/category_swatches.dart';
@@ -192,6 +193,9 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
   }
 
   void _delete() {
+    // Same medium-weight haptic as every other delete confirmation in the
+    // app (MOTION-HAPTICS-SOUND-AUDIT.md §5).
+    HapticFeedback.mediumImpact();
     Navigator.of(context).maybePop();
     widget.onDelete();
   }
@@ -373,7 +377,12 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
               final bool selected = swatch.id == _selectedSwatchId;
               return GestureDetector(
                 key: Key('fm-customize-category-swatch-${swatch.id}'),
-                onTap: () => setState(() => _selectedSwatchId = swatch.id),
+                onTap: () {
+                  // Same light tier as any other quick, frequent option
+                  // tap (MOTION-HAPTICS-SOUND-AUDIT.md §5).
+                  HapticFeedback.selectionClick();
+                  setState(() => _selectedSwatchId = swatch.id);
+                },
                 child: Container(
                   width: 40,
                   height: 40,
@@ -498,7 +507,10 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   final bool selected = option.emoji == _selectedIcon;
                   return GestureDetector(
                     key: Key('fm-customize-category-icon-${option.emoji}'),
-                    onTap: () => setState(() => _selectedIcon = option.emoji),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedIcon = option.emoji);
+                    },
                     child: Container(
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
@@ -638,7 +650,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
 /// (a bespoke shell, not `showFmBottomSheet` — this sheet's own title-only
 /// header + three-action footer doesn't fit that shell's fixed Done-only
 /// slot, same reasoning `showFmShareListSheet`/`showFmEditItemSheet` already
-/// give for their own sheets). Wraps in `FmAppTheme.light()` for the same
+/// give for their own sheets). Wraps in `FmAppTheme.of(...)` for the same
 /// gap-avoidance reason those two document: `showModalBottomSheet`'s route
 /// attaches above any page-local `Theme` wrapper.
 Future<void> showFmCustomizeCategorySheet(
@@ -649,12 +661,13 @@ Future<void> showFmCustomizeCategorySheet(
   required ValueChanged<FmCustomizeCategoryResult> onSave,
   required VoidCallback onDelete,
 }) {
+  final Brightness brightness = Theme.of(context).brightness;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (_) => Theme(
-      data: FmAppTheme.light(),
+      data: FmAppTheme.of(brightness),
       child: FmCustomizeCategorySheet(
         currentName: currentName,
         currentIcon: currentIcon,

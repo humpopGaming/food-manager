@@ -203,6 +203,13 @@ class FmShadow {
     BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, -18)),
   ];
 
+  /// `0 1px 8px rgba(30,41,59,0.04)` — the Stitch "Shopping List - Context
+  /// Menu Open" header's own hairline shadow, used for the shopping-list add
+  /// bar (spec 014) in place of the heavy [sheet] shadow.
+  static const List<BoxShadow> subtle = [
+    BoxShadow(color: Color(0x0A1E293B), blurRadius: 8, offset: Offset(0, 1)),
+  ];
+
   /// `boxShadow: '0 18px 40px rgba(0,0,0,.6)'` — every confirm dialog's own
   /// card (`CONFIRM DELETE LIST`/`CONFIRM LEAVE LIST`/`CONFIRM REMOVE
   /// PERSON` blocks in `Food Manager.dc.html`), identical across all three.
@@ -251,4 +258,40 @@ class FmDrag {
 
   /// Auto-scroll speed (dp/s) at full edge proximity; ramps linearly from 0.
   static const double autoScrollMaxVelocity = 720;
+
+  /// Lifted-row drag tilt (spec 014 polish, no prototype source — same
+  /// "mandated Android addition" status as [autoScrollEdge]/
+  /// [autoScrollMaxVelocity] above). While a row is being long-press
+  /// -dragged, it rotates a few degrees in the direction of travel so the
+  /// leading edge appears to pull ahead and the far edge trails slightly
+  /// behind, like a card dragged across a table rather than a rigid block
+  /// translating in a straight line. Kept deliberately small
+  /// ([maxTiltDegrees]) per DESIGN.md's restrained motion philosophy — a
+  /// texture, not a showy effect.
+  static const double maxTiltDegrees = 2.5;
+
+  /// Pointer speed (px/s) at which [maxTiltDegrees] is reached; tilt scales
+  /// linearly below this and clamps at it, so a slow drag barely tilts and
+  /// a fast flick reaches the cap. Recalibrated down from an initial 900
+  /// (2026-09-18 device verification on `FoodManager_API35`): a real,
+  /// unhurried long-press-drag-to-reorder — the actual gesture this
+  /// feature targets — instantaneously runs at roughly 150-500px/s, which
+  /// against the original 900 threshold produced under 1.5° even at a
+  /// brisk pace and was imperceptible on-device at a typical deliberate
+  /// pace. 350 puts a normal reorder drag in the middle-to-upper part of
+  /// the range rather than pinned near zero.
+  static const double tiltVelocityForMaxDegrees = 350;
+
+  /// How long the pointer must sit still (no `onDragUpdate`) before the
+  /// tilt eases back to flat — a drag has no "velocity" between discrete
+  /// pointer events, only at them, so this is what makes the row settle
+  /// level again when the finger pauses rather than freezing at its last
+  /// tilt.
+  static const Duration tiltSettleDelay = Duration(milliseconds: 120);
+
+  /// Both the reactive tilt-up and the settle-back-to-flat use the same
+  /// short, snappy transition — `AnimatedRotation`'s own duration, applied
+  /// on every change to the target angle.
+  static const Duration tiltDuration = Duration(milliseconds: 100);
+  static const Curve tiltCurve = Curves.easeOut;
 }

@@ -43,8 +43,18 @@ class FmCategoryFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A horizontal `ListView` gives every child a TIGHT cross-axis
+    // (height) constraint equal to its own extent minus this padding's
+    // vertical inset — so `FmChip`'s own `height: FmSpacing.chipHeight`
+    // (24) request gets silently overridden to whatever that works out
+    // to. The old `height: 40` here, minus this `vertical: 4` padding's
+    // 8px total, forced every chip to 32px tall — 8px more than the 24px
+    // `FmChip` actually asks for, rendering as visibly thick padding
+    // above/below the label (found 2026-09-17 design QA, matches Stitch's
+    // own tight `py-1.5` pill). 32 (= 24 + 4 + 4) makes the forced cross
+    // axis land exactly on `FmChip`'s intended 24px instead.
     return SizedBox(
-      height: 40,
+      height: 32,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

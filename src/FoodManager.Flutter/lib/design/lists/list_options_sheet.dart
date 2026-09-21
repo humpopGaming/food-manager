@@ -175,7 +175,7 @@ class _FmListOptionsPopoverState extends State<_FmListOptionsPopover>
     final CurvedAnimation curved =
         CurvedAnimation(parent: _controller, curve: Curves.easeOut);
     return Theme(
-      data: FmAppTheme.light(),
+      data: FmAppTheme.of(Theme.of(context).brightness),
       child: Stack(
         children: <Widget>[
           Positioned.fill(

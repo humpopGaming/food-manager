@@ -71,11 +71,31 @@ class _RootShellPageState extends State<RootShellPage> {
     unawaited(listsHome?.refresh());
   }
 
+  /// Passed to tab 0's content (`ListsHomePage`/`ShoppingListPage`) so their
+  /// "Settings" entry points (drawer item, List Options sheet row) switch
+  /// this shell's own selected tab instead of pushing `SettingsPage` onto
+  /// the app `Navigator` — a push would cover the whole shell full-screen,
+  /// bar included, hiding the bottom nav bar the Stitch design keeps
+  /// persistent everywhere (bug found 2026-09-17).
+  void _openSettingsTab() {
+    setState(() => _selectedIndex = 3);
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget tab0 = _selectedList == null
-        ? ListsHomePage(key: _listsHomeKey, services: widget.services, onOpenList: _openList)
-        : ShoppingListPage(services: widget.services, list: _selectedList!, onDeleted: _onListDeleted);
+        ? ListsHomePage(
+            key: _listsHomeKey,
+            services: widget.services,
+            onOpenList: _openList,
+            onOpenSettings: _openSettingsTab,
+          )
+        : ShoppingListPage(
+            services: widget.services,
+            list: _selectedList!,
+            onDeleted: _onListDeleted,
+            onOpenSettings: _openSettingsTab,
+          );
 
     final List<Widget> tabs = <Widget>[
       tab0,
@@ -96,18 +116,20 @@ class _RootShellPageState extends State<RootShellPage> {
         }
       },
       // The bottom nav bar (and everything else this shell itself draws, as
-      // opposed to each tab's own content) must render in the app's light
-      // Stitch theme, not the ambient dark `buildAppTheme()` MaterialApp.theme
-      // (still used by not-yet-redesigned screens like Fridge/Recipes
-      // placeholders and the Alexa flow). Every individual "done" tab page
-      // already wraps itself in `FmAppTheme.light()` (T-SL-12), but this
+      // opposed to each tab's own content) must render in the app's Stitch
+      // theme (`FmAppTheme`, light or dark per the device/Settings
+      // preference — dark-mode follow-up, 2026-09-18), not the legacy
+      // `buildAppTheme()` (still used only by the not-yet-redesigned Alexa
+      // flow, which hardcodes `AppColors.*` directly and doesn't read the
+      // ambient `Theme` regardless). Every individual "done" tab page
+      // already wraps itself in `FmAppTheme.of(...)` (T-SL-12), but this
       // shell's own `Scaffold`/`NavigationBar` was never wrapped — regression
       // found 2026-09-17: the bar rendered with a dark `AppColors.surfaceCard`
       // fill and the ambient dark `ColorScheme`'s white icon/label colors on
       // every single screen, visible everywhere, not just RootShellPage's own
       // content. See STITCH-HANDOVER.md §2.6/§19 for the fix.
       child: Theme(
-        data: FmAppTheme.light(),
+        data: FmAppTheme.of(Theme.of(context).brightness),
         child: Builder(
           builder: (BuildContext context) {
             final FmColorScheme colors = context.fmColors;

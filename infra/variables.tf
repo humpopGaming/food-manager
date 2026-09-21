@@ -48,3 +48,15 @@ variable "enable_canary_deploy" {
   type        = bool
   default     = false
 }
+
+variable "log_retention_days" {
+  description = "CloudWatch Logs retention for the Lambda log groups (error reports live here, so keep enough history to investigate)."
+  type        = number
+  default     = 30
+}
+
+variable "synthetic_household_id" {
+  description = "Id of a dedicated synthetic household the smoke test reads to exercise the full API -> DynamoDB path. Empty skips that check (health-only smoke test)."
+  type        = string
+  default     = ""
+}

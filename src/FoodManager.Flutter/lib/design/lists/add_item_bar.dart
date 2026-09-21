@@ -130,7 +130,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         color: colors.surfaceContainerLowest.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(FmRadius.cardOuter),
         border: Border.all(color: colors.outlineVariant),
-        boxShadow: FmShadow.sheet,
+        boxShadow: FmShadow.subtle,
       ),
       child: Row(
         spacing: 8,
@@ -267,12 +267,17 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         decoration: BoxDecoration(
           // STITCH-HANDOVER.md §2.5: a rounded square (`rounded-xl`, 12px),
           // not a true circle.
-          color: canSubmit ? colors.primary : colors.surfaceContainer,
+          //
+          // Light theme uses the Stitch add button's own fill (`sprout-700`,
+          // #276735), a shade lighter than `colors.primary` (#1F642E).
+          // Always green, even with an empty field (tapping it is still a
+          // no-op then) — matches the Stitch design.
+          color: Theme.of(context).brightness == Brightness.light ? const Color(0xFF276735) : colors.primary,
           borderRadius: BorderRadius.circular(12),
         ),
         child: CustomPaint(
           size: const Size(24, 24),
-          painter: _PlusPainter(color: canSubmit ? colors.onPrimary : colors.textMuted),
+          painter: _PlusPainter(color: colors.onPrimary),
         ),
       ),
     );

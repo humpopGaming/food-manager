@@ -54,6 +54,13 @@ class AppServices {
         googleSignInService = googleSignInService ?? GoogleSignInService() {
     this.analyticsService =
         analyticsService ?? AnalyticsService(settingsService: settingsService);
+    // Built first so every service below can be handed `errorReportingService.report` for the
+    // errors it catches and handles. Follows the same consent toggle as analytics.
+    errorReportingService = ErrorReportingService(
+      outboxRepository: outboxRepository,
+      eventsClient: EventsClient(baseUrl: apiBaseUrl),
+      isEnabled: settingsService.getAnalyticsEnabled,
+    );
     // _embedder must be constructed before correctionService, and
     // AiCategorizationService after both (research.md §9).
     correctionService = CorrectionService(_embedder);
@@ -64,16 +71,17 @@ class AppServices {
           categoryRepository: categoryRepository,
           sessionTokenStore: this.sessionTokenStore,
         );
-    aiCategorizationService = AiCategorizationService(_embedder, correctionService: correctionService);
-    errorReportingService = ErrorReportingService(
-      outboxRepository: outboxRepository,
-      eventsClient: EventsClient(baseUrl: apiBaseUrl),
+    aiCategorizationService = AiCategorizationService(
+      _embedder,
+      correctionService: correctionService,
+      onError: errorReportingService.report,
     );
     shoppingHubClient = ShoppingHubClient();
     householdSyncService = HouseholdSyncService(
       outboxRepository: outboxRepository,
       householdRepository: householdRepository,
       listRepository: listRepository,
+      onError: errorReportingService.report,
     );
     listRepository.onLocalRename =
         (householdId, name) => unawaited(householdSyncService.enqueueRename(householdId, name));
@@ -113,6 +121,7 @@ class AppServices {
           analytics: this.analyticsService,
           googleSignInService: this.googleSignInService,
           voiceLinkStatusStore: voiceLinkStatusStore ?? VoiceLinkStatusStore(),
+          onError: errorReportingService.report,
         );
     // connectivity_plus reports interface availability, not server reachability — so a return
     // to connectivity also re-checks the Alexa link status (debounced by maybeRefresh).
@@ -122,6 +131,7 @@ class AppServices {
         MembershipService(
           householdRepository: householdRepository,
           connectivityService: this.connectivityService,
+          onError: errorReportingService.report,
         );
   }
 

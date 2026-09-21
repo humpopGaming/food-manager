@@ -64,19 +64,29 @@ class FmSpacing {
     FmDensity.small: FmItemRowDensityValues(
       rowPadY: 8,
       gap: 10,
-      checkboxSize: 18,
-      checkIconSize: 11,
+      checkboxSize: 20,
+      checkIconSize: 15,
       gripSize: 15,
       nameSize: 14,
       qtySize: 11,
       noteSize: 12,
       catNameSize: 12,
     ),
+    // Real Stitch markup (`shopping-list.html`'s `check-box` button): a
+    // fixed `w-6 h-6` (24px) box with an 18px checkmark glyph inside
+    // (`text-[18px]`, a 0.75 icon/box ratio) — this density's checkbox was
+    // still the old pre-Stitch `21px`/`12px` (found 2026-09-17 design QA,
+    // visibly smaller than Stitch side by side), bumped to match exactly
+    // since `medium` is the app's actual real default (Settings > List
+    // item size, "Comfortable (Default)" — NOT `large`, despite this
+    // file's stale enum doc comment above). `small`/`large` are scaled by
+    // the same 0.75 ratio around this corrected baseline to keep the
+    // density ladder's relative step.
     FmDensity.medium: FmItemRowDensityValues(
       rowPadY: 11,
       gap: 12,
-      checkboxSize: 21,
-      checkIconSize: 12,
+      checkboxSize: 24,
+      checkIconSize: 18,
       gripSize: 16,
       nameSize: 15,
       qtySize: 11.5,
@@ -86,8 +96,8 @@ class FmSpacing {
     FmDensity.large: FmItemRowDensityValues(
       rowPadY: 15,
       gap: 14,
-      checkboxSize: 24,
-      checkIconSize: 14,
+      checkboxSize: 28,
+      checkIconSize: 21,
       gripSize: 18,
       nameSize: 16,
       qtySize: 12,
@@ -103,11 +113,22 @@ class FmSpacing {
   /// visual size but gains a hit area of at least this value instead.
   static const double tapTargetMinAndroid = 48;
 
-  /// `group.headerStyle` padding (`'13px 16px 11px'`) — no `.prompt.md`
-  /// backs this element (see `category_header.dart`'s header comment).
-  static const double categoryHeaderPadTop = 13;
+  /// Real Stitch markup (STITCH-HANDOVER.md, `shopping-list.html`): the
+  /// category header itself (`div.flex.items-center.justify-between.px-1`)
+  /// carries NO vertical padding at all — only `px-1` (4px horizontal,
+  /// folded into the existing 16px `categoryHeaderPadX` below rather than
+  /// added on top). The vertical rhythm around it is entirely the
+  /// category-group's own `gap-2` (8px, header→first item) and the
+  /// `grocery-items-container`'s `gap-5` (20px, between category
+  /// sections — ported as the `Padding(top: 20)` the caller already wraps
+  /// this header in, `shopping_list_page.dart`'s `_buildRowWidget`). The
+  /// old `13px 16px 11px` values below were this widget's OWN top/bottom
+  /// padding stacked ON TOP of that 20px wrapper — a double-padding bug
+  /// (found 2026-09-17 design QA) that pushed each category ~33px from the
+  /// item above it instead of Stitch's 20px.
+  static const double categoryHeaderPadTop = 0;
   static const double categoryHeaderPadX = 16;
-  static const double categoryHeaderPadBottom = 11;
+  static const double categoryHeaderPadBottom = 8;
 
   /// `<!-- TOP NAV -->` block in `Food Manager.dc.html` (no `.prompt.md`
   /// backs this element either — see `nav/top_nav_bar.dart`'s header

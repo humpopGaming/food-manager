@@ -128,8 +128,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   Future<void> _load() async {
     final List<Category> allCategories = await widget.services.categoryRepository.getAll();
-    final List<ShoppingItem> items =
-        await widget.services.shoppingListRepositoryFor(widget.list).getAll();
+    final List<ShoppingItem> items = await widget.services.shoppingListRepositoryFor(widget.list).getAll();
     if (!mounted) {
       return;
     }
@@ -264,8 +263,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
         return aLocked ? 1 : -1;
       });
     setState(() => _categories = ordered);
-    await widget.services.listRepository
-        .setCategoryOrder(widget.list.id, ordered.map((Category c) => c.id).toList());
+    await widget.services.listRepository.setCategoryOrder(widget.list.id, ordered.map((Category c) => c.id).toList());
     if (!mounted) {
       return;
     }
@@ -301,7 +299,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   @override
   Widget build(BuildContext context) {
     return Theme(
-      data: FmAppTheme.light(),
+      data: FmAppTheme.of(Theme.of(context).brightness),
       child: Builder(
         builder: (BuildContext context) {
           final FmColorScheme colors = context.fmColors;
@@ -660,6 +658,9 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       itemCount: _categories.length,
       canDrag: (int i) => !_isLocked(_categories[i]),
       onDragStarted: (_) => HapticFeedback.lightImpact(),
+      // Lighter bookend to the pickup tick above (MOTION-HAPTICS-SOUND-
+      // AUDIT.md §1).
+      onDragEnded: (_) => HapticFeedback.selectionClick(),
       onReorder: _handleReorder,
       itemBuilder: (BuildContext context, int index, FmRowDrag drag) =>
           _categoryRow(_categories[index], index, drag, colors),
@@ -695,6 +696,13 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Icon(Icons.delete_outline, color: colors.red),
       ),
+      confirmDismiss: (_) async {
+        // Same "point of no return" tap as the shopping list's delete
+        // swipe (MOTION-HAPTICS-SOUND-AUDIT.md §1) — fires once, on
+        // release past the threshold.
+        HapticFeedback.mediumImpact();
+        return true;
+      },
       onDismissed: (_) => _delete(category),
       child: card,
     );
@@ -826,12 +834,10 @@ class _CategoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
     final bool muted = itemCount == 0;
-    final bool draggable = !locked &&
-        (drag.onDragStart != null || drag.onDragUpdate != null || drag.onDragEnd != null);
+    final bool draggable = !locked && (drag.onDragStart != null || drag.onDragUpdate != null || drag.onDragEnd != null);
     final double translateY = drag.lifted ? drag.liftDy : (drag.reorderActive ? drag.displacement : 0);
     final double scale = drag.lifted ? FmDrag.liftScale : 1.0;
-    final Duration duration =
-        drag.lifted ? Duration.zero : (drag.reorderActive ? FmMotion.displace : Duration.zero);
+    final Duration duration = drag.lifted ? Duration.zero : (drag.reorderActive ? FmMotion.displace : Duration.zero);
 
     final Widget content = Container(
       padding: const EdgeInsets.all(12),

@@ -26,11 +26,14 @@ import '../theme.dart';
 /// Shows the card via `showDialog` and returns true if the destructive
 /// action was confirmed (false/null on cancel or dismiss).
 ///
-/// Its only caller (`ShoppingListPage`) renders in a local light `Theme`
-/// wrapper, but `showDialog`'s route attaches to the app-root `Navigator`'s
+/// Its only caller (`ShoppingListPage`) renders in a local `Theme` wrapper,
+/// but `showDialog`'s route attaches to the app-root `Navigator`'s
 /// `Overlay`, which sits above that wrapper — so without this explicit
 /// `Theme` here, `context.fmColors` inside the dialog fell back to
 /// `FmColorScheme.dark()` (T-SL-18's logged gap, STITCH-HANDOVER.md §3/§4).
+/// Resolved against the ambient `Theme.of(context)`'s brightness (dark-mode
+/// follow-up, 2026-09-18) so this dialog follows the same light/dark
+/// resolution as the rest of the app instead of hardcoding light.
 Future<bool?> showFmDestructiveConfirmDialog(
   BuildContext context, {
   required IconData icon,
@@ -39,10 +42,11 @@ Future<bool?> showFmDestructiveConfirmDialog(
   required String confirmLabel,
   String cancelLabel = 'Cancel',
 }) {
+  final Brightness brightness = Theme.of(context).brightness;
   return showDialog<bool>(
     context: context,
     builder: (BuildContext dialogContext) => Theme(
-      data: FmAppTheme.light(),
+      data: FmAppTheme.of(brightness),
       child: FmDestructiveConfirmDialog(
         icon: icon,
         title: title,

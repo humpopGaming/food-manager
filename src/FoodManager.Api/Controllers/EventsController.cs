@@ -15,6 +15,15 @@ public sealed class EventSubmissionRequest
 [Route("events")]
 public class EventsController : ControllerBase
 {
+    /// Upper bound on the serialized payload (characters). Client error reports are a few KB; this
+    /// stops the unauthenticated endpoint being used to write arbitrarily large log lines.
+    public const int MaxPayloadChars = 32 * 1024;
+
+    // Lowercase kebab-case only. The type is written into a log line, so it must not be able to
+    // carry whitespace/newlines (log injection) or an unbounded string.
+    private static readonly System.Text.RegularExpressions.Regex TypePattern =
+        new("^[a-z0-9][a-z0-9-]{0,63}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     private readonly ITelemetryEventSink _sink;
 
     public EventsController(ITelemetryEventSink sink)
@@ -32,7 +41,22 @@ public class EventsController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var payload = JsonSerializer.Deserialize<JsonElement>(request.Payload.ToString(Newtonsoft.Json.Formatting.None));
+        if (!TypePattern.IsMatch(request.Type))
+        {
+            return Problem(
+                title: "type must be lowercase letters, digits and hyphens (max 64 characters).",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var raw = request.Payload.ToString(Newtonsoft.Json.Formatting.None);
+        if (raw.Length > MaxPayloadChars)
+        {
+            return Problem(
+                title: $"payload exceeds {MaxPayloadChars} characters.",
+                statusCode: StatusCodes.Status413PayloadTooLarge);
+        }
+
+        var payload = JsonSerializer.Deserialize<JsonElement>(raw);
         var id = Guid.NewGuid();
         await _sink.TrackAsync(request.Type, "client", payload);
 

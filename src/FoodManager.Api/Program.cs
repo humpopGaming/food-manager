@@ -19,9 +19,8 @@ builder.AddAwsOAuthSecrets();
 
 // Explicit URLs only for local dev (no launchSettings.json in this project) — https uses
 // the local ASP.NET Core dev cert (`dotnet dev-certs https --trust`), picked up automatically
-// by Kestrel since no certificate is configured explicitly. In Production (Azure App Service),
-// no dev cert exists, so this must NOT run there — the platform sets ASPNETCORE_URLS itself,
-// binding plain HTTP on the assigned port; Azure's front end terminates the public HTTPS.
+// by Kestrel since no certificate is configured explicitly. In Production (AWS Lambda behind
+// API Gateway) no dev cert exists and Kestrel isn't bound directly, so this must NOT run there.
 if (builder.Environment.IsDevelopment())
 {
     builder.WebHost.UseUrls("http://localhost:5000", "https://localhost:5001");
@@ -43,20 +42,9 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<FoodManager.Api.Controllers.GoogleWebhookAuthFilter>();
 
-// Application Insights — sink for logged events (server exceptions + POST /events).
-// AddApplicationInsightsTelemetry() itself throws at host startup when registered
-// with no connection string (observed, not documented) — so it's only registered
-// when one is actually configured; local dev/CI fall back to a no-op sink instead.
-var applicationInsightsConnectionString = builder.Configuration["ApplicationInsights:ConnectionString"];
-if (!string.IsNullOrWhiteSpace(applicationInsightsConnectionString))
-{
-    builder.Services.AddApplicationInsightsTelemetry();
-    builder.Services.AddSingleton<ITelemetryEventSink, AppInsightsEventSink>();
-}
-else
-{
-    builder.Services.AddSingleton<ITelemetryEventSink, NoOpTelemetryEventSink>();
-}
+// Logged events (server exceptions + POST /events) are written as structured JSON lines to
+// CloudWatch Logs via ILogger; infra/monitoring.tf metric-filters and alarms on them.
+builder.Services.AddSingleton<ITelemetryEventSink, CloudWatchLogEventSink>();
 
 // CORS — allow MAUI Android emulator origins
 builder.Services.AddCors(options =>
@@ -70,8 +58,8 @@ builder.Services.AddCors(options =>
 });
 
 // Data directory: next to the executable by default (local dev), or DataStore:BasePath if
-// configured — set to a persistent path outside wwwroot (e.g. /home/data) in Azure App Service,
-// since wwwroot is replaced on every deploy and is read-only under WEBSITE_RUN_FROM_PACKAGE.
+// configured — a persistent, writable path outside wwwroot, since wwwroot is replaced on every
+// deploy. Only used by the Json*/Sqlite* backends; production uses DynamoDB.
 // Seed files always come from the deployed package's own Data/seed folder, regardless of where
 // the writable dataDir points.
 var seedSourceDir = Path.Combine(AppContext.BaseDirectory, "Data");
@@ -106,7 +94,8 @@ builder.Services.AddSingleton<IGoogleIdentityService>(_ => new GoogleIdentitySer
 var storageBackend = builder.Configuration["Storage:Backend"] ?? "Local";
 if (string.Equals(storageBackend, "DynamoDb", StringComparison.OrdinalIgnoreCase))
 {
-    var tableName = builder.Configuration["Storage:DynamoDbTableName"] ?? "ddb-foodmgr-core-prod-euw1";
+    var tableName = builder.Configuration["Storage:DynamoDbTableName"]
+        ?? throw new InvalidOperationException("Storage:DynamoDbTableName must be set when Storage:Backend is DynamoDb (no default — a fallback could point one environment at another's table).");
     var serviceUrl = builder.Configuration["Storage:DynamoDbServiceUrl"]; // e.g. http://localhost:8000 for DynamoDB Local
     builder.Services.AddSingleton(new DynamoDbClientProvider(tableName, serviceUrl));
 
@@ -163,18 +152,6 @@ builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OA
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
 var app = builder.Build();
-
-// Loud, hard-to-miss signal when telemetry isn't configured — logged events are
-// silently dropped (NoOpTelemetryEventSink) rather than the server refusing to
-// start, so this warning is the only thing standing between a misconfigured
-// deployment and quietly losing all error visibility.
-if (string.IsNullOrWhiteSpace(applicationInsightsConnectionString))
-{
-    app.Logger.LogWarning(
-        "ApplicationInsights:ConnectionString is not configured — server-side and client-forwarded " +
-        "logged events will be dropped (NoOpTelemetryEventSink), not sent anywhere. This is expected " +
-        "for local dev/CI; if this is a real deployment, set the connection string.");
-}
 
 // Global error handling — RFC 7807 problem details
 app.UseExceptionHandler(errorApp =>

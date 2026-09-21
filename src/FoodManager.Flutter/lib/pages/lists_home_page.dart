@@ -78,7 +78,7 @@ enum _ListsFilter { all, personal, shared }
 ///   share + Alexa + delete, all in one place), so the old one was retired
 ///   rather than kept alongside a second, competing destination.
 class ListsHomePage extends StatefulWidget {
-  const ListsHomePage({required this.services, this.onOpenList, super.key});
+  const ListsHomePage({required this.services, this.onOpenList, this.onOpenSettings, super.key});
 
   final AppServices services;
 
@@ -89,6 +89,12 @@ class ListsHomePage extends StatefulWidget {
   /// original push-based behavior (e.g. `lists_home_page_navigate_test.dart`
   /// pumps this page standalone, with no shell above it to supply one).
   final ValueChanged<ShoppingList>? onOpenList;
+
+  /// Set by [RootShellPage] to switch to the Settings tab (keeping the
+  /// bottom nav bar visible) instead of pushing [SettingsPage] onto the app
+  /// `Navigator`, which would cover the shell full-screen, bar included.
+  /// Null falls back to the original push-based behavior (standalone tests).
+  final VoidCallback? onOpenSettings;
 
   @override
   State<ListsHomePage> createState() => ListsHomePageState();
@@ -172,6 +178,9 @@ class ListsHomePageState extends State<ListsHomePage> {
     if (!mounted) {
       return;
     }
+    // Light tick confirms the new list now exists (MOTION-HAPTICS-SOUND-
+    // AUDIT.md §3) without the user having to visually hunt for its card.
+    HapticFeedback.selectionClick();
     setState(() => _lists.add(created));
   }
 
@@ -246,8 +255,7 @@ class ListsHomePageState extends State<ListsHomePage> {
           list.color = result.color;
         });
         pendingSave = widget.services.listRepository.rename(list.id, result.name).then(
-              (_) => widget.services.listRepository
-                  .updateAppearance(list.id, icon: result.icon, color: result.color),
+              (_) => widget.services.listRepository.updateAppearance(list.id, icon: result.icon, color: result.color),
             );
       },
       onDuplicate: () => unawaited(_handleDuplicate(list)),
@@ -297,15 +305,20 @@ class ListsHomePageState extends State<ListsHomePage> {
         listName: list.name,
         viewerDeviceId: _deviceId,
         generateInvite: (String recipientName) async {
-          final InviteResult result =
-              await widget.services.inviteService.generateInvite(list.id, recipientName);
+          final InviteResult result;
+          try {
+            result = await widget.services.inviteService.generateInvite(list.id, recipientName);
+          } catch (error, stack) {
+            widget.services.errorReportingService.report(error, stack, 'share.generate_invite');
+            rethrow;
+          }
           return FmShareInviteResult(code: result.inviteCode, expiresAt: result.expiresAt);
         },
         loadCollaborators: () => _loadCollaboratorsPreview(list),
-        onShareText: (String code) => unawaited(SharePlus.instance
-            .share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
-        onShareWhatsApp: (String code) => unawaited(SharePlus.instance
-            .share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
+        onShareText: (String code) => unawaited(
+            SharePlus.instance.share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
+        onShareWhatsApp: (String code) => unawaited(
+            SharePlus.instance.share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
         onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
       );
 
@@ -322,8 +335,7 @@ class ListsHomePageState extends State<ListsHomePage> {
 
   Future<void> _designateVoiceList(ShoppingList list) async {
     try {
-      await widget.services.alexaConnectionService
-          .designateVoiceList(list.id, from: AnalyticsEntryPoint.listDrawer);
+      await widget.services.alexaConnectionService.designateVoiceList(list.id, from: AnalyticsEntryPoint.listDrawer);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('"${list.name}" is now your Alexa voice list.')),
@@ -403,6 +415,10 @@ class ListsHomePageState extends State<ListsHomePage> {
   }
 
   void _openSettings() {
+    if (widget.onOpenSettings != null) {
+      widget.onOpenSettings!();
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
     );
@@ -500,7 +516,7 @@ class ListsHomePageState extends State<ListsHomePage> {
   @override
   Widget build(BuildContext context) {
     return Theme(
-      data: FmAppTheme.light(),
+      data: FmAppTheme.of(Theme.of(context).brightness),
       child: Builder(
         builder: (BuildContext context) {
           final FmColorScheme colors = context.fmColors;
@@ -545,7 +561,8 @@ class ListsHomePageState extends State<ListsHomePage> {
               children: <Widget>[
                 Text(
                   'FOOD MANAGER',
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colors.primary),
+                  style:
+                      TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colors.primary),
                 ),
                 Text(
                   'My Lists',
@@ -582,7 +599,8 @@ class ListsHomePageState extends State<ListsHomePage> {
           padding: const EdgeInsets.only(right: 6),
           child: Tooltip(
             message: 'No network connection',
-            child: Icon(Icons.cloud_off, size: 18, color: colors.onSurfaceVariant, semanticLabel: 'No network connection'),
+            child:
+                Icon(Icons.cloud_off, size: 18, color: colors.onSurfaceVariant, semanticLabel: 'No network connection'),
           ),
         );
       },
@@ -707,7 +725,14 @@ class ListsHomePageState extends State<ListsHomePage> {
                     HapticFeedback.lightImpact();
                     setState(() => _draggingListId = filtered[index].id);
                   },
-                  onReorderEnd: (_) => setState(() => _draggingListId = null),
+                  onReorderEnd: (_) {
+                    // Light bookend to the pickup tick above — confirms the
+                    // card landed without needing to watch it settle
+                    // (MOTION-HAPTICS-SOUND-AUDIT.md §3/§1, kept lighter
+                    // than the lightImpact() pickup tick).
+                    HapticFeedback.selectionClick();
+                    setState(() => _draggingListId = null);
+                  },
                   itemBuilder: (BuildContext context, int index) => _listCard(
                     filtered[index],
                     index,
@@ -810,13 +835,18 @@ class ListsHomePageState extends State<ListsHomePage> {
                     children: <Widget>[
                       Text(
                         'Start a Fresh List',
-                        style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface),
+                        style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface),
                       ),
                       Text(
                         'Give it a name to get started.',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurfaceVariant),
+                        style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -868,7 +898,11 @@ class ListsHomePageState extends State<ListsHomePage> {
                         children: <Widget>[
                           Text(
                             'Create',
-                            style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontWeight: FontWeight.w600, fontSize: 13, color: colors.onPrimary),
+                            style: TextStyle(
+                                fontFamily: FmTypography.bodyFontFamily,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                                color: colors.onPrimary),
                           ),
                           const SizedBox(width: 4),
                           Icon(Icons.add, size: 16, color: colors.onPrimary),
@@ -942,7 +976,11 @@ class ListsHomePageState extends State<ListsHomePage> {
                       list.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 17, fontWeight: FontWeight.w600, color: colors.onSurface),
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface),
                     ),
                     const SizedBox(height: 2),
                     Row(
@@ -954,7 +992,8 @@ class ListsHomePageState extends State<ListsHomePage> {
                             'Updated ${_relativeTime(list.updatedAt)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurfaceVariant),
+                            style: TextStyle(
+                                fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.onSurfaceVariant),
                           ),
                         ),
                       ],
@@ -973,7 +1012,8 @@ class ListsHomePageState extends State<ListsHomePage> {
                   child: SizedBox(
                     width: 32,
                     height: 44,
-                    child: Center(child: Icon(Icons.drag_indicator, size: 18, color: dragging ? colors.primary : colors.outline)),
+                    child: Center(
+                        child: Icon(Icons.drag_indicator, size: 18, color: dragging ? colors.primary : colors.outline)),
                   ),
                 ),
             ],
@@ -990,13 +1030,18 @@ class ListsHomePageState extends State<ListsHomePage> {
                     const SizedBox(width: 4),
                     Text(
                       '$done of $total items collected',
-                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: colors.primary),
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.primary),
                     ),
                   ],
                 ),
                 Text(
                   '${(pct * 100).round()}%',
-                  style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, color: colors.onSurfaceVariant),
+                  style:
+                      TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, color: colors.onSurfaceVariant),
                 ),
               ],
             ),
@@ -1020,10 +1065,12 @@ class ListsHomePageState extends State<ListsHomePage> {
                 children: <Widget>[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: colors.surfaceContainer, borderRadius: BorderRadius.circular(FmRadius.pill)),
+                    decoration: BoxDecoration(
+                        color: colors.surfaceContainer, borderRadius: BorderRadius.circular(FmRadius.pill)),
                     child: Text(
                       total == 0 ? 'Empty' : '$total item${total == 1 ? '' : 's'}',
-                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
                     ),
                   ),
                   if (shared) ...<Widget>[
@@ -1036,7 +1083,8 @@ class ListsHomePageState extends State<ListsHomePage> {
                       ),
                       child: Text(
                         'Shared',
-                        style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSecondaryContainer),
+                        style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSecondaryContainer),
                       ),
                     ),
                   ],
@@ -1047,7 +1095,11 @@ class ListsHomePageState extends State<ListsHomePage> {
                 children: <Widget>[
                   Text(
                     'View items',
-                    style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: colors.primary),
+                    style: TextStyle(
+                        fontFamily: FmTypography.bodyFontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.primary),
                   ),
                   Icon(Icons.chevron_right, size: 18, color: colors.primary),
                 ],

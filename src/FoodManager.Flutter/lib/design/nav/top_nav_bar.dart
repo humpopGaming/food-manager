@@ -150,9 +150,7 @@ class FmTopNavBar extends StatelessWidget {
               child: Padding(
                 key: const Key('fm-top-nav-title-pad'),
                 padding: EdgeInsets.only(
-                  left: showBackButton
-                      ? FmSpacing.topNavTitlePadWithBack
-                      : FmSpacing.topNavTitlePadNoBack,
+                  left: showBackButton ? FmSpacing.topNavTitlePadWithBack : FmSpacing.topNavTitlePadNoBack,
                 ),
                 child: Text(
                   title,

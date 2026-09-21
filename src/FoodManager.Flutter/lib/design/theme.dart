@@ -20,6 +20,13 @@ class FmAppTheme {
   static ThemeData light() =>
       _build(const FmColorScheme.light(), Brightness.light);
 
+  /// [dark] or [light] for the given [brightness] — for the many call
+  /// sites (dialogs/sheets routed onto the app-root `Navigator`'s overlay,
+  /// which escapes any page-level `Theme` ancestor — see
+  /// `FmColorSchemeContext`'s fallback doc comment) that need to pick a
+  /// theme without already having a `BuildContext` themed correctly.
+  static ThemeData of(Brightness brightness) => brightness == Brightness.dark ? dark() : light();
+
   static ThemeData _build(FmColorScheme colors, Brightness brightness) {
     return ThemeData(
       useMaterial3: true,

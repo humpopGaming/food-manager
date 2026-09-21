@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../design/design.dart';
@@ -159,6 +160,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _performSignOut({required bool disconnectAlexa}) async {
+    // Light tick only, not the stronger delete weight — sign-out is
+    // reversible and low-stakes compared to deleting a list
+    // (MOTION-HAPTICS-SOUND-AUDIT.md §8).
+    HapticFeedback.selectionClick();
     final String? idToken = await widget.services.googleSignInService.idToken();
     await widget.services.householdRepository.signOut(disconnectAlexa: disconnectAlexa, googleIdToken: idToken);
     if (disconnectAlexa) {
@@ -192,12 +197,13 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
     // Same "outside the page's local Theme" pitfall as `_confirm` — wrap explicitly.
-    const FmColorScheme colors = FmColorScheme.light();
+    final Brightness brightness = Theme.of(context).brightness;
+    final FmColorScheme colors = FmColorScheme.resolve(brightness);
     final ShoppingList? chosen = await showModalBottomSheet<ShoppingList>(
       context: context,
       backgroundColor: colors.surfaceContainerLowest,
       builder: (_) => Theme(
-        data: FmAppTheme.light(),
+        data: FmAppTheme.of(brightness),
         child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -243,6 +249,9 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _setAnalyticsEnabled(bool value) async {
+    // Matches the platform's own switch-tap feedback convention
+    // (MOTION-HAPTICS-SOUND-AUDIT.md §8).
+    HapticFeedback.selectionClick();
     setState(() => _analyticsEnabled = value);
     try {
       await widget.services.analyticsService.setEnabled(value);
@@ -260,17 +269,18 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// `showDialog` inserts into the root `Navigator`'s overlay, OUTSIDE this page's own local
-  /// `Theme(data: FmAppTheme.light())` wrapper (`build()`) — `context` here is the State's own
+  /// `Theme(data: FmAppTheme.of(...))` wrapper (`build()`) — `context` here is the State's own
   /// (unthemed) context, so a dialog built from it would silently fall back to
-  /// `FmColorScheme.dark()` (`FmColorSchemeContext`'s documented fallback) instead of the light
+  /// `FmColorScheme.dark()` (`FmColorSchemeContext`'s documented fallback) instead of the
   /// palette this page actually uses. Same fix as `destructive_confirm_dialog.dart`'s established
   /// precedent: wrap the dialog's own content in its own `Theme`.
   Future<bool?> _confirm(String title, String body, {required String confirmLabel}) {
-    const FmColorScheme colors = FmColorScheme.light();
+    final Brightness brightness = Theme.of(context).brightness;
+    final FmColorScheme colors = FmColorScheme.resolve(brightness);
     return showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => Theme(
-        data: FmAppTheme.light(),
+        data: FmAppTheme.of(brightness),
         child: AlertDialog(
           backgroundColor: colors.surfaceContainerLowest,
           title: Text(title, style: TextStyle(color: colors.onSurface)),
@@ -324,7 +334,8 @@ class _SettingsPageState extends State<SettingsPage> {
         _joinBusy = false;
         _joinError = _messageFor(e.reason);
       });
-    } catch (_) {
+    } catch (error, stack) {
+      widget.services.errorReportingService.report(error, stack, 'settings.join_list');
       if (!mounted) return;
       setState(() {
         _joinBusy = false;
@@ -347,7 +358,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Theme(
-      data: FmAppTheme.light(),
+      data: FmAppTheme.of(Theme.of(context).brightness),
       child: Builder(
         builder: (BuildContext context) {
           final FmColorScheme colors = context.fmColors;
@@ -361,6 +372,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: <Widget>[
+                        _appearanceCard(colors),
+                        const SizedBox(height: 14),
                         _accountCard(colors),
                         const SizedBox(height: 14),
                         _sharedListsCard(colors),
@@ -413,7 +426,8 @@ class _SettingsPageState extends State<SettingsPage> {
               children: <Widget>[
                 Text(
                   'FOOD MANAGER',
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colors.primary),
+                  style:
+                      TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colors.primary),
                 ),
                 Text(
                   'Settings',
@@ -447,7 +461,8 @@ class _SettingsPageState extends State<SettingsPage> {
           padding: const EdgeInsets.only(right: 6),
           child: Tooltip(
             message: 'No network connection',
-            child: Icon(Icons.cloud_off, size: 18, color: colors.onSurfaceVariant, semanticLabel: 'No network connection'),
+            child:
+                Icon(Icons.cloud_off, size: 18, color: colors.onSurfaceVariant, semanticLabel: 'No network connection'),
           ),
         );
       },
@@ -586,9 +601,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _sharedListsCard(FmColorScheme colors) {
     return _card(colors, children: <Widget>[
       _cardHeader(colors,
-          icon: Icons.group_add,
-          title: 'Shared Lists',
-          subtitle: 'Join a family or household shopping pool'),
+          icon: Icons.group_add, title: 'Shared Lists', subtitle: 'Join a family or household shopping pool'),
       const SizedBox(height: 12),
       Container(
         padding: const EdgeInsets.all(12),
@@ -607,8 +620,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     textAlign: TextAlign.center,
                     textCapitalization: TextCapitalization.characters,
                     maxLength: 5,
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
                     decoration: InputDecoration(
                       counterText: '',
                       prefixIcon: Icon(Icons.pin, color: colors.outline, size: 20),
@@ -648,8 +661,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: <Widget>[
                   Icon(Icons.check_circle, size: 14, color: colors.primary),
                   const SizedBox(width: 4),
-                  Text("You've joined the shared list.",
-                      style: TextStyle(fontSize: 12, color: colors.primary)),
+                  Text("You've joined the shared list.", style: TextStyle(fontSize: 12, color: colors.primary)),
                 ],
               ),
             ] else if (_joinError != null) ...<Widget>[
@@ -695,8 +707,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration:
-                            BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(999)),
+                        decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(999)),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
@@ -965,9 +976,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: Container(
                       height: spec.checkboxSize / 5,
                       decoration: BoxDecoration(
-                        color: selected
-                            ? colors.secondaryFixedDim.withValues(alpha: 0.6)
-                            : colors.surfaceVariant,
+                        color: selected ? colors.secondaryFixedDim.withValues(alpha: 0.6) : colors.surfaceVariant,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -994,6 +1003,47 @@ class _SettingsPageState extends State<SettingsPage> {
   /// [SwitchListTile] (not a bare [Switch]) so tapping the label — not just the thumb — toggles
   /// it (A3); `SwitchListTile` already handles switch-vs-row tap disambiguation correctly, which
   /// a hand-rolled `InkWell`-wrapped `Switch` would risk double-toggling.
+  /// Dark mode (spec 014 dark-mode follow-up, 2026-09-18) — no Stitch screen
+  /// covers this row (Botanical Nocturne is a color system, not its own
+  /// mockup), so it follows this page's own established card pattern
+  /// instead. Placed first/near the top per the user's own placement
+  /// request. The switch reflects the app's *current effective* brightness
+  /// (device setting until overridden, the explicit override after) rather
+  /// than a separate "is dark mode on" flag, via a `ValueListenableBuilder`
+  /// on `themeModeNotifier` so it stays in sync if changed elsewhere.
+  Widget _appearanceCard(FmColorScheme colors) {
+    return _card(colors, children: <Widget>[
+      _cardHeader(colors, icon: Icons.dark_mode, title: 'Appearance', subtitle: 'Choose how Food Manager looks'),
+      const SizedBox(height: 4),
+      ValueListenableBuilder<ThemeMode>(
+        valueListenable: widget.services.settingsService.themeModeNotifier,
+        builder: (BuildContext context, ThemeMode mode, _) {
+          final bool isDark = mode == ThemeMode.dark ||
+              (mode == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+          return Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              value: isDark,
+              onChanged: (bool value) {
+                HapticFeedback.selectionClick();
+                unawaited(
+                  widget.services.settingsService.setThemeMode(value ? ThemeMode.dark : ThemeMode.light),
+                );
+              },
+              activeThumbColor: colors.primary,
+              contentPadding: EdgeInsets.zero,
+              title: Text('Dark mode', style: TextStyle(fontSize: 15, color: colors.onSurface)),
+              subtitle: Text(
+                'Botanical Nocturne — easier on the eyes for dim kitchens and late-night lists.',
+                style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
+              ),
+            ),
+          );
+        },
+      ),
+    ]);
+  }
+
   Widget _privacyCard(FmColorScheme colors) {
     return _card(colors, children: <Widget>[
       _cardHeader(colors, icon: Icons.shield, title: 'Data & Privacy', subtitle: 'Your pantry choices stay private'),
@@ -1039,7 +1089,8 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Food Manager', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                Text('Food Manager',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
                 Text('Version $_version (Build $_buildNumber)', style: TextStyle(fontSize: 13, color: colors.outline)),
               ],
             ),

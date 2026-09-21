@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -62,6 +63,7 @@ extension ListItemSizeSpecValue on ListItemSize {
 class SettingsService {
   static const String _autoDeleteKey = 'auto_delete_minutes';
   static const String _listItemSizeKey = 'list_item_size';
+  static const String _themeModeKey = 'theme_mode';
 
   /// Anonymous usage analytics (spec 012, FR-038/FR-039). Collection defaults **on**; the
   /// first-run one-line disclosure is shown once, tracked by [_analyticsDisclosureSeenKey].
@@ -72,6 +74,32 @@ class SettingsService {
   /// The shopping list and category pages stay alive in an `IndexedStack`,
   /// so they listen to this instead of re-reading prefs on tab switch.
   final ValueNotifier<ListItemSize> itemSizeNotifier = ValueNotifier<ListItemSize>(ListItemSize.medium);
+
+  /// Dark mode preference. Defaults to [ThemeMode.system] — the app follows
+  /// the device's light/dark setting until the user explicitly overrides it
+  /// via the Settings toggle, at which point that choice is persisted and
+  /// used on every subsequent launch (no separate "reset to system"
+  /// affordance was asked for). `main.dart` hydrates this once at startup
+  /// (before the first frame, so `MaterialApp.themeMode` never flashes the
+  /// wrong theme) and rebuilds `MaterialApp` on every change.
+  final ValueNotifier<ThemeMode> themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.system);
+
+  Future<ThemeMode> getThemeMode() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? stored = prefs.getString(_themeModeKey);
+    final ThemeMode value = ThemeMode.values.firstWhere(
+      (ThemeMode v) => v.name == stored,
+      orElse: () => ThemeMode.system,
+    );
+    themeModeNotifier.value = value;
+    return value;
+  }
+
+  Future<void> setThemeMode(ThemeMode value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeModeKey, value.name);
+    themeModeNotifier.value = value;
+  }
 
   Future<AutoDeleteMinutes> getAutoDeleteMinutes() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
