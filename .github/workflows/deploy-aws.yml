@@ -53,7 +53,7 @@ jobs:
           dotnet lambda package --project-location src/FoodManager.SmokeTest   -o smoke.zip
 
       - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::328996809020:role/role-foodmgr-deploy-${{ inputs.env }}
           aws-region: ${{ env.AWS_REGION }}
