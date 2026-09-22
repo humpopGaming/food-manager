@@ -195,13 +195,27 @@ GA4-DebugView/emulator walkthrough not run this session — see T030.
 - [x] T028 [P] No changes needed — implementation matches the contract exactly as written
   (verified event-by-event against `analytics_service.dart`).
 - [x] T029 [P] `CLAUDE.md` Architecture bullet updated.
-- [ ] T030 **Not run this session.** No `FoodManager_API35` emulator or live AWS access
-  available here. Per CLAUDE.md's Definition of Done, this is named explicitly rather
-  than silently skipped: not PR-ready until a human runs (a) the GA4 DebugView walkthrough
-  from `quickstart.md`'s "Core-loop analytics" section on a device/emulator, and (b) a
-  real `POST /events` + triggered exception against a `Storage:DynamoDbErrorsTableName`-
-  configured environment (dev, once the maintainer completes the prod Terraform rollout
-  tracked in RELEASE-CHECKLIST.md §2). This feature doesn't touch the Alexa/voice or sync
+- [x] T030 **Partially run, 2026-09-22, against the maintainer's real connected Pixel 8 Pro**
+  (debug build, dev API, `food-manager-dev` Firebase project via DebugView). Client GA4
+  half now verified: `onboarding_milestone` (`fifth_item`), `categorisation_outcome`
+  (`corrected`, then `accepted` after the 2-minute observation window elapsed) all fired
+  correctly with the expected parameters.
+  **Found and fixed a real, previously-invisible bug in the process**: `item_added` was
+  silently dropping on *every* call — `firebase_analytics` asserts every event parameter is
+  a `String` or `num`, and `quantity_touched` was a bare Dart `bool`. The assertion threw,
+  and `AnalyticsService._log`'s catch-all (deliberately silent, so analytics can never
+  surface a failure to the user) swallowed it with zero trace anywhere — not in any unit
+  test (the fake `AnalyticsSink` didn't enforce the real plugin's type constraint) and not
+  visibly on-device without a diagnostic build. Root-caused via a temporary `debugPrint` in
+  `_log`, fixed by sending `quantity_touched` as `'true'`/`'false'` (matches this file's
+  existing all-string-token convention for other parameters), confirmed fixed against the
+  same device, and hardened `_RecordingSink` in `analytics_service_test.dart` to assert the
+  same String/num constraint so a future non-primitive parameter fails a unit test instead
+  of silently vanishing. `flutter test`: 547/547 green after the fix.
+  **Still not run**: `add_abandoned` and the DynamoDB error-persistence half (real `POST
+  /events` + triggered exception against a `Storage:DynamoDbErrorsTableName`-configured
+  environment) — blocked on the prod/dev Terraform rollout (RELEASE-CHECKLIST.md §2),
+  which this session cannot run. This feature doesn't touch the Alexa/voice or sync
   paths, so the existing `integration_test/` suites aren't implicated — only new coverage
   is the widget-level `add_item_bar_test.dart` additions (T016), already run under
   `flutter test`.

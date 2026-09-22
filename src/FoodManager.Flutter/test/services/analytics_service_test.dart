@@ -8,8 +8,24 @@ class _RecordingSink implements AnalyticsSink {
   bool? collectionEnabled;
 
   @override
-  Future<void> logEvent(String name, Map<String, Object?> parameters) async =>
-      events.add((name: name, params: parameters));
+  Future<void> logEvent(String name, Map<String, Object?> parameters) async {
+    // Mirrors firebase_analytics's own runtime assertion (found the hard way: a `bool`
+    // param on `item_added` passed this fake sink silently in earlier tests but threw
+    // on-device against the real plugin, and AnalyticsService._log's catch-all swallowed
+    // it — the event was dropped on every call with no test failure anywhere). Catching
+    // this here means a future non-String/num parameter fails a unit test, not just a
+    // manual device walkthrough.
+    for (final MapEntry<String, Object?> entry in parameters.entries) {
+      final Object? value = entry.value;
+      assert(
+        value is String || value is num,
+        'AnalyticsSink.logEvent: "String" OR "num" must be the value of parameter '
+        '"${entry.key}" on event "$name" — firebase_analytics has this exact assertion at '
+        'runtime; ${value.runtimeType} was passed.',
+      );
+    }
+    events.add((name: name, params: parameters));
+  }
 
   @override
   Future<void> setCollectionEnabled(bool enabled) async => collectionEnabled = enabled;
@@ -40,11 +56,14 @@ const Map<String, Set<String>> _closedEnums = <String, Set<String>>{
   'outcome': <String>{'accepted', 'corrected'},
   'confidence_bucket': <String>{'low', 'medium', 'high'},
   'submit_method': <String>{'keyboard', 'button'},
+  // firebase_analytics requires String or num — quantityTouched (bool, Dart-side) is sent
+  // as its string form, not a native bool.
+  'quantity_touched': <String>{'true', 'false'},
 };
 
-/// Numeric/bool parameters aren't enum-checked by `_closedEnums` (they're not free text
-/// either — snake_case-string-only is the concern that check guards against).
-const Set<String> _nonEnumParameters = <String>{'seconds_since_previous', 'seconds_since_add', 'quantity_touched'};
+/// Numeric parameters aren't enum-checked by `_closedEnums` (they're not free text either —
+/// snake_case-string-only is the concern that check guards against).
+const Set<String> _nonEnumParameters = <String>{'seconds_since_previous', 'seconds_since_add'};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -157,7 +176,14 @@ void main() {
     final (service, sink) = await make();
     await service.itemAdded(SubmitMethod.button, false);
     expect(sink.events.single.name, 'item_added');
-    expect(sink.events.single.params, {'submit_method': 'button', 'quantity_touched': false});
+    expect(sink.events.single.params, {'submit_method': 'button', 'quantity_touched': 'false'});
+  });
+
+  test('itemAdded sends quantity_touched as a string, never a bool (firebase_analytics '
+      'asserts every parameter is a String or num — a bare bool throws)', () async {
+    final (service, sink) = await make();
+    await service.itemAdded(SubmitMethod.keyboard, true);
+    expect(sink.events.single.params['quantity_touched'], isA<String>());
   });
 
   test('addAbandoned records exact name with no parameters', () async {

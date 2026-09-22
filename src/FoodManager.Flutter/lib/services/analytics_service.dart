@@ -158,7 +158,11 @@ class AnalyticsService {
 
   Future<void> itemAdded(SubmitMethod submitMethod, bool quantityTouched) => _log('item_added', <String, Object?>{
         'submit_method': _snake(submitMethod),
-        'quantity_touched': quantityTouched,
+        // firebase_analytics asserts every parameter value is a String or num — a bare bool
+        // throws (caught, but silently, by _log's catch-all, so the event was dropped every
+        // time). 'true'/'false' as a string matches this file's existing convention of
+        // snake_case string tokens for every other parameter anyway.
+        'quantity_touched': quantityTouched.toString(),
       });
 
   Future<void> addAbandoned() => _log('add_abandoned');
