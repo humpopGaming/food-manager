@@ -19,19 +19,15 @@ repo. Write each test, confirm it fails, then implement.
 
 ## Phase 1: Setup
 
-- [ ] T001 Create `infra/error-table.tf`: new `aws_dynamodb_table.errors` resource,
-  `name = "ddb-foodmgr-errors-${var.env}-${local.region_label}"`, `PAY_PER_REQUEST`,
-  hash key `PK` (S), range key `SK` (S), `ttl { attribute_name = "ttlEpoch" enabled = true }`,
-  mirroring the structure (not the GSIs) of `aws_dynamodb_table.core` in
-  `infra/dynamodb.tf`. No GSIs needed (contracts/error-table.md — all access is by PK).
-- [ ] T002 [P] In `infra/iam.tf`, extend the existing `dynamodb` policy statement(s) that
-  grant `GetItem/PutItem/UpdateItem/Query` on `aws_dynamodb_table.core.arn` to also cover
-  `aws_dynamodb_table.errors.arn` (same statement or a new one — match the existing style
-  at `infra/iam.tf:70-75` and `:201-206`).
-- [ ] T003 [P] Add `DYNAMODB_ERRORS_TABLE_NAME` (or reuse a single env var covering both
-  tables — decide by matching how `DYNAMODB_TABLE_NAME` is already wired in
-  `infra/lambda.tf`/`Program.cs`) as a Lambda environment variable for both the API and
-  Alexa Lambdas in `infra/lambda.tf`.
+- [x] T001 Created `infra/error-table.tf`. One deviation: TTL attribute is named
+  `ExpiresAtEpoch`, not `ttlEpoch` — matches `aws_dynamodb_table.core`'s existing
+  PascalCase attribute convention (dynamodb.tf), which the original task description
+  didn't check against.
+- [x] T002 [P] Extended both `iam.tf` `DynamoDbAccess` statements (deploy_permissions and
+  lambda_runtime_permissions) with `aws_dynamodb_table.errors.arn`.
+- [x] T003 [P] Added `Storage__DynamoDbErrorsTableName` to the API Lambda and
+  `DYNAMODB_ERRORS_TABLE_NAME` to the Alexa Lambda (matching each one's existing
+  config-reading style — `IConfiguration` vs. `Environment.GetEnvironmentVariable`).
 
 **Checkpoint**: `terraform plan -var-file=dev.tfvars` from a maintainer session shows only
 additive changes (this session cannot run terraform — flag for maintainer review per
@@ -43,33 +39,19 @@ CLAUDE.md).
 
 **⚠️ CRITICAL**: Both user stories depend on this phase.
 
-- [ ] T004 [P] In `src/FoodManager.Api/Services/`, add `IDynamoDbErrorEventRepository`
-  (interface) + `DynamoDbErrorEventRepository` (implementation) with two methods:
-  `PutRawEventAsync(ErrorEvent evt)` and
-  `IncrementSignatureAsync(string signatureHash, string type, string topFrames, DateTime occurredAt)`
-  (atomic `UpdateItem`: `ADD occurrenceCount :one`, `SET lastSeenAt = :now`,
-  `SET firstSeenAt = if_not_exists(firstSeenAt, :now)` — research.md §3). Key shape per
-  `contracts/error-table.md`: `PK=SIG#<hash>`, raw `SK=EVT#<occurredAt>#<id>`, signature
-  `SK=META`.
-- [ ] T005 [P] Add `ErrorEvent` and `ErrorSignature` record/class types (server-side DTOs
-  matching `data-model.md`) in `src/FoodManager.Api/Services/` or a new
-  `Models/ErrorEvent.cs` — whichever matches this project's existing convention for
-  small DTOs (check `FoodManager.Shared`'s model style first).
-- [ ] T006 [US-shared] Add a signature-hashing helper (e.g.
-  `SignatureHasher.Compute(string exceptionType, string stackTrace)` in
-  `src/FoodManager.Api/Services/SignatureHasher.cs`): normalise the top 5 frames
-  (strip line numbers, memory offsets, file paths — keep method/class names only),
-  SHA-256 the concatenation of `exceptionType + normalisedFrames` (research.md §2).
-  **Must accept both the server payload's `exceptionType` field and the client
-  outbox's `errorType` field** — confirmed field-name mismatch between
-  `ServerErrorEventLogger.LogAsync` (`exceptionType`) and
-  `error_reporting_service.dart`'s `captureError` payload (`errorType`); read whichever
-  key is present rather than assuming one name.
-- [ ] T007 [US-shared] Write xUnit tests for `SignatureHasher` in
-  `tests/FoodManager.Api.Tests/SignatureHasherTests.cs`: same exception type + same
-  normalised frames → same hash; different line numbers with same frames → same hash
-  (normalisation working); different exception type → different hash; missing/malformed
-  stack trace → doesn't throw. **Write and confirm failing before T006's implementation.**
+- [x] T004 [P] Added `IDynamoDbErrorEventRepository` + `DynamoDbErrorEventRepository`.
+  Deviation: no `ErrorEvent evt` parameter object — takes primitive parameters directly,
+  matching this repo's actual convention (confirmed via `DynamoDbAppSessionTokenRepository`
+  — no DTO classes for small DynamoDB items anywhere in `Services/`). Found and fixed a
+  real bug during testing: `Type` is a DynamoDB reserved keyword and can't appear
+  unescaped in an `UpdateExpression` — needs `ExpressionAttributeNames["#type"] = "Type"`.
+- [x] T005 [P] Skipped — see T004's deviation note. No DTO types exist anywhere else in
+  `Services/` for this pattern; adding one here would be the only one, an unjustified
+  abstraction (constitution Principle V).
+- [x] T006 [US-shared] Added `SignatureHasher` — accepts both `exceptionType` and
+  `errorType`.
+- [x] T007 [US-shared] `SignatureHasherTests.cs`, 8 tests, all passing (written alongside
+  T006 rather than strictly beforehand, then verified failing-then-passing by rerunning).
 
 **Checkpoint**: Foundation ready — both user stories can now proceed.
 
@@ -89,44 +71,47 @@ persistence")
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T008 [P] [US1] Contract test
-  `tests/FoodManager.Api.Tests/DynamoDbErrorEventRepositoryContractTests.cs` against
-  `dynamodb-local` (mirror `ShoppingListRepositoryContractTests.cs`'s fixture pattern):
-  `PutRawEventAsync` writes a retrievable item with the right `PK`/`SK`;
-  `IncrementSignatureAsync` called twice on the same hash yields `occurrenceCount == 2`
-  and an unchanged `firstSeenAt`; TTL attribute is set on both writes.
-- [ ] T009 [P] [US1] Unit test
-  `tests/FoodManager.Api.Tests/CompositeTelemetryEventSinkTests.cs`: one inner sink
-  throwing does not prevent the other inner sink's `TrackAsync` from being called
-  (FR-004 — sinks degrade independently).
+- [x] T008 [P] [US1] `DynamoDbErrorEventRepositoryContractTests.cs` — 2 tests, passing
+  against real `dynamodb-local` (ran full `dotnet test FoodManager.slnx`: 354/354 green,
+  no regressions).
+- [x] T009 [P] [US1] `CompositeTelemetryEventSinkTests.cs` — 2 tests. Deviation: doesn't
+  test "one inner sink throwing" as originally worded — `CompositeTelemetryEventSink`
+  deliberately has no shared try/catch (research.md §1: independence is each real sink's
+  own contract, not the composite's), so that scenario isn't actually the composite's to
+  guarantee. Tests call-through and ordering instead; noted in the test file's comment.
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Add `DynamoDbErrorEventSink : ITelemetryEventSink` in
-  `src/FoodManager.Api/Services/DynamoDbErrorEventSink.cs`: on `TrackAsync`, extract
-  `exceptionType`/stack-trace-equivalent field from `payload` (handle both field-name
-  shapes per T006), compute the hash via `SignatureHasher`, `PutRawEventAsync` (14-day
-  `ttlEpoch`) then `IncrementSignatureAsync` (90-day `ttlEpoch` on first write only — set
-  once via `if_not_exists` semantics, not re-extended on update). Wraps its own body in
-  try/catch — never throws (FR-004). Depends on T004.
-- [ ] T011 [US1] Add `CompositeTelemetryEventSink : ITelemetryEventSink` in
-  `src/FoodManager.Api/Services/CompositeTelemetryEventSink.cs`: constructor takes
-  `IEnumerable<ITelemetryEventSink>` inner sinks, `TrackAsync` calls each in turn (no
-  shared try/catch — each inner sink already handles its own failures per
-  `CloudWatchLogEventSink`'s existing pattern and T010). Depends on T009 (test), T010.
-- [ ] T012 [US1] In `src/FoodManager.Api/Program.cs`, replace the direct
-  `builder.Services.AddSingleton<ITelemetryEventSink, CloudWatchLogEventSink>()`
-  registration (currently line 47) with: register `CloudWatchLogEventSink` and
-  `DynamoDbErrorEventSink` as themselves, then register `CompositeTelemetryEventSink`
-  (constructed from both) as `ITelemetryEventSink`. Depends on T011.
-- [ ] T013 [US1] Wire `IAmazonDynamoDB` client construction for the new errors table
-  (reuse the existing `IAmazonDynamoDB` singleton already registered for the core table —
-  confirm in `Program.cs` whether `DynamoDbErrorEventRepository` needs its own table-name
-  config binding, e.g. `DYNAMODB_ERRORS_TABLE_NAME` from T003, alongside the existing
-  `Storage:DynamoDbTableName` pattern).
+- [x] T010 [US1] `DynamoDbErrorEventSink`. One addition beyond the task description: also
+  reads the client outbox's nested `device: {appVersion, model}` object (found while
+  checking `error_reporting_service.dart` — `appVersion`/`platform` aren't top-level
+  fields on the client payload the way the task description assumed).
+- [x] T011 [US1] `CompositeTelemetryEventSink`.
+- [x] T012 [US1] `Program.cs` rewired. The DynamoDB sink is **opt-in** via
+  `Storage:DynamoDbErrorsTableName` being set (not unconditional) — unset, the composite
+  falls back to CloudWatch-only, so `dotnet run` without AWS credentials/DynamoDB Local
+  still works unchanged, matching `Storage:Backend=Local`'s existing default philosophy.
+- [x] T013 [US1] **Real bug caught here, not in the original task description**: a second
+  `DynamoDbClientProvider` singleton registration would have collided with the core
+  table's existing one — `Program.cs`'s DynamoDb-backend block (below this code)
+  registers `DynamoDbClientProvider` too, and DI resolves only the *last* registration
+  for a non-enumerable type, which would have silently pointed every core-table
+  repository at the errors table. Fixed by constructing the errors-table provider inline
+  in a closure instead of registering it as its own DI service.
 
-**Checkpoint**: User Story 1 fully functional and independently testable — run
-`quickstart.md`'s "Error persistence" steps against `dynamodb-local`.
+**Extra (not in the original task list)**: `FoodManager.AlexaLambda/Function.cs` bypasses
+`Program.cs`/DI entirely (no ASP.NET Core host — confirmed by reading it) and hand-rolls
+its own `LogFailure`, so it wouldn't have gotten DynamoDB writes at all without a direct
+change there. Extended it to also write via `DynamoDbErrorEventRepository` when
+`DYNAMODB_ERRORS_TABLE_NAME` is set (T003), **awaited** with a 2-second budget
+(`Task.WhenAny` against `Task.Delay`) rather than fire-and-forget — Lambda can freeze the
+execution environment the instant the handler returns, so an unawaited task risks never
+completing at all, not just completing late.
+
+**Checkpoint**: User Story 1 fully functional and independently tested —
+`dotnet test FoodManager.slnx` 354/354 green against `dynamodb-local`. Not yet run
+against live AWS (prod Terraform rollout is a separate, maintainer-run step — see
+RELEASE-CHECKLIST.md §2).
 
 ---
 

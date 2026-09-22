@@ -31,10 +31,11 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      ASPNETCORE_ENVIRONMENT     = "Production"
-      DYNAMODB_TABLE_NAME        = aws_dynamodb_table.core.name
-      Storage__Backend           = "DynamoDb"
-      Storage__DynamoDbTableName = aws_dynamodb_table.core.name
+      ASPNETCORE_ENVIRONMENT           = "Production"
+      DYNAMODB_TABLE_NAME              = aws_dynamodb_table.core.name
+      Storage__Backend                 = "DynamoDb"
+      Storage__DynamoDbTableName       = aws_dynamodb_table.core.name
+      Storage__DynamoDbErrorsTableName = aws_dynamodb_table.errors.name
       # api_endpoint (not the stage's invoke_url) to avoid a dependency cycle: the stage
       # depends on the integration -> alias -> this function. For the $default stage the two
       # URLs are identical (https://{api-id}.execute-api.{region}.amazonaws.com).
@@ -74,7 +75,8 @@ resource "aws_lambda_function" "alexa" {
 
   environment {
     variables = {
-      DYNAMODB_TABLE_NAME = aws_dynamodb_table.core.name
+      DYNAMODB_TABLE_NAME        = aws_dynamodb_table.core.name
+      DYNAMODB_ERRORS_TABLE_NAME = aws_dynamodb_table.errors.name
     }
   }
 
