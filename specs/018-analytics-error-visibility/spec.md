@@ -208,6 +208,23 @@ parameters and **no** content strings. Toggle consent OFF; confirm nothing is se
   Terraform changes; the owner applies them.
 - Crashlytics itself is spec 014 P1-5; this spec only shares its consent gate.
 
+## Backlog / Follow-on (added 2026-09-22)
+
+- **Detect a user disabling the Food Manager skill in the Alexa app.** Found during Firebase
+  Analytics verification testing: `alexaLinked`/"Connected" status is read purely from our own
+  `IAlexaOAuthTokenRepository.HasActiveTokenAsync` (checked by every client
+  `refresh()`/`hydrate()`/`maybeRefresh()`), and nothing subscribes to Alexa's proactive
+  `SKILL_DISABLED` skill event, so the server is never told when this happens. Reproduced
+  directly: disabling the skill left the app showing "Connected" indefinitely, and a voice
+  command against a disabled skill never reaches `FoodManager.AlexaLambda` at all (Alexa
+  rejects it before dispatch), so nothing is logged either — a silent failure with no user-facing
+  message anywhere. Candidate fix: subscribe to `SKILL_DISABLED` (and maybe
+  `SKILL_PERMISSION_CHANGED`) in the skill manifest, handle the event in
+  `FoodManager.AlexaLambda` to mark the link stale server-side, and surface that staleness in the
+  app. Needs a skill manifest change, a skill redeploy, and verification against the real Alexa
+  app on a connected device (same weight as this spec's other work) — not built as part of
+  018-minimal.
+
 ## Execution Notes
 
 Next: `/speckit.plan`. Fourth workstream. **Split delivery**: 018-minimal (error sink +

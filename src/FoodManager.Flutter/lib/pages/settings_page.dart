@@ -234,7 +234,9 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _disconnectAlexa() async {
     final bool? ok = await _confirm(
       'Disconnect Alexa?',
-      "Alexa will stop using your list. You'll stay signed in and your lists are unaffected.",
+      "This fully unlinks your Alexa account — voice restock stops working until you reconnect by "
+          "re-enabling the skill in the Alexa app. You'll stay signed in to Food Manager and your "
+          'lists are unaffected.',
       confirmLabel: 'Disconnect',
     );
     if (ok != true) {
