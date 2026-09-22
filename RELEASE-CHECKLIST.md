@@ -25,13 +25,24 @@ _Consolidated 2026-09-20 from CLAUDE.md (Definition of done),
 - [ ] 015 Shopping-list interaction: category reorder reflects on the list, category dropdown in the edit sheet, quantity at add-time
 - [ ] 016 Sharing completion: share from the list menu (owner-only), collaborators sheet with real data, invite TTL cleanup. Share/invite generation confirmed working on a phone against the **dev** API (2026-09-20: works, code generated)
 - [ ] 017 Alexa voice path: "Alexa, ask Food Manager to add milk" lands on the Food Manager list, not Amazon's native list (spec 017 candidate causes: interaction model not deployed to live, wrong Lambda ARN, prod AlexaLambda erroring, skill still in Development stage)
-- [ ] 018-minimal: server error events persist. **Corrected 2026-09-22 — this line previously overstated progress.** What's actually true: the CloudWatch sink (`CloudWatchLogEventSink`, unconditional in `Program.cs`, no `NoOpTelemetryEventSink` in the codebase) is pre-existing spec-004/013 work, and it's this pre-existing path that was verified in dev (client report reached CloudWatch, `ClientErrorEvents` metric counted, alarms OK) — not new spec-018 work. The two things spec 018 actually adds are **not yet built on any branch**: the DynamoDB error table + deduplicated signature rows (FR-001/002/003), and the four priority GA4 events (onboarding milestones, `categorisation_outcome`, `item_added`, `add_abandoned` — only pre-existing `alexa_*` connect-funnel events exist in code). `infra/monitoring.tf`'s log groups/metric filters/alarms are written on `main` but unapplied to prod. Prod rollout order once code lands:
-  - [ ] Work on its own branch (not the spec 014 branch), tests green, PR merged or pushed for the workflow
-  - [ ] Prod Terraform: `terraform init -reconfigure "-backend-config=backend-prod.hcl"`, import the 3 prod log groups (`terraform import "-var-file=prod.tfvars" aws_cloudwatch_log_group.<api|alexa|smoke> /aws/lambda/lambda-foodmgr-<api|alexa|smoke>-prod-euw1`), plan (review: no destroys, no DynamoDB/Lambda code/alias changes), apply the saved plan
+- [ ] 018-minimal: server error events persist. **Updated 2026-09-22 — code now written** on
+  branch `worktree-018-analytics-error-visibility` (`specs/018-analytics-error-visibility/tasks.md`
+  has the full task-by-task record): the DynamoDB error table (`infra/error-table.tf`,
+  `DynamoDbErrorEventRepository`/`Sink`, `CompositeTelemetryEventSink` fanning out to CloudWatch +
+  DynamoDB), the four priority GA4 events (`onboarding_milestone`, `categorisation_outcome`,
+  `item_added`, `add_abandoned` — via `OnboardingMilestoneTracker`/`CategorisationOutcomeTracker`),
+  and the Alexa Lambda's own direct error write (it bypasses `Program.cs`/DI entirely). `dotnet test
+  FoodManager.slnx` (354/354) and `flutter test` (546/546) both green against `dynamodb-local` /
+  `flutter analyze` clean. **Not yet done**: PR review/merge, and everything below (prod rollout +
+  manual device/emulator verification — this session had no `FoodManager_API35` emulator or live AWS
+  access). Prod rollout order once merged:
+  - [ ] PR reviewed and merged (branch already exists, tests green)
+  - [ ] Prod Terraform: `terraform init -reconfigure "-backend-config=backend-prod.hcl"`, import the 3 prod log groups (`terraform import "-var-file=prod.tfvars" aws_cloudwatch_log_group.<api|alexa|smoke> /aws/lambda/lambda-foodmgr-<api|alexa|smoke>-prod-euw1`), plan (review: no destroys; expect **additions** for `aws_dynamodb_table.errors` + its IAM statement changes, no DynamoDB-core/Lambda-code/alias changes), apply the saved plan
   - [ ] Prod SNS alert subscription confirmed (dev's was not confirmed until the Terraform apply recreated it) and all `cw-alarm-foodmgr-*-prod` alarms read OK
-  - [ ] Before the code deploy: prod API Lambda has `DYNAMODB_TABLE_NAME` and `Storage__DynamoDbTableName`, Alexa Lambda has `DYNAMODB_TABLE_NAME` (the prod-table fallback was removed, so a missing variable now fails at startup)
+  - [ ] Before the code deploy: prod API Lambda has `DYNAMODB_TABLE_NAME`, `Storage__DynamoDbTableName`, and now `Storage__DynamoDbErrorsTableName`; Alexa Lambda has `DYNAMODB_TABLE_NAME` and now `DYNAMODB_ERRORS_TABLE_NAME` (a missing variable fails at startup for the core-table ones; the errors-table ones are opt-in — unset degrades to CloudWatch-only, so don't skip setting them or the DynamoDB error path silently stays off)
   - [ ] Deploy through the pipeline (`deploy-aws.yml`, `env=prod`, `canary=false`), smoke check green
-  - [ ] Prod check: a test `POST /events` shows as a `logged-event origin=client` line and a `ClientErrorEvents` datapoint; no more `ApplicationInsights` warning in the prod API log
+  - [ ] Prod check: a test `POST /events` shows as a `logged-event origin=client` line, a `ClientErrorEvents` datapoint, **and a row in `ddb-foodmgr-errors-prod-euw1`** (both an `ErrorSignature` and `ErrorEvent` item); no more `ApplicationInsights` warning in the prod API log
+  - [ ] GA4 DebugView walkthrough (`quickstart.md`'s "Core-loop analytics" steps) on a real device/emulator: all 4 new events fire with correct parameters on consent-ON, none fire on consent-OFF
   - [ ] Client 401-while-signed-out false alarm fix (`alexa.refresh_status`) shipped in the release build
 - [ ] 014 P1 polish items
 - [x] Firebase project `food-manager-prod` created (2026-09-21, Analytics linked, retention 14 months, Android app `com.humpopgaming.foodmanager` registered). `android/app/google-services.json` is in place locally and gitignored (`android/.gitignore`)
@@ -82,7 +93,7 @@ _Consolidated 2026-09-20 from CLAUDE.md (Definition of done),
 - [ ] Tighten the GitHub OIDC deploy-role trust policy (`infra/iam.tf`): it allows `repo:humpopGaming/food-manager:*`, so any branch or PR workflow can assume the prod deploy role. Restrict to the environment/branch subjects
 - [ ] Dev and prod share one Google OAuth client and (for dev) secrets seeded from prod's Azure config: consider separate dev credentials
 - [ ] Analytics disclosure copy and Settings toggle text should name crash diagnostics (spec 018 FR-011); error reports follow the analytics toggle
-- [ ] Spec 018 remainder: DynamoDB error table with dedup signature rows; native (non-Dart) crash capture via Crashlytics (needs `google-services.json`)
+- [ ] Spec 018 remainder (018-rest, post-invite): native (non-Dart) crash capture via Crashlytics (needs `google-services.json`); building maintainer-facing GA4/BigQuery analysis views once real tester data exists. The DynamoDB error table + dedup signature rows (018-minimal) is now built — see §2's 018-minimal entry.
 - [ ] Delete or retire the Azure-reading scripts (`infra/scripts/push-secrets.*`, `download-prod-data.ps1`, `tools/migrate-to-dynamodb`) once no longer needed, and scrub Azure mentions from `docs/designs/2026-09-05-aws-architecture-redesign.md` and the specs
 - [ ] Add Flutter to `pr-check.yml` (part of spec 019)
 - [ ] Cost check about one week after cutover (AWS Cost Explorer vs the last Azure bill)

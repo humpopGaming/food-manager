@@ -17,6 +17,8 @@ import 'household_sync_service.dart';
 import 'invite_service.dart';
 import 'list_repository.dart';
 import 'membership_service.dart';
+import 'onboarding_milestone_tracker.dart';
+import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
 import 'session_token_store.dart';
 import 'settings_service.dart';
@@ -54,6 +56,8 @@ class AppServices {
         googleSignInService = googleSignInService ?? GoogleSignInService() {
     this.analyticsService =
         analyticsService ?? AnalyticsService(settingsService: settingsService);
+    onboardingMilestoneTracker = OnboardingMilestoneTracker(settingsService, this.analyticsService);
+    categorisationOutcomeTracker = CategorisationOutcomeTracker(this.analyticsService);
     // Built first so every service below can be handed `errorReportingService.report` for the
     // errors it catches and handles. Follows the same consent toggle as analytics.
     errorReportingService = ErrorReportingService(
@@ -147,6 +151,8 @@ class AppServices {
   final GoogleSignInService googleSignInService;
   final SessionTokenStore sessionTokenStore;
   late final AnalyticsService analyticsService;
+  late final OnboardingMilestoneTracker onboardingMilestoneTracker;
+  late final CategorisationOutcomeTracker categorisationOutcomeTracker;
   late final AlexaConnectionService alexaConnectionService;
   late final ConnectivityService connectivityService;
   late final InviteService inviteService;

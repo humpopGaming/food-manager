@@ -10,7 +10,7 @@ import '../models/category_correction.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
-import '../services/analytics_service.dart' show AnalyticsEntryPoint;
+import '../services/analytics_service.dart' show AnalyticsEntryPoint, SubmitMethod;
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
 import '../services/household_repository.dart';
@@ -527,26 +527,31 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// unchanged). Floored again here, not just trusted from the caller
   /// (pre-landing review) — this method's own invariant shouldn't depend on
   /// every future caller re-deriving the same floor.
-  Future<void> _commitAddItem(String rawName, int rawQuantity) async {
+  Future<void> _commitAddItem(String rawName, int rawQuantity, {required SubmitMethod submitMethod}) async {
     final String raw = rawName.trim();
     if (raw.isEmpty) {
       return;
     }
     final String name = raw[0].toUpperCase() + raw.substring(1);
     final int quantity = rawQuantity < 1 ? 1 : rawQuantity;
-    final String categoryId = await widget.services.aiCategorizationService.suggestCategory(name, _categories);
+    final (:String categoryId, :double similarity) =
+        await widget.services.aiCategorizationService.suggestCategoryWithConfidence(name, _categories);
 
     try {
+      final DateTime addedAt = DateTime.now().toUtc();
       final ShoppingItem added = await _shoppingListRepository.add(
         ShoppingItem(
           id: '',
           name: name,
           categoryId: categoryId,
           quantity: quantity.toDouble(),
-          createdAt: DateTime.now().toUtc(),
-          updatedAt: DateTime.now().toUtc(),
+          createdAt: addedAt,
+          updatedAt: addedAt,
         ),
       );
+      unawaited(widget.services.onboardingMilestoneTracker.recordItemAdded());
+      unawaited(widget.services.analyticsService.itemAdded(submitMethod, quantity != 1));
+      widget.services.categorisationOutcomeTracker.suggested(added.id, similarity, addedAt);
       if (!mounted) {
         return;
       }
@@ -627,6 +632,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
               timestamp: DateTime.now().toUtc(),
             ),
           );
+          unawaited(widget.services.categorisationOutcomeTracker.corrected(item.id));
         }
       },
       onDelete: () => _deleteItem(item),
@@ -748,6 +754,7 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           timestamp: DateTime.now().toUtc(),
         ),
       );
+      unawaited(widget.services.categorisationOutcomeTracker.corrected(dragged.id));
     }
     await _shoppingListRepository.saveAll(_allItems);
   }
@@ -1096,7 +1103,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         ),
         // Staples go through the same path as typing into the add bar, so
         // categorisation, duplicate handling and the toast all behave alike.
-        child: FmShoppingEmptyState(onAddStaple: (String name) => unawaited(_commitAddItem(name, 1))),
+        child: FmShoppingEmptyState(
+          onAddStaple: (String name) =>
+              unawaited(_commitAddItem(name, 1, submitMethod: SubmitMethod.button)),
+        ),
       );
     }
 
@@ -1557,7 +1567,12 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// is needed here for keyboard anchoring (FR-011).
   Widget _addItemBar() {
     return FmAddItemBar(
-      onSubmit: (String name, int quantity) => unawaited(_commitAddItem(name, quantity)),
+      onSubmit: (String name, int quantity, {required bool viaKeyboard}) => unawaited(_commitAddItem(
+        name,
+        quantity,
+        submitMethod: viaKeyboard ? SubmitMethod.keyboard : SubmitMethod.button,
+      )),
+      onAbandon: () => unawaited(widget.services.analyticsService.addAbandoned()),
     );
   }
 }

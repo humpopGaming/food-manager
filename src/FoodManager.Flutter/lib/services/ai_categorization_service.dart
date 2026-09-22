@@ -44,9 +44,20 @@ class AiCategorizationService {
   SeedDictionary? _seedDictionary;
   Future<SeedDictionary>? _seedDictionaryFuture;
 
-  Future<String> suggestCategory(String itemName, List<Category> categories) async {
+  Future<String> suggestCategory(String itemName, List<Category> categories) async =>
+      (await suggestCategoryWithConfidence(itemName, categories)).categoryId;
+
+  /// Same suggestion as [suggestCategory], plus the match's top cosine similarity — needed
+  /// by `CategorisationOutcomeTracker` (spec 018) to bucket `categorisation_outcome`'s
+  /// `confidence_bucket` parameter. Added as a sibling rather than changing
+  /// [suggestCategory]'s return type, to keep that pre-existing public signature (and
+  /// every call site/test not concerned with confidence) untouched.
+  Future<({String categoryId, double similarity})> suggestCategoryWithConfidence(
+    String itemName,
+    List<Category> categories,
+  ) async {
     if (itemName.trim().isEmpty) {
-      return kUncategorizedId;
+      return (categoryId: kUncategorizedId, similarity: 0.0);
     }
 
     await _ensureCategoryEmbeddings(categories);
@@ -57,7 +68,7 @@ class AiCategorizationService {
       // categorisation feature is then down for this session. (Deduped by the reporter.)
       _onError?.call(StateError('Embedder returned no vector (model failed to load)'), StackTrace.current,
           'categorization.embedder_unavailable');
-      return kUncategorizedId;
+      return (categoryId: kUncategorizedId, similarity: 0.0);
     }
     final List<double> itemEmbedding = _normalize(rawEmbedding);
 
@@ -68,7 +79,7 @@ class AiCategorizationService {
       'DragDebug categorize "$itemName" -> ${match.categoryId} '
       '(score=${match.score.toStringAsFixed(3)}, sim=${match.topSimilarity.toStringAsFixed(3)}, pool=${pool.length})',
     );
-    return match.categoryId;
+    return (categoryId: match.categoryId, similarity: match.topSimilarity);
   }
 
   Future<List<Neighbor>> _buildPool(List<Category> categories) async {

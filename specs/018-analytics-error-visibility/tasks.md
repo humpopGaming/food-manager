@@ -127,115 +127,87 @@ silence. (quickstart.md §"Core-loop analytics")
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T014 [P] [US2] Extend
-  `src/FoodManager.Flutter/test/services/analytics_service_test.dart`: new tests for
-  `onboardingMilestone(milestone, secondsSincePrevious)`,
-  `categorisationOutcome(outcome, confidenceBucket, secondsSinceAdd)`,
-  `itemAdded(submitMethod, quantityTouched)`, `addAbandoned()` — assert the exact event
-  name/parameter map recorded on the fake `AnalyticsSink`, and that nothing is recorded
-  when `enabled = false` (existing consent-gate test pattern in this file).
-- [ ] T015 [P] [US2] New test file
-  `src/FoodManager.Flutter/test/services/onboarding_milestone_tracker_test.dart`:
-  each of the 4 milestones fires exactly once across repeated calls; `secondsSincePrevious`
-  is computed from the prior milestone's persisted timestamp; state persists via the
-  injected `SettingsService`/`SharedPreferences` fake (mirror `settings_service_test.dart`'s
-  fake-prefs pattern).
-- [ ] T016 [P] [US2] Widget test additions in
-  `src/FoodManager.Flutter/test/design/lists/add_item_bar_test.dart` (or the page-level
-  `shopping_list_page_add_bar_keyboard_test.dart` referenced in `add_item_bar.dart`'s own
-  comments): submitting via the keyboard `onSubmitted` reports `submit_method: keyboard`;
-  submitting via the submit-button `onTap` reports `submit_method: button`; a quantity
-  changed from the default `1` reports `quantity_touched: true`; focusing the name field
-  then losing focus with no submit reports `add_abandoned`.
+- [x] T014 [P] [US2] Extended `analytics_service_test.dart` — 6 new tests (4 exact-shape
+  tests + the `ConfidenceBucket.bucketFor` boundary test + the 4 new events folded into
+  the existing `emitEverything`/closed-enum/PII-audit tests via a `_nonEnumParameters`
+  allowlist for the numeric/bool params those audits don't apply to).
+- [x] T015 [P] [US2] `onboarding_milestone_tracker_test.dart` — 7 tests.
+- [x] T016 [P] [US2] Added to `add_item_bar_test.dart` (not a new
+  `shopping_list_page_add_bar_keyboard_test.dart` — the widget-level file already covers
+  submit-method/focus behaviour without a page). 5 new tests: button vs. keyboard
+  `submit_method`, `onAbandon` firing on focus-loss-without-submit /not/ firing when a
+  submit happened first / not firing when the field was never focused.
 
 ### Implementation for User Story 2
 
-- [ ] T017 [US2] In `src/FoodManager.Flutter/lib/services/analytics_service.dart`: add
-  `AnalyticsMilestone` enum (`firstLaunch, firstList, firstItem, fifthItem`),
-  `CategorisationOutcome` enum (`accepted, corrected`), `ConfidenceBucket` enum
-  (`low, medium, high`), `SubmitMethod` enum (`keyboard, button`); add methods
-  `onboardingMilestone`, `categorisationOutcome`, `itemAdded`, `addAbandoned` following the
-  existing `_log('event_name', {...})` pattern (see `connectStarted` etc. for the shape).
-  Add a `static ConfidenceBucket bucketFor(double similarity)` helper: `< 0.55` → low,
-  `< 0.75` → medium, else high (off `kConfidenceThreshold = 0.35` floor per
-  `category_matcher.dart` — values below 0.35 don't resolve to a category at all, so
-  0.35 is the bucket floor, not a bucket boundary itself).
-- [ ] T018 [US2] New `src/FoodManager.Flutter/lib/services/onboarding_milestone_tracker.dart`:
-  `OnboardingMilestoneTracker(SettingsService settings, AnalyticsService analytics)` with
-  `Future<void> recordFirstLaunch()`, `recordListCreated()`, `recordItemAdded()` (the last
-  one also tracks a running `onboarding_total_items_added` counter and fires `fifthItem`
-  when it hits 5). Each method is a no-op if its milestone's timestamp is already
-  persisted (first-occurrence only). Persists via `SettingsService`-style
-  SharedPreferences keys per `data-model.md`.
-- [ ] T019 [US2] Extend `SettingsService`
-  (`src/FoodManager.Flutter/lib/services/settings_service.dart`) with the 4 nullable
-  timestamp getters/setters + the item-count getter/setter needed by T018, following the
-  existing `getAnalyticsEnabled`/`setAnalyticsEnabled` pattern (lines ~136-152).
-- [ ] T020 [US2] Wire `OnboardingMilestoneTracker` into `AppServices`
-  (`src/FoodManager.Flutter/lib/services/app_services.dart`) as a constructor-built
-  dependency, test-overridable like the other services.
-- [ ] T021 [US2] Call `onboardingMilestoneTracker.recordFirstLaunch()` once during app
-  startup (`main.dart`, after `AppServices` construction, matching where other one-time
-  startup calls already live).
-- [ ] T022 [US2] Call `onboardingMilestoneTracker.recordListCreated()` at the existing
-  list-creation call site (`ListsHomePage` or `ShoppingListRepository` — find where a new
-  list is actually persisted) and `recordItemAdded()` from `_commitAddItem` in
-  `shopping_list_page.dart` (after a successful `_shoppingListRepository.add`, i.e. inside
-  the `try` block after line 549, not inside the `on DuplicateItemException` branch).
-- [ ] T023 [US2] New `src/FoodManager.Flutter/lib/services/categorisation_outcome_tracker.dart`:
-  a small service holding an in-memory map of `itemId → (confidenceBucket, addedAt)` for
-  items added this session. `suggested(itemId, similarity, addedAt)` records a pending
-  entry and starts a 2-minute `Timer` that, if the entry is still pending when it fires,
-  calls `analyticsService.categorisationOutcome(accepted, bucket, secondsSinceAdd)` and
-  clears the entry. `corrected(itemId)` — if a pending entry exists, cancels its timer and
-  immediately calls `categorisationOutcome(corrected, bucket, secondsSinceAdd)` using the
-  *original* suggestion's bucket/timing, then clears the entry; a correction with no
-  pending entry (item added in a prior session) is a no-op (2026-09-22 addendum: no event
-  for corrections outside the observation window, to avoid firing `corrected` for an item
-  whose original suggestion was never analytics-tracked).
-- [ ] T024 [US2] Change `AiCategorizationService.suggestCategory`'s return shape (or add a
-  sibling method) to also expose the match's `topSimilarity`/score — needed by T023's
-  `suggested()` call. Check all existing callers/tests of `suggestCategory` for the
-  signature change's blast radius before choosing "change return type" vs. "add a second
-  method" (prefer the smaller diff).
-- [ ] T025 [US2] Wire `CategorisationOutcomeTracker` into `AppServices`; call `.suggested()`
-  from `_commitAddItem` right after the item is added (need the item's own id — from
-  `ShoppingItem added` — and the confidence from T024); call `.corrected()` from both
-  existing `correctionService.record(...)` call sites in `shopping_list_page.dart`
-  (lines ~622 and ~743) using the item's id.
-- [ ] T026 [US2] In `src/FoodManager.Flutter/lib/design/lists/add_item_bar.dart`: change
-  `onSubmit` to also report which control triggered it (thread a `bool viaKeyboard`
-  through `_submit()`, called from the two `onSubmitted` handlers with `true` and the
-  submit button's `onTap` with `false`); add a `FocusNode` to the name `TextField`, and on
-  focus-lost with an empty/uncommitted name field (no submit occurred since last focus),
-  invoke a new `widget.onAbandon` callback.
-- [ ] T027 [US2] In `shopping_list_page.dart`'s `_addItemBar()`: wire the new
-  `onSubmit`/`onAbandon` shape from T026 into `analyticsService.itemAdded(submitMethod,
-  quantityTouched)` (quantity_touched = `quantity != 1`) and `analyticsService.addAbandoned()`
-  respectively.
+- [x] T017 [US2] `AnalyticsMilestone`/`CategorisationOutcome`/`ConfidenceBucket`/
+  `SubmitMethod` enums + the 4 new logging methods + `ConfidenceBucket.bucketFor`, all
+  added to `analytics_service.dart`.
+- [x] T018 [US2] `OnboardingMilestoneTracker`.
+- [x] T019 [US2] `SettingsService` extended. Deviation: one `OnboardingMilestoneKey` enum
+  + generic `getOnboardingMilestoneAt(key)`/`setOnboardingMilestoneAt(key, value)` pair
+  instead of 4 separate named getter/setter pairs — same persisted-key shape, less
+  boilerplate, still matches the file's existing per-setting method pattern.
+- [x] T020 [US2] Wired into `AppServices`. Deviation: no new override parameters added —
+  unlike `Embedder`/`HouseholdRepository`, these two trackers have no heavy
+  isolate/network dependency to isolate in tests (they only touch
+  `SettingsService`/`AnalyticsService`, which were already overridable), so an override
+  param would have been unused surface area.
+- [x] T021 [US2] Wired into `main.dart`, after `_initFirebase` so the consent gate is
+  already hydrated when the first-launch check runs.
+- [x] T022 [US2] Both call sites wired (`ListsHomePage._commitAdd`,
+  `shopping_list_page.dart`'s `_commitAddItem`).
+- [x] T023 [US2] `CategorisationOutcomeTracker`. **Real bug found and fixed while running
+  the existing test suite** (not anticipated in this task description): the 2-minute
+  observation timer is a genuine, still-pending `Timer` from `flutter_test`'s point of
+  view when a widget test that exercises the add flow ends, and `flutter_test`'s binding
+  asserts `!timersPending` at teardown — broke 2 pre-existing tests in
+  `shopping_list_page_add_item_quantity_test.dart`. Fixed two ways: added a
+  `dispose()` method to cancel all pending timers (documented as test-only — production
+  code is meant to let these outlive a single page, for the app's whole process
+  lifetime), and called it explicitly at the end of both affected test bodies.
+- [x] T024 [US2] Added `suggestCategoryWithConfidence` as a sibling method (not a
+  signature change) — kept `suggestCategory`'s pre-existing return type untouched, per
+  the task's own "prefer the smaller diff" guidance. One bug caught by `flutter analyze`:
+  the empty-name/embedder-unavailable early-return branches initially returned an `int`
+  literal (`similarity: 0`) against the declared `double` field type.
+- [x] T025 [US2] Wired into `AppServices` and both call sites.
+- [x] T026 [US2] `add_item_bar.dart` updated — `onSubmit` gained the named `viaKeyboard`
+  parameter, new optional `onAbandon` callback, `FocusNode` on the name field. This
+  changed `FmAddItemBar`'s public signature, so every existing call site needed updating
+  too: `add_item_bar.widgetbook.dart` and all ~15 closures in `add_item_bar_test.dart`
+  (bulk-fixed via `sed`, one multi-line closure fixed by hand).
+- [x] T027 [US2] Wired in `shopping_list_page.dart`'s `_addItemBar()` and the
+  `FmShoppingEmptyState(onAddStaple: ...)` call site (the latter not in the original task
+  description — found while making `_commitAddItem`'s new `submitMethod` parameter
+  required broke this second, pre-existing call site too; given it's a tap on a staple
+  suggestion chip, classified as `SubmitMethod.button`).
 
-**Checkpoint**: User Stories 1 AND 2 both independently functional — run both halves of
-`quickstart.md`.
+**Checkpoint**: User Stories 1 AND 2 both independently functional. `dotnet test
+FoodManager.slnx` (354/354) and `flutter test` (546/546) both green, `flutter analyze`
+clean (0 errors, only pre-existing infos/deprecations). `quickstart.md`'s manual
+GA4-DebugView/emulator walkthrough not run this session — see T030.
 
 ---
 
 ## Phase 5: Polish & Cross-Cutting
 
-- [ ] T028 [P] Update `specs/012-alexa-connect-experience/contracts/analytics-events.md`
-  if any event/parameter name changed during implementation from what's documented there
-  (keep the contract authoritative — constitution-adjacent doc hygiene, not optional).
-- [ ] T029 [P] Update `CLAUDE.md`'s Architecture section (the `FoodManager.Flutter`
-  bullet's services list) to mention `OnboardingMilestoneTracker` and
-  `CategorisationOutcomeTracker`, matching how other services are already listed there.
-- [ ] T030 Run `quickstart.md` end to end on the `FoodManager_API35` emulator (client half)
-  and against `dynamodb-local` (server half); record which parts were/weren't run in the
-  PR description per CLAUDE.md's Definition of Done — this feature does **not** touch the
-  Alexa/voice path or sync, so the emulator-suite requirement is scoped to whatever new
-  widget/integration tests T016 added, not the full `integration_test/` sweep.
-- [ ] T031 Update `RELEASE-CHECKLIST.md` §2's 018-minimal entry once T001-T027 are done:
-  flip "not yet built on any branch" to reflect actual state, and move the prod Terraform
-  rollout steps (already listed) to "ready to apply" once T001-T003 are reviewed by the
-  maintainer (this session cannot run terraform).
+- [x] T028 [P] No changes needed — implementation matches the contract exactly as written
+  (verified event-by-event against `analytics_service.dart`).
+- [x] T029 [P] `CLAUDE.md` Architecture bullet updated.
+- [ ] T030 **Not run this session.** No `FoodManager_API35` emulator or live AWS access
+  available here. Per CLAUDE.md's Definition of Done, this is named explicitly rather
+  than silently skipped: not PR-ready until a human runs (a) the GA4 DebugView walkthrough
+  from `quickstart.md`'s "Core-loop analytics" section on a device/emulator, and (b) a
+  real `POST /events` + triggered exception against a `Storage:DynamoDbErrorsTableName`-
+  configured environment (dev, once the maintainer completes the prod Terraform rollout
+  tracked in RELEASE-CHECKLIST.md §2). This feature doesn't touch the Alexa/voice or sync
+  paths, so the existing `integration_test/` suites aren't implicated — only new coverage
+  is the widget-level `add_item_bar_test.dart` additions (T016), already run under
+  `flutter test`.
+- [x] T031 `RELEASE-CHECKLIST.md` §2's 018-minimal entry updated to reflect what's now
+  actually built vs. what's still open (prod Terraform rollout + T030's manual
+  verification).
 
 ---
 

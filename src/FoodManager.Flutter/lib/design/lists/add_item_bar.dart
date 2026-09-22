@@ -56,12 +56,20 @@ import '../tokens/typography.dart';
 /// compact quantity stepper (enabled once a name is typed), and a submit
 /// button.
 class FmAddItemBar extends StatefulWidget {
-  const FmAddItemBar({required this.onSubmit, super.key});
+  const FmAddItemBar({required this.onSubmit, this.onAbandon, super.key});
 
-  /// Invoked with the trimmed item name and the current quantity
-  /// (`newItemQty`, default `1`, floored at `0`). Never invoked for an
+  /// Invoked with the trimmed item name, the current quantity (`newItemQty`,
+  /// default `1`, floored at `0`), and which control triggered the submit —
+  /// the keyboard (either field's `onSubmitted`) or the submit button (spec
+  /// 018 `item_added`'s `submit_method`). Never invoked for an
   /// empty/whitespace-only name.
-  final void Function(String name, int quantity) onSubmit;
+  final void Function(String name, int quantity, {required bool viaKeyboard}) onSubmit;
+
+  /// Invoked when the name field loses focus with no submit having happened
+  /// since it gained focus (spec 018 `add_abandoned`). Optional — omitted in
+  /// contexts (e.g. `FmShoppingEmptyState`'s single "add a staple" field)
+  /// that don't use this widget's own focus-loss detection.
+  final VoidCallback? onAbandon;
 
   @override
   State<FmAddItemBar> createState() => _FmAddItemBarState();
@@ -70,19 +78,39 @@ class FmAddItemBar extends StatefulWidget {
 class _FmAddItemBarState extends State<FmAddItemBar> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _qtyController = TextEditingController(text: '1');
+  final FocusNode _nameFocusNode = FocusNode();
+
+  /// True from the moment the name field gains focus until either a submit
+  /// happens or focus is lost — tracks whether this focus session already
+  /// produced a submit, so losing focus without one fires `onAbandon` at
+  /// most once per focus session.
+  bool _submittedThisFocusSession = false;
 
   @override
   void initState() {
     super.initState();
     _nameController.addListener(_onChanged);
+    _nameFocusNode.addListener(_onFocusChanged);
   }
 
   @override
   void dispose() {
     _nameController.removeListener(_onChanged);
+    _nameFocusNode.removeListener(_onFocusChanged);
     _nameController.dispose();
     _qtyController.dispose();
+    _nameFocusNode.dispose();
     super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (_nameFocusNode.hasFocus) {
+      _submittedThisFocusSession = false;
+      return;
+    }
+    if (!_submittedThisFocusSession) {
+      widget.onAbandon?.call();
+    }
   }
 
   void _onChanged() => setState(() {});
@@ -107,15 +135,16 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
     setState(() => _qtyController.text = (_qty + delta).clamp(1, 1 << 30).toString());
   }
 
-  void _submit() {
+  void _submit({required bool viaKeyboard}) {
     final String name = _nameController.text.trim();
     if (name.isEmpty) {
       return;
     }
     final int quantity = _qty;
+    _submittedThisFocusSession = true;
     _nameController.clear();
     _qtyController.text = '1';
-    widget.onSubmit(name, quantity);
+    widget.onSubmit(name, quantity, viaKeyboard: viaKeyboard);
   }
 
   @override
@@ -155,7 +184,8 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
       child: TextField(
         key: const Key('fm-add-item-bar-name'),
         controller: _nameController,
-        onSubmitted: (_) => _submit(),
+        focusNode: _nameFocusNode,
+        onSubmitted: (_) => _submit(viaKeyboard: true),
         textInputAction: TextInputAction.next,
         style: FmTypography.addBarInput.copyWith(color: colors.onSurface),
         decoration: InputDecoration(
@@ -198,7 +228,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
                 key: const Key('fm-add-item-bar-qty'),
                 controller: _qtyController,
                 enabled: enabled,
-                onSubmitted: (_) => _submit(),
+                onSubmitted: (_) => _submit(viaKeyboard: true),
                 textAlign: TextAlign.center,
                 keyboardType: TextInputType.number,
                 style: FmTypography.addBarQtyInput.copyWith(color: colors.onSurface),
@@ -257,7 +287,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
   Widget _submitButton(FmColorScheme colors, bool canSubmit) {
     return GestureDetector(
       key: const Key('fm-add-item-bar-submit'),
-      onTap: canSubmit ? _submit : null,
+      onTap: canSubmit ? () => _submit(viaKeyboard: false) : null,
       child: AnimatedContainer(
         duration: FmMotion.addButtonBg,
         curve: FmMotion.addButtonBgCurve,

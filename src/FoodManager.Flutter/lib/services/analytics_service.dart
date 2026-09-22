@@ -37,6 +37,32 @@ enum VoiceListMode { auto, manual }
 /// Why a connect attempt failed — a closed set, no free text, no PII.
 enum ConnectFailureReason { signInFailed, network, notLinked }
 
+/// The four one-time onboarding milestones (spec 018 FR-009).
+enum AnalyticsMilestone { firstLaunch, firstList, firstItem, fifthItem }
+
+/// Whether the user kept the AI's suggested category or corrected it.
+enum CategorisationOutcome { accepted, corrected }
+
+/// Confidence-bucket boundaries for `categorisation_outcome` (spec 018 §Clarifications
+/// 2026-09-22): low 0.35–0.55, medium 0.55–0.75, high 0.75–1.0, off the existing
+/// `kConfidenceThreshold` (0.35) resolve floor in `category_matcher.dart` — similarity
+/// below that floor doesn't resolve to a category at all, so it's the bucket floor, not a
+/// bucket boundary itself.
+enum ConfidenceBucket {
+  low,
+  medium,
+  high;
+
+  static ConfidenceBucket bucketFor(double similarity) {
+    if (similarity < 0.55) return ConfidenceBucket.low;
+    if (similarity < 0.75) return ConfidenceBucket.medium;
+    return ConfidenceBucket.high;
+  }
+}
+
+/// Which control submitted an add-item action.
+enum SubmitMethod { keyboard, button }
+
 String _snake(Enum e) => e.name.replaceAllMapped(RegExp('[A-Z]'), (Match m) => '_${m[0]!.toLowerCase()}');
 
 /// The one place the app records analytics (constitution Principle II — no page calls
@@ -109,4 +135,31 @@ class AnalyticsService {
 
   Future<void> voiceListChanged(AnalyticsEntryPoint from) =>
       _log('alexa_voice_list_changed', <String, Object?>{'from': _snake(from)});
+
+  // ── Core-loop events (spec 018) ─────────────────────────────────────────────
+  // See specs/012-alexa-connect-experience/contracts/analytics-events.md
+  // §"Core-loop events (spec 018, added 2026-09-22)" for the full contract.
+
+  Future<void> onboardingMilestone(AnalyticsMilestone milestone, int secondsSincePrevious) => _log(
+        'onboarding_milestone',
+        <String, Object?>{'milestone': _snake(milestone), 'seconds_since_previous': secondsSincePrevious},
+      );
+
+  Future<void> categorisationOutcome(
+    CategorisationOutcome outcome,
+    ConfidenceBucket confidenceBucket,
+    int secondsSinceAdd,
+  ) =>
+      _log('categorisation_outcome', <String, Object?>{
+        'outcome': _snake(outcome),
+        'confidence_bucket': _snake(confidenceBucket),
+        'seconds_since_add': secondsSinceAdd,
+      });
+
+  Future<void> itemAdded(SubmitMethod submitMethod, bool quantityTouched) => _log('item_added', <String, Object?>{
+        'submit_method': _snake(submitMethod),
+        'quantity_touched': quantityTouched,
+      });
+
+  Future<void> addAbandoned() => _log('add_abandoned');
 }

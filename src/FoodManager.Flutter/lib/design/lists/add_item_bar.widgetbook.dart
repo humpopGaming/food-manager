@@ -42,7 +42,7 @@ class _AddItemBarDemoState extends State<_AddItemBarDemo> {
           ),
         ),
         FmAddItemBar(
-          onSubmit: (name, qty) =>
+          onSubmit: (name, qty, {required bool viaKeyboard}) =>
               setState(() => _submitted.add('$name x$qty')),
         ),
       ],
