@@ -89,7 +89,7 @@ tools/categorization/__pycache__/
 .aws-sam/
 infra/.terraform/
 infra/*.tfplan
-infra/tfplan
+infra/tfplan*
 infra/terraform.tfstate*
 # .terraform.lock.hcl IS committed (pins provider versions) — do not ignore it.
 

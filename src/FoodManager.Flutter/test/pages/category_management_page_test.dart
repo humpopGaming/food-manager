@@ -49,7 +49,8 @@ void main() {
 
     expect(find.text(list.name.toUpperCase()), findsOneWidget);
     expect(find.text('Manage Categories'), findsOneWidget);
-    expect(find.text('Organize In-Store Flow'), findsOneWidget);
+    expect(find.text('Organize In-Store Flow'), findsNothing);
+    expect(find.text('How aisle sequencing works'), findsNothing);
     expect(find.text('Produce'), findsOneWidget);
   });
 

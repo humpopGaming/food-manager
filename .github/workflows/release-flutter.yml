@@ -68,6 +68,19 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
+      - name: Write prod Firebase config
+        # Gitignored, so CI has to supply it. Lands in src/release/ so only release builds
+        # (the AAB) use the PROD Firebase project; debug builds use src/debug/ (dev project).
+        # Fails loudly rather than shipping a build with analytics silently inert.
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON_BASE64 secret is not set"; exit 1
+          fi
+          mkdir -p android/app/src/release
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/src/release/google-services.json
+
       - name: Build release AAB
         # API base URL comes from the repo variable API_BASE_URL (Settings -> Secrets and
         # variables -> Actions -> Variables). Not a secret. Falls back to the AWS prod API

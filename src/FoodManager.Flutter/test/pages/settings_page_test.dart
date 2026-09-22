@@ -269,7 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
-    final Text dialogBody = tester.widget(find.textContaining("Alexa will stop using your list"));
+    final Text dialogBody = tester.widget(find.textContaining('This fully unlinks your Alexa account'));
     expect(dialogBody.style!.color, colors.onSurfaceVariant);
   });
 
