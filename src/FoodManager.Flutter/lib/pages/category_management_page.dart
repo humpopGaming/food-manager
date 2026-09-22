@@ -309,7 +309,6 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               child: Column(
                 children: <Widget>[
                   _subNav(colors),
-                  _infoBanner(colors),
                   _addCategoryCard(colors),
                   _aisleSequenceHeader(colors),
                   Expanded(child: _categoryList(colors)),
@@ -388,58 +387,6 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
                   color: colors.onPrimary,
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoBanner(FmColorScheme colors) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(FmRadius.card),
-        boxShadow: FmShadow.card,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: colors.primaryFixed, shape: BoxShape.circle),
-            child: Icon(Icons.route, size: 18, color: colors.onPrimaryFixed),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Organize In-Store Flow',
-                  style: TextStyle(
-                    fontFamily: FmTypography.bodyFontFamily,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                    color: colors.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Drag handles to align categories with your local market '
-                  'aisles, or insert custom sections tailored to this list.',
-                  style: TextStyle(
-                    fontFamily: FmTypography.bodyFontFamily,
-                    fontSize: 13,
-                    height: 18 / 13,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
             ),
           ),
         ],
@@ -720,52 +667,6 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.secondaryFixed,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(Icons.tips_and_updates, size: 16, color: colors.onSecondaryFixed),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'How aisle sequencing works',
-                      style: TextStyle(
-                        fontFamily: FmTypography.bodyFontFamily,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'The category order configured above dictates your '
-                      'walking route in the supermarket. Checked categories '
-                      'automatically bundle your grocery rows under clear '
-                      'navigational sections on the main list.',
-                      style: TextStyle(
-                        fontFamily: FmTypography.bodyFontFamily,
-                        fontSize: 13,
-                        height: 18 / 13,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[

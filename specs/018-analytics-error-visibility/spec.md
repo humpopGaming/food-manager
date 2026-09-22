@@ -208,6 +208,39 @@ parameters and **no** content strings. Toggle consent OFF; confirm nothing is se
   Terraform changes; the owner applies them.
 - Crashlytics itself is spec 014 P1-5; this spec only shares its consent gate.
 
+## Backlog / Follow-on (added 2026-09-22)
+
+- **018-minimal's own prod Terraform rollout is still pending, and is bigger than it
+  looks.** Confirmed by running `terraform plan -var-file=prod.tfvars` against the real
+  prod state (2026-09-22, while fixing an unrelated smoke-Lambda IAM permission — see
+  RELEASE-CHECKLIST.md §2's 018-minimal prod-rollout steps, already tracked there): the
+  plan is 12 to add, 4 to change, 0 to destroy, and it's *all* still outstanding —
+  the 3 CloudWatch log groups, the `ServerErrorEvents`/`ClientErrorEvents` metric
+  filters, the 3 CloudWatch alarms, the `POST /events` API Gateway route, and the SNS
+  email subscription (to `humpop.gaming@gmail.com`) are **all** missing from prod, not
+  just partially applied. **Before applying**: the 3 log groups (`alexa`, `api`,
+  `smoke`) must be `terraform import`-ed first — they already exist (the Lambdas are
+  live and logging), so applying without importing will fail with
+  `ResourceAlreadyExistsException` partway through (per `infra/README.md`'s own
+  warning and the RELEASE-CHECKLIST step that already says this). Not done as part of
+  this session — only the two IAM policy statements were applied narrowly via
+  `-target`, so this whole rollout is still open and un-imported.
+
+- **Detect a user disabling the Food Manager skill in the Alexa app.** Found during Firebase
+  Analytics verification testing: `alexaLinked`/"Connected" status is read purely from our own
+  `IAlexaOAuthTokenRepository.HasActiveTokenAsync` (checked by every client
+  `refresh()`/`hydrate()`/`maybeRefresh()`), and nothing subscribes to Alexa's proactive
+  `SKILL_DISABLED` skill event, so the server is never told when this happens. Reproduced
+  directly: disabling the skill left the app showing "Connected" indefinitely, and a voice
+  command against a disabled skill never reaches `FoodManager.AlexaLambda` at all (Alexa
+  rejects it before dispatch), so nothing is logged either — a silent failure with no user-facing
+  message anywhere. Candidate fix: subscribe to `SKILL_DISABLED` (and maybe
+  `SKILL_PERMISSION_CHANGED`) in the skill manifest, handle the event in
+  `FoodManager.AlexaLambda` to mark the link stale server-side, and surface that staleness in the
+  app. Needs a skill manifest change, a skill redeploy, and verification against the real Alexa
+  app on a connected device (same weight as this spec's other work) — not built as part of
+  018-minimal.
+
 ## Execution Notes
 
 Next: `/speckit.plan`. Fourth workstream. **Split delivery**: 018-minimal (error sink +
