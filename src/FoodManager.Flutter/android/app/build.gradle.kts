@@ -5,10 +5,14 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    // TODO(T003 maintainer): uncomment once android/app/google-services.json is in place.
-    // Applying the plugin without that file fails the Android build, which would break
-    // `flutter test` and debug builds for contributors/CI without Firebase configured.
-    // id("com.google.gms.google-services")
+    // Firebase config is per build type, both gitignored (maintainer-supplied):
+    //   src/debug/google-services.json   -> food-manager-dev  (flutter run, deploy-flutter.ps1)
+    //   src/release/google-services.json -> food-manager-prod (the AAB; CI writes it from the
+    //                                       GOOGLE_SERVICES_JSON_BASE64 secret)
+    // There is deliberately no android/app/google-services.json: it would be the fallback for
+    // any build type missing its own file, silently sending dev traffic to prod. A build without
+    // the matching file fails, so contributors/CI without Firebase configured cannot build.
+    id("com.google.gms.google-services")
 }
 
 // Populated from android/key.properties (gitignored — see that file's own setup instructions).

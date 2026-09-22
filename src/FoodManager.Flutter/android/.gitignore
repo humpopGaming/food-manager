@@ -14,3 +14,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Firebase config is maintainer-supplied and differs per environment (dev/prod).
+google-services.json
