@@ -211,12 +211,25 @@ GA4-DebugView/emulator walkthrough not run this session — see T030.
   existing all-string-token convention for other parameters), confirmed fixed against the
   same device, and hardened `_RecordingSink` in `analytics_service_test.dart` to assert the
   same String/num constraint so a future non-primitive parameter fails a unit test instead
-  of silently vanishing. `flutter test`: 547/547 green after the fix.
-  **Still not run**: `add_abandoned` and the DynamoDB error-persistence half (real `POST
-  /events` + triggered exception against a `Storage:DynamoDbErrorsTableName`-configured
-  environment) — blocked on the prod/dev Terraform rollout (RELEASE-CHECKLIST.md §2),
-  which this session cannot run. This feature doesn't touch the Alexa/voice or sync
-  paths, so the existing `integration_test/` suites aren't implicated — only new coverage
+  of silently vanishing.
+  **`add_abandoned` also found broken on-device, and fixed**: tapping outside the add-item
+  field left the cursor and keyboard exactly where they were — Flutter doesn't unfocus a
+  `TextField` on an outside tap by itself, and `shopping_list_page.dart` had no handler
+  that did it explicitly, so `FmAddItemBar`'s focus-loss-based `onAbandon` could never
+  fire from a normal "typed something, tapped away" gesture. Fixed by wrapping the page's
+  `body` in a `GestureDetector(behavior: HitTestBehavior.opaque, onTap: () =>
+  FocusScope.of(context).unfocus())` (the standard Flutter tap-to-dismiss pattern — the
+  add bar's own `TextField` still wins the gesture arena for taps that land on it, so
+  typing is unaffected). Added
+  `test/pages/shopping_list_page_add_abandoned_test.dart` (2 tests) to cover it. Confirmed
+  on the same device — `add_abandoned` now fires correctly on tap-away.
+  All four events now verified working end-to-end on real hardware. `flutter test`:
+  549/549 green after both fixes.
+  **Still not run**: the DynamoDB error-persistence half (real `POST /events` + triggered
+  exception against a `Storage:DynamoDbErrorsTableName`-configured environment) — blocked
+  on the prod/dev Terraform rollout (RELEASE-CHECKLIST.md §2), which this session cannot
+  run. This feature doesn't touch the Alexa/voice or sync paths, so the existing
+  `integration_test/` suites aren't implicated — only new coverage
   is the widget-level `add_item_bar_test.dart` additions (T016), already run under
   `flutter test`.
 - [x] T031 `RELEASE-CHECKLIST.md` §2's 018-minimal entry updated to reflect what's now
