@@ -92,6 +92,40 @@ completed or abandoned (SC-008).
   unaffected (spec Edge Cases) — analytics is never on the critical path, and an analytics failure
   must never surface to the user or block a connect.
 
+## Core-loop events (spec 018, added 2026-09-22)
+
+> Note: the connect-journey table above (§"The 15 connect-journey events") documents an
+> earlier App-to-App design and has drifted from the 8-event funnel actually shipped in
+> `analytics_service.dart` (`alexa_connect_started`, `alexa_link_confirmed`,
+> `alexa_voice_list_set`, `alexa_connect_completed`, `alexa_connect_failed`,
+> `alexa_connect_abandoned`, `alexa_disconnected`, `alexa_voice_list_changed`) — that's
+> pre-existing drift, out of scope to reconcile here. The table below is scoped to the
+> new events this spec adds; it's accurate as written.
+
+Same hard privacy rules apply (no PII, no `setUserId`, closed enums only, consent-gated).
+Day-1/3/7 retention is answered by Firebase's automatic `first_open`/`session_start`
+events (spec 018 §Clarifications 2026-09-22) — no bespoke session event is added.
+
+| Event | Parameters | Fired when |
+|---|---|---|
+| `onboarding_milestone` | `milestone`, `seconds_since_previous` | First launch, first list created, first item added, 5th item added (each fires once, ever) |
+| `categorisation_outcome` | `outcome`, `confidence_bucket`, `seconds_since_add` | The AI suggests a category and the user accepts or corrects it |
+| `item_added` | `submit_method`, `quantity_touched` | An item is successfully added |
+| `add_abandoned` | — | The add-item input closes with no successful add in that open/close cycle (back, tap-away, sheet dismiss, or navigating away) |
+
+### New parameter enums (closed)
+
+| Parameter | Values |
+|---|---|
+| `milestone` | `first_launch` \| `first_list` \| `first_item` \| `fifth_item` |
+| `outcome` | `accepted` \| `corrected` |
+| `confidence_bucket` | `low` \| `medium` \| `high` (low 0.35–0.55, medium 0.55–0.75, high 0.75–1.0, off `kConfidenceThreshold` in `category_matcher.dart`) |
+| `submit_method` | `keyboard` \| `button` |
+| `quantity_touched` | `true` \| `false` |
+
+`seconds_since_previous` / `seconds_since_add` are numeric (not enum) — elapsed wall-clock
+seconds since the previous milestone / since the item's add action, computed client-side.
+
 ## Verification
 
 GA4 **DebugView** for low-volume development verification:
