@@ -25,17 +25,25 @@ _Consolidated 2026-09-20 from CLAUDE.md (Definition of done),
 - [ ] 015 Shopping-list interaction: category reorder reflects on the list, category dropdown in the edit sheet, quantity at add-time
 - [ ] 016 Sharing completion: share from the list menu (owner-only), collaborators sheet with real data, invite TTL cleanup. Share/invite generation confirmed working on a phone against the **dev** API (2026-09-20: works, code generated)
 - [ ] 017 Alexa voice path: "Alexa, ask Food Manager to add milk" lands on the Food Manager list, not Amazon's native list (spec 017 candidate causes: interaction model not deployed to live, wrong Lambda ARN, prod AlexaLambda erroring, skill still in Development stage)
-- [ ] 018-minimal: server error events persist. **Updated 2026-09-22 — code now written** on
-  branch `worktree-018-analytics-error-visibility` (`specs/018-analytics-error-visibility/tasks.md`
+- [ ] 018-minimal: server error events persist. **Updated 2026-09-24** on branch
+  `worktree-018-analytics-error-visibility` (`specs/018-analytics-error-visibility/tasks.md`
   has the full task-by-task record): the DynamoDB error table (`infra/error-table.tf`,
   `DynamoDbErrorEventRepository`/`Sink`, `CompositeTelemetryEventSink` fanning out to CloudWatch +
   DynamoDB), the four priority GA4 events (`onboarding_milestone`, `categorisation_outcome`,
   `item_added`, `add_abandoned` — via `OnboardingMilestoneTracker`/`CategorisationOutcomeTracker`),
   and the Alexa Lambda's own direct error write (it bypasses `Program.cs`/DI entirely). `dotnet test
-  FoodManager.slnx` (354/354) and `flutter test` (546/546) both green against `dynamodb-local` /
-  `flutter analyze` clean. **Not yet done**: PR review/merge, and everything below (prod rollout +
-  manual device/emulator verification — this session had no `FoodManager_API35` emulator or live AWS
-  access). Prod rollout order once merged:
+  FoodManager.slnx` (354/354) and `flutter test` (549/549) both green / `flutter analyze` clean.
+  **All four GA4 events AND the DynamoDB write path (raw + deduplicated signature rows, correct
+  occurrence counting) now verified on the maintainer's real connected Pixel 8 Pro** — the DynamoDB
+  half via a throwaway local stand-in (`dotnet run` + `dynamodb-local`, phone on the same LAN; real
+  AWS remains untouched/blocked as below). Two real bugs were found and fixed during that
+  verification, not caught by any unit test: `item_added` was silently dropping on every call
+  (`firebase_analytics` requires `String`/`num` parameters, `quantity_touched` was a bare `bool`),
+  and `add_abandoned` could never fire in the real app (nothing on the page unfocused the add-item
+  field on an outside tap — Flutter doesn't do that automatically). Both fixed, regression-tested,
+  and reconfirmed on-device; see `tasks.md` T030 for the full account. **Not yet done**: PR
+  review/merge, and everything below (the real AWS prod/dev rollout — still blocked, this session
+  cannot run Terraform). Prod rollout order once merged:
   - [ ] PR reviewed and merged (branch already exists, tests green)
   - [ ] Prod Terraform: `terraform init -reconfigure "-backend-config=backend-prod.hcl"`, import the 3 prod log groups (`terraform import "-var-file=prod.tfvars" aws_cloudwatch_log_group.<api|alexa|smoke> /aws/lambda/lambda-foodmgr-<api|alexa|smoke>-prod-euw1`), plan (review: no destroys; expect **additions** for `aws_dynamodb_table.errors` + its IAM statement changes, no DynamoDB-core/Lambda-code/alias changes), apply the saved plan
   - [ ] Prod SNS alert subscription confirmed (dev's was not confirmed until the Terraform apply recreated it) and all `cw-alarm-foodmgr-*-prod` alarms read OK

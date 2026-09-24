@@ -225,13 +225,39 @@ GA4-DebugView/emulator walkthrough not run this session — see T030.
   on the same device — `add_abandoned` now fires correctly on tap-away.
   All four events now verified working end-to-end on real hardware. `flutter test`:
   549/549 green after both fixes.
-  **Still not run**: the DynamoDB error-persistence half (real `POST /events` + triggered
-  exception against a `Storage:DynamoDbErrorsTableName`-configured environment) — blocked
-  on the prod/dev Terraform rollout (RELEASE-CHECKLIST.md §2), which this session cannot
-  run. This feature doesn't touch the Alexa/voice or sync paths, so the existing
-  `integration_test/` suites aren't implicated — only new coverage
-  is the widget-level `add_item_bar_test.dart` additions (T016), already run under
-  `flutter test`.
+
+  **DynamoDB error-persistence half also verified, via a throwaway local stand-in** (real
+  AWS dev/prod remains blocked on the Terraform rollout this session can't run). Set up:
+  `dotnet run` for `FoodManager.Api` on this machine bound to `0.0.0.0:5000` (env
+  `ASPNETCORE_ENVIRONMENT=Staging` — `Development` hardcodes `UseUrls("http://localhost
+  ...")`, which overrides `ASPNETCORE_URLS` and blocks LAN binding), `Storage
+  :DynamoDbErrorsTableName`/`Storage:DynamoDbServiceUrl` pointed at a local
+  `dynamodb-local` Docker container (domain storage left on its `Local`/JSON default —
+  deliberately did **not** set `Storage:Backend=DynamoDb`, since that path's
+  `GoogleController` needs `IShoppingListRepository`, only registered for the JSON
+  backend — a pre-existing, unrelated gap, not a regression). A temporary debug-only
+  `usesCleartextTraffic="true"` override let the phone reach plain HTTP on the LAN; a
+  temporary `Console.WriteLine` in the sink's catch block surfaced the real exception
+  during setup. **Found and fixed a real DynamoDB Local gotcha while wiring this up**
+  (not a product bug): DynamoDB Local partitions tables by access-key + region, and the
+  AWS CLI's default profile credentials/region didn't match the app's own dummy
+  credentials — `ResourceNotFoundException` until the table was recreated under the same
+  credentials the app actually uses.
+  Once wired: direct `curl` to `POST /events` confirmed both a raw `ErrorEvent` row and
+  an `ErrorSignature` row with correct `OccurrenceCount` accumulation. Then the app on
+  the same connected Pixel 8 Pro, pointed at this local server, was driven to a real
+  "Share list" failure (network/auth errors this throwaway server can't satisfy) —
+  producing genuine `InviteRequestException`/`HouseholdRequestException`/
+  `MembershipRequestException` errors through the *real* client outbox → `POST /events`
+  path, no synthetic payloads. Final scan: 14 rows (9 raw + 5 deduplicated signatures),
+  correct per-call-site signature separation (e.g. `MembershipRequestException` from two
+  different call sites kept as two distinct signatures), correct occurrence counts (e.g.
+  `HouseholdRequestException` ×3 → one signature, `OccurrenceCount: 3`), normalised
+  `TopFrames` with line numbers/paths stripped as designed, and no list/item/PII content
+  in any row.
+  All temporary changes (the `Console.WriteLine` diagnostics, the cleartext manifest
+  override) were reverted before commit — `git status` confirmed a clean tree — and the
+  phone was rebuilt pointed back at the real dev API afterward.
 - [x] T031 `RELEASE-CHECKLIST.md` §2's 018-minimal entry updated to reflect what's now
   actually built vs. what's still open (prod Terraform rollout + T030's manual
   verification).
