@@ -19,7 +19,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(
           FmAddItemBar(
-            onSubmit: (name, qty) {
+            onSubmit: (name, qty, {required bool viaKeyboard}) {
               submittedName = name;
               submittedQty = qty;
             },
@@ -41,7 +41,7 @@ void main() {
         (tester) async {
       int? submittedQty;
       await tester.pumpWidget(
-        FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
+        FmAddItemBar(onSubmit: (name, qty, {required bool viaKeyboard}) => submittedQty = qty).let(_wrap),
       );
 
       await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
@@ -60,7 +60,7 @@ void main() {
     testWidgets('quantity never goes below one', (tester) async {
       int? submittedQty;
       await tester.pumpWidget(
-        FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
+        FmAddItemBar(onSubmit: (name, qty, {required bool viaKeyboard}) => submittedQty = qty).let(_wrap),
       );
 
       await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
@@ -77,7 +77,7 @@ void main() {
 
     testWidgets('the decrement button is disabled once quantity reaches one, '
         'even with a name typed', (tester) async {
-      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}).let(_wrap));
 
       await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
       await tester.pump();
@@ -91,7 +91,7 @@ void main() {
     testWidgets('there is no upper cap on the increment button', (tester) async {
       int? submittedQty;
       await tester.pumpWidget(
-        FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
+        FmAddItemBar(onSubmit: (name, qty, {required bool viaKeyboard}) => submittedQty = qty).let(_wrap),
       );
 
       await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
@@ -111,7 +111,7 @@ void main() {
         'submit', (tester) async {
       int? submittedQty;
       await tester.pumpWidget(
-        FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
+        FmAddItemBar(onSubmit: (name, qty, {required bool viaKeyboard}) => submittedQty = qty).let(_wrap),
       );
 
       await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
@@ -128,7 +128,7 @@ void main() {
         (tester) async {
       int? submittedQty;
       await tester.pumpWidget(
-        FmAddItemBar(onSubmit: (name, qty) => submittedQty = qty).let(_wrap),
+        FmAddItemBar(onSubmit: (name, qty, {required bool viaKeyboard}) => submittedQty = qty).let(_wrap),
       );
 
       await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Eggs');
@@ -145,7 +145,7 @@ void main() {
     // mono/number — an explicit owner override of the source Add Bar spec.
     testWidgets('the quantity field uses the body font, not a mono/number '
         'font', (tester) async {
-      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}).let(_wrap));
 
       final TextField qtyField = tester.widget<TextField>(
         find.byKey(const Key('fm-add-item-bar-qty')),
@@ -156,7 +156,7 @@ void main() {
     testWidgets('submitting an empty name is a silent no-op', (tester) async {
       var called = false;
       await tester.pumpWidget(
-        FmAddItemBar(onSubmit: (_, __) => called = true).let(_wrap),
+        FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) => called = true).let(_wrap),
       );
 
       final GestureDetector submit = tester.widget<GestureDetector>(
@@ -168,7 +168,7 @@ void main() {
 
     testWidgets('after submitting, the fields reset (name cleared, qty back to 1)',
         (tester) async {
-      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}).let(_wrap));
 
       await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Milk');
       await tester.pump();
@@ -190,14 +190,14 @@ void main() {
     testWidgets('lays out without overflow at a narrow 360dp width',
         (tester) async {
       await tester.pumpWidget(
-        _wrap(FmAddItemBar(onSubmit: (_, __) {}), width: 360),
+        _wrap(FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}), width: 360),
       );
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('the quantity stepper buttons are disabled until a name is typed',
         (tester) async {
-      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}).let(_wrap));
 
       final GestureDetector inc = tester.widget<GestureDetector>(
         find.byKey(const Key('fm-add-item-bar-qty-inc')),
@@ -212,9 +212,87 @@ void main() {
 
     // Spec 015 FR-010: the quantity field's enabled/disabled opacity change
     // must animate over ~120ms (`FmMotion.addButtonBg`), not snap instantly.
+    // spec 018 item_added's submit_method parameter.
+    testWidgets('submitting via the submit button reports viaKeyboard: false', (tester) async {
+      bool? captured;
+      await tester.pumpWidget(
+        FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) => captured = viaKeyboard).let(_wrap),
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Milk');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
+      await tester.pump();
+
+      expect(captured, isFalse);
+    });
+
+    testWidgets('submitting via the keyboard (name field onSubmitted) reports viaKeyboard: true',
+        (tester) async {
+      bool? captured;
+      await tester.pumpWidget(
+        FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) => captured = viaKeyboard).let(_wrap),
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Milk');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+
+      expect(captured, isTrue);
+    });
+
+    // spec 018 add_abandoned.
+    group('onAbandon', () {
+      testWidgets('focusing the name field then losing focus without submitting calls onAbandon',
+          (tester) async {
+        var abandoned = false;
+        await tester.pumpWidget(
+          FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}, onAbandon: () => abandoned = true)
+              .let(_wrap),
+        );
+
+        await tester.tap(find.byKey(const Key('fm-add-item-bar-name')));
+        await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Mi');
+        await tester.pump();
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+
+        expect(abandoned, isTrue);
+      });
+
+      testWidgets('submitting before losing focus does not call onAbandon', (tester) async {
+        var abandoned = false;
+        await tester.pumpWidget(
+          FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}, onAbandon: () => abandoned = true)
+              .let(_wrap),
+        );
+
+        await tester.tap(find.byKey(const Key('fm-add-item-bar-name')));
+        await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Milk');
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
+        await tester.pump();
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+
+        expect(abandoned, isFalse);
+      });
+
+      testWidgets('never focusing the name field does not call onAbandon', (tester) async {
+        var abandoned = false;
+        await tester.pumpWidget(
+          FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}, onAbandon: () => abandoned = true)
+              .let(_wrap),
+        );
+        await tester.pump();
+
+        expect(abandoned, isFalse);
+      });
+    });
+
     testWidgets('the quantity field opacity animates (not an instant snap) '
         'when a name becomes non-empty', (tester) async {
-      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __) {}).let(_wrap));
+      await tester.pumpWidget(FmAddItemBar(onSubmit: (_, __, {required bool viaKeyboard}) {}).let(_wrap));
 
       final Finder qtyOpacity = find.byKey(const Key('fm-add-item-bar-qty-field-opacity'));
       final AnimatedOpacity before = tester.widget<AnimatedOpacity>(qtyOpacity);

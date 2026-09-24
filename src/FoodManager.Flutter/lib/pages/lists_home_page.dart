@@ -175,6 +175,7 @@ class ListsHomePageState extends State<ListsHomePage> {
       return;
     }
     final ShoppingList created = await widget.services.listRepository.create(raw);
+    unawaited(widget.services.onboardingMilestoneTracker.recordListCreated());
     if (!mounted) {
       return;
     }

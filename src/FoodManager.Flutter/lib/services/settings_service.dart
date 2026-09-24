@@ -58,6 +58,10 @@ extension ListItemSizeSpecValue on ListItemSize {
       };
 }
 
+/// The four one-time onboarding milestones tracked by `OnboardingMilestoneTracker`
+/// (spec 018 FR-009).
+enum OnboardingMilestoneKey { firstLaunch, firstList, firstItem, fifthItem }
+
 /// App settings persisted via [SharedPreferences], mirroring the key names
 /// used by `AppSettingsService` (MAUI `Preferences`) in the original app.
 class SettingsService {
@@ -69,6 +73,12 @@ class SettingsService {
   /// first-run one-line disclosure is shown once, tracked by [_analyticsDisclosureSeenKey].
   static const String _analyticsEnabledKey = 'analytics_enabled';
   static const String _analyticsDisclosureSeenKey = 'analytics_disclosure_seen';
+
+  /// Onboarding-milestone timestamps (spec 018 FR-009) — each set at most once, by
+  /// `OnboardingMilestoneTracker`, to detect first-occurrence and compute inter-milestone
+  /// timing. `_onboardingTotalItemsAddedKey` is a running counter used only to detect the
+  /// 5th-item threshold; it is never itself an analytics parameter.
+  static const String _onboardingTotalItemsAddedKey = 'onboarding_total_items_added';
 
   /// Live view of the list item size, kept in sync with persisted storage.
   /// The shopping list and category pages stay alive in an `IndexedStack`,
@@ -152,5 +162,29 @@ class SettingsService {
   Future<void> setAnalyticsDisclosureSeen(bool value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_analyticsDisclosureSeenKey, value);
+  }
+
+  static String _onboardingMilestoneKey(OnboardingMilestoneKey key) => 'onboarding_milestone_${key.name}_at';
+
+  /// Null until this milestone has fired once (first-occurrence detection).
+  Future<DateTime?> getOnboardingMilestoneAt(OnboardingMilestoneKey key) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? stored = prefs.getString(_onboardingMilestoneKey(key));
+    return stored == null ? null : DateTime.tryParse(stored);
+  }
+
+  Future<void> setOnboardingMilestoneAt(OnboardingMilestoneKey key, DateTime value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_onboardingMilestoneKey(key), value.toUtc().toIso8601String());
+  }
+
+  Future<int> getOnboardingTotalItemsAdded() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_onboardingTotalItemsAddedKey) ?? 0;
+  }
+
+  Future<void> setOnboardingTotalItemsAdded(int value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_onboardingTotalItemsAddedKey, value);
   }
 }

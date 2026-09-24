@@ -9,8 +9,10 @@ import '../models/category.dart';
 import '../models/category_correction.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
-import '../services/alexa_connection_service.dart' show DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
-import '../services/analytics_service.dart' show AnalyticsEntryPoint;
+import '../services/alexa_connection_service.dart'
+    show DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
+import '../services/analytics_service.dart'
+    show AnalyticsEntryPoint, SubmitMethod;
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
 import '../services/household_repository.dart';
@@ -98,8 +100,10 @@ class ShoppingListPage extends StatefulWidget {
   State<ShoppingListPage> createState() => _ShoppingListPageState();
 }
 
-class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerProviderStateMixin {
-  late final ShoppingListRepository _shoppingListRepository = widget.services.shoppingListRepositoryFor(widget.list);
+class _ShoppingListPageState extends State<ShoppingListPage>
+    with SingleTickerProviderStateMixin {
+  late final ShoppingListRepository _shoppingListRepository =
+      widget.services.shoppingListRepositoryFor(widget.list);
 
   List<ShoppingItem> _allItems = <ShoppingItem>[];
   List<Category> _categories = <Category>[];
@@ -140,10 +144,13 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   final GlobalKey _listOptionsButtonKey = GlobalKey();
 
   bool get _isListEmpty => _allItems.isEmpty;
-  List<ShoppingItem> get _checkedItems => _allItems.where((ShoppingItem i) => i.isPurchased).toList();
+  List<ShoppingItem> get _checkedItems =>
+      _allItems.where((ShoppingItem i) => i.isPurchased).toList();
   int get _checkedCount => _checkedItems.length;
-  bool get _allGrabbed => _allItems.isNotEmpty && _groupedItems().isEmpty && _checkedCount > 0;
-  double get _progress => _allItems.isEmpty ? 0 : _checkedCount / _allItems.length;
+  bool get _allGrabbed =>
+      _allItems.isNotEmpty && _groupedItems().isEmpty && _checkedCount > 0;
+  double get _progress =>
+      _allItems.isEmpty ? 0 : _checkedCount / _allItems.length;
 
   @override
   void initState() {
@@ -152,14 +159,18 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     // always exists by the time dispose() runs — a page that's disposed
     // without ever deleting an item would otherwise lazily create (and
     // immediately need to dispose) a ticker on an already-deactivating widget.
-    _undoCountdownController = AnimationController(vsync: this, duration: const Duration(seconds: 4));
+    _undoCountdownController =
+        AnimationController(vsync: this, duration: const Duration(seconds: 4));
     _alexaStatus = widget.services.alexaConnectionService.status.value;
-    widget.services.alexaConnectionService.status.addListener(_onAlexaStatusChanged);
+    widget.services.alexaConnectionService.status
+        .addListener(_onAlexaStatusChanged);
     _load();
     // A shared list's real-time hub sync is a nice-to-have on top of the
     // local-first CRUD flow above, not a hard dependency — offline/unreachable
     // shouldn't surface as an unhandled async exception.
-    unawaited(widget.services.connectHubFor(widget.list, _shoppingListRepository).catchError((_) {}));
+    unawaited(widget.services
+        .connectHubFor(widget.list, _shoppingListRepository)
+        .catchError((_) {}));
     // Another member deleted this shared list remotely (contracts §5) — leave
     // Navigator with nothing further to show for it.
     widget.services.shoppingHubClient.onListDeleted = () {
@@ -184,7 +195,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     _undoTimer?.cancel();
     _undoCountdownController.dispose();
     _autoDeleteTimer?.cancel();
-    widget.services.alexaConnectionService.status.removeListener(_onAlexaStatusChanged);
+    widget.services.alexaConnectionService.status
+        .removeListener(_onAlexaStatusChanged);
     widget.services.shoppingHubClient.onListDeleted = null;
     widget.services.shoppingHubClient.onReconciled = null;
     unawaited(widget.services.disconnectHub());
@@ -192,11 +204,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   }
 
   Future<void> _load() async {
-    final List<Category> allCategories = await widget.services.categoryRepository.getAll();
+    final List<Category> allCategories =
+        await widget.services.categoryRepository.getAll();
     final List<ShoppingItem> items = await _shoppingListRepository.getAll();
-    final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
+    final AutoDeleteMinutes autoDelete =
+        await widget.services.settingsService.getAutoDeleteMinutes();
     await widget.services.settingsService.getListItemSize();
-    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
+    final String deviceId =
+        (await widget.services.householdRepository.read()).deviceId;
     final String? householdId = _householdId ?? widget.list.householdId;
     // Re-read this list's own categoryOrder from disk rather than trusting
     // `widget.list.categoryOrder` — a snapshot taken when this page was
@@ -206,7 +221,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     // re-fetch, returning from Manage Categories after a reorder left the
     // shopping list showing the stale order until a full app restart
     // (spec 015, US1).
-    final List<String> categoryOrder = (await widget.services.listRepository.getById(widget.list.id)).categoryOrder;
+    final List<String> categoryOrder =
+        (await widget.services.listRepository.getById(widget.list.id))
+            .categoryOrder;
 
     if (!mounted) {
       return;
@@ -233,7 +250,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   }
 
   Future<void> _refreshMemberCount(String householdId) async {
-    final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    final List<MembershipInfo> members =
+        await widget.services.membershipService.getMembers(householdId);
     if (mounted) {
       setState(() => _memberCount = members.length);
     }
@@ -241,7 +259,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   void _onAlexaStatusChanged() {
     if (mounted) {
-      setState(() => _alexaStatus = widget.services.alexaConnectionService.status.value);
+      setState(() =>
+          _alexaStatus = widget.services.alexaConnectionService.status.value);
     }
   }
 
@@ -249,7 +268,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// designated list).
   String? get _listHouseholdId => _householdId ?? widget.list.householdId;
 
-  DrawerAlexaState get _drawerAlexaState => drawerAlexaState(_alexaStatus, _listHouseholdId);
+  DrawerAlexaState get _drawerAlexaState =>
+      drawerAlexaState(_alexaStatus, _listHouseholdId);
 
   Future<void> _connectToAlexa() => launchAlexaConnectFlow(
         context,
@@ -265,11 +285,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   Future<void> _designateVoiceList() async {
     try {
       final String householdId = await widget.services.alexaConnectionService
-          .designateVoiceList(widget.list.id, from: AnalyticsEntryPoint.listDrawer);
+          .designateVoiceList(widget.list.id,
+              from: AnalyticsEntryPoint.listDrawer);
       if (!mounted) return;
       setState(() => _householdId = householdId);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('"${widget.list.name}" is now your Alexa voice list.')),
+        SnackBar(
+            content:
+                Text('"${widget.list.name}" is now your Alexa voice list.')),
       );
     } catch (e) {
       _showAlexaError(e);
@@ -278,10 +301,13 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   Future<void> _unlinkVoiceList() async {
     try {
-      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsEntryPoint.listDrawer);
+      await widget.services.alexaConnectionService
+          .stopUsingVoiceList(from: AnalyticsEntryPoint.listDrawer);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('"${widget.list.name}" is no longer your Alexa voice list.')),
+        SnackBar(
+            content: Text(
+                '"${widget.list.name}" is no longer your Alexa voice list.')),
       );
     } catch (e) {
       _showAlexaError(e);
@@ -306,7 +332,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       context,
       icon: Icons.delete_outline,
       title: 'Delete "${widget.list.name}"?',
-      message: 'Are you sure you want to delete this list? This action cannot be undone.',
+      message:
+          'Are you sure you want to delete this list? This action cannot be undone.',
       confirmLabel: 'Yes, Delete List',
       cancelLabel: 'Keep List (Cancel)',
     );
@@ -333,7 +360,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     if (householdId == null) {
       return;
     }
-    List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    List<MembershipInfo> members =
+        await widget.services.membershipService.getMembers(householdId);
     if (!mounted) {
       return;
     }
@@ -341,7 +369,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     Future<void> showNeedsConnection(BuildContext context) async {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No network connection — try again once you\'re back online.')),
+          const SnackBar(
+              content: Text(
+                  'No network connection — try again once you\'re back online.')),
         );
       }
     }
@@ -352,15 +382,21 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         builder: (BuildContext context, StateSetter setSheetState) {
           return FmCollaboratorsSheet(
             people: members
-                .map((MembershipInfo m) =>
-                    FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+                .map((MembershipInfo m) => FmCollaboratorPerson(
+                    id: m.deviceId,
+                    label: m.label,
+                    isOwner: m.isOwner,
+                    joinedAt: m.joinedAt))
                 .toList(),
             viewerDeviceId: _deviceId,
             viewerIsOwner: _isOwner,
             onRemovePerson: (FmCollaboratorPerson person) async {
               try {
-                await widget.services.membershipService.removeMember(householdId, person.id);
-                members = members.where((MembershipInfo m) => m.deviceId != person.id).toList();
+                await widget.services.membershipService
+                    .removeMember(householdId, person.id);
+                members = members
+                    .where((MembershipInfo m) => m.deviceId != person.id)
+                    .toList();
                 setSheetState(() {});
               } on MembershipOfflineException {
                 if (context.mounted) {
@@ -400,19 +436,22 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       viewerDeviceId: _deviceId,
       generateInvite: (String recipientName) async {
         try {
-          final InviteResult result =
-              await widget.services.inviteService.generateInvite(widget.list.id, recipientName);
-          return FmShareInviteResult(code: result.inviteCode, expiresAt: result.expiresAt);
+          final InviteResult result = await widget.services.inviteService
+              .generateInvite(widget.list.id, recipientName);
+          return FmShareInviteResult(
+              code: result.inviteCode, expiresAt: result.expiresAt);
         } catch (error, stack) {
           // The sheet shows its own retry message; this keeps the cause.
-          widget.services.errorReportingService.report(error, stack, 'share.generate_invite');
+          widget.services.errorReportingService
+              .report(error, stack, 'share.generate_invite');
           rethrow;
         }
       },
       loadCollaborators: _loadShareCollaborators,
       onShareText: (String code) => unawaited(_shareInviteCode(code)),
       onShareWhatsApp: (String code) => unawaited(_shareInviteCode(code)),
-      onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
+      onCopyCode: (String code) =>
+          unawaited(Clipboard.setData(ClipboardData(text: code))),
     );
   }
 
@@ -439,7 +478,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// or absent connection degrades to stale-but-present data, never a hang
   /// or a crash.
   Future<List<FmCollaboratorPerson>> _loadShareCollaborators() async {
-    final ShoppingList current = await widget.services.listRepository.getById(widget.list.id);
+    final ShoppingList current =
+        await widget.services.listRepository.getById(widget.list.id);
     final String? householdId = current.householdId;
     if (householdId != null && householdId != _householdId) {
       if (mounted) {
@@ -448,25 +488,39 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     }
     if (householdId == null) {
       return <FmCollaboratorPerson>[
-        FmCollaboratorPerson(id: _deviceId, label: 'You', isOwner: true, joinedAt: DateTime.now()),
+        FmCollaboratorPerson(
+            id: _deviceId,
+            label: 'You',
+            isOwner: true,
+            joinedAt: DateTime.now()),
       ];
     }
-    final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
+    final List<MembershipInfo> members =
+        await widget.services.membershipService.getMembers(householdId);
     unawaited(_refreshMemberCount(householdId));
     return members
-        .map((MembershipInfo m) =>
-            FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+        .map((MembershipInfo m) => FmCollaboratorPerson(
+            id: m.deviceId,
+            label: m.label,
+            isOwner: m.isOwner,
+            joinedAt: m.joinedAt))
         .toList();
   }
 
   void _startAutoDeleteSweep() {
-    _autoDeleteTimer ??= Timer.periodic(const Duration(seconds: 20), (_) => _sweepAutoDelete());
+    _autoDeleteTimer ??=
+        Timer.periodic(const Duration(seconds: 20), (_) => _sweepAutoDelete());
   }
 
   Future<void> _sweepAutoDelete() async {
-    final DateTime cutoff = DateTime.now().toUtc().subtract(Duration(minutes: _autoDeleteMinutes.minutes));
+    final DateTime cutoff = DateTime.now()
+        .toUtc()
+        .subtract(Duration(minutes: _autoDeleteMinutes.minutes));
     final List<ShoppingItem> toRemove = _allItems
-        .where((ShoppingItem i) => i.isPurchased && i.checkedAt != null && i.checkedAt!.isBefore(cutoff))
+        .where((ShoppingItem i) =>
+            i.isPurchased &&
+            i.checkedAt != null &&
+            i.checkedAt!.isBefore(cutoff))
         .toList();
     if (toRemove.isEmpty) {
       return;
@@ -478,18 +532,22 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return;
     }
     setState(() {
-      _allItems.removeWhere((ShoppingItem i) => toRemove.any((ShoppingItem r) => r.id == i.id));
+      _allItems.removeWhere(
+          (ShoppingItem i) => toRemove.any((ShoppingItem r) => r.id == i.id));
     });
   }
 
   List<MapEntry<Category, List<ShoppingItem>>> _groupedItems() {
-    final List<MapEntry<Category, List<ShoppingItem>>> result = <MapEntry<Category, List<ShoppingItem>>>[];
+    final List<MapEntry<Category, List<ShoppingItem>>> result =
+        <MapEntry<Category, List<ShoppingItem>>>[];
     for (final Category category in _categories) {
       if (!_categoryFilter.isAll && _categoryFilter.categoryId != category.id) {
         continue;
       }
-      final List<ShoppingItem> items =
-          _allItems.where((ShoppingItem i) => !i.isPurchased && i.categoryId == category.id).toList();
+      final List<ShoppingItem> items = _allItems
+          .where(
+              (ShoppingItem i) => !i.isPurchased && i.categoryId == category.id)
+          .toList();
       if (items.isNotEmpty) {
         result.add(MapEntry<Category, List<ShoppingItem>>(category, items));
       }
@@ -527,32 +585,43 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// unchanged). Floored again here, not just trusted from the caller
   /// (pre-landing review) — this method's own invariant shouldn't depend on
   /// every future caller re-deriving the same floor.
-  Future<void> _commitAddItem(String rawName, int rawQuantity) async {
+  Future<void> _commitAddItem(String rawName, int rawQuantity,
+      {required SubmitMethod submitMethod}) async {
     final String raw = rawName.trim();
     if (raw.isEmpty) {
       return;
     }
     final String name = raw[0].toUpperCase() + raw.substring(1);
     final int quantity = rawQuantity < 1 ? 1 : rawQuantity;
-    final String categoryId = await widget.services.aiCategorizationService.suggestCategory(name, _categories);
+    final (:String categoryId, :double similarity) = await widget
+        .services.aiCategorizationService
+        .suggestCategoryWithConfidence(name, _categories);
 
     try {
+      final DateTime addedAt = DateTime.now().toUtc();
       final ShoppingItem added = await _shoppingListRepository.add(
         ShoppingItem(
           id: '',
           name: name,
           categoryId: categoryId,
           quantity: quantity.toDouble(),
-          createdAt: DateTime.now().toUtc(),
-          updatedAt: DateTime.now().toUtc(),
+          createdAt: addedAt,
+          updatedAt: addedAt,
         ),
       );
+      unawaited(widget.services.onboardingMilestoneTracker.recordItemAdded());
+      unawaited(widget.services.analyticsService
+          .itemAdded(submitMethod, quantity != 1));
+      widget.services.categorisationOutcomeTracker
+          .suggested(added.id, similarity, addedAt);
       if (!mounted) {
         return;
       }
       setState(() => _allItems.add(added));
-      final String categoryName =
-          _categories.firstWhere((Category c) => c.id == categoryId, orElse: () => _categories.first).name;
+      final String categoryName = _categories
+          .firstWhere((Category c) => c.id == categoryId,
+              orElse: () => _categories.first)
+          .name;
       _showToast('Sorted into $categoryName');
     } on DuplicateItemException {
       _showToast('"$name" is already on your list');
@@ -599,8 +668,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       name: item.name,
       categoryId: item.categoryId,
       categories: _categories
-          .map(
-              (Category c) => FmEditItemCategoryOption(id: c.id, name: c.name, icon: c.icon ?? categoryIconFor(c.name)))
+          .map((Category c) => FmEditItemCategoryOption(
+              id: c.id, name: c.name, icon: c.icon ?? categoryIconFor(c.name)))
           .toList(),
       quantity: item.quantity,
       unit: item.unit,
@@ -627,6 +696,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
               timestamp: DateTime.now().toUtc(),
             ),
           );
+          unawaited(
+              widget.services.categorisationOutcomeTracker.corrected(item.id));
         }
       },
       onDelete: () => _deleteItem(item),
@@ -697,7 +768,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     }
 
     if (above is _ItemRow) {
-      _applyReorder(dragged, categoryId: above.item.categoryId, afterItemId: above.item.id);
+      _applyReorder(dragged,
+          categoryId: above.item.categoryId, afterItemId: above.item.id);
       return;
     }
 
@@ -711,7 +783,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           break;
         }
         if (row is _ItemRow) {
-          targetCategory = _categories.firstWhere((Category c) => c.id == row.item.categoryId);
+          targetCategory = _categories
+              .firstWhere((Category c) => c.id == row.item.categoryId);
           break;
         }
       }
@@ -724,7 +797,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   /// Move `dragged` into `categoryId`, positioned right after `afterItemId`
   /// (or first in that category if null). Never changes another item's category.
-  Future<void> _applyReorder(ShoppingItem dragged, {required String categoryId, String? afterItemId}) async {
+  Future<void> _applyReorder(ShoppingItem dragged,
+      {required String categoryId, String? afterItemId}) async {
     final String originalCategoryId = dragged.categoryId;
     if (originalCategoryId == categoryId && dragged.id == afterItemId) {
       return;
@@ -733,8 +807,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       _allItems.removeWhere((ShoppingItem i) => i.id == dragged.id);
       dragged.categoryId = categoryId;
       if (afterItemId != null) {
-        final int anchorIndex = _allItems.indexWhere((ShoppingItem i) => i.id == afterItemId);
-        _allItems.insert(anchorIndex < 0 ? _allItems.length : anchorIndex + 1, dragged);
+        final int anchorIndex =
+            _allItems.indexWhere((ShoppingItem i) => i.id == afterItemId);
+        _allItems.insert(
+            anchorIndex < 0 ? _allItems.length : anchorIndex + 1, dragged);
       } else {
         _allItems.insert(0, dragged);
       }
@@ -748,6 +824,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
           timestamp: DateTime.now().toUtc(),
         ),
       );
+      unawaited(
+          widget.services.categorisationOutcomeTracker.corrected(dragged.id));
     }
     await _shoppingListRepository.saveAll(_allItems);
   }
@@ -817,7 +895,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// description rows, a separated destructive row) — see
   /// list_options_sheet.dart's header.
   Future<void> _openListOptions() async {
-    final int activeCount = _allItems.where((ShoppingItem i) => !i.isPurchased).length;
+    final int activeCount =
+        _allItems.where((ShoppingItem i) => !i.isPurchased).length;
     final FmListOptionRow? alexaRow = _alexaOptionRow();
     await showFmListOptionsSheet(
       context,
@@ -832,7 +911,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             Navigator.of(context)
                 .push<void>(
                   MaterialPageRoute<void>(
-                    builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
+                    builder: (_) => CategoryManagementPage(
+                        services: widget.services, list: widget.list),
                   ),
                 )
                 // The pushed page may have reordered (or renamed/added/
@@ -860,7 +940,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
               return;
             }
             Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
+              MaterialPageRoute<void>(
+                  builder: (_) => SettingsPage(services: widget.services)),
             );
           },
         ),
@@ -899,7 +980,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             // different (and, pre-fix, differently-toned) color from the
             // bottom bar the user is otherwise happy with (found
             // 2026-09-17 design QA).
-            backgroundColor: context.fmColors.surfaceContainerLowest.withValues(alpha: 0.95),
+            backgroundColor:
+                context.fmColors.surfaceContainerLowest.withValues(alpha: 0.95),
             // STITCH-HANDOVER.md §2.1 / nav-model decision (2026-09-15): this
             // page is now tab-0 content inside `RootShellPage`'s
             // `IndexedStack` rather than a pushed route — the "My Lists"
@@ -910,16 +992,19 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             actions: <Widget>[
               if (_alexaStatus?.isStale ?? false)
                 IconButton(
-                  icon: Icon(Icons.sync_problem, color: context.fmColors.textSecondary, size: 20),
+                  icon: Icon(Icons.sync_problem,
+                      color: context.fmColors.textSecondary, size: 20),
                   tooltip: "Couldn't refresh Alexa status — tap to retry",
-                  onPressed: () => widget.services.alexaConnectionService.refresh(),
+                  onPressed: () =>
+                      widget.services.alexaConnectionService.refresh(),
                 ),
               // FR-008: only once the list actually has someone besides its
               // owner on it — any member (not just the owner) can view who else
               // is on the list.
               if ((_memberCount ?? 0) > 1)
                 IconButton(
-                  icon: Icon(Icons.people, color: context.fmColors.textSecondary, size: 20),
+                  icon: Icon(Icons.people,
+                      color: context.fmColors.textSecondary, size: 20),
                   tooltip: 'Shared with',
                   onPressed: () => unawaited(_openCollaborators()),
                 ),
@@ -931,40 +1016,55 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
               ),
             ],
           ),
-          body: SafeArea(
-            child: Stack(
-              children: <Widget>[
-                Column(
-                  children: <Widget>[
-                    _progressBar(context),
-                    if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
-                    Expanded(child: _body()),
-                  ],
-                ),
-                // STITCH-HANDOVER.md §2.5: a floating dock hovering above
-                // the page's own bottom edge, not a bar in the Column's own
-                // flow — see `FmAddItemBar`'s header. The undo/AI toast
-                // used to sit in the Column above, in the exact same
-                // bottom-of-screen region this Positioned dock occupies —
-                // since a Stack paints later children on top, the dock
-                // rendered OVER the toast, hiding its "UNDO" button behind
-                // an unresponsive add-item bar (found 2026-09-18). Both now
-                // share this one Positioned group, toast stacked directly
-                // above the dock in a plain Column, so there's no overlap
-                // regardless of either one's exact height.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+          // Tap-outside-to-dismiss (spec 018): nothing in this page previously moved focus
+          // away from the add-item name field on an outside tap — Flutter doesn't do that
+          // automatically, a `TextField` only loses focus when something explicitly calls
+          // `unfocus()`. Without this, `add_abandoned` (below, via `FmAddItemBar.onAbandon`)
+          // could never fire from an ordinary "typed something, tapped away" gesture — found
+          // on a real device 2026-09-22, where tapping elsewhere left the cursor still in the
+          // field even after the software keyboard was manually collapsed. `HitTestBehavior
+          // .opaque` + `onTap` is the standard Flutter pattern: an inner widget (the add bar's
+          // own `TextField`) still wins the gesture arena for taps that land on it, so tapping
+          // into the field to type is unaffected — only a tap that lands on the empty list
+          // area reaches this and unfocuses.
+          body: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => FocusScope.of(context).unfocus(),
+            child: SafeArea(
+              child: Stack(
+                children: <Widget>[
+                  Column(
                     children: <Widget>[
-                      _toastOrUndoBar(context),
-                      _addItemBar(),
+                      _progressBar(context),
+                      if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
+                      Expanded(child: _body()),
                     ],
                   ),
-                ),
-              ],
+                  // STITCH-HANDOVER.md §2.5: a floating dock hovering above
+                  // the page's own bottom edge, not a bar in the Column's own
+                  // flow — see `FmAddItemBar`'s header. The undo/AI toast
+                  // used to sit in the Column above, in the exact same
+                  // bottom-of-screen region this Positioned dock occupies —
+                  // since a Stack paints later children on top, the dock
+                  // rendered OVER the toast, hiding its "UNDO" button behind
+                  // an unresponsive add-item bar (found 2026-09-18). Both now
+                  // share this one Positioned group, toast stacked directly
+                  // above the dock in a plain Column, so there's no overlap
+                  // regardless of either one's exact height.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        _toastOrUndoBar(context),
+                        _addItemBar(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -991,7 +1091,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         Container(
           width: 32,
           height: 32,
-          decoration: BoxDecoration(color: context.fmColors.green, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(
+              color: context.fmColors.green,
+              borderRadius: BorderRadius.circular(8)),
           child: Icon(Icons.eco, size: 18, color: context.fmColors.checkGlyph),
         ),
         const SizedBox(width: 10),
@@ -1013,7 +1115,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                 'My Lists',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.fmColors.onSurface),
+                style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: context.fmColors.onSurface),
               ),
             ],
           ),
@@ -1059,20 +1164,23 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       counts: _activeCountsByCategory(),
       totalCount: _allItems.where((ShoppingItem i) => !i.isPurchased).length,
       selected: _categoryFilter,
-      onSelect: (CategoryFilter filter) => setState(() => _categoryFilter = filter),
+      onSelect: (CategoryFilter filter) =>
+          setState(() => _categoryFilter = filter),
     );
   }
 
   Widget _body() {
     return ValueListenableBuilder<ListItemSize>(
       valueListenable: widget.services.settingsService.itemSizeNotifier,
-      builder: (BuildContext context, ListItemSize itemSize, _) => _bodyForSize(context, itemSize),
+      builder: (BuildContext context, ListItemSize itemSize, _) =>
+          _bodyForSize(context, itemSize),
     );
   }
 
   Widget _bodyForSize(BuildContext context, ListItemSize itemSize) {
     if (_isLoading) {
-      return Center(child: CircularProgressIndicator(color: context.fmColors.green));
+      return Center(
+          child: CircularProgressIndicator(color: context.fmColors.green));
     }
 
     if (_isListEmpty) {
@@ -1087,16 +1195,21 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       // no-op, it only plays on first mount).
       final bool reduceMotion = MediaQuery.of(context).disableAnimations;
       return TweenAnimationBuilder<double>(
-        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 400),
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 400),
         curve: Curves.easeOut,
         tween: Tween<double>(begin: reduceMotion ? 1 : 0, end: 1),
         builder: (BuildContext context, double t, Widget? child) => Opacity(
           opacity: t,
-          child: Transform.translate(offset: Offset(0, (1 - t) * 12), child: child),
+          child: Transform.translate(
+              offset: Offset(0, (1 - t) * 12), child: child),
         ),
         // Staples go through the same path as typing into the add bar, so
         // categorisation, duplicate handling and the toast all behave alike.
-        child: FmShoppingEmptyState(onAddStaple: (String name) => unawaited(_commitAddItem(name, 1))),
+        child: FmShoppingEmptyState(
+          onAddStaple: (String name) => unawaited(
+              _commitAddItem(name, 1, submitMethod: SubmitMethod.button)),
+        ),
       );
     }
 
@@ -1113,7 +1226,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       // `_handleReorder`/`_applyReorder` are byte-for-byte unchanged from
       // before this migration (spec 010 contract C-1/D5) — the engine emits
       // (oldIndex, newIndex) in the exact convention these already expect.
-      onReorder: (int oldIndex, int newIndex) => _handleReorder(rows, oldIndex, newIndex),
+      onReorder: (int oldIndex, int newIndex) =>
+          _handleReorder(rows, oldIndex, newIndex),
       itemBuilder: (BuildContext context, int index, FmRowDrag drag) =>
           _buildRowWidget(context, rows[index], drag, density),
     );
@@ -1121,7 +1235,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   List<_Row> _buildRows() {
     final List<_Row> rows = <_Row>[];
-    for (final MapEntry<Category, List<ShoppingItem>> group in _groupedItems()) {
+    for (final MapEntry<Category, List<ShoppingItem>> group
+        in _groupedItems()) {
       rows.add(_HeaderRow(group.key, count: group.value.length));
       for (final ShoppingItem item in group.value) {
         rows.add(_ItemRow(item));
@@ -1143,7 +1258,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     return rows;
   }
 
-  Widget _buildRowWidget(BuildContext context, _Row row, FmRowDrag drag, FmDensity density) {
+  Widget _buildRowWidget(
+      BuildContext context, _Row row, FmRowDrag drag, FmDensity density) {
     if (row is _HeaderRow) {
       // Non-draggable but very much in-flow: without `FmRowDisplacement`
       // here, this header stayed frozen at its original screen position
@@ -1190,18 +1306,22 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         drag: drag,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: context.fmColors.borderSubtle, width: 1)),
+            border: Border(
+                bottom:
+                    BorderSide(color: context.fmColors.borderSubtle, width: 1)),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: Text('All checked items are auto deleted',
-                style: TextStyle(fontSize: 12, color: context.fmColors.textFaint)),
+                style:
+                    TextStyle(fontSize: 12, color: context.fmColors.textFaint)),
           ),
         ),
       );
     }
     if (row is _CheckedItemRow) {
-      return _checkedItemRow(context, row.item, density, key: ValueKey<String>('checked-item-${row.item.id}'));
+      return _checkedItemRow(context, row.item, density,
+          key: ValueKey<String>('checked-item-${row.item.id}'));
     }
     if (row is _EmptyNoticeRow) {
       return FmRowDisplacement(
@@ -1210,7 +1330,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
           child: Center(
-            child: Text("Everything's grabbed.", style: TextStyle(fontSize: 14, color: context.fmColors.textMuted)),
+            child: Text("Everything's grabbed.",
+                style:
+                    TextStyle(fontSize: 14, color: context.fmColors.textMuted)),
           ),
         ),
       );
@@ -1287,11 +1409,15 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   // as an unlabeled stray digit next to the item name (found 2026-09-17
   // design QA).
   String? _qtyLabel(ShoppingItem item) {
-    final String? quantity = item.quantity == null ? null : '${item.quantity!.toInt()}';
+    final String? quantity =
+        item.quantity == null ? null : '${item.quantity!.toInt()}';
     if (quantity == null && item.unit == null) {
       return null;
     }
-    return <String>[if (quantity != null) 'Qty $quantity', if (item.unit != null) item.unit!].join(' ');
+    return <String>[
+      if (quantity != null) 'Qty $quantity',
+      if (item.unit != null) item.unit!
+    ].join(' ');
   }
 
   // STITCH-HANDOVER.md "Shopping List - Swipe to Delete & Undo Toast": the
@@ -1332,7 +1458,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
     ];
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(FmRadius.card)),
+      decoration: BoxDecoration(
+          color: color, borderRadius: BorderRadius.circular(FmRadius.card)),
       alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
@@ -1344,11 +1471,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
 
   Widget _checkedSectionHeader(BuildContext context) {
     return GestureDetector(
-      onTap: () => setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
+      onTap: () =>
+          setState(() => _checkedSectionExpanded = !_checkedSectionExpanded),
       child: Container(
         decoration: BoxDecoration(
           color: context.fmColors.canvas,
-          border: Border(bottom: BorderSide(color: context.fmColors.borderSubtle, width: 1)),
+          border: Border(
+              bottom:
+                  BorderSide(color: context.fmColors.borderSubtle, width: 1)),
         ),
         padding: const EdgeInsets.all(16),
         child: Center(
@@ -1357,10 +1487,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             children: <Widget>[
               Text(
                 '($_checkedCount) ${_checkedSectionExpanded ? 'Hide' : 'Show'} checked items',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: context.fmColors.textSecondary),
+                style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: context.fmColors.textSecondary),
               ),
               const SizedBox(width: 6),
-              Text(_checkedSectionExpanded ? '˄' : '˅', style: TextStyle(color: context.fmColors.textSecondary)),
+              Text(_checkedSectionExpanded ? '˄' : '˅',
+                  style: TextStyle(color: context.fmColors.textSecondary)),
             ],
           ),
         ),
@@ -1373,7 +1507,9 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// is retired in favor of the shared component) — `checked: true` hides
   /// the grip and disables dragging regardless of `trailing`/`drag`, so
   /// this row simply passes `FmRowDrag.disabled` and `trailing: none`.
-  Widget _checkedItemRow(BuildContext context, ShoppingItem item, FmDensity density, {required Key key}) {
+  Widget _checkedItemRow(
+      BuildContext context, ShoppingItem item, FmDensity density,
+      {required Key key}) {
     return Dismissible(
       key: key,
       direction: DismissDirection.endToStart,
@@ -1436,34 +1572,44 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
             borderRadius: BorderRadius.circular(FmRadius.card),
             border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
             boxShadow: const <BoxShadow>[
-              BoxShadow(color: Color(0x47000000), blurRadius: 30, offset: Offset(0, 8)),
+              BoxShadow(
+                  color: Color(0x47000000),
+                  blurRadius: 30,
+                  offset: Offset(0, 8)),
             ],
           ),
           child: Stack(
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: Row(
                   children: <Widget>[
                     Container(
                       width: 28,
                       height: 28,
                       decoration: BoxDecoration(
-                        color: context.fmColors.errorContainer.withValues(alpha: 0.2),
+                        color: context.fmColors.errorContainer
+                            .withValues(alpha: 0.2),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.delete, size: 17, color: errorGlyph),
+                      child:
+                          const Icon(Icons.delete, size: 17, color: errorGlyph),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: RichText(
                         overflow: TextOverflow.ellipsis,
                         text: TextSpan(
-                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500),
                           children: <InlineSpan>[
                             TextSpan(
                               text: '"${_pendingUndoItem!.name}"',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
                             ),
                             const TextSpan(text: ' removed'),
                           ],
@@ -1476,8 +1622,11 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                       label: 'Undo delete',
                       excludeSemantics: true,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(color: undoBg, borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                            color: undoBg,
+                            borderRadius: BorderRadius.circular(8)),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
@@ -1485,7 +1634,10 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                             const SizedBox(width: 4),
                             Text(
                               'UNDO',
-                              style: TextStyle(color: undoText, fontWeight: FontWeight.w600, fontSize: 12),
+                              style: TextStyle(
+                                  color: undoText,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12),
                             ),
                           ],
                         ),
@@ -1509,7 +1661,8 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
                           return Align(
                             alignment: Alignment.centerLeft,
                             child: FractionallySizedBox(
-                              widthFactor: (1 - _undoCountdownController.value).clamp(0, 1),
+                              widthFactor: (1 - _undoCountdownController.value)
+                                  .clamp(0, 1),
                               child: Container(color: fillColor),
                             ),
                           );
@@ -1528,19 +1681,21 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
       return Container(
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        decoration:
-            BoxDecoration(color: context.fmColors.surfaceCard, border: Border.all(color: context.fmColors.border)),
+        decoration: BoxDecoration(
+            color: context.fmColors.surfaceCard,
+            border: Border.all(color: context.fmColors.border)),
         child: Row(
           children: <Widget>[
             Text('✦', style: TextStyle(color: context.fmColors.green)),
             const SizedBox(width: 10),
-            Expanded(child: Text(_toastMessage!, style: TextStyle(color: context.fmColors.textPrimary))),
+            Expanded(
+                child: Text(_toastMessage!,
+                    style: TextStyle(color: context.fmColors.textPrimary))),
             Text(
               'AI',
-              style: TextStyle(
-                  fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-                  fontWeight: FontWeight.bold,
-                  color: context.fmColors.green),
+              style: TextStyle(fontFeatures: const <FontFeature>[
+                FontFeature.tabularFigures()
+              ], fontWeight: FontWeight.bold, color: context.fmColors.green),
             ),
           ],
         ),
@@ -1557,7 +1712,14 @@ class _ShoppingListPageState extends State<ShoppingListPage> with SingleTickerPr
   /// is needed here for keyboard anchoring (FR-011).
   Widget _addItemBar() {
     return FmAddItemBar(
-      onSubmit: (String name, int quantity) => unawaited(_commitAddItem(name, quantity)),
+      onSubmit: (String name, int quantity, {required bool viaKeyboard}) =>
+          unawaited(_commitAddItem(
+        name,
+        quantity,
+        submitMethod: viaKeyboard ? SubmitMethod.keyboard : SubmitMethod.button,
+      )),
+      onAbandon: () =>
+          unawaited(widget.services.analyticsService.addAbandoned()),
     );
   }
 }
