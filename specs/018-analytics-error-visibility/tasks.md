@@ -258,6 +258,14 @@ GA4-DebugView/emulator walkthrough not run this session — see T030.
   All temporary changes (the `Console.WriteLine` diagnostics, the cleartext manifest
   override) were reverted before commit — `git status` confirmed a clean tree — and the
   phone was rebuilt pointed back at the real dev API afterward.
+- [x] T032 **Dev AWS rollout verified, 2026-09-24 (maintainer-run).** `terraform apply` on
+  dev: 1 add / 4 change / 0 destroy; table `ddb-foodmgr-errors-dev-euw1` ACTIVE, TTL enabled
+  on `ExpiresAtEpoch`. Branch deployed with `deploy-aws.yml` (`env=dev`, run 36055021607,
+  smoke green); API Lambda has `Storage__DynamoDbErrorsTableName`. Two identical
+  `POST /events` against the dev API → 2 `ErrorEvent` rows + 1 `ErrorSignature`
+  (`OccurrenceCount: 2`), only type/message/appVersion/platform/normalised frames stored.
+  **Still open:** prod rollout (after merge — see RELEASE-CHECKLIST.md §2) and the Alexa
+  Lambda's own direct write, not exercised on dev.
 - [x] T031 `RELEASE-CHECKLIST.md` §2's 018-minimal entry updated to reflect what's now
   actually built vs. what's still open (prod Terraform rollout + T030's manual
   verification).

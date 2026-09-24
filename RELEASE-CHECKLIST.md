@@ -44,6 +44,7 @@ _Consolidated 2026-09-20 from CLAUDE.md (Definition of done),
   and reconfirmed on-device; see `tasks.md` T030 for the full account. **Not yet done**: PR
   review/merge, and everything below (the real AWS prod/dev rollout — still blocked, this session
   cannot run Terraform). Prod rollout order once merged:
+  - [x] **Dev rollout done and verified against real AWS, 2026-09-24** (maintainer-run): `terraform apply` on dev (1 add / 4 change / 0 destroy — `ddb-foodmgr-errors-dev-euw1`, TTL `ExpiresAtEpoch` enabled, IAM + Lambda env vars), branch deployed via `deploy-aws.yml` (`env=dev`, run 36055021607, smoke green), then two identical `POST /events` produced 2 `ErrorEvent` rows + 1 `ErrorSignature` with `OccurrenceCount: 2`, no user content. Alexa Lambda's own direct write not yet exercised on dev.
   - [ ] PR reviewed and merged (branch already exists, tests green)
   - [ ] Prod Terraform: `terraform init -reconfigure "-backend-config=backend-prod.hcl"`, import the 3 prod log groups (`terraform import "-var-file=prod.tfvars" aws_cloudwatch_log_group.<api|alexa|smoke> /aws/lambda/lambda-foodmgr-<api|alexa|smoke>-prod-euw1`), plan (review: no destroys; expect **additions** for `aws_dynamodb_table.errors` + its IAM statement changes, no DynamoDB-core/Lambda-code/alias changes), apply the saved plan
   - [ ] Prod SNS alert subscription confirmed (dev's was not confirmed until the Terraform apply recreated it) and all `cw-alarm-foodmgr-*-prod` alarms read OK
