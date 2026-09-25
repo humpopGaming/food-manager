@@ -69,9 +69,11 @@ dialog says so.
 
 **Acceptance**
 1. Server `DELETE /users/me` accepts a bearer app session token or `googleIdToken` (same auth
-   precedence as the other `/users/me` endpoints), returns 204, is idempotent (a second call
-   returns 401, which the client treats as "already deleted"), and afterwards the account,
-   its tokens and Alexa link no longer exist in either storage backend.
+   precedence as the other `/users/me` endpoints), returns 204, and afterwards the account,
+   its tokens and Alexa link no longer exist in either storage backend. A retry after a lost
+   response still succeeds: the stale bearer 401s, the client's existing fallback retries with
+   the Google ID token, which re-resolves (and deletes) the account. A 401 with a bad credential
+   is a plain failure — the user is not told the account was deleted.
 2. Order on the server: Alexa tokens → google membership → user account → session tokens
    (session tokens last, so a mid-way failure can be retried with the same credential).
 3. Offline / timeout / 5xx at any step: nothing is half-signed-out locally. The user sees

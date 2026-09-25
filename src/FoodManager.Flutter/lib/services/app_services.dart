@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
+import 'account_deletion_service.dart';
 import 'alexa_connection_service.dart';
 import 'analytics_service.dart';
 import 'api_config.dart';
@@ -137,6 +138,27 @@ class AppServices {
           connectivityService: this.connectivityService,
           onError: errorReportingService.report,
         );
+    accountDeletionService = AccountDeletionService(
+      deviceId: () async => (await householdRepository.read()).deviceId,
+      sharedLists: () async =>
+          (await listRepository.getAllOrdered()).where((ShoppingList l) => l.householdId != null).toList(),
+      deleteHousehold: householdRepository.deleteHousehold,
+      leaveHousehold: this.membershipService.leave,
+      detachList: (String listId) async {
+        final String? householdId = (await listRepository.getById(listId)).householdId;
+        if (householdId != null) await householdSyncService.discardPendingFor(householdId);
+        await listRepository.setHouseholdId(listId, null, null);
+      },
+      idToken: this.googleSignInService.idToken,
+      deleteAccount: householdRepository.deleteAccount,
+      signOutLocally: () async {
+        await this.googleSignInService.signOut();
+        // markSignedOut (not refresh): refresh() would hit /users/me with no token and 401.
+        this.alexaConnectionService.markSignedOut();
+      },
+      isOffline: () => this.connectivityService.isOffline.value,
+      onError: errorReportingService.report,
+    );
   }
 
   final ListRepository listRepository;
@@ -157,6 +179,7 @@ class AppServices {
   late final ConnectivityService connectivityService;
   late final InviteService inviteService;
   late final MembershipService membershipService;
+  late final AccountDeletionService accountDeletionService;
   late final ShoppingHubClient shoppingHubClient;
   late final HouseholdSyncService householdSyncService;
 

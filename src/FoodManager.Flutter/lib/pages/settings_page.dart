@@ -10,10 +10,12 @@ import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
+import '../services/feedback_service.dart';
 import '../services/household_repository.dart';
 import '../services/invite_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
+import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
 
@@ -25,9 +27,12 @@ import 'alexa_troubleshooting_page.dart';
 /// deliberately-honest deviations from Stitch's fictional content changed —
 /// see the per-section doc comments below for what and why.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({required this.services, super.key});
+  const SettingsPage({required this.services, this.feedbackService, super.key});
 
   final AppServices services;
+
+  /// Test seam for "Send feedback"; defaults to the real mail-app launcher.
+  final FeedbackService? feedbackService;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -39,7 +44,6 @@ class _SettingsPageState extends State<SettingsPage> {
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
   ListItemSize _listItemSize = ListItemSize.medium;
   GoogleAccount? _googleAccount;
-  bool _analyticsEnabled = true;
   bool _alexaBusy = false;
 
   final TextEditingController _joinCodeCtrl = TextEditingController();
@@ -73,7 +77,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final PackageInfo info = await PackageInfo.fromPlatform();
     final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
     final ListItemSize itemSize = await widget.services.settingsService.getListItemSize();
-    final bool analyticsEnabled = await widget.services.settingsService.getAnalyticsEnabled();
     if (!mounted) {
       return;
     }
@@ -82,7 +85,6 @@ class _SettingsPageState extends State<SettingsPage> {
       _buildNumber = info.buildNumber;
       _autoDeleteMinutes = autoDelete;
       _listItemSize = itemSize;
-      _analyticsEnabled = analyticsEnabled;
       _googleAccount = widget.services.googleSignInService.currentAccount;
     });
     await widget.services.alexaConnectionService.refresh();
@@ -250,24 +252,27 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  Future<void> _setAnalyticsEnabled(bool value) async {
-    // Matches the platform's own switch-tap feedback convention
-    // (MOTION-HAPTICS-SOUND-AUDIT.md §8).
-    HapticFeedback.selectionClick();
-    setState(() => _analyticsEnabled = value);
-    try {
-      await widget.services.analyticsService.setEnabled(value);
-    } catch (e) {
-      // setCollectionEnabled throws when Firebase is inert (no google-services.json). Don't leave
-      // the toggle showing a state that didn't take (Workstream D).
-      debugPrint('[Settings/Privacy] $e');
-      if (mounted) {
-        setState(() => _analyticsEnabled = !value);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Couldn't change the analytics setting. Try again.")),
-        );
-      }
+  late final FeedbackService _feedback = widget.feedbackService ?? FeedbackService();
+
+  Future<void> _sendFeedback() async {
+    final bool opened = await _feedback.send();
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No email app found. You can write to ${FeedbackService.recipient}')),
+      );
     }
+  }
+
+  Future<void> _openAbout() async {
+    final Object? result = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
+        builder: (_) => AboutPage(services: widget.services, version: _version, buildNumber: _buildNumber),
+      ),
+    );
+    if (result != true || !mounted) return;
+    // The account was deleted from the About page: refresh the signed-out state shown here.
+    setState(() => _googleAccount = widget.services.googleSignInService.currentAccount);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your account has been deleted.')));
   }
 
   /// `showDialog` inserts into the root `Navigator`'s overlay, OUTSIDE this page's own local
@@ -374,6 +379,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: <Widget>[
+                        _feedbackCard(colors),
+                        const SizedBox(height: 14),
                         _appearanceCard(colors),
                         const SizedBox(height: 14),
                         _accountCard(colors),
@@ -383,8 +390,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         _alexaCard(colors),
                         const SizedBox(height: 14),
                         _behaviorCard(colors),
-                        const SizedBox(height: 14),
-                        _privacyCard(colors),
                         const SizedBox(height: 14),
                         _aboutCard(colors),
                       ],
@@ -1046,73 +1051,75 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
-  Widget _privacyCard(FmColorScheme colors) {
-    return _card(colors, children: <Widget>[
-      _cardHeader(colors, icon: Icons.shield, title: 'Data & Privacy', subtitle: 'Your pantry choices stay private'),
-      const SizedBox(height: 4),
-      Material(
-        type: MaterialType.transparency,
-        child: SwitchListTile(
-          value: _analyticsEnabled,
-          onChanged: _setAnalyticsEnabled,
-          activeThumbColor: colors.primary,
-          contentPadding: EdgeInsets.zero,
-          title: Text('Share anonymous usage data', style: TextStyle(fontSize: 15, color: colors.onSurface)),
-          subtitle: Text(
-            'Helps us improve grocery categorization and smart suggestions. It never includes '
-            'your lists, items, email or name.',
-            style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
-          ),
+  /// "Send feedback" (spec 020, US1) — first thing on the page. Opens the mail app; see
+  /// [FeedbackService] for what the message carries (version/device only, never user content).
+  Widget _feedbackCard(FmColorScheme colors) {
+    return InkWell(
+      key: const Key('settings-send-feedback'),
+      onTap: _sendFeedback,
+      borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+      child: _card(colors, children: <Widget>[
+        Row(
+          children: <Widget>[
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: colors.tertiaryFixed, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.mail_outline, size: 20, color: colors.onTertiaryFixed),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Send feedback',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  Text('Tell us what is working and what is not',
+                      style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: colors.outline),
+          ],
         ),
-      ),
-    ]);
+      ]),
+    );
   }
 
-  /// App Info & Legal (§18.6). Stitch's "Latest" pill claims an update-freshness check this app
-  /// doesn't perform — dropped rather than faked (same honesty rule as §6's collaborator pills).
-  /// "Open Source Licenses" is wired to Flutter's real built-in `showLicensePage` (auto-populated
-  /// from `pubspec.yaml`'s dependencies — a genuine, zero-content-risk addition). Stitch's "Terms
-  /// of Service"/"Privacy Policy" rows are NOT included: no such document or URL exists anywhere
-  /// in this repo to link to, and a row that does nothing when tapped would be a broken feature,
-  /// not a restyle — flagged back to the user rather than fabricated or silently dropped.
+  /// The bottom "Food Manager" card (spec 020, US2): shows the name and version and is the only way
+  /// to reach the About page — privacy policy, analytics toggle, open-source licences and account
+  /// deletion are deliberately not shown on this page.
   Widget _aboutCard(FmColorScheme colors) {
-    return _card(colors, children: <Widget>[
-      Row(
-        children: <Widget>[
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
-            child: Icon(Icons.eco, size: 22, color: colors.onPrimaryFixed),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Food Manager',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-                Text('Version $_version (Build $_buildNumber)', style: TextStyle(fontSize: 13, color: colors.outline)),
-              ],
+    return InkWell(
+      key: const Key('settings-about-card'),
+      onTap: _openAbout,
+      borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+      child: _card(colors, children: <Widget>[
+        Row(
+          children: <Widget>[
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.eco, size: 22, color: colors.onPrimaryFixed),
             ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 4),
-      InkWell(
-        onTap: () => showLicensePage(context: context, applicationName: 'Food Manager', applicationVersion: _version),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Text('Open Source Licenses', style: TextStyle(fontSize: 15, color: colors.onSurface)),
-              Icon(Icons.chevron_right, size: 18, color: colors.outline),
-            ],
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Food Manager',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  Text('Version $_version (Build $_buildNumber)', style: TextStyle(fontSize: 13, color: colors.outline)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: colors.outline),
+          ],
         ),
-      ),
-    ]);
+      ]),
+    );
   }
 }

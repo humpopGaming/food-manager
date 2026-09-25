@@ -114,6 +114,8 @@ void main() {
   testWidgets('not connected shows "Connect to Alexa" and a "Sign in with Google" account row', (tester) async {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
     await tester.pumpAndSettle();
+    // "Send feedback" now sits above the other cards, pushing later ones below the fold.
+    await tester.scrollUntilVisible(find.text('Connect to Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
 
     expect(find.text('Connect to Alexa'), findsOneWidget);
     expect(find.text('Sign in with Google'), findsOneWidget);
@@ -385,58 +387,5 @@ void main() {
 
     expect(household.signOutCalled, isTrue);
     expect(household.signOutWithDisconnect, isTrue);
-  });
-
-  testWidgets('Privacy section: "Share anonymous usage data" toggle defaults on; turning it off persists', (tester) async {
-    final sink = _RecordingSink();
-    final settings = SettingsService();
-    final services = AppServices(
-      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
-      analyticsService: AnalyticsService(settingsService: settings, sink: sink, enabled: true),
-    );
-    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
-    await tester.pumpAndSettle();
-
-    // The Privacy card sits below the fold on the default test viewport — scroll it into view
-    // (this sliver-backed ListView only builds children that intersect the viewport).
-    await tester.scrollUntilVisible(find.text('Share anonymous usage data'), 300.0,
-        scrollable: find.byType(Scrollable).first);
-    await tester.pumpAndSettle();
-    expect(find.text('Share anonymous usage data'), findsOneWidget);
-    await tester.ensureVisible(find.byType(Switch));
-    await tester.pumpAndSettle();
-    final Switch toggle = tester.widget(find.byType(Switch));
-    expect(toggle.value, isTrue);
-
-    await tester.tap(find.byType(Switch));
-    await tester.pumpAndSettle();
-
-    expect(sink.collectionEnabled, isFalse);
-    expect(services.analyticsService.enabled, isFalse);
-    expect(await settings.getAnalyticsEnabled(), isFalse);
-  });
-
-  testWidgets('A3: tapping the privacy label (not just the switch) toggles it', (tester) async {
-    final sink = _RecordingSink();
-    final settings = SettingsService();
-    final services = AppServices(
-      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
-      analyticsService: AnalyticsService(settingsService: settings, sink: sink, enabled: true),
-    );
-    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
-    await tester.pumpAndSettle();
-
-    await tester.scrollUntilVisible(find.text('Share anonymous usage data'), 300.0,
-        scrollable: find.byType(Scrollable).first);
-    await tester.pumpAndSettle();
-    expect(find.byType(SwitchListTile), findsOneWidget);
-    await tester.ensureVisible(find.byType(SwitchListTile));
-    await tester.pumpAndSettle();
-    // Tap the row on the label, well away from the trailing Switch — the label must be part of
-    // the target (A3).
-    await tester.tapAt(tester.getCenter(find.text('Share anonymous usage data')));
-    await tester.pumpAndSettle();
-
-    expect(await settings.getAnalyticsEnabled(), isFalse);
   });
 }
