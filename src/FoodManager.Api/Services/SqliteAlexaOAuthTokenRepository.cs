@@ -78,6 +78,12 @@ public class SqliteAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
             DateTimeOffset.UtcNow, userAccountId);
     }
 
+    public async Task DeleteAllForAccountAsync(Guid userAccountId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("DELETE FROM AlexaOAuthToken WHERE UserAccountId = ?", userAccountId);
+    }
+
     public async Task<bool> HasActiveTokenAsync(Guid userAccountId)
     {
         await EnsureInitialisedAsync();

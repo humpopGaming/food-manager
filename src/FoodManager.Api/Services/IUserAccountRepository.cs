@@ -18,4 +18,11 @@ public interface IUserAccountRepository
     /// <summary>Clears the designated household (unlinking a list as the Alexa voice list without
     /// disconnecting the Alexa OAuth link itself — that's <c>DELETE /users/me/alexa-link</c>).</summary>
     Task ClearDesignatedHouseholdAsync(Guid userAccountId);
+
+    /// <summary>Permanently deletes the account record (spec 020, in-app account deletion) so its
+    /// Google identity no longer resolves to it — the next sign-in starts a fresh account. Idempotent:
+    /// no error if the account is already gone. Callers delete the account's tokens separately
+    /// (<see cref="IAlexaOAuthTokenRepository.DeleteAllForAccountAsync"/>,
+    /// <see cref="IAppSessionTokenRepository.DeleteAllForAccountAsync"/>).</summary>
+    Task DeleteAsync(Guid userAccountId);
 }

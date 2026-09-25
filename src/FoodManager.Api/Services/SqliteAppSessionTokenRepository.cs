@@ -66,6 +66,12 @@ public class SqliteAppSessionTokenRepository : IAppSessionTokenRepository
             DateTimeOffset.UtcNow, hash);
     }
 
+    public async Task DeleteAllForAccountAsync(Guid userAccountId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("DELETE FROM AppSessionToken WHERE UserAccountId = ?", userAccountId);
+    }
+
     private async Task EnsureInitialisedAsync()
     {
         if (_initialised) return;

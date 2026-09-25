@@ -64,6 +64,31 @@ public abstract class AppSessionTokenRepositoryContractTests
 
         Assert.Equal(userAccountId, await repo.ResolveAccountAsync(firstToken));
     }
+
+    [Fact]
+    public async Task DeleteAllForAccountAsync_RemovesEveryTokenForThatAccountOnly()
+    {
+        var repo = CreateRepository();
+        var accountId = Guid.NewGuid();
+        var otherAccountId = Guid.NewGuid();
+        var tokenA = await repo.IssueAsync(accountId, "device-a");
+        var tokenB = await repo.IssueAsync(accountId, "device-b");
+        var otherToken = await repo.IssueAsync(otherAccountId, "device-a");
+
+        await repo.DeleteAllForAccountAsync(accountId);
+
+        Assert.Null(await repo.ResolveAccountAsync(tokenA));
+        Assert.Null(await repo.ResolveAccountAsync(tokenB));
+        Assert.Equal(otherAccountId, await repo.ResolveAccountAsync(otherToken));
+    }
+
+    [Fact]
+    public async Task DeleteAllForAccountAsync_NoTokens_IsANoOp()
+    {
+        var repo = CreateRepository();
+
+        await repo.DeleteAllForAccountAsync(Guid.NewGuid()); // must not throw
+    }
 }
 
 public sealed class SqliteAppSessionTokenRepositoryContractTests : AppSessionTokenRepositoryContractTests, IDisposable

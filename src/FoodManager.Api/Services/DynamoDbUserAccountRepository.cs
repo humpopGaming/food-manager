@@ -116,6 +116,20 @@ public class DynamoDbUserAccountRepository : IUserAccountRepository
         });
     }
 
+    public async Task DeleteAsync(Guid userAccountId)
+    {
+        // The META item carries the GSI3 (Google identity) key, so deleting it also removes the lookup.
+        await _db.DeleteItemAsync(new DeleteItemRequest
+        {
+            TableName = _table,
+            Key = new Dictionary<string, AttributeValue>
+            {
+                ["PK"] = new AttributeValue(Pk(userAccountId)),
+                ["SK"] = new AttributeValue(Sk),
+            },
+        });
+    }
+
     private async Task<UserAccount?> FindByGoogleSubjectAsync(string googleSubject)
     {
         var response = await _db.QueryAsync(new QueryRequest
