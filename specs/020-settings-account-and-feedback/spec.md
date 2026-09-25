@@ -90,7 +90,7 @@ dialog says so.
   orphaned households from uninstalled devices (there is no index from account → households
   beyond the designated one). The e-mail path covers these.
 - Deleting local device data (the user keeps their lists).
-- Changing what the privacy policy says (checked in the checklist §3 follow-up).
+- Changing what the privacy policy says beyond the new locations/self-service deletion wording (the page copy was updated; publishing it needs an API deploy).
 
 ## Constitution check
 
