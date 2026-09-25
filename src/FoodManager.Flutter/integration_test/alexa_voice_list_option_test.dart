@@ -50,6 +50,7 @@ Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pump(const Duration(milliseconds: 100));
   await tester.tap(finder);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -62,10 +63,10 @@ void main() {
   // of a Playwright end-to-end run: it drives the actual app on the actual
   // emulator `deploy/run.ps1` boots, not just Dart-side widget simulation.
   testWidgets(
-    'double-tapping an owned list shows "Set as Alexa voice list" once restoreSession() runs at startup',
+    'double-tapping an owned list shows the Alexa toggle in the edit-list sheet once restoreSession() runs at startup',
     (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
-      final Directory tempDir = await getTemporaryDirectory();
+      final Directory tempDir = await (await getTemporaryDirectory()).createTemp('fm_alexa_');
       PathProviderPlatform.instance = _RealDeviceTempDirOverride(tempDir);
 
       final _FakeGoogleAuthClient client = _FakeGoogleAuthClient()
@@ -81,7 +82,9 @@ void main() {
       await _doubleTap(tester, find.text('My List'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Set as Alexa voice list'), findsOneWidget);
+      // Post-redesign the voice-list option is the "Sync with Amazon Alexa"
+      // switch in the edit-list sheet (was a "Set as Alexa voice list" menu row).
+      expect(find.byKey(const Key('fm-edit-list-alexa-toggle')), findsOneWidget);
     },
   );
 }
@@ -96,4 +99,7 @@ class _RealDeviceTempDirOverride extends PathProviderPlatform {
 
   @override
   Future<String?> getApplicationDocumentsPath() async => _dir.path;
+
+  @override
+  Future<String?> getTemporaryPath() async => _dir.path;
 }
