@@ -796,49 +796,53 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          runSpacing: 8,
-          children: <Widget>[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Default Voice List', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-                Text('Spoken items land here', style: TextStyle(fontSize: 13, color: colors.outline)),
-              ],
-            ),
-            Row(
-              children: <Widget>[
-                if (alexa?.designatedListName != null)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 140),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration:
-                          BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(8)),
-                      child: Text(
-                        alexa!.designatedListName!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
+            children: <Widget>[
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Default Voice List', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+                  Text('Spoken items land here', style: TextStyle(fontSize: 13, color: colors.outline)),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (alexa?.designatedListName != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration:
+                            BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(8)),
+                        child: Text(
+                          alexa!.designatedListName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface),
+                        ),
                       ),
                     ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _alexaBusy ? null : _changeVoiceList,
+                    style: TextButton.styleFrom(
+                      backgroundColor: colors.secondaryContainer,
+                      foregroundColor: colors.onSecondaryContainer,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    ),
+                    child: const Text('Change'),
                   ),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: _alexaBusy ? null : _changeVoiceList,
-                  style: TextButton.styleFrom(
-                    backgroundColor: colors.secondaryContainer,
-                    foregroundColor: colors.onSecondaryContainer,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                  ),
-                  child: const Text('Change'),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
         if (alexa?.isStale ?? false) ...<Widget>[
           const SizedBox(height: 8),
@@ -850,23 +854,26 @@ class _SettingsPageState extends State<SettingsPage> {
         const SizedBox(height: 4),
         // A Wrap, not a Row: both buttons side by side overflowed by 12px on a real Pixel. On a
         // narrow screen or large text the second button now drops to its own line instead.
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            TextButton.icon(
-              onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
+                ),
+                icon: const Icon(Icons.open_in_new, size: 14),
+                label: const Text('Connecting Alexa — help'),
               ),
-              icon: const Icon(Icons.open_in_new, size: 14),
-              label: const Text('Connecting Alexa — help'),
-            ),
-            TextButton(
-              onPressed: _alexaBusy ? null : _disconnectAlexa,
-              style: TextButton.styleFrom(foregroundColor: colors.red),
-              child: const Text('Disconnect Alexa'),
-            ),
-          ],
+              TextButton(
+                onPressed: _alexaBusy ? null : _disconnectAlexa,
+                style: TextButton.styleFrom(foregroundColor: colors.red),
+                child: const Text('Disconnect Alexa'),
+              ),
+            ],
+          ),
         ),
       ],
     ]);
@@ -882,13 +889,16 @@ class _SettingsPageState extends State<SettingsPage> {
       _cardHeader(colors,
           icon: Icons.tune, title: 'Pantry & List Behavior', subtitle: 'Customize cleanup and shopping view'),
       const SizedBox(height: 16),
-      Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        children: <Widget>[
-          Text('Auto-delete checked items', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-          Text(_autoDeleteMinutes.label,
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.primary)),
-        ],
+      SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: <Widget>[
+            Text('Auto-delete checked items', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+            Text(_autoDeleteMinutes.label,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.primary)),
+          ],
+        ),
       ),
       const SizedBox(height: 8),
       Container(
@@ -909,13 +919,16 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
       const SizedBox(height: 16),
-      Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        children: <Widget>[
-          Text('Item row density', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-          Text(_listItemSize == ListItemSize.medium ? 'Comfortable (Default)' : _densityLabel(_listItemSize),
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.secondary)),
-        ],
+      SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: <Widget>[
+            Text('Item row density', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+            Text(_listItemSize == ListItemSize.medium ? 'Comfortable (Default)' : _densityLabel(_listItemSize),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.secondary)),
+          ],
+        ),
       ),
       const SizedBox(height: 8),
       Row(

@@ -420,4 +420,30 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
     });
   }
+
+  // Guards the *layout* of the rows that were turned into Wraps: on a wide screen (everything fits
+  // on one line) the trailing item must sit at the right edge, not jammed against the label. A Wrap
+  // inside a start-aligned Column shrinks to its content, so this needs an explicit full width.
+  testWidgets('label / value rows keep their value at the right edge on a wide screen', (tester) async {
+    tester.view.physicalSize = const Size(2400, 3000); // 800 x 1000 logical
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final services = makeServices(
+      status: _linked(listName: 'My List', listId: 'h1'),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Item row density'), 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+
+    const double rightHalf = 700; // card content ends ~ 800 - 16 (list) - 16 (card) = 768
+    expect(tester.getRect(find.text('10 minutes')).right, greaterThan(rightHalf), reason: 'auto-delete value');
+    expect(tester.getRect(find.text('Comfortable (Default)')).right, greaterThan(rightHalf), reason: 'density value');
+
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), -300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('Disconnect Alexa')).right, greaterThan(rightHalf), reason: 'Disconnect Alexa');
+    expect(tester.getRect(find.text('Change')).right, greaterThan(rightHalf), reason: 'voice list Change');
+  });
 }
