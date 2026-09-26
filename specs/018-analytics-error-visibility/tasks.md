@@ -264,8 +264,11 @@ GA4-DebugView/emulator walkthrough not run this session — see T030.
   smoke green); API Lambda has `Storage__DynamoDbErrorsTableName`. Two identical
   `POST /events` against the dev API → 2 `ErrorEvent` rows + 1 `ErrorSignature`
   (`OccurrenceCount: 2`), only type/message/appVersion/platform/normalised frames stored.
-  **Still open:** prod rollout (after merge — see RELEASE-CHECKLIST.md §2) and the Alexa
-  Lambda's own direct write, not exercised on dev.
+  **Prod rollout verified 2026-09-25:** one `ErrorEvent` + one `ErrorSignature`
+  (`OccurrenceCount: 1`, same hash as dev) in `ddb-foodmgr-errors-prod-euw1`, the
+  `logged-event origin=client` line in the prod API log, all prod alarms OK.
+  **Still open:** the Alexa Lambda's own direct write, not exercised on dev or prod (fires
+  only when the Alexa Lambda itself errors; covered by unit/contract tests).
 - [x] T031 `RELEASE-CHECKLIST.md` §2's 018-minimal entry updated to reflect what's now
   actually built vs. what's still open (prod Terraform rollout + T030's manual
   verification).
