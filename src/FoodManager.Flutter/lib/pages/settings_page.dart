@@ -562,7 +562,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: <Widget>[
                       Icon(Icons.link, size: 14, color: colors.outline),
                       const SizedBox(width: 4),
-                      Text('Google Account connected', style: TextStyle(fontSize: 11, color: colors.outline)),
+                      Flexible(
+                        child: Text('Google Account connected',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11, color: colors.outline)),
+                      ),
                     ],
                   ),
                 ],
@@ -706,12 +711,13 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text('Amazon Alexa',
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
                     if (connected) ...<Widget>[
-                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(999)),
@@ -790,8 +796,10 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 8,
           children: <Widget>[
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -840,8 +848,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
         const SizedBox(height: 4),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        // A Wrap, not a Row: both buttons side by side overflowed by 12px on a real Pixel. On a
+        // narrow screen or large text the second button now drops to its own line instead.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             TextButton.icon(
               onPressed: () => Navigator.of(context).push<void>(
@@ -871,8 +882,8 @@ class _SettingsPageState extends State<SettingsPage> {
       _cardHeader(colors,
           icon: Icons.tune, title: 'Pantry & List Behavior', subtitle: 'Customize cleanup and shopping view'),
       const SizedBox(height: 16),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
         children: <Widget>[
           Text('Auto-delete checked items', style: TextStyle(fontSize: 12, color: colors.onSurface)),
           Text(_autoDeleteMinutes.label,
@@ -898,8 +909,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
       const SizedBox(height: 16),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
         children: <Widget>[
           Text('Item row density', style: TextStyle(fontSize: 12, color: colors.onSurface)),
           Text(_listItemSize == ListItemSize.medium ? 'Comfortable (Default)' : _densityLabel(_listItemSize),

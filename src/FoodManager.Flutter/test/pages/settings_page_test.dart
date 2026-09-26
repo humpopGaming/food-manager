@@ -388,4 +388,36 @@ void main() {
     expect(household.signOutCalled, isTrue);
     expect(household.signOutWithDisconnect, isTrue);
   });
+
+  // The Alexa card's footer row ("Connecting Alexa — help" + "Disconnect Alexa") overflowed by 12px
+  // on a real Pixel; it must wrap instead of overflowing on narrow widths / large text.
+  for (final (String label, Size size, double textScale) in <(String, Size, double)>[
+    ('narrow phone', const Size(360, 800), 1.0),
+    ('Pixel width, large text', const Size(412, 900), 1.3),
+    ('tiny phone, larger text', const Size(320, 640), 1.15),
+  ]) {
+    testWidgets('connected Alexa card does not overflow — $label', (tester) async {
+      tester.view.physicalSize = Size(size.width * 3, size.height * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final services = makeServices(
+        status: _linked(listName: 'My List', listId: 'h1'),
+        account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
+      );
+      await tester.pumpWidget(MaterialApp(
+        builder: (BuildContext context, Widget? child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: SettingsPage(services: services),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Disconnect Alexa'), findsOneWidget);
+      expect(find.textContaining('Connecting Alexa'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
+    });
+  }
 }
