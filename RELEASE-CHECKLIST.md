@@ -84,6 +84,40 @@ _Consolidated 2026-09-20 from CLAUDE.md (Definition of done),
 - [ ] **Gap found while testing (2026-09-22): no detection when a connected user disables the skill in the Alexa app.** Deferred into `specs/018-analytics-error-visibility/spec.md`'s new "Backlog / Follow-on" section (2026-09-22) — same weight as the rest of that spec (skill manifest change, Lambda change, real-device verification), not a quick fix. See that spec for the full writeup. Note: a private/ad-blocking DNS on the phone blocks Firebase (`ERR_CONNECTION_REFUSED` to the config endpoint), so turn it off when testing
 - [ ] Verify a real device sends events to Firebase (Analytics DebugView) before relying on analytics for testers
 
+## 2b. Findings from the 2026-09-26 device QA pass
+
+Pixel 8 Pro (Android 17, 120 Hz), profile-mode build against the **dev** API, signed in, 13 cold starts, logcat + dev CloudWatch/DynamoDB read alongside. Numbers: cold start 0.8 s to first frame and ~3.0 s to content (2.6 s offline); scroll frames p99 UI ≤ 8 ms / raster ≤ 5 ms at 120 Hz; tab tap 29 ms; list card tap 353 ms; PSS 233–250 MB; idle CPU 0 %; no crashes, ANRs or Dart exceptions in the app process. **Not tested** (needs a second device, a real Alexa account, a release/Play install, or a deploy): sharing across two devices, Alexa connect/disconnect, account deletion (dev API not deployed with it yet), Google sign-in flow itself, first-run onboarding on a fresh install, slow-network throttling, low-end/16 KB-page devices, TalkBack end to end, release-signed build performance.
+
+Bugs and correctness
+- [ ] **Deleting a shared list never reaches the server.** `HouseholdSyncService.flush()` runs only when the live-sync hub connects (`app_services.dart:104`), i.e. only while a shared list is open. Deleting the only shared list from Lists Home queues a delete that is never sent, so the household and its invite stay on the server and collaborators keep seeing the list. Same for queued renames/edits. Flush on app start/foreground, on connectivity restore and after enqueue. (Reproduced on dev: household + invite still present after 2 min; removed by hand through `DELETE /households/{id}`.)
+- [ ] **`_FmReorderableRowListState` "multiple tickers" FlutterError** is real: reported from this Pixel twice on 2026-09-26 (07:16 and 07:18 UTC) and de-duplicated by the error pipeline (occurrence count 2). Two drag patterns on 2026-09-26 did not reproduce it; fix the ticker in `_startAutoScroll`.
+- [ ] Every GA4 `screen_view` is named `/` (19 of 19), so Lists, a list, Settings and About cannot be told apart. Name the routes/screens.
+- [ ] `DragDebug embed()/categorize "<item name>"` prints reach logcat in non-debug builds (item names in device logs). Guard with `kDebugMode` or remove.
+- [ ] Categorisation has no "not sure" outcome: gibberish ("xyzzy plonk", sim 0.47) is filed under Meat & Fish instead of Uncategorized. Real items were 7/7 correct.
+- [ ] Bakery uses the same cheese emoji as Dairy.
+- [ ] Custom categories: two with the same name are allowed; a new one appears below the locked Uncategorized row after reopening; Delete category has no confirmation.
+- [ ] Item names have no length limit (a 90-character name was accepted).
+- [ ] Legacy invite rows created before the TTL work have no `ExpiresAtEpoch` and never expire (dev: `INVITE#71220`). Check prod and backfill/clean.
+- [ ] Share sheet says "Syncing live" while the phone is offline.
+- [ ] `widgetbook` is a main dependency, so dev-only packages (e.g. `accessibility_tools`) appear in the licences page and dependency graph; move it out of `dependencies` if the entrypoint allows.
+- [ ] Legacy `play-services-auth` Google Sign-In warning at every start ("deprecated legacy APIs, migrate to Credential Manager").
+
+Performance and interaction
+- [ ] Opening a list takes ~350 ms to respond: the list card also handles double-tap, so Flutter waits ~300 ms to disambiguate. Same delay on an item's name. Use a different gesture for edit (long-press / the ⋮ menu) so a single tap is instant. Checkbox (48 ms) and menu (21 ms) are fine.
+- [ ] One ~30 ms UI frame (a visible hitch) when opening a list and when checking an item.
+- [ ] Cold start to content is ~3.0 s. `main()` awaits migration, theme, Google session restore, Alexa hydrate and Firebase init one after another before `runApp`; run them concurrently or after the first frame.
+- [ ] Memory ~240 MB PSS (Graphics ~104 MB) for a shopping list; check on a release build.
+- [ ] Dev Lambda cold starts add ~1.4–1.5 s init (15 in 3 h); consider provisioned concurrency or a smaller init for the phone-facing API.
+
+UX and accessibility
+- [ ] Inside a list the header says "My Lists", not the list's name.
+- [ ] Touch targets under 48 dp: category chips on a list 24 dp tall, list filter chips 36 dp, item name 20 dp, ⋮ menu 36×40 dp, Sync 27 dp.
+- [ ] The add bar's Add button, the quantity − / +, the add-item field and the join-code field are unlabelled or missing from the accessibility tree; list cards read "0, My List…".
+- [ ] The add-item keyboard's action key shows a "tab →|" icon (the Next action) yet submits the item. Use Done/Send.
+- [ ] Large system text: "Comfortable" wraps mid-word from 1.5×, the page header title is clipped at 2.0×, "1 items" (plural), invite-code hint truncates. Copy mismatch: share sheet says "Settings → Join via code", Settings says "Redeem invite code".
+- [ ] Send feedback: Gmail puts the cursor below the "write above this block" line.
+- [ ] Landscape works but leaves little room for content; lock portrait or adapt.
+
 ## 3. Android build and Play policy
 
 - [x] **16 KB page-size alignment — FIXED 2026-09-25** on branch `fix/onnxruntime-16kb-alignment`: replaced the four `libonnxruntime.so` with the ones from `com.microsoft.onnxruntime:onnxruntime-android:1.23.2` (ELF LOAD `p_align` 0x4000; the plugin requests ORT API v14, which newer runtimes still serve). Verified: a local signed release AAB has every `.so` for `arm64-v8a` and `x86_64` (10 libs) at ≥ 0x4000, and `embedder_parity_test` (cosine ≥ 0.99999995) plus `categorization_accuracy_test` pass on the `FoodManager_API35` emulator (x86_64) against the new runtime. Also run on the maintainer's Pixel 8 Pro (arm64) 2026-09-25: parity (cosine ≥ 0.9999999999999) and accuracy suites pass, so the new arm64 `.so` loads and works. Previous finding, kept for context: **CONFIRMED FAILING 2026-09-21.** The app targets SDK 36 and Play requires 16 KB alignment for Android 15+ targets. All four ABIs of the committed `libonnxruntime.so` have ELF LOAD `p_align` 0x1000 (4 KB); arm64-v8a and x86_64 are the ones that matter. Play will reject the upload. Fix: swap in an onnxruntime Android build linked with 16 KB alignment (recent Microsoft onnxruntime-android releases), then re-run the categorisation integration suites. Original note: `libonnxruntime.so` (committed prebuilt in `src/FoodManager.Flutter/third_party/onnxruntime/android/src/main/jniLibs/`) failed the check on a debug build (2026-09-20). Check a **release** AAB to see which libraries really fail. Replace with an aligned build if `libonnxruntime.so` still fails. Confirm Play's current requirement for the target SDK (believed enforced for Android 15+ targets, unverified)
