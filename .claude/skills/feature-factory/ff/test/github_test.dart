@@ -65,16 +65,21 @@ void main() {
   });
 
   test('upsertMarkedComment posts once when no marked comment exists', () async {
+    late String sent;
     final p = FakeProcessRunner()
       ..on('gh issue view 42', ProcResult(0, issueJson(comments: [comment(5, 'hello')])))
-      ..on('gh api -X POST', const ProcResult(0, '{"id":777,"html_url":"https://x#issuecomment-777"}'));
+      ..onRespond('gh api -X POST', (_, args) {
+        // The body file is removed after the call, so read it while the call runs.
+        final bodyArg = args.firstWhere((a) => a.startsWith('body=@'));
+        sent = File(bodyArg.substring('body=@'.length)).readAsStringSync();
+        return const ProcResult(0, '{"id":777,"html_url":"https://x#issuecomment-777"}');
+      });
     final id = await gh(p).upsertMarkedComment(42, 'status', 'body text');
     expect(id, 777);
     expect(writes(p), 1);
     final post = p.calls.firstWhere((c) => c.line.startsWith('gh api -X POST'));
     expect(post.args, containsAllInOrder(['repos/{owner}/{repo}/issues/42/comments']));
-    final bodyArg = post.args.firstWhere((a) => a.startsWith('body=@'));
-    final sent = File(bodyArg.substring('body=@'.length)).readAsStringSync();
+    expect(tmp.listSync(), isEmpty, reason: 'temp body file cleaned up');
     expect(sent, startsWith('<!-- feature-factory:status -->'));
     expect(sent, contains('body text'));
   });
