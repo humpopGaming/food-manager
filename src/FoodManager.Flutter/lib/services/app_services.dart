@@ -129,9 +129,15 @@ class AppServices {
           onError: errorReportingService.report,
         );
     // connectivity_plus reports interface availability, not server reachability — so a return
-    // to connectivity also re-checks the Alexa link status (debounced by maybeRefresh).
+    // to connectivity also re-checks the Alexa link status (debounced by maybeRefresh) and
+    // flushes any household-sync record that was enqueued while offline (bug #1, 2026-09-26 QA
+    // pass — enqueueRename/enqueueListDelete already flush immediately, but this catches a
+    // record still queued because that immediate attempt failed while offline).
     this.connectivityService = connectivityService ??
-        ConnectivityService(onBackOnline: () => this.alexaConnectionService.maybeRefresh());
+        ConnectivityService(onBackOnline: () async {
+          await this.alexaConnectionService.maybeRefresh();
+          await householdSyncService.flush();
+        });
     this.membershipService = membershipService ??
         MembershipService(
           householdRepository: householdRepository,

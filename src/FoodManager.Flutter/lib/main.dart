@@ -118,6 +118,9 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
       // how a connect that finished in the Alexa app gets picked up if the user reopens Food
       // Manager without tapping "I've enabled it".
       unawaited(widget.services.alexaConnectionService.maybeRefresh());
+      // Catches any household-sync record still queued because it was enqueued offline and no
+      // connectivity-restore flush has fired yet (bug #1, 2026-09-26 QA pass).
+      unawaited(widget.services.householdSyncService.flush());
     }
   }
 
