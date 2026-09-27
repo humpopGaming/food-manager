@@ -194,7 +194,10 @@ class ListsHomePageState extends State<ListsHomePage> {
     // deleted list back, so its undo toast can be offered here instead
     // (FR-018, Acceptance Scenario 2 — the user is returned to Lists Home).
     final ShoppingList? deleted = await Navigator.of(context).push<ShoppingList?>(
-      MaterialPageRoute<ShoppingList?>(builder: (_) => ShoppingListPage(services: widget.services, list: list)),
+      MaterialPageRoute<ShoppingList?>(
+        settings: const RouteSettings(name: '/shopping-list'),
+        builder: (_) => ShoppingListPage(services: widget.services, list: list),
+      ),
     );
     await _load();
     if (deleted != null && mounted) {
@@ -421,7 +424,10 @@ class ListsHomePageState extends State<ListsHomePage> {
       return;
     }
     Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => SettingsPage(services: widget.services)),
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/settings'),
+        builder: (_) => SettingsPage(services: widget.services),
+      ),
     );
   }
 

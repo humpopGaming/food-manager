@@ -266,6 +266,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openAbout() async {
     final Object? result = await Navigator.of(context).push<Object?>(
       MaterialPageRoute<Object?>(
+        settings: const RouteSettings(name: '/settings/about'),
         builder: (_) => AboutPage(services: widget.services, version: _version, buildNumber: _buildNumber),
       ),
     );
@@ -862,7 +863,10 @@ class _SettingsPageState extends State<SettingsPage> {
             children: <Widget>[
               TextButton.icon(
                 onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: '/alexa/troubleshooting'),
+                    builder: (_) => const AlexaTroubleshootingPage(),
+                  ),
                 ),
                 icon: const Icon(Icons.open_in_new, size: 14),
                 label: const Text('Connecting Alexa — help'),

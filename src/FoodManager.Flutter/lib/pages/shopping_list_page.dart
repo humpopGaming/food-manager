@@ -911,6 +911,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
             Navigator.of(context)
                 .push<void>(
                   MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: '/shopping-list/manage-categories'),
                     builder: (_) => CategoryManagementPage(
                         services: widget.services, list: widget.list),
                   ),
@@ -941,6 +942,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
             }
             Navigator.of(context).push<void>(
               MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/settings'),
                   builder: (_) => SettingsPage(services: widget.services)),
             );
           },
