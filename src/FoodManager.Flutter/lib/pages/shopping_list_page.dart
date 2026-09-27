@@ -452,6 +452,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       onShareWhatsApp: (String code) => unawaited(_shareInviteCode(code)),
       onCopyCode: (String code) =>
           unawaited(Clipboard.setData(ClipboardData(text: code))),
+      isOffline: widget.services.connectivityService.isOffline,
     );
   }
 
