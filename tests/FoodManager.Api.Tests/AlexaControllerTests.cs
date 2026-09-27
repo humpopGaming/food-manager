@@ -73,7 +73,8 @@ public class AlexaControllerTests
     private static Session BuildSession(string? accessToken) =>
         new() { User = new User { AccessToken = accessToken } };
 
-    private static SkillRequest BuildAddItemRequest(string itemName, DateTime? timestamp = null, string? accessToken = ValidAccessToken) =>
+    private static SkillRequest BuildAddItemRequest(
+        string itemName, DateTime? timestamp = null, string? accessToken = ValidAccessToken, string? quantity = null) =>
         new()
         {
             Session = BuildSession(accessToken),
@@ -82,14 +83,28 @@ public class AlexaControllerTests
                 Intent = new Intent
                 {
                     Name = "AddItemIntent",
-                    Slots = new Dictionary<string, Slot>
-                    {
-                        ["item"] = new() { Name = "item", Value = itemName }
-                    }
+                    Slots = quantity is null
+                        ? new Dictionary<string, Slot>
+                        {
+                            ["item"] = new() { Name = "item", Value = itemName }
+                        }
+                        : new Dictionary<string, Slot>
+                        {
+                            ["item"] = new() { Name = "item", Value = itemName },
+                            ["quantity"] = new() { Name = "quantity", Value = quantity }
+                        }
                 },
                 Timestamp = timestamp ?? DateTime.UtcNow
             }
         };
+
+    private static string GetSpeechText(IActionResult result)
+    {
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var response = Assert.IsType<SkillResponse>(ok.Value);
+        var speech = Assert.IsType<PlainTextOutputSpeech>(response.Response.OutputSpeech);
+        return speech.Text;
+    }
 
     private static SkillRequest BuildRequestWithNoSlots(string intentName, string? accessToken = ValidAccessToken) =>
         new()
@@ -187,6 +202,32 @@ public class AlexaControllerTests
         _mockRepo.Verify(r => r.AddAsync(It.IsAny<ShoppingItem>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Post_AddItemIntent_NoQuantity_SpeaksResolvedItemNameOnly()
+    {
+        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
+        _mockCategorization.Setup(s => s.SuggestCategoryAsync("milk")).ReturnsAsync("Dairy");
+        _mockCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
+        _mockRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>())).ReturnsAsync((ShoppingItem i) => i);
+
+        var result = await _controller.Post(BuildAddItemRequest("milk"));
+
+        Assert.Equal("Added milk.", GetSpeechText(result));
+    }
+
+    [Fact]
+    public async Task Post_AddItemIntent_WithQuantity_SpeaksResolvedItemAndQuantity()
+    {
+        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
+        _mockCategorization.Setup(s => s.SuggestCategoryAsync("milk")).ReturnsAsync("Dairy");
+        _mockCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
+        _mockRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>())).ReturnsAsync((ShoppingItem i) => i);
+
+        var result = await _controller.Post(BuildAddItemRequest("milk", quantity: "2"));
+
+        Assert.Equal("Added 2 milk.", GetSpeechText(result));
+    }
+
     // ── Delete Item ───────────────────────────────────────────────────────────
 
     [Fact]
@@ -217,6 +258,7 @@ public class AlexaControllerTests
         _mockRepo.Verify(r => r.DeleteAsync(itemId), Times.Once);
         _mockClientProxy.Verify(p =>
             p.SendCoreAsync("ItemDeleted", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("Removed milk.", GetSpeechText(result));
     }
 
     [Fact]
@@ -281,6 +323,38 @@ public class AlexaControllerTests
             i.Id == itemId && i.Quantity == 2m && i.Unit == "litres")), Times.Once);
         _mockClientProxy.Verify(p =>
             p.SendCoreAsync("ItemUpdated", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("Updated milk to 2 litres.", GetSpeechText(result));
+    }
+
+    [Fact]
+    public async Task Post_EditItemIntent_NoQuantityGiven_DoesNotSpeakPersistedQuantity()
+    {
+        var itemId = Guid.NewGuid();
+        var existing = new ShoppingItem { Id = itemId, Name = "milk", Quantity = 3m, CategoryId = Guid.NewGuid() };
+        _mockRepo.Setup(r => r.GetAllAsync()).ReturnsAsync([existing]);
+        _mockRepo.Setup(r => r.UpdateAsync(It.IsAny<ShoppingItem>())).ReturnsAsync((ShoppingItem i) => i);
+
+        var request = new SkillRequest
+        {
+            Session = BuildSession(ValidAccessToken),
+            Request = new IntentRequest
+            {
+                Intent = new Intent
+                {
+                    Name = "EditItemIntent",
+                    Slots = new Dictionary<string, Slot>
+                    {
+                        ["item"] = new() { Name = "item", Value = "milk" },
+                        ["newItem"] = new() { Name = "newItem", Value = "oat milk" }
+                    }
+                },
+                Timestamp = DateTime.UtcNow
+            }
+        };
+
+        var result = await _controller.Post(request);
+
+        Assert.Equal("Updated milk to oat milk.", GetSpeechText(result));
     }
 
     [Fact]
@@ -388,5 +462,61 @@ public class AlexaControllerTests
         _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "eggs")), Times.Never);
         secondRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "eggs")), Times.Once);
         secondRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "milk")), Times.Never);
+    }
+
+    // ── List Query (US3) ─────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Post_ListQueryIntent_ItemsOnList_ReadsBackNamesAndQuantities()
+    {
+        _mockRepo.Setup(r => r.GetAllAsync()).ReturnsAsync([
+            new ShoppingItem { Id = Guid.NewGuid(), Name = "milk", Quantity = 2m, CategoryId = Guid.NewGuid() },
+            new ShoppingItem { Id = Guid.NewGuid(), Name = "eggs", CategoryId = Guid.NewGuid() }
+        ]);
+
+        var result = await _controller.Post(BuildRequestWithNoSlots("ListQueryIntent"));
+
+        Assert.Equal("On your list: 2 milk, eggs.", GetSpeechText(result));
+    }
+
+    [Fact]
+    public async Task Post_ListQueryIntent_EmptyList_SpeaksEmptyMessage()
+    {
+        _mockRepo.Setup(r => r.GetAllAsync()).ReturnsAsync([]);
+
+        var result = await _controller.Post(BuildRequestWithNoSlots("ListQueryIntent"));
+
+        Assert.Equal("Your shopping list is empty.", GetSpeechText(result));
+    }
+
+    [Fact]
+    public async Task Post_ListQueryIntent_MoreThanTenItems_CapsAndAppendsAndNMore()
+    {
+        var items = Enumerable.Range(1, 13)
+            .Select(n => new ShoppingItem { Id = Guid.NewGuid(), Name = $"item{n}", CategoryId = Guid.NewGuid() })
+            .ToList();
+        _mockRepo.Setup(r => r.GetAllAsync()).ReturnsAsync(items);
+
+        var result = await _controller.Post(BuildRequestWithNoSlots("ListQueryIntent"));
+
+        var speech = GetSpeechText(result);
+        Assert.StartsWith("On your list: item1, item2, item3, item4, item5, item6, item7, item8, item9, item10", speech);
+        Assert.EndsWith("...and 3 more.", speech);
+    }
+
+    [Fact]
+    public async Task Post_ListQueryIntent_NoDesignatedList_DoesNotTouchAnyRepository()
+    {
+        const string token = "linked-no-list-token-query";
+        var userAccountId = Guid.NewGuid();
+        _mockAlexaTokens.Setup(t => t.FindByAccessTokenAsync(token))
+            .ReturnsAsync(new AlexaOAuthToken { Id = Guid.NewGuid(), UserAccountId = userAccountId, AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(userAccountId))
+            .ReturnsAsync(new UserAccount { Id = userAccountId, DesignatedHouseholdId = null });
+
+        var result = await _controller.Post(BuildRequestWithNoSlots("ListQueryIntent", accessToken: token));
+
+        Assert.IsType<OkObjectResult>(result);
+        _mockDataFactory.Verify(f => f.CreateShoppingListRepository(It.IsAny<Guid>()), Times.Never);
     }
 }

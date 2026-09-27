@@ -7,6 +7,27 @@
   Renders the ${...} placeholders in skill.json / accountLinking.json from environment-
   specific values + secrets, then pushes them via the ASK CLI (ask smapi). Idempotent.
 
+  Every ask smapi call below deliberately targets --stage development, for BOTH -Env
+  values, including prod. This is intentional, not a bug (see specs/017-alexa-voice-path/
+  diagnosis.md): the prod skill uses Amazon's Beta Test distribution mechanism, not full
+  public certification, and Beta Test is built directly from the development stage - there
+  is no separate "live" stage to push to. Running this script is therefore sufficient to
+  get code/interaction-model changes into a beta build; it does not by itself refresh an
+  in-progress beta invite link (start a new Beta Test from the console if testers need to
+  see this build - see diagnosis.md "Remaining before Beta Test can start").
+
+  IMPORTANT - update-skill-manifest REPLACES the whole manifest: any field set manually in
+  the console but absent from skill.json is silently wiped on the next deploy (confirmed
+  2026-09-14 - see diagnosis.md). isExportCompliant and a non-secret testingInstructions
+  note are now tracked in skill.json for exactly this reason and survive redeploys. Two
+  things still cannot be scripted and get wiped by every deploy, so must be re-entered
+  manually in the console (Distribution -> Privacy & Compliance) afterward:
+    - The account-linking test Username/Password fields - deliberately NOT put in
+      skill.json/git, since that would commit real credentials to source control.
+    - Skill icons (small/large) - ask smapi has no equivalent command for icon uploads;
+      set once via Distribution -> Skill Preview and (per testing so far) NOT wiped by a
+      manifest push, since icons are a separate asset store, not a manifest field.
+
   Secrets (ALEXA_OAUTH_CLIENT_ID / ALEXA_OAUTH_CLIENT_SECRET) are read from AWS Secrets
   Manager (secret-foodmgr-alexa-oauth-<env>) unless already set as environment variables -
   they are never stored in the repo.
@@ -98,9 +119,31 @@ try {
     Replace('${PRIVACY_POLICY_URL}', $privacyPolicyUrl) | ConvertFrom-Json
   $loc = $skill.manifest.publishingInformation.locales.'en-GB'
   $loc.name = $displayName
-  # Icons are set via the store package, not update-skill-manifest - drop the file:// refs.
-  foreach ($k in 'smallIconUri', 'largeIconUri') {
-    if ($loc.PSObject.Properties[$k]) { $loc.PSObject.Properties.Remove($k) }
+  # Icons are uploaded once via the console (Distribution -> Skill Preview), not tracked in
+  # skill.json (only a local file:// ref, which update-skill-manifest can't resolve). A naive
+  # `update-skill-manifest` with no icon fields at all WIPES whatever was uploaded (confirmed
+  # 2026-09-14 - see specs/017-alexa-voice-path/diagnosis.md), because the call replaces the
+  # whole manifest rather than patching it. Preserve them by fetching the currently-live
+  # hosted icon URIs first and carrying them through, instead of blindly dropping the field.
+  if (-not $Create) {
+    $current = (Invoke-Native ask @('smapi', 'get-skill-manifest', '--skill-id', $SkillId, '--stage', 'development')).Output
+    if ($current) {
+      $currentLoc = ($current | ConvertFrom-Json).manifest.publishingInformation.locales.'en-GB'
+      foreach ($k in 'smallIconUri', 'largeIconUri') {
+        if ($currentLoc -and $currentLoc.PSObject.Properties[$k] -and $currentLoc.$k) {
+          $loc | Add-Member -NotePropertyName $k -NotePropertyValue $currentLoc.$k -Force
+        }
+        elseif ($loc.PSObject.Properties[$k]) {
+          $loc.PSObject.Properties.Remove($k)
+        }
+      }
+    }
+  }
+  else {
+    # First-ever create-skill-for-vendor call: nothing hosted yet to preserve.
+    foreach ($k in 'smallIconUri', 'largeIconUri') {
+      if ($loc.PSObject.Properties[$k]) { $loc.PSObject.Properties.Remove($k) }
+    }
   }
   # Drop empty example phrases (the export padded the array with "").
   if ($loc.PSObject.Properties['examplePhrases']) {

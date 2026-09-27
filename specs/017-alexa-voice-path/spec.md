@@ -35,6 +35,23 @@ Full decision rationale: [../PROGRAM-mvp-testability.md](../PROGRAM-mvp-testabil
 - Q: Owner authorises device control for the live debug session? → A: Yes (maintainer-run
   per definition of done).
 
+### Session 2026-09-13 (post-diagnosis)
+
+- Q: Diagnosis result? → A: The skill has never been submitted for any distribution —
+  no live stage exists at all (`ask smapi ... --stage live` 404s), endpoint/Lambda wiring
+  was always correct. See `diagnosis.md`.
+- Q: Given that, full public certification or Amazon's Beta Test mechanism? → A: **Beta
+  Test** — testers get the real skill (same OAuth linking, same production Lambda) via a
+  shareable link/email invite, no human review, up to 90 days. Full public store
+  certification is out of scope for getting a volunteer tester cohort running; revisit
+  separately if/when a public store listing is wanted.
+- Q: Does this change FR-008's "live stage" framing? → A: `deploy/alexa/deploy-skill.ps1`
+  targeting `--stage development` turned out to be correct, not a bug — Beta Test builds
+  from the development stage. What was actually missing was one-time store-listing setup
+  (skill icons, export compliance, testing instructions) only available in the Alexa
+  Developer Console UI, now completed manually and documented in `diagnosis.md` (no
+  `ask smapi` equivalent exists for icon uploads).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 — Voice adds reach the Food Manager list (Priority: P1)
