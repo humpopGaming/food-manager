@@ -64,7 +64,7 @@ scenarios named in each phase.
 
 ### Locks (research R5)
 
-- [ ] T018 Test `FFD/test/locks_test.dart` on a temp dir as git common dir: exclusive acquire (second acquire by another issue returns `held` with holder); same-issue re-acquire is idempotent; release; `stale` flag after `stale_after_minutes` via `FakeClock`, never auto-broken; `run-<issue>` lock; `forceBreak`. See it fail.
+- [x] T018 Test `FFD/test/locks_test.dart` on a temp dir as git common dir: exclusive acquire (second acquire by another issue returns `held` with holder); same-issue re-acquire is idempotent; release; `stale` flag after `stale_after_minutes` via `FakeClock`, never auto-broken; `run-<issue>` lock; `forceBreak`. See it fail.
 - [ ] T019 Implement `FFD/lib/locks.dart` until T018 passes.
 
 ### CLI shell
