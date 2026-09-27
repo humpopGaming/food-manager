@@ -130,6 +130,37 @@ public class DynamoDbAppSessionTokenRepository : IAppSessionTokenRepository
         });
     }
 
+    public async Task DeleteAllForAccountAsync(Guid userAccountId)
+    {
+        Dictionary<string, AttributeValue>? startKey = null;
+        do
+        {
+            var page = await _db.QueryAsync(new QueryRequest
+            {
+                TableName = _table,
+                KeyConditionExpression = "PK = :pk AND begins_with(SK, :skPrefix)",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":pk"] = new AttributeValue(Pk(userAccountId)),
+                    [":skPrefix"] = new AttributeValue("SESSIONTOKEN#"),
+                },
+                ProjectionExpression = "PK, SK",
+                ExclusiveStartKey = startKey,
+            });
+
+            foreach (var item in page.Items)
+            {
+                await _db.DeleteItemAsync(new DeleteItemRequest
+                {
+                    TableName = _table,
+                    Key = new Dictionary<string, AttributeValue> { ["PK"] = item["PK"], ["SK"] = item["SK"] },
+                });
+            }
+
+            startKey = page.LastEvaluatedKey is { Count: > 0 } ? page.LastEvaluatedKey : null;
+        } while (startKey is not null);
+    }
+
     private static string GenerateToken()
     {
         var bytes = RandomNumberGenerator.GetBytes(32);

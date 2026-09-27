@@ -146,6 +146,37 @@ public class DynamoDbAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
         }
     }
 
+    public async Task DeleteAllForAccountAsync(Guid userAccountId)
+    {
+        Dictionary<string, AttributeValue>? startKey = null;
+        do
+        {
+            var page = await _db.QueryAsync(new QueryRequest
+            {
+                TableName = _table,
+                KeyConditionExpression = "PK = :pk AND begins_with(SK, :skPrefix)",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":pk"] = new AttributeValue(Pk(userAccountId)),
+                    [":skPrefix"] = new AttributeValue("ALEXATOKEN#"),
+                },
+                ProjectionExpression = "PK, SK",
+                ExclusiveStartKey = startKey,
+            });
+
+            foreach (var item in page.Items)
+            {
+                await _db.DeleteItemAsync(new DeleteItemRequest
+                {
+                    TableName = _table,
+                    Key = new Dictionary<string, AttributeValue> { ["PK"] = item["PK"], ["SK"] = item["SK"] },
+                });
+            }
+
+            startKey = page.LastEvaluatedKey is { Count: > 0 } ? page.LastEvaluatedKey : null;
+        } while (startKey is not null);
+    }
+
     public async Task<bool> HasActiveTokenAsync(Guid userAccountId)
     {
         var response = await _db.QueryAsync(new QueryRequest

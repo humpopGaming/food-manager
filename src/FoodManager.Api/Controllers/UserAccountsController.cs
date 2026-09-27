@@ -188,6 +188,28 @@ public class UserAccountsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Permanently deletes the caller's account (spec 020 — Play's in-app account-deletion
+    /// requirement): the Alexa link, the Google-identity membership in the designated voice-list
+    /// household, the account record, then every session token. Session tokens go last so that if an
+    /// earlier step fails the same credential can retry. A repeat call after success is a 401 (the
+    /// account and token no longer exist) — the client treats that as "already deleted". Shared
+    /// households the user owns are deleted by the client beforehand through the existing owner-only
+    /// endpoint; there is no account-to-household index to do it here.</summary>
+    [HttpDelete("/users/me")]
+    public async Task<IActionResult> DeleteAccount([FromBody] DisconnectAlexaRequest? request = null)
+    {
+        var (account, unauthorized) = await ResolveAccountAsync(request?.GoogleIdToken);
+        if (unauthorized is not null) return unauthorized;
+
+        await _alexaTokens.DeleteAllForAccountAsync(account!.Id);
+        if (account.DesignatedHouseholdId is Guid householdId)
+            await _memberships.DeleteAsync(householdId, $"google:{account.GoogleSubject}");
+        await _userAccounts.DeleteAsync(account.Id);
+        await _sessionTokens.DeleteAllForAccountAsync(account.Id);
+
+        return NoContent();
+    }
+
     private async Task<(FoodManager.Shared.Models.UserAccount? Account, IActionResult? Unauthorized)> ResolveAccountAsync(string? googleIdToken)
     {
         // Auth precedence (contracts/session-token-auth.md): bearer app session token first, then

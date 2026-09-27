@@ -237,6 +237,28 @@ void main() {
     await server.close(force: true);
   });
 
+  test('discardPendingFor() drops only the given household queued sync records (spec 020)', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    await householdRepository.read();
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: ListRepository(),
+      baseUrl: 'http://127.0.0.1:1',
+    );
+    await service.enqueueAdd('gone-house', item(id: 'a'));
+    await service.enqueueRename('gone-house', 'New name');
+    await service.enqueueAdd('kept-house', item(id: 'b'));
+    await outboxRepository.enqueue('client-error', <String, dynamic>{'message': 'boom'});
+
+    await service.discardPendingFor('gone-house');
+
+    final remaining = await outboxRepository.list();
+    expect(remaining.map((r) => r.type).toList(), <String>['shopping-item-add', 'client-error']);
+    expect(remaining.first.payload['householdId'], 'kept-house');
+  });
+
   test('reconcile() replaces local items with the server\'s authoritative list', () async {
     final outboxRepository = OutboxRepository();
     final householdRepository = HouseholdRepository();

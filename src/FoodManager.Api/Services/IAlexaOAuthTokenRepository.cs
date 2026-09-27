@@ -27,4 +27,9 @@ public interface IAlexaOAuthTokenRepository
     /// access token lazily (only when the user speaks to the skill), so a valid link's row is
     /// routinely expired. Backs GET /users/me's `alexaLinked` and the by-identity poll.</summary>
     Task<bool> HasActiveTokenAsync(Guid userAccountId);
+
+    /// <summary>Permanently deletes every token row for the account, revoked or not (spec 020,
+    /// account deletion) — <see cref="RevokeAllForAccountAsync"/> only marks them revoked and keeps
+    /// the hashes. Idempotent.</summary>
+    Task DeleteAllForAccountAsync(Guid userAccountId);
 }

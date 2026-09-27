@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <PackageReference Include="sqlite-net-pcl" Version="1.9.172" />
+    <!-- Pin past the transitive 2.1.2 (GHSA-2m69-gcr7-jv3q, NU1903) until sqlite-net-pcl ships a fixed dependency. -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.13" />
   </ItemGroup>
 
 </Project>

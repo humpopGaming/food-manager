@@ -89,6 +89,31 @@ public abstract class AlexaOAuthTokenRepositoryContractTests
 
         Assert.True(await repo.HasActiveTokenAsync(userAccountId));
     }
+
+    [Fact]
+    public async Task DeleteAllForAccountAsync_RemovesTheLinkForThatAccountOnly()
+    {
+        var repo = CreateRepository();
+        var accountId = Guid.NewGuid();
+        var otherAccountId = Guid.NewGuid();
+        var (access, _, _) = await repo.IssueAsync(accountId);
+        var (otherAccess, _, _) = await repo.IssueAsync(otherAccountId);
+
+        await repo.DeleteAllForAccountAsync(accountId);
+
+        Assert.False(await repo.HasActiveTokenAsync(accountId));
+        Assert.Null(await repo.FindByAccessTokenAsync(access));
+        Assert.True(await repo.HasActiveTokenAsync(otherAccountId));
+        Assert.NotNull(await repo.FindByAccessTokenAsync(otherAccess));
+    }
+
+    [Fact]
+    public async Task DeleteAllForAccountAsync_NothingLinked_IsANoOp()
+    {
+        var repo = CreateRepository();
+
+        await repo.DeleteAllForAccountAsync(Guid.NewGuid()); // must not throw
+    }
 }
 
 public sealed class SqliteAlexaOAuthTokenRepositoryContractTests : AlexaOAuthTokenRepositoryContractTests, IDisposable

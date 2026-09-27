@@ -116,6 +116,24 @@ class HouseholdSyncService {
     });
   }
 
+  /// Drops every queued shopping-sync record for [householdId] (spec 020). Used when the list is
+  /// detached from its household (account deletion): [flush] never acks a non-2xx answer, so
+  /// records for a household that no longer exists or that this device has left would otherwise
+  /// retry forever. Other households' records and other outbox users' records are untouched.
+  Future<void> discardPendingFor(String householdId) async {
+    final List<OutboxRecord> records = await _outboxRepository.list();
+    for (final OutboxRecord record in records) {
+      final bool isSync = record.type == typeAdd ||
+          record.type == typeUpdate ||
+          record.type == typeDelete ||
+          record.type == typeListRename ||
+          record.type == typeListDelete;
+      if (isSync && record.payload['householdId'] == householdId) {
+        await _outboxRepository.ack(record.id);
+      }
+    }
+  }
+
   /// Sends every queued shopping-sync record to the server in queue order,
   /// removing only the ones the server confirms it received (at-least-once,
   /// matching 004's `ErrorReportingService.flush()`). Records belonging to

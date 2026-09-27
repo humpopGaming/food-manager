@@ -21,7 +21,7 @@ class AnalyticsDisclosureSheet extends StatelessWidget {
           children: <Widget>[
             Text(
               'Food Manager collects anonymous usage data to improve the app. It never includes '
-              'your lists, items, email or name. You can turn this off in Settings → Privacy.',
+              'your lists, items, email or name. You can turn this off in Settings → Food Manager.',
               style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.5),
             ),
             const SizedBox(height: 16),

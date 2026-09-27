@@ -264,6 +264,22 @@ class HouseholdRepository {
         body: <String, dynamic>{'googleIdToken': googleIdToken});
   }
 
+  /// Permanently deletes the signed-in user's server account (spec 020, `DELETE /users/me`):
+  /// the Alexa link, session tokens and account record. The local session token is wiped only
+  /// after the server confirms, so a failed attempt can simply be retried with the same
+  /// credential. Shared lists the user owns must be deleted first (see `AccountDeletionService`).
+  Future<void> deleteAccount(String googleIdToken) async {
+    await _sendWithSessionFallback('DELETE', '$_baseUrl/users/me',
+        body: <String, dynamic>{'googleIdToken': googleIdToken});
+    await _sessionTokenStore?.clearSessionToken();
+  }
+
+  /// Owner-only server-side delete of a shared list (`DELETE /households/{id}?deviceId=`).
+  /// Idempotent: the server answers 204 when the household is already gone.
+  Future<void> deleteHousehold(String householdId, String deviceId) async {
+    await _send('DELETE', '$_baseUrl/households/$householdId?deviceId=${Uri.encodeQueryComponent(deviceId)}');
+  }
+
   /// Sends with the stored session token (bearer), and on a `401` — the token was revoked
   /// server-side — clears it and retries once unauthenticated so the `googleIdToken` in the body
   /// resolves the account instead. Without this a revoked token permanently bricks disconnect /

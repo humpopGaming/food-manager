@@ -64,6 +64,12 @@ public class SqliteUserAccountRepository : IUserAccountRepository
             userAccountId);
     }
 
+    public async Task DeleteAsync(Guid userAccountId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("DELETE FROM UserAccount WHERE Id = ?", userAccountId);
+    }
+
     private async Task EnsureInitialisedAsync()
     {
         if (_initialised) return;

@@ -19,4 +19,8 @@ public interface IAppSessionTokenRepository
     /// <summary>Revokes only the row for this exact token — other devices' tokens for the same
     /// account are untouched (data-model.md §AppSessionToken).</summary>
     Task RevokeAsync(string rawToken);
+
+    /// <summary>Permanently deletes every session-token row for the account (spec 020, account
+    /// deletion) — unlike <see cref="RevokeAsync"/>, which only marks one row revoked. Idempotent.</summary>
+    Task DeleteAllForAccountAsync(Guid userAccountId);
 }

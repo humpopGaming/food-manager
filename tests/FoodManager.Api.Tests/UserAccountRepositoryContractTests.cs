@@ -65,6 +65,30 @@ public abstract class UserAccountRepositoryContractTests
         var fetched = await repo.GetByIdAsync(account.Id);
         Assert.Null(fetched!.DesignatedHouseholdId);
     }
+
+    [Fact]
+    public async Task DeleteAsync_RemovesTheAccountAndItsGoogleIdentityLookup()
+    {
+        var repo = CreateRepository();
+        var account = await repo.GetOrCreateByGoogleSubjectAsync("sub-del", "alice@example.com", "Alice");
+        var other = await repo.GetOrCreateByGoogleSubjectAsync("sub-keep", "bob@example.com", "Bob");
+
+        await repo.DeleteAsync(account.Id);
+
+        Assert.Null(await repo.GetByIdAsync(account.Id));
+        Assert.NotNull(await repo.GetByIdAsync(other.Id));
+        // The Google identity no longer resolves to the old account: signing in again starts fresh.
+        var recreated = await repo.GetOrCreateByGoogleSubjectAsync("sub-del", "alice@example.com", "Alice");
+        Assert.NotEqual(account.Id, recreated.Id);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_UnknownAccount_IsANoOp()
+    {
+        var repo = CreateRepository();
+
+        await repo.DeleteAsync(Guid.NewGuid()); // must not throw
+    }
 }
 
 public sealed class SqliteUserAccountRepositoryContractTests : UserAccountRepositoryContractTests, IDisposable

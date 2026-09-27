@@ -19,19 +19,20 @@ flutter test integration_test/alexa_voice_list_option_test.dart
 - `shopping_list_crud_test.dart` — list create/rename/delete, item
   add/edit/check-off/delete, and on-device AI categorization. All local,
   no network.
-- `alexa_voice_list_option_test.dart` — pre-existing: the "Set as Alexa
-  voice list" option appears once Google sign-in session restore has run.
+- `alexa_voice_list_option_test.dart` — the "Sync with Amazon Alexa" switch
+  appears in the edit-list sheet once Google sign-in session restore has run.
 - **Not covered here**: household sharing/sync (needs a second device/API
   round trip) and real Alexa voice commands (needs the Lambda + a linked
   account). Those are covered by `deploy/alexa-lambda/regression/` instead —
   see that folder's README.
 
-## Note on `shopping_list_crud_test.dart`
+## Note on the finders
 
-This was written from reading `shopping_list_page.dart` / `lists_home_page.dart`
-/ `edit_item_sheet.dart` / `list_actions_sheet.dart` during a QA pass, not
-executed against a live emulator in that same session (time-boxed). The
-finders should be correct (they match the actual widget keys, hint text, and
-button labels in source), but treat the first run as a shakedown — if a
-`find.text`/`find.byType` call doesn't match, it's most likely a small finder
-adjustment, not evidence the underlying feature is broken.
+Both suites were rewritten 2026-09-25 for the post-redesign UI (spec 014) and
+now pass on the `FoodManager_API35` emulator. Each test points `path_provider`
+at a fresh directory so persisted lists never leak between cases. The list
+page loads asynchronously and runs a periodic sweep timer, so
+`shopping_list_crud_test.dart` waits (in real time) for widgets instead of
+relying on `pumpAndSettle`. If the UI changes, expect to update finders here
+first: item names are capitalised on add, the add bar is keyed
+`fm-add-item-bar-*`, and list Delete lives in the edit-list sheet.
