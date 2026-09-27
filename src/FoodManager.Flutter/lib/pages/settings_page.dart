@@ -10,10 +10,12 @@ import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
+import '../services/feedback_service.dart';
 import '../services/household_repository.dart';
 import '../services/invite_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
+import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
 
@@ -25,9 +27,12 @@ import 'alexa_troubleshooting_page.dart';
 /// deliberately-honest deviations from Stitch's fictional content changed —
 /// see the per-section doc comments below for what and why.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({required this.services, super.key});
+  const SettingsPage({required this.services, this.feedbackService, super.key});
 
   final AppServices services;
+
+  /// Test seam for "Send feedback"; defaults to the real mail-app launcher.
+  final FeedbackService? feedbackService;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -39,7 +44,6 @@ class _SettingsPageState extends State<SettingsPage> {
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
   ListItemSize _listItemSize = ListItemSize.medium;
   GoogleAccount? _googleAccount;
-  bool _analyticsEnabled = true;
   bool _alexaBusy = false;
 
   final TextEditingController _joinCodeCtrl = TextEditingController();
@@ -73,7 +77,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final PackageInfo info = await PackageInfo.fromPlatform();
     final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
     final ListItemSize itemSize = await widget.services.settingsService.getListItemSize();
-    final bool analyticsEnabled = await widget.services.settingsService.getAnalyticsEnabled();
     if (!mounted) {
       return;
     }
@@ -82,7 +85,6 @@ class _SettingsPageState extends State<SettingsPage> {
       _buildNumber = info.buildNumber;
       _autoDeleteMinutes = autoDelete;
       _listItemSize = itemSize;
-      _analyticsEnabled = analyticsEnabled;
       _googleAccount = widget.services.googleSignInService.currentAccount;
     });
     await widget.services.alexaConnectionService.refresh();
@@ -250,24 +252,28 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  Future<void> _setAnalyticsEnabled(bool value) async {
-    // Matches the platform's own switch-tap feedback convention
-    // (MOTION-HAPTICS-SOUND-AUDIT.md §8).
-    HapticFeedback.selectionClick();
-    setState(() => _analyticsEnabled = value);
-    try {
-      await widget.services.analyticsService.setEnabled(value);
-    } catch (e) {
-      // setCollectionEnabled throws when Firebase is inert (no google-services.json). Don't leave
-      // the toggle showing a state that didn't take (Workstream D).
-      debugPrint('[Settings/Privacy] $e');
-      if (mounted) {
-        setState(() => _analyticsEnabled = !value);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Couldn't change the analytics setting. Try again.")),
-        );
-      }
+  late final FeedbackService _feedback = widget.feedbackService ?? FeedbackService();
+
+  Future<void> _sendFeedback() async {
+    final bool opened = await _feedback.send();
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No email app found. You can write to ${FeedbackService.recipient}')),
+      );
     }
+  }
+
+  Future<void> _openAbout() async {
+    final Object? result = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
+        settings: const RouteSettings(name: '/settings/about'),
+        builder: (_) => AboutPage(services: widget.services, version: _version, buildNumber: _buildNumber),
+      ),
+    );
+    if (result != true || !mounted) return;
+    // The account was deleted from the About page: refresh the signed-out state shown here.
+    setState(() => _googleAccount = widget.services.googleSignInService.currentAccount);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your account has been deleted.')));
   }
 
   /// `showDialog` inserts into the root `Navigator`'s overlay, OUTSIDE this page's own local
@@ -374,6 +380,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: <Widget>[
+                        _feedbackCard(colors),
+                        const SizedBox(height: 14),
                         _appearanceCard(colors),
                         const SizedBox(height: 14),
                         _accountCard(colors),
@@ -383,8 +391,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         _alexaCard(colors),
                         const SizedBox(height: 14),
                         _behaviorCard(colors),
-                        const SizedBox(height: 14),
-                        _privacyCard(colors),
                         const SizedBox(height: 14),
                         _aboutCard(colors),
                       ],
@@ -406,7 +412,11 @@ class _SettingsPageState extends State<SettingsPage> {
   /// (YAGNI, not an oversight).
   Widget _header(FmColorScheme colors) {
     return Container(
-      height: 64,
+      // Bug #16 (2026-09-26 QA pass): a fixed `height: 64` clipped/cramped
+      // the title against the header at 2.0x system text scale -- a
+      // minHeight lets it grow with the "FOOD MANAGER"/"Settings" text
+      // stack instead.
+      constraints: const BoxConstraints(minHeight: 64),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
@@ -557,7 +567,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: <Widget>[
                       Icon(Icons.link, size: 14, color: colors.outline),
                       const SizedBox(width: 4),
-                      Text('Google Account connected', style: TextStyle(fontSize: 11, color: colors.outline)),
+                      Flexible(
+                        child: Text('Google Account connected',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11, color: colors.outline)),
+                      ),
                     ],
                   ),
                 ],
@@ -616,23 +631,31 @@ class _SettingsPageState extends State<SettingsPage> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: TextField(
-                    controller: _joinCodeCtrl,
-                    enabled: !_joinBusy,
-                    textAlign: TextAlign.center,
-                    textCapitalization: TextCapitalization.characters,
-                    maxLength: 5,
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
-                    decoration: InputDecoration(
-                      counterText: '',
-                      prefixIcon: Icon(Icons.pin, color: colors.outline, size: 20),
-                      hintText: 'Enter 5-digit code',
-                      filled: true,
-                      fillColor: colors.surfaceContainerLowest,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
+                  // Bug #13 (2026-09-26 QA pass): an accessibility-tree
+                  // dump found this field with an empty content-
+                  // description — the `prefixIcon` apparently keeps
+                  // `hintText` from becoming the field's semantic label on
+                  // its own, unlike the plain add-item field.
+                  child: Semantics(
+                    label: 'Enter 5-digit code',
+                    child: TextField(
+                      controller: _joinCodeCtrl,
+                      enabled: !_joinBusy,
+                      textAlign: TextAlign.center,
+                      textCapitalization: TextCapitalization.characters,
+                      maxLength: 5,
+                      style: TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        prefixIcon: Icon(Icons.pin, color: colors.outline, size: 20),
+                        hintText: 'Enter 5-digit code',
+                        filled: true,
+                        fillColor: colors.surfaceContainerLowest,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),
@@ -701,12 +724,13 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text('Amazon Alexa',
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
                     if (connected) ...<Widget>[
-                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(999)),
@@ -785,47 +809,53 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Default Voice List', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-                Text('Spoken items land here', style: TextStyle(fontSize: 13, color: colors.outline)),
-              ],
-            ),
-            Row(
-              children: <Widget>[
-                if (alexa?.designatedListName != null)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 140),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration:
-                          BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(8)),
-                      child: Text(
-                        alexa!.designatedListName!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
+            children: <Widget>[
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Default Voice List', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+                  Text('Spoken items land here', style: TextStyle(fontSize: 13, color: colors.outline)),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (alexa?.designatedListName != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration:
+                            BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(8)),
+                        child: Text(
+                          alexa!.designatedListName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface),
+                        ),
                       ),
                     ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _alexaBusy ? null : _changeVoiceList,
+                    style: TextButton.styleFrom(
+                      backgroundColor: colors.secondaryContainer,
+                      foregroundColor: colors.onSecondaryContainer,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    ),
+                    child: const Text('Change'),
                   ),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: _alexaBusy ? null : _changeVoiceList,
-                  style: TextButton.styleFrom(
-                    backgroundColor: colors.secondaryContainer,
-                    foregroundColor: colors.onSecondaryContainer,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                  ),
-                  child: const Text('Change'),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
         if (alexa?.isStale ?? false) ...<Widget>[
           const SizedBox(height: 8),
@@ -835,22 +865,31 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
         const SizedBox(height: 4),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
-            TextButton.icon(
-              onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
+        // A Wrap, not a Row: both buttons side by side overflowed by 12px on a real Pixel. On a
+        // narrow screen or large text the second button now drops to its own line instead.
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: '/alexa/troubleshooting'),
+                    builder: (_) => const AlexaTroubleshootingPage(),
+                  ),
+                ),
+                icon: const Icon(Icons.open_in_new, size: 14),
+                label: const Text('Connecting Alexa — help'),
               ),
-              icon: const Icon(Icons.open_in_new, size: 14),
-              label: const Text('Connecting Alexa — help'),
-            ),
-            TextButton(
-              onPressed: _alexaBusy ? null : _disconnectAlexa,
-              style: TextButton.styleFrom(foregroundColor: colors.red),
-              child: const Text('Disconnect Alexa'),
-            ),
-          ],
+              TextButton(
+                onPressed: _alexaBusy ? null : _disconnectAlexa,
+                style: TextButton.styleFrom(foregroundColor: colors.red),
+                child: const Text('Disconnect Alexa'),
+              ),
+            ],
+          ),
         ),
       ],
     ]);
@@ -866,13 +905,16 @@ class _SettingsPageState extends State<SettingsPage> {
       _cardHeader(colors,
           icon: Icons.tune, title: 'Pantry & List Behavior', subtitle: 'Customize cleanup and shopping view'),
       const SizedBox(height: 16),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          Text('Auto-delete checked items', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-          Text(_autoDeleteMinutes.label,
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.primary)),
-        ],
+      SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: <Widget>[
+            Text('Auto-delete checked items', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+            Text(_autoDeleteMinutes.label,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.primary)),
+          ],
+        ),
       ),
       const SizedBox(height: 8),
       Container(
@@ -893,13 +935,16 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
       const SizedBox(height: 16),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          Text('Item row density', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-          Text(_listItemSize == ListItemSize.medium ? 'Comfortable (Default)' : _densityLabel(_listItemSize),
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.secondary)),
-        ],
+      SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: <Widget>[
+            Text('Item row density', style: TextStyle(fontSize: 12, color: colors.onSurface)),
+            Text(_listItemSize == ListItemSize.medium ? 'Comfortable (Default)' : _densityLabel(_listItemSize),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.secondary)),
+          ],
+        ),
       ),
       const SizedBox(height: 8),
       Row(
@@ -987,8 +1032,15 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             const SizedBox(height: 6),
+            // Bug #16 (2026-09-26 QA pass): at 1.5x-2.0x system text scale,
+            // "Comfortable" wrapped mid-word ("Comfortabl / e") in this
+            // narrow chip -- forcing a single line with ellipsis avoids the
+            // hyphen-less break without changing the label's copy.
             Text(
               _densityLabel(option).replaceAll(' (Default)', ''),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -1046,73 +1098,75 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
-  Widget _privacyCard(FmColorScheme colors) {
-    return _card(colors, children: <Widget>[
-      _cardHeader(colors, icon: Icons.shield, title: 'Data & Privacy', subtitle: 'Your pantry choices stay private'),
-      const SizedBox(height: 4),
-      Material(
-        type: MaterialType.transparency,
-        child: SwitchListTile(
-          value: _analyticsEnabled,
-          onChanged: _setAnalyticsEnabled,
-          activeThumbColor: colors.primary,
-          contentPadding: EdgeInsets.zero,
-          title: Text('Share anonymous usage data', style: TextStyle(fontSize: 15, color: colors.onSurface)),
-          subtitle: Text(
-            'Helps us improve grocery categorization and smart suggestions. It never includes '
-            'your lists, items, email or name.',
-            style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
-          ),
+  /// "Send feedback" (spec 020, US1) — first thing on the page. Opens the mail app; see
+  /// [FeedbackService] for what the message carries (version/device only, never user content).
+  Widget _feedbackCard(FmColorScheme colors) {
+    return InkWell(
+      key: const Key('settings-send-feedback'),
+      onTap: _sendFeedback,
+      borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+      child: _card(colors, children: <Widget>[
+        Row(
+          children: <Widget>[
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: colors.tertiaryFixed, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.mail_outline, size: 20, color: colors.onTertiaryFixed),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Send feedback',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  Text('Tell us what is working and what is not',
+                      style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: colors.outline),
+          ],
         ),
-      ),
-    ]);
+      ]),
+    );
   }
 
-  /// App Info & Legal (§18.6). Stitch's "Latest" pill claims an update-freshness check this app
-  /// doesn't perform — dropped rather than faked (same honesty rule as §6's collaborator pills).
-  /// "Open Source Licenses" is wired to Flutter's real built-in `showLicensePage` (auto-populated
-  /// from `pubspec.yaml`'s dependencies — a genuine, zero-content-risk addition). Stitch's "Terms
-  /// of Service"/"Privacy Policy" rows are NOT included: no such document or URL exists anywhere
-  /// in this repo to link to, and a row that does nothing when tapped would be a broken feature,
-  /// not a restyle — flagged back to the user rather than fabricated or silently dropped.
+  /// The bottom "Food Manager" card (spec 020, US2): shows the name and version and is the only way
+  /// to reach the About page — privacy policy, analytics toggle, open-source licences and account
+  /// deletion are deliberately not shown on this page.
   Widget _aboutCard(FmColorScheme colors) {
-    return _card(colors, children: <Widget>[
-      Row(
-        children: <Widget>[
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
-            child: Icon(Icons.eco, size: 22, color: colors.onPrimaryFixed),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Food Manager',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-                Text('Version $_version (Build $_buildNumber)', style: TextStyle(fontSize: 13, color: colors.outline)),
-              ],
+    return InkWell(
+      key: const Key('settings-about-card'),
+      onTap: _openAbout,
+      borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+      child: _card(colors, children: <Widget>[
+        Row(
+          children: <Widget>[
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.eco, size: 22, color: colors.onPrimaryFixed),
             ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 4),
-      InkWell(
-        onTap: () => showLicensePage(context: context, applicationName: 'Food Manager', applicationVersion: _version),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Text('Open Source Licenses', style: TextStyle(fontSize: 15, color: colors.onSurface)),
-              Icon(Icons.chevron_right, size: 18, color: colors.outline),
-            ],
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Food Manager',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  Text('Version $_version (Build $_buildNumber)', style: TextStyle(fontSize: 13, color: colors.outline)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: colors.outline),
+          ],
         ),
-      ),
-    ]);
+      ]),
+    );
   }
 }

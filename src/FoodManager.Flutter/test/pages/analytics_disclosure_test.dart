@@ -29,7 +29,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('anonymous usage data'), findsOneWidget);
-    expect(find.textContaining('Settings → Privacy'), findsOneWidget);
+    expect(find.textContaining('Settings → Food Manager'), findsOneWidget);
     // Not a blocking accept/reject — exactly one action.
     expect(find.byKey(const Key('analytics-disclosure-got-it')), findsOneWidget);
     expect(find.text('No thanks'), findsNothing);

@@ -48,6 +48,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../models/shopping_item.dart' show kMaxItemNameLength;
 import '../theme.dart';
 import '../tokens/colors.dart';
 import '../tokens/shape.dart';
@@ -471,11 +472,13 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
           key: const Key('fm-edit-item-name-field'),
           controller: _nameController,
           focusNode: _nameFocusNode,
+          maxLength: kMaxItemNameLength,
           style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 15, color: colors.onSurface),
           decoration: InputDecoration(
             isDense: true,
             filled: true,
             fillColor: colors.surfaceContainerLow,
+            counterText: '',
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             border: border,
             enabledBorder: border,

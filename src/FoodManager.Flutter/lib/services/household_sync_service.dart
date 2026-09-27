@@ -96,6 +96,13 @@ class HouseholdSyncService {
 
   /// Enqueues a list rename for [householdId] — any member may call this
   /// (contracts §2/§6).
+  ///
+  /// Unlike item-level mutations (flushed by [flush] once a hub connects for
+  /// the open list), a rename/delete from Lists Home never opens a hub
+  /// connection for that household, so nothing would otherwise flush this —
+  /// [flush] is called immediately here (bug #1, 2026-09-26 QA pass). A
+  /// failed flush (offline, server error) just leaves the record queued for
+  /// the next flush trigger — same at-least-once contract as [flush] itself.
   Future<void> enqueueRename(String householdId, String name) async {
     final HouseholdInfo info = await _householdRepository.read();
     await _outboxRepository.enqueue(typeListRename, <String, dynamic>{
@@ -103,17 +110,40 @@ class HouseholdSyncService {
       'deviceId': info.deviceId,
       'name': name,
     });
+    await flush();
   }
 
   /// Enqueues a list delete for [householdId] — only ever enqueued by the
   /// owning device (contracts §3/§6). Named distinctly from [enqueueDelete]
   /// (item-level) since Dart has no method overloading.
+  ///
+  /// See [enqueueRename] for why this flushes immediately rather than
+  /// waiting for a hub connection that will never happen (bug #1).
   Future<void> enqueueListDelete(String householdId) async {
     final HouseholdInfo info = await _householdRepository.read();
     await _outboxRepository.enqueue(typeListDelete, <String, dynamic>{
       'householdId': householdId,
       'deviceId': info.deviceId,
     });
+    await flush();
+  }
+
+  /// Drops every queued shopping-sync record for [householdId] (spec 020). Used when the list is
+  /// detached from its household (account deletion): [flush] never acks a non-2xx answer, so
+  /// records for a household that no longer exists or that this device has left would otherwise
+  /// retry forever. Other households' records and other outbox users' records are untouched.
+  Future<void> discardPendingFor(String householdId) async {
+    final List<OutboxRecord> records = await _outboxRepository.list();
+    for (final OutboxRecord record in records) {
+      final bool isSync = record.type == typeAdd ||
+          record.type == typeUpdate ||
+          record.type == typeDelete ||
+          record.type == typeListRename ||
+          record.type == typeListDelete;
+      if (isSync && record.payload['householdId'] == householdId) {
+        await _outboxRepository.ack(record.id);
+      }
+    }
   }
 
   /// Sends every queued shopping-sync record to the server in queue order,

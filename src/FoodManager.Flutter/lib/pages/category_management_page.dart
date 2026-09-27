@@ -9,6 +9,7 @@ import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
+import '../services/duplicate_category_name_exception.dart';
 import '../services/list_repository.dart';
 
 /// Manage categories for one [ShoppingList] — inline add (with icon preview
@@ -129,6 +130,16 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   Future<void> _load() async {
     final List<Category> allCategories = await widget.services.categoryRepository.getAll();
     final List<ShoppingItem> items = await widget.services.shoppingListRepositoryFor(widget.list).getAll();
+    // Read the saved order from disk rather than trusting `widget.list.categoryOrder`: that object is
+    // whatever ShoppingListPage was handed when it was pushed, and `setCategoryOrder` writes to a
+    // freshly deserialised copy, so it never sees a reorder made here. Using it made a reorder look
+    // reset the next time this page was opened (spec 015, US1 — same cause as ShoppingListPage._load).
+    List<String> categoryOrder = widget.list.categoryOrder;
+    try {
+      categoryOrder = (await widget.services.listRepository.getById(widget.list.id)).categoryOrder;
+    } catch (error, stack) {
+      widget.services.errorReportingService.report(error, stack, 'category_management.load_order');
+    }
     if (!mounted) {
       return;
     }
@@ -137,7 +148,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       counts[item.categoryId] = (counts[item.categoryId] ?? 0) + 1;
     }
     setState(() {
-      _categories = orderCategoriesForList(allCategories, widget.list.categoryOrder);
+      _categories = orderCategoriesForList(allCategories, categoryOrder);
       _itemCounts = counts;
       _isLoading = false;
     });
@@ -160,9 +171,17 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     }
     final String name = raw[0].toUpperCase() + raw.substring(1);
     final int lockedIndex = _categories.indexWhere(_isLocked);
-    final Category added = await widget.services.categoryRepository.add(
-      Category(id: '', name: name, isSystemDefault: false, createdAt: DateTime.now().toUtc()),
-    );
+    Category added;
+    try {
+      added = await widget.services.categoryRepository.add(
+        Category(id: '', name: name, isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+      );
+    } on DuplicateCategoryNameException {
+      if (mounted) {
+        _showSnack('"$name" already exists');
+      }
+      return;
+    }
     if (!mounted) {
       return;
     }

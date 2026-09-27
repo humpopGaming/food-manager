@@ -73,6 +73,7 @@ data "aws_iam_policy_document" "deploy_permissions" {
     resources = [
       aws_dynamodb_table.core.arn,
       "${aws_dynamodb_table.core.arn}/index/*",
+      aws_dynamodb_table.errors.arn,
     ]
   }
 
@@ -204,6 +205,7 @@ data "aws_iam_policy_document" "lambda_runtime_permissions" {
     resources = [
       aws_dynamodb_table.core.arn,
       "${aws_dynamodb_table.core.arn}/index/*",
+      aws_dynamodb_table.errors.arn,
     ]
   }
 

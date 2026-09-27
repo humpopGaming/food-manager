@@ -144,7 +144,7 @@ String categoryIconFor(String categoryName) {
     ('fruit', '🥬'),
     ('veg', '🥬'),
     ('dairy', '🧀'),
-    ('bakery', '🧀'),
+    ('bakery', '🍞'),
     ('deli', '🧀'),
     ('pantry', '🫙'),
     ('essential', '🫙'),

@@ -459,4 +459,83 @@ public class UserAccountsControllerTests
         Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
         _mockUserAccounts.Verify(u => u.ClearDesignatedHouseholdAsync(It.IsAny<Guid>()), Times.Never);
     }
+
+    // ── DELETE /users/me (spec 020) ────────────────────────────────────────────
+
+    [Fact]
+    public async Task DeleteAccount_Bearer_DeletesEverythingInOrderAndReturnsNoContent()
+    {
+        var accountId = Guid.NewGuid();
+        var householdId = Guid.NewGuid();
+        var account = new UserAccount { Id = accountId, GoogleSubject = "sub-1", Email = "alice@example.com", Name = "Alice", DesignatedHouseholdId = householdId };
+        _mockSessionTokens.Setup(t => t.ResolveAccountAsync("bearer-1")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(account);
+        UseBearer("bearer-1");
+
+        var calls = new List<string>();
+        _mockAlexaTokens.Setup(a => a.DeleteAllForAccountAsync(accountId)).Callback(() => calls.Add("alexa")).Returns(Task.CompletedTask);
+        _mockMemberships.Setup(m => m.DeleteAsync(householdId, "google:sub-1")).Callback(() => calls.Add("membership")).Returns(Task.CompletedTask);
+        _mockUserAccounts.Setup(u => u.DeleteAsync(accountId)).Callback(() => calls.Add("account")).Returns(Task.CompletedTask);
+        _mockSessionTokens.Setup(t => t.DeleteAllForAccountAsync(accountId)).Callback(() => calls.Add("sessions")).Returns(Task.CompletedTask);
+
+        var result = await _controller.DeleteAccount();
+
+        Assert.IsType<NoContentResult>(result);
+        // Session tokens last, so a mid-way failure can be retried with the same credential.
+        Assert.Equal(new[] { "alexa", "membership", "account", "sessions" }, calls);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_NoDesignatedHousehold_SkipsMembershipRemoval()
+    {
+        var accountId = Guid.NewGuid();
+        var account = new UserAccount { Id = accountId, GoogleSubject = "sub-1", Email = "alice@example.com", Name = "Alice" };
+        _mockSessionTokens.Setup(t => t.ResolveAccountAsync("bearer-1")).ReturnsAsync(accountId);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(account);
+        UseBearer("bearer-1");
+
+        var result = await _controller.DeleteAccount();
+
+        Assert.IsType<NoContentResult>(result);
+        _mockMemberships.Verify(m => m.DeleteAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        _mockUserAccounts.Verify(u => u.DeleteAsync(accountId), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_GoogleIdToken_DeletesTheAccount()
+    {
+        SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1", Email = "alice@example.com", Name = "Alice" };
+        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
+
+        var result = await _controller.DeleteAccount(new DisconnectAlexaRequest { GoogleIdToken = "good-token" });
+
+        Assert.IsType<NoContentResult>(result);
+        _mockUserAccounts.Verify(u => u.DeleteAsync(account.Id), Times.Once);
+        _mockSessionTokens.Verify(t => t.DeleteAllForAccountAsync(account.Id), Times.Once);
+        _mockAlexaTokens.Verify(a => a.DeleteAllForAccountAsync(account.Id), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_NoCredentials_Returns401AndDeletesNothing()
+    {
+        var result = await _controller.DeleteAccount();
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
+        _mockUserAccounts.Verify(u => u.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_RevokedBearer_Returns401AndDeletesNothing()
+    {
+        _mockSessionTokens.Setup(t => t.ResolveAccountAsync("stale")).ReturnsAsync((Guid?)null);
+        UseBearer("stale");
+
+        var result = await _controller.DeleteAccount();
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
+        _mockUserAccounts.Verify(u => u.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+    }
 }

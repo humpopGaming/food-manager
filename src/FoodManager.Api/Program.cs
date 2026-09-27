@@ -42,9 +42,35 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<FoodManager.Api.Controllers.GoogleWebhookAuthFilter>();
 
-// Logged events (server exceptions + POST /events) are written as structured JSON lines to
-// CloudWatch Logs via ILogger; infra/monitoring.tf metric-filters and alarms on them.
-builder.Services.AddSingleton<ITelemetryEventSink, CloudWatchLogEventSink>();
+// Logged events (server exceptions + POST /events) fan out to every registered sink (spec 018
+// FR-001): CloudWatch Logs (always — infra/monitoring.tf metric-filters and alarms on it) and,
+// when Storage:DynamoDbErrorsTableName is configured, the dedicated DynamoDB error table
+// (contracts/error-table.md). The DynamoDB sink is opt-in via config, not tied to
+// Storage:Backend, so `dotnet run` without AWS credentials/DynamoDB Local still works
+// unchanged (matching the existing Storage:Backend=Local default's philosophy) — it simply runs
+// CloudWatch-only until that setting is provided.
+builder.Services.AddSingleton<CloudWatchLogEventSink>();
+var errorsTableName = builder.Configuration["Storage:DynamoDbErrorsTableName"];
+if (!string.IsNullOrEmpty(errorsTableName))
+{
+    var errorsServiceUrl = builder.Configuration["Storage:DynamoDbServiceUrl"];
+    // Deliberately NOT registered as a DynamoDbClientProvider singleton: the core-table backend
+    // below (if DynamoDb) also registers one of that exact type, and DI resolves only the LAST
+    // registration for a non-enumerable type — a second registration would silently steal every
+    // core-table repository's client. Constructed inline and captured in this closure instead.
+    var errorsProvider = new DynamoDbClientProvider(errorsTableName, errorsServiceUrl);
+    builder.Services.AddSingleton<IDynamoDbErrorEventRepository>(_ => new DynamoDbErrorEventRepository(errorsProvider));
+    builder.Services.AddSingleton<DynamoDbErrorEventSink>();
+    builder.Services.AddSingleton<ITelemetryEventSink>(sp => new CompositeTelemetryEventSink(
+    [
+        sp.GetRequiredService<CloudWatchLogEventSink>(),
+        sp.GetRequiredService<DynamoDbErrorEventSink>(),
+    ]));
+}
+else
+{
+    builder.Services.AddSingleton<ITelemetryEventSink>(sp => sp.GetRequiredService<CloudWatchLogEventSink>());
+}
 
 // CORS — allow MAUI Android emulator origins
 builder.Services.AddCors(options =>

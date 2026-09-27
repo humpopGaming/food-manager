@@ -33,6 +33,53 @@ Full decision rationale: [../PROGRAM-mvp-testability.md](../PROGRAM-mvp-testabil
 - Q: Minimal slice before the tester invite? → A: The error-sink fix + the four priority
   events. Everything else is post-invite.
 
+### Session 2026-09-22 (grilling, pre-plan)
+
+Code-state check before this session: the CloudWatch sink (`CloudWatchLogEventSink`,
+unconditional in `Program.cs`, no `NoOpTelemetryEventSink` remaining) and
+`infra/monitoring.tf`'s log groups/metric filters/alarms are already on `main` — that part
+of User Story 1 is pre-existing spec-004/013 work, not new. Still genuinely unbuilt: the
+DynamoDB error table + signature rows, and all four priority GA4 events (only `alexa_*`
+connect-funnel events exist in `analytics_service.dart` today). See
+`RELEASE-CHECKLIST.md` §2 for the corrected status line.
+
+- Q: Existing single core table (`ddb-foodmgr-core-prod-euw1`, spec 013) or a new
+  dedicated table for error data? → A: New dedicated table — different access pattern
+  (write-heavy, TTL-churned, queried by signature not household) and keeps a bad
+  error-volume spike from contending with the shopping-list table's capacity.
+- Q: Key schema? → A: One table, PK=`SIG#<signatureHash>`. Signature rows: SK=`META`.
+  Raw rows: SK=`EVT#<occurredAt>#<id>`, same partition — no secondary index needed to list
+  a signature's raw events or to atomically increment its counter.
+- Q: TTL values, given the deployed privacy policy already says "Error reports are kept
+  for about 30 days"? → A: Raw rows 14 days (inside the disclosed cap), signature rows 90
+  days (they carry no personal data per FR-010, so aren't "error reports" under that
+  disclosure).
+- Q: The edge case requiring signature-row update rate-limiting/batching — build it now?
+  → A: No. Pre-invite error volume is tiny; a plain atomic `UpdateItem` ADD is cheap and
+  safe at that scale. Dropped from 018-minimal's acceptance criteria (was edge case 4);
+  revisit only if real volume proves it necessary, and prefer punting to the workstream E
+  watcher agent (out of scope here) over building a limiter speculatively (YAGNI).
+- Q: Where is the signature hash computed? → A: Server-side only, in
+  `ServerErrorEventLogger` — one implementation instead of duplicating normalisation logic
+  in Dart and C#. Client payload shape is unchanged.
+- Q: FR-009's "session event... enables day-1/3/7 return" — build a bespoke event? → A:
+  No. Firebase's automatic `first_open`/`session_start`/`user_engagement` (per anonymous
+  app-instance-id) already drive GA4's built-in retention/cohort reports for free. Confirm
+  during 018-rest that those reports actually answer SC-005; only add a custom event if
+  they can't. FR-009 is revised accordingly (see below).
+- Q: `categorisation_outcome`'s `confidence_bucket` — what are the boundaries? → A:
+  Three buckets off the existing 0.35 resolve floor (`category_matcher.dart`,
+  `kConfidenceThreshold`): low 0.35–0.55, medium 0.55–0.75, high 0.75–1.0.
+- Q: Where does onboarding-milestone state (first launch/list/item/5th item timestamps,
+  first-occurrence detection, inter-milestone timing) live? → A: A new
+  `OnboardingMilestoneTracker` service (SharedPreferences-backed via `SettingsService`'s
+  pattern), called by `ShoppingListRepository`/`CategoryRepository` after a successful
+  add/create. Keeps `AnalyticsService` a thin stateless logging wrapper and milestone
+  detection out of pages, per the repository/service separation principle.
+- Q: What exactly triggers `add_abandoned`? → A: The add-item input closes (back, tap-away,
+  sheet dismiss, navigating away) while it had focus and no item was successfully added in
+  that open/close cycle — not narrowed to explicit dismiss actions only.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 — Errors are actually recorded (Priority: P1) — *018-minimal*
@@ -121,8 +168,9 @@ parameters and **no** content strings. Toggle consent OFF; confirm nothing is se
   unaffected (existing guard).
 - Error-table write fails → the CloudWatch log line still succeeds; never block the
   request or crash on a telemetry write.
-- Extremely high error volume → signature-row updates are rate-limited / batched so
-  telemetry cannot amplify an incident.
+- Extremely high error volume → not rate-limited in 018-minimal (2026-09-22 decision,
+  YAGNI at pre-invite scale); a plain atomic increment is the write path. Revisit if real
+  volume warrants it.
 
 ## Requirements *(mandatory)*
 
@@ -134,8 +182,10 @@ parameters and **no** content strings. Toggle consent OFF; confirm nothing is se
 - **FR-002**: The DynamoDB error table MUST hold raw event rows and deduplicated
   **signature rows** (hash of exception type + normalised top ~5 stack frames) with
   occurrence count, first-seen, last-seen, and a nullable `githubIssueNumber`.
-- **FR-003**: Error rows MUST have a TTL; signature rows MUST have a longer TTL than raw
-  rows.
+- **FR-003**: Raw error rows MUST have a 14-day TTL; signature rows MUST have a 90-day
+  TTL (2026-09-22 decision — raw rows stay inside the privacy policy's disclosed ~30-day
+  "error reports" retention; signature rows carry no personal data per FR-010 so aren't
+  covered by that disclosure).
 - **FR-004**: A telemetry write failure MUST NOT fail the originating request or crash the
   server; sinks MUST degrade independently.
 - **FR-005**: The new sink(s) MUST be selected the same way as the existing
@@ -150,9 +200,13 @@ parameters and **no** content strings. Toggle consent OFF; confirm nothing is se
   diagnostics; when OFF, nothing is transmitted or queued for either.
 - **FR-009**: The analytics taxonomy MUST cover, at minimum: onboarding milestones with
   inter-milestone timing; `categorisation_outcome` (accepted/corrected, confidence
-  bucket, seconds-since-add); add-loop events (`item_added` with submit method +
-  quantity-touched flag, `add_abandoned`); and a session event supporting
-  day-1/3/7 retention — all without content strings or identifiers.
+  bucket — low 0.35–0.55 / medium 0.55–0.75 / high 0.75–1.0 off the existing
+  `kConfidenceThreshold` floor, seconds-since-add); add-loop events (`item_added` with
+  submit method + quantity-touched flag, `add_abandoned` on an add-bar close with no
+  successful add in that cycle) — all without content strings or identifiers. Day-1/3/7
+  retention is answered by Firebase's automatic `first_open`/`session_start` events
+  (2026-09-22 decision); no bespoke session event is built unless GA4's built-in
+  retention reports prove insufficient during 018-rest.
 - **FR-010**: Anonymous server-side error aggregation (signature rows, counts) is **not**
   gated by the client analytics toggle — it carries no personal data, is server-owned,
   and is required for operability (consistent with spec 004 and constitution v2.1.0).
@@ -164,10 +218,15 @@ parameters and **no** content strings. Toggle consent OFF; confirm nothing is se
 
 ### Key Entities
 
-- **ErrorEvent (raw)** — DynamoDB: `{id, signatureHash, source (server|client), type,
-  message, stackFrames[], appVersion, platform/deviceModel, occurredAt, ttlEpoch}`.
-- **ErrorSignature** — DynamoDB: `{signatureHash (PK), type, topFrames, firstSeenAt,
-  lastSeenAt, occurrenceCount, distinctDeviceCount, githubIssueNumber?, ttlEpoch}`.
+- New dedicated DynamoDB table (not the spec-013 single core table — different access
+  pattern; 2026-09-22 decision). Single table, two item shapes sharing a partition:
+- **ErrorSignature** — PK=`SIG#<signatureHash>`, SK=`META`: `{type, topFrames,
+  firstSeenAt, lastSeenAt, occurrenceCount, distinctDeviceCount, githubIssueNumber?,
+  ttlEpoch (90 days)}`.
+- **ErrorEvent (raw)** — PK=`SIG#<signatureHash>`, SK=`EVT#<occurredAt>#<id>`: `{id,
+  source (server|client), type, message, stackFrames[], appVersion,
+  platform/deviceModel, occurredAt, ttlEpoch (14 days)}`. `signatureHash` computed
+  server-side only, in `ServerErrorEventLogger`.
 - **Analytics events** — GA4 event names + parameter schema (no entity; documented in
   `data-model.md` at plan time).
 

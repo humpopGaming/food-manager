@@ -42,6 +42,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../overlays/destructive_confirm_dialog.dart';
 import '../theme.dart';
 import '../tokens/category_swatches.dart';
 import '../tokens/colors.dart';
@@ -192,7 +193,22 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
     Navigator.of(context).maybePop();
   }
 
-  void _delete() {
+  // Bug #8b (2026-09-26 QA pass): this used to delete immediately with no
+  // "Are you sure?" step, unlike every other destructive action in the app
+  // (list delete, item delete) — matches `showFmDestructiveConfirmDialog`'s
+  // existing shopping_list_page.dart usage for deleting a list.
+  Future<void> _delete() async {
+    final bool? confirmed = await showFmDestructiveConfirmDialog(
+      context,
+      icon: Icons.delete_outline,
+      title: 'Delete "${widget.currentName}"?',
+      message: 'Its items will move to Uncategorized. This action cannot be undone.',
+      confirmLabel: 'Yes, Delete Category',
+      cancelLabel: 'Keep Category (Cancel)',
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
     // Same medium-weight haptic as every other delete confirmation in the
     // app (MOTION-HAPTICS-SOUND-AUDIT.md §5).
     HapticFeedback.mediumImpact();

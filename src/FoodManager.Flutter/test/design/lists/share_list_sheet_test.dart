@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,6 +17,7 @@ Future<void> _open(
   void Function(String code)? onShareWhatsApp,
   void Function(String code)? onCopyCode,
   String viewerDeviceId = 'owner-device',
+  ValueListenable<bool>? isOffline,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -33,6 +35,7 @@ Future<void> _open(
                 onShareText: onShareText,
                 onShareWhatsApp: onShareWhatsApp,
                 onCopyCode: onCopyCode,
+                isOffline: isOffline,
               ),
               child: const Text('open'),
             ),
@@ -62,6 +65,26 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('fm-share-list-sheet')), findsNothing);
+    });
+
+    // Bug #15 (2026-09-26 QA pass): this sheet told users to look for
+    // "Settings -> Join via code", but the actual Settings section is
+    // labelled "Redeem invite code" -- a user following these instructions
+    // finds no matching heading.
+    testWidgets('points to the Settings section by its real heading, "Redeem invite code"',
+        (tester) async {
+      await _open(
+        tester,
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '12345', expiresAt: DateTime.now().add(const Duration(hours: 1))),
+      );
+      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Sam');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Redeem invite code'), findsOneWidget);
+      expect(find.textContaining('Join via code'), findsNothing);
     });
   });
 
@@ -263,6 +286,33 @@ void main() {
 
       expect(attempts, 2);
       expect(find.text('Priya'), findsOneWidget);
+    });
+
+    // Bug #11 (2026-09-26 QA pass): "Syncing live" kept showing while the
+    // phone was actually offline (confirmed alongside "Could not generate
+    // an invite. Check your connection and try again." in the same sheet).
+    testWidgets('shows "Syncing live" while online', (tester) async {
+      await _open(
+        tester,
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '12345', expiresAt: DateTime.now().add(const Duration(hours: 1))),
+        isOffline: ValueNotifier<bool>(false),
+      );
+
+      expect(find.text('Syncing live'), findsOneWidget);
+      expect(find.text('No network connection'), findsNothing);
+    });
+
+    testWidgets('shows "No network connection" instead of "Syncing live" while offline', (tester) async {
+      await _open(
+        tester,
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '12345', expiresAt: DateTime.now().add(const Duration(hours: 1))),
+        isOffline: ValueNotifier<bool>(true),
+      );
+
+      expect(find.text('Syncing live'), findsNothing);
+      expect(find.text('No network connection'), findsOneWidget);
     });
   });
 }

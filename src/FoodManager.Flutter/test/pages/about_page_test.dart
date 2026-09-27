@@ -1,0 +1,261 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/google_account.dart';
+import 'package:food_manager/pages/about_page.dart';
+import 'package:food_manager/services/account_deletion_service.dart';
+import 'package:food_manager/services/analytics_service.dart';
+import 'package:food_manager/services/api_config.dart';
+import 'package:food_manager/services/app_services.dart';
+import 'package:food_manager/services/feedback_service.dart' show LaunchUri;
+import 'package:food_manager/services/google_sign_in_service.dart';
+import 'package:food_manager/services/settings_service.dart';
+
+import '../test_support.dart';
+
+class _FakeGoogleAuthClient implements GoogleAuthClient {
+  _FakeGoogleAuthClient({GoogleAccount? initialAccount}) : _current = initialAccount;
+  GoogleAccount? _current;
+  @override
+  GoogleAccount? get currentAccount => _current;
+  @override
+  Future<GoogleAccount?> signIn() async => _current = const GoogleAccount(email: 'alice@example.com', name: 'Alice');
+  @override
+  Future<void> signOut() async => _current = null;
+  @override
+  Future<String?> idToken() async => 'fake-id-token';
+  @override
+  Future<GoogleAccount?> restoreSession() async => _current;
+}
+
+class _RecordingSink implements AnalyticsSink {
+  bool? collectionEnabled;
+  @override
+  Future<void> logEvent(String name, Map<String, Object?> parameters) async {}
+  @override
+  Future<void> setCollectionEnabled(bool enabled) async => collectionEnabled = enabled;
+}
+
+/// A deletion service whose server call either succeeds or throws a non-connectivity error.
+AccountDeletionService _deletion({required bool succeeds, Completer<void>? gate, List<String>? calls}) =>
+    AccountDeletionService(
+      deviceId: () async => 'this-device',
+      sharedLists: () async => const [],
+      deleteHousehold: (String h, String d) async {},
+      leaveHousehold: (String h) async {},
+      detachList: (String id) async {},
+      idToken: () async => 'id-token',
+      deleteAccount: (String token) async {
+        calls?.add('deleteAccount');
+        if (gate != null) await gate.future;
+        if (!succeeds) throw StateError('server said no');
+      },
+      signOutLocally: () async => calls?.add('signOutLocally'),
+      isOffline: () => false,
+    );
+
+void main() {
+  setUp(createTempDocumentsDir);
+
+  AppServices makeServices({GoogleAccount? account, SettingsService? settings, _RecordingSink? sink}) => AppServices(
+        googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient(initialAccount: account)),
+        analyticsService:
+            AnalyticsService(settingsService: settings ?? SettingsService(), sink: sink ?? _RecordingSink(), enabled: true),
+      );
+
+  const GoogleAccount alice = GoogleAccount(email: 'alice@example.com', name: 'Alice');
+
+  Future<void> pumpAbout(
+    WidgetTester tester,
+    AppServices services, {
+    LaunchUri? launch,
+    AccountDeletionService? deletion,
+    void Function(Object? result)? onResult,
+  }) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (BuildContext context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () async {
+                final Object? result = await Navigator.of(context).push<Object?>(MaterialPageRoute<Object?>(
+                  builder: (_) => AboutPage(
+                    services: services,
+                    version: '0.1.013',
+                    buildNumber: '8',
+                    launch: launch,
+                    accountDeletionService: deletion,
+                  ),
+                ));
+                onResult?.call(result);
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows the version, privacy policy, the analytics toggle and licences', (tester) async {
+    await pumpAbout(tester, makeServices());
+
+    expect(find.text('About Food Manager'), findsOneWidget);
+    expect(find.textContaining('Version 0.1.013 (Build 8)'), findsOneWidget);
+    expect(find.byKey(const Key('about-privacy-policy')), findsOneWidget);
+    expect(find.text('Share anonymous usage data'), findsOneWidget);
+    expect(find.byKey(const Key('about-licenses')), findsOneWidget);
+  });
+
+  testWidgets('signed out: there is no Delete account entry', (tester) async {
+    await pumpAbout(tester, makeServices());
+
+    expect(find.byKey(const Key('about-delete-account')), findsNothing);
+  });
+
+  testWidgets('signed in: Delete account is offered', (tester) async {
+    await pumpAbout(tester, makeServices(account: alice));
+    await tester.scrollUntilVisible(find.byKey(const Key('about-delete-account')), 200.0,
+        scrollable: find.byType(Scrollable).first);
+
+    expect(find.byKey(const Key('about-delete-account')), findsOneWidget);
+  });
+
+  testWidgets('Privacy policy opens <API_BASE_URL>/privacy-policy.html, never a hard-coded host', (tester) async {
+    Uri? opened;
+    await pumpAbout(tester, makeServices(), launch: (Uri uri) async {
+      opened = uri;
+      return true;
+    });
+
+    await tester.tap(find.byKey(const Key('about-privacy-policy')));
+    await tester.pumpAndSettle();
+
+    expect(opened.toString(), '$apiBaseUrl/privacy-policy.html');
+  });
+
+  testWidgets('a privacy policy link that cannot open shows a message instead of failing silently', (tester) async {
+    await pumpAbout(tester, makeServices(), launch: (Uri uri) async => false);
+
+    await tester.tap(find.byKey(const Key('about-privacy-policy')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining("Couldn't open the privacy policy"), findsOneWidget);
+  });
+
+  testWidgets('"Share anonymous usage data" defaults on; turning it off persists (moved from Settings)',
+      (tester) async {
+    final _RecordingSink sink = _RecordingSink();
+    final SettingsService settings = SettingsService();
+    final AppServices services = makeServices(settings: settings, sink: sink);
+    await pumpAbout(tester, services);
+
+    final Switch toggle = tester.widget(find.byType(Switch));
+    expect(toggle.value, isTrue);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(sink.collectionEnabled, isFalse);
+    expect(services.analyticsService.enabled, isFalse);
+    expect(await settings.getAnalyticsEnabled(), isFalse);
+  });
+
+  testWidgets('A3: tapping the label (not just the switch) toggles it', (tester) async {
+    final SettingsService settings = SettingsService();
+    await pumpAbout(tester, makeServices(settings: settings));
+
+    // Tap the row on the label, well away from the trailing Switch — the label must be part of
+    // the target (A3).
+    await tester.tapAt(tester.getCenter(find.text('Share anonymous usage data')));
+    await tester.pumpAndSettle();
+
+    expect(await settings.getAnalyticsEnabled(), isFalse);
+  });
+
+  Future<void> tapDelete(WidgetTester tester) async {
+    await tester.scrollUntilVisible(find.byKey(const Key('about-delete-account')), 200.0,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const Key('about-delete-account')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Delete account asks for confirmation and says exactly what happens', (tester) async {
+    await pumpAbout(tester, makeServices(account: alice), deletion: _deletion(succeeds: true));
+
+    await tapDelete(tester);
+
+    expect(find.text('Delete your account?'), findsOneWidget);
+    expect(find.textContaining('Alexa'), findsWidgets);
+    expect(find.textContaining('keep'), findsWidgets); // your lists stay on this phone
+    expect(find.byKey(const Key('about-delete-confirm')), findsOneWidget);
+  });
+
+  testWidgets('Cancel leaves everything untouched', (tester) async {
+    final List<String> calls = <String>[];
+    await pumpAbout(tester, makeServices(account: alice), deletion: _deletion(succeeds: true, calls: calls));
+
+    await tapDelete(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(calls, isEmpty);
+    expect(find.text('About Food Manager'), findsOneWidget);
+  });
+
+  testWidgets('confirming deletes, then closes the page reporting success', (tester) async {
+    Object? result;
+    final List<String> calls = <String>[];
+    await pumpAbout(
+      tester,
+      makeServices(account: alice),
+      deletion: _deletion(succeeds: true, calls: calls),
+      onResult: (Object? r) => result = r,
+    );
+
+    await tapDelete(tester);
+    await tester.tap(find.byKey(const Key('about-delete-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(calls, <String>['deleteAccount', 'signOutLocally']);
+    expect(result, isTrue);
+    expect(find.text('About Food Manager'), findsNothing);
+  });
+
+  testWidgets('a failure stays on the page with a retry-friendly message and no sign-out', (tester) async {
+    final List<String> calls = <String>[];
+    await pumpAbout(tester, makeServices(account: alice), deletion: _deletion(succeeds: false, calls: calls));
+
+    await tapDelete(tester);
+    await tester.tap(find.byKey(const Key('about-delete-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining("Couldn't delete your account"), findsOneWidget);
+    expect(find.text('About Food Manager'), findsOneWidget);
+    expect(calls, isNot(contains('signOutLocally')));
+    // Still offered, so the user can retry.
+    expect(find.byKey(const Key('about-delete-account')), findsOneWidget);
+  });
+
+  testWidgets('while deleting, progress is shown and the button cannot be tapped twice', (tester) async {
+    final Completer<void> gate = Completer<void>();
+    final List<String> calls = <String>[];
+    await pumpAbout(tester, makeServices(account: alice), deletion: _deletion(succeeds: true, gate: gate, calls: calls));
+
+    await tapDelete(tester);
+    await tester.tap(find.byKey(const Key('about-delete-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.tap(find.byKey(const Key('about-delete-account')), warnIfMissed: false);
+    await tester.pump();
+    expect(calls.where((String c) => c == 'deleteAccount').length, 1);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+  });
+}

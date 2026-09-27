@@ -114,6 +114,8 @@ void main() {
   testWidgets('not connected shows "Connect to Alexa" and a "Sign in with Google" account row', (tester) async {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
     await tester.pumpAndSettle();
+    // "Send feedback" now sits above the other cards, pushing later ones below the fold.
+    await tester.scrollUntilVisible(find.text('Connect to Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
 
     expect(find.text('Connect to Alexa'), findsOneWidget);
     expect(find.text('Sign in with Google'), findsOneWidget);
@@ -387,56 +389,127 @@ void main() {
     expect(household.signOutWithDisconnect, isTrue);
   });
 
-  testWidgets('Privacy section: "Share anonymous usage data" toggle defaults on; turning it off persists', (tester) async {
-    final sink = _RecordingSink();
-    final settings = SettingsService();
-    final services = AppServices(
-      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
-      analyticsService: AnalyticsService(settingsService: settings, sink: sink, enabled: true),
+  // The Alexa card's footer row ("Connecting Alexa — help" + "Disconnect Alexa") overflowed by 12px
+  // on a real Pixel; it must wrap instead of overflowing on narrow widths / large text.
+  for (final (String label, Size size, double textScale) in <(String, Size, double)>[
+    ('narrow phone', const Size(360, 800), 1.0),
+    ('Pixel width, large text', const Size(412, 900), 1.3),
+    ('tiny phone, larger text', const Size(320, 640), 1.15),
+  ]) {
+    testWidgets('connected Alexa card does not overflow — $label', (tester) async {
+      tester.view.physicalSize = Size(size.width * 3, size.height * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final services = makeServices(
+        status: _linked(listName: 'My List', listId: 'h1'),
+        account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
+      );
+      await tester.pumpWidget(MaterialApp(
+        builder: (BuildContext context, Widget? child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: SettingsPage(services: services),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Disconnect Alexa'), findsOneWidget);
+      expect(find.textContaining('Connecting Alexa'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
+    });
+  }
+
+  // Guards the *layout* of the rows that were turned into Wraps: on a wide screen (everything fits
+  // on one line) the trailing item must sit at the right edge, not jammed against the label. A Wrap
+  // inside a start-aligned Column shrinks to its content, so this needs an explicit full width.
+  testWidgets('label / value rows keep their value at the right edge on a wide screen', (tester) async {
+    tester.view.physicalSize = const Size(2400, 3000); // 800 x 1000 logical
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final services = makeServices(
+      status: _linked(listName: 'My List', listId: 'h1'),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
     );
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
-
-    // The Privacy card sits below the fold on the default test viewport — scroll it into view
-    // (this sliver-backed ListView only builds children that intersect the viewport).
-    await tester.scrollUntilVisible(find.text('Share anonymous usage data'), 300.0,
-        scrollable: find.byType(Scrollable).first);
-    await tester.pumpAndSettle();
-    expect(find.text('Share anonymous usage data'), findsOneWidget);
-    await tester.ensureVisible(find.byType(Switch));
-    await tester.pumpAndSettle();
-    final Switch toggle = tester.widget(find.byType(Switch));
-    expect(toggle.value, isTrue);
-
-    await tester.tap(find.byType(Switch));
+    await tester.scrollUntilVisible(find.text('Item row density'), 300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
 
-    expect(sink.collectionEnabled, isFalse);
-    expect(services.analyticsService.enabled, isFalse);
-    expect(await settings.getAnalyticsEnabled(), isFalse);
+    const double rightHalf = 700; // card content ends ~ 800 - 16 (list) - 16 (card) = 768
+    expect(tester.getRect(find.text('10 minutes')).right, greaterThan(rightHalf), reason: 'auto-delete value');
+    expect(tester.getRect(find.text('Comfortable (Default)')).right, greaterThan(rightHalf), reason: 'density value');
+
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), -300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('Disconnect Alexa')).right, greaterThan(rightHalf), reason: 'Disconnect Alexa');
+    expect(tester.getRect(find.text('Change')).right, greaterThan(rightHalf), reason: 'voice list Change');
   });
 
-  testWidgets('A3: tapping the privacy label (not just the switch) toggles it', (tester) async {
-    final sink = _RecordingSink();
-    final settings = SettingsService();
-    final services = AppServices(
-      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
-      analyticsService: AnalyticsService(settingsService: settings, sink: sink, enabled: true),
+  // Bug #16 (2026-09-26 QA pass): tested at 1.5x/2.0x system font scale on
+  // a real device -- "Comfortable" (density picker) wrapped mid-word to
+  // "Comfortabl / e", and the "Settings" header title got clipped/cramped
+  // against its fixed-height header.
+  for (final double textScale in <double>[1.5, 2.0]) {
+    testWidgets('no overflow and no mid-word wrap at ${textScale}x text scale', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2700); // 360 x 900 logical
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        builder: (BuildContext context, Widget? child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: SettingsPage(services: makeServices()),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Comfortable'), 300.0, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
+      expect(find.text('Settings'), findsOneWidget, reason: 'header title still findable/intact');
+
+      // "Comfortable" must render as a single line (ellipsized if needed),
+      // never split mid-word across two lines.
+      final Text comfortable = tester.widget<Text>(find.text('Comfortable'));
+      expect(comfortable.maxLines, 1);
+      expect(comfortable.softWrap, isFalse);
+    });
+  }
+
+  // Bug #13 (2026-09-26 QA pass): the accessibility tree dump found the
+  // join-code field with an empty content-description. This card's
+  // Semantics nodes merge into one large ancestor node under
+  // `flutter_test`'s semantics tree (unrelated to this bug), which makes
+  // asserting on an isolated node unreliable here — check the widget tree
+  // directly instead: the field is wrapped in a `Semantics` carrying the
+  // intended accessible label.
+  testWidgets('the join-code field is wrapped in a Semantics node with the hint as its label',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Redeem invite code'), 300.0, scrollable: find.byType(Scrollable).first);
+
+    final Finder joinCodeField = find.ancestor(
+      of: find.byWidgetPredicate((Widget w) => w is TextField && w.decoration?.hintText == 'Enter 5-digit code'),
+      matching: find.byType(Semantics),
+    );
+    final Semantics semantics = tester.widget<Semantics>(joinCodeField.first);
+    expect(semantics.properties.label, 'Enter 5-digit code');
+  });
+
+  // Bug #12 (2026-09-26 QA pass): the Alexa card's "Sync" button measured
+  // 27dp tall on a real device, under Android's 48dp minimum tap target.
+  testWidgets('the Alexa card\'s "Sync" button is at least 48dp tall', (tester) async {
+    final services = makeServices(
+      status: _linked(listName: 'My List', listId: 'h1'),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
     );
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Sync'), 300.0, scrollable: find.byType(Scrollable).first);
 
-    await tester.scrollUntilVisible(find.text('Share anonymous usage data'), 300.0,
-        scrollable: find.byType(Scrollable).first);
-    await tester.pumpAndSettle();
-    expect(find.byType(SwitchListTile), findsOneWidget);
-    await tester.ensureVisible(find.byType(SwitchListTile));
-    await tester.pumpAndSettle();
-    // Tap the row on the label, well away from the trailing Switch — the label must be part of
-    // the target (A3).
-    await tester.tapAt(tester.getCenter(find.text('Share anonymous usage data')));
-    await tester.pumpAndSettle();
-
-    expect(await settings.getAnalyticsEnabled(), isFalse);
+    expect(tester.getSize(find.widgetWithText(TextButton, 'Sync')).height, greaterThanOrEqualTo(48));
   });
 }

@@ -300,6 +300,23 @@ void main() {
       expect(toggled, isNull);
     });
 
+    // Bug #12 (2026-09-26 QA pass): the title's tap area measured 20dp
+    // tall on a real device — just the text's own line height, not the
+    // full row — under Android's 48dp minimum tap target.
+    testWidgets('the title tap region is at least 48dp tall', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          FmListRow(
+            title: 'Milk',
+            onTitleTap: () {},
+          ),
+        ),
+      );
+
+      final Size regionSize = tester.getSize(find.byType(GestureDetector).first);
+      expect(regionSize.height, greaterThanOrEqualTo(48));
+    });
+
     testWidgets(
         'tapping the checkbox invokes onToggle with the flipped '
         'value', (tester) async {

@@ -73,6 +73,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         if (!mounted) return;
         Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
+            settings: const RouteSettings(name: '/alexa/troubleshooting'),
             builder: (_) => AlexaTroubleshootingPage(
               connectionService: widget.connectionService,
               analytics: widget.analytics,

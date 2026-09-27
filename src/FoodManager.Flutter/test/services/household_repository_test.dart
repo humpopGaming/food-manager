@@ -353,6 +353,74 @@ void main() {
   test('signOut clears a revoked session token and retries unauthenticated', () =>
       assertClearsTokenAndRetries((HouseholdRepository repo) => repo.signOut(googleIdToken: 'id-token')));
 
+  // ── spec 020: account deletion ─────────────────────────────────────────────
+
+  test('deleteAccount sends DELETE /users/me with the googleIdToken and wipes the session token', () async {
+    String? method;
+    String? path;
+    Map<String, dynamic>? receivedBody;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      method = request.method;
+      path = request.uri.path;
+      receivedBody = body;
+      request.response.statusCode = 204;
+      await request.response.close();
+    });
+    final store = SessionTokenStore(store: _MapSecureStore()..values['alexa_session_token'] = 'live');
+    final HouseholdRepository repo =
+        HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}', sessionTokenStore: store);
+
+    await withRealHttp(() => repo.deleteAccount('id-token'));
+
+    expect(method, 'DELETE');
+    expect(path, '/users/me');
+    expect(receivedBody!['googleIdToken'], 'id-token');
+    expect(await store.readSessionToken(), isNull);
+    await server.close(force: true);
+  });
+
+  test('deleteAccount clears a revoked session token and retries unauthenticated', () =>
+      assertClearsTokenAndRetries((HouseholdRepository repo) => repo.deleteAccount('id-token')));
+
+  test('deleteAccount keeps the session token and throws when the server fails, so it can be retried', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 503;
+      await request.response.close();
+    });
+    final store = SessionTokenStore(store: _MapSecureStore()..values['alexa_session_token'] = 'live');
+    final HouseholdRepository repo =
+        HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}', sessionTokenStore: store);
+
+    await expectLater(
+      withRealHttp(() => repo.deleteAccount('id-token')),
+      throwsA(isA<HouseholdRequestException>().having((HouseholdRequestException e) => e.statusCode, 'status', 503)),
+    );
+
+    expect(await store.readSessionToken(), 'live');
+    await server.close(force: true);
+  });
+
+  test('deleteHousehold sends DELETE /households/{id} with the deviceId as a query parameter', () async {
+    String? method;
+    String? path;
+    String? deviceId;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      method = request.method;
+      path = request.uri.path;
+      deviceId = request.uri.queryParameters['deviceId'];
+      request.response.statusCode = 204;
+      await request.response.close();
+    });
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+
+    await withRealHttp(() => repo.deleteHousehold('house-1', 'device a/1'));
+
+    expect(method, 'DELETE');
+    expect(path, '/households/house-1');
+    expect(deviceId, 'device a/1');
+    await server.close(force: true);
+  });
+
   test('linkStatus maps a transport error to status "error"', () async {
     final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 500;

@@ -167,8 +167,16 @@ class _DragSession {
   double tiltDegrees = 0;
 }
 
+// `TickerProviderStateMixin`, not `SingleTickerProviderStateMixin`: the
+// latter only tolerates one `createTicker()` call for this State's entire
+// lifetime — even after a ticker is fully stopped and disposed, calling
+// `createTicker()` again throws "multiple tickers were created" (confirmed
+// against a real device crash, 2026-09-26 QA pass). Auto-scroll creates and
+// disposes a ticker every time a drag enters/leaves the edge band, which
+// happens repeatedly over the widget's life, so it needs the multi-ticker
+// variant.
 class _FmReorderableRowListState extends State<FmReorderableRowList>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final ScrollController _controller = ScrollController();
   final Map<int, GlobalKey> _rowKeys = <int, GlobalKey>{};
 

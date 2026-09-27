@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
+import 'account_deletion_service.dart';
 import 'alexa_connection_service.dart';
 import 'analytics_service.dart';
 import 'api_config.dart';
@@ -17,6 +18,8 @@ import 'household_sync_service.dart';
 import 'invite_service.dart';
 import 'list_repository.dart';
 import 'membership_service.dart';
+import 'onboarding_milestone_tracker.dart';
+import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
 import 'session_token_store.dart';
 import 'settings_service.dart';
@@ -54,6 +57,8 @@ class AppServices {
         googleSignInService = googleSignInService ?? GoogleSignInService() {
     this.analyticsService =
         analyticsService ?? AnalyticsService(settingsService: settingsService);
+    onboardingMilestoneTracker = OnboardingMilestoneTracker(settingsService, this.analyticsService);
+    categorisationOutcomeTracker = CategorisationOutcomeTracker(this.analyticsService);
     // Built first so every service below can be handed `errorReportingService.report` for the
     // errors it catches and handles. Follows the same consent toggle as analytics.
     errorReportingService = ErrorReportingService(
@@ -124,15 +129,42 @@ class AppServices {
           onError: errorReportingService.report,
         );
     // connectivity_plus reports interface availability, not server reachability — so a return
-    // to connectivity also re-checks the Alexa link status (debounced by maybeRefresh).
+    // to connectivity also re-checks the Alexa link status (debounced by maybeRefresh) and
+    // flushes any household-sync record that was enqueued while offline (bug #1, 2026-09-26 QA
+    // pass — enqueueRename/enqueueListDelete already flush immediately, but this catches a
+    // record still queued because that immediate attempt failed while offline).
     this.connectivityService = connectivityService ??
-        ConnectivityService(onBackOnline: () => this.alexaConnectionService.maybeRefresh());
+        ConnectivityService(onBackOnline: () async {
+          await this.alexaConnectionService.maybeRefresh();
+          await householdSyncService.flush();
+        });
     this.membershipService = membershipService ??
         MembershipService(
           householdRepository: householdRepository,
           connectivityService: this.connectivityService,
           onError: errorReportingService.report,
         );
+    accountDeletionService = AccountDeletionService(
+      deviceId: () async => (await householdRepository.read()).deviceId,
+      sharedLists: () async =>
+          (await listRepository.getAllOrdered()).where((ShoppingList l) => l.householdId != null).toList(),
+      deleteHousehold: householdRepository.deleteHousehold,
+      leaveHousehold: this.membershipService.leave,
+      detachList: (String listId) async {
+        final String? householdId = (await listRepository.getById(listId)).householdId;
+        if (householdId != null) await householdSyncService.discardPendingFor(householdId);
+        await listRepository.setHouseholdId(listId, null, null);
+      },
+      idToken: this.googleSignInService.idToken,
+      deleteAccount: householdRepository.deleteAccount,
+      signOutLocally: () async {
+        await this.googleSignInService.signOut();
+        // markSignedOut (not refresh): refresh() would hit /users/me with no token and 401.
+        this.alexaConnectionService.markSignedOut();
+      },
+      isOffline: () => this.connectivityService.isOffline.value,
+      onError: errorReportingService.report,
+    );
   }
 
   final ListRepository listRepository;
@@ -147,10 +179,13 @@ class AppServices {
   final GoogleSignInService googleSignInService;
   final SessionTokenStore sessionTokenStore;
   late final AnalyticsService analyticsService;
+  late final OnboardingMilestoneTracker onboardingMilestoneTracker;
+  late final CategorisationOutcomeTracker categorisationOutcomeTracker;
   late final AlexaConnectionService alexaConnectionService;
   late final ConnectivityService connectivityService;
   late final InviteService inviteService;
   late final MembershipService membershipService;
+  late final AccountDeletionService accountDeletionService;
   late final ShoppingHubClient shoppingHubClient;
   late final HouseholdSyncService householdSyncService;
 

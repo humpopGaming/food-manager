@@ -34,6 +34,7 @@ Future<void> launchAlexaConnectFlow(
   );
   await Navigator.of(context).push<Object?>(
     MaterialPageRoute<Object?>(
+      settings: const RouteSettings(name: '/alexa/connect'),
       builder: (_) => AlexaConnectFlowPage(
         connectionService: service,
         analytics: services.analyticsService,

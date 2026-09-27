@@ -26,6 +26,7 @@ namespace FoodManager.AlexaLambda;
 public class Function
 {
     private readonly AlexaController _controller;
+    private readonly IDynamoDbErrorEventRepository? _errorRepository;
 
     public Function()
     {
@@ -33,6 +34,15 @@ public class Function
             ?? throw new InvalidOperationException("DYNAMODB_TABLE_NAME is not set (no default — a fallback could point one environment at another's table).");
         var serviceUrl = Environment.GetEnvironmentVariable("DYNAMODB_SERVICE_URL"); // unset in prod; DynamoDB Local override for local testing
         var provider = new DynamoDbClientProvider(tableName, serviceUrl);
+
+        // Same errors table as FoodManager.Api (spec 018 FR-001) — this Lambda has no DI
+        // container/Program.cs, so it can't share CompositeTelemetryEventSink; it writes directly
+        // instead. Optional: unset DYNAMODB_ERRORS_TABLE_NAME degrades to CloudWatch-only logging
+        // (LogFailure below), same as FoodManager.Api's own opt-in behaviour.
+        var errorsTableName = Environment.GetEnvironmentVariable("DYNAMODB_ERRORS_TABLE_NAME");
+        _errorRepository = string.IsNullOrEmpty(errorsTableName)
+            ? null
+            : new DynamoDbErrorEventRepository(new DynamoDbClientProvider(errorsTableName, serviceUrl));
 
         _controller = new AlexaController(
             new DynamoDbHouseholdShoppingDataFactory(provider),
@@ -55,7 +65,7 @@ public class Function
             // Logged in the same "logged-event" shape the API's CloudWatchLogEventSink writes, so
             // infra/monitoring.tf's metric filter + alarm cover this Lambda too. The user hears a
             // spoken apology rather than Alexa's generic "there was a problem with the skill".
-            LogFailure(context, "AlexaLambda.FunctionHandler", ex.GetType().FullName, ex.Message, ex.StackTrace);
+            await LogFailureAsync(context, "AlexaLambda.FunctionHandler", ex.GetType().FullName, ex.Message, ex.StackTrace);
             return ResponseBuilder.Tell("Sorry, something went wrong. Please try again.");
         }
 
@@ -64,13 +74,15 @@ public class Function
             case OkObjectResult { Value: SkillResponse response }:
                 return response;
             default:
-                LogFailure(context, "AlexaLambda.FunctionHandler", result.GetType().Name,
+                await LogFailureAsync(context, "AlexaLambda.FunctionHandler", result.GetType().Name,
                     "Controller returned a non-skill-response result.", null);
                 return ResponseBuilder.Tell("Sorry, something went wrong. Please try again.");
         }
     }
 
-    private static void LogFailure(ILambdaContext context, string source, string? exceptionType, string message, string? stackTrace)
+    private static readonly TimeSpan DynamoWriteBudget = TimeSpan.FromSeconds(2);
+
+    private async Task LogFailureAsync(ILambdaContext context, string source, string? exceptionType, string message, string? stackTrace)
     {
         var payload = System.Text.Json.JsonSerializer.Serialize(new
         {
@@ -80,5 +92,29 @@ public class Function
             payload = new { message, exceptionType, stackTrace },
         });
         context.Logger.LogError($"logged-event origin=server {payload}");
+
+        if (_errorRepository is null) return;
+        try
+        {
+            var hash = SignatureHasher.Compute(exceptionType ?? "UnknownError", stackTrace ?? string.Empty);
+            var occurredAt = DateTimeOffset.UtcNow;
+            var id = Guid.NewGuid();
+            var stackFrames = string.IsNullOrWhiteSpace(stackTrace)
+                ? Array.Empty<string>()
+                : stackTrace.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            // Awaited (not fire-and-forget): Lambda can freeze/discard the execution environment
+            // as soon as the handler returns, so an unawaited task here could silently never
+            // complete. Bounded by DynamoWriteBudget so a slow/unreachable table can't eat into
+            // Alexa's 8-second response deadline — FR-004, telemetry must never block the request.
+            var writes = Task.WhenAll(
+                _errorRepository.PutRawEventAsync(hash, id, source, exceptionType ?? "UnknownError", message, stackFrames, null, "alexa-lambda", occurredAt),
+                _errorRepository.IncrementSignatureAsync(hash, exceptionType ?? "UnknownError", SignatureHasher.NormaliseTopFrames(stackTrace ?? string.Empty), occurredAt));
+            await Task.WhenAny(writes, Task.Delay(DynamoWriteBudget));
+        }
+        catch
+        {
+            // Telemetry must never break the Alexa response path.
+        }
     }
 }
