@@ -70,7 +70,7 @@ scenarios named in each phase.
 ### CLI shell
 
 - [x] T020 Test `FFD/test/cli_test.dart`: `bin/ff.dart` dispatch prints exactly one JSON object; exit codes `0/2/3/1` per contracts/ff-cli.md; unknown command → exit 1 with `error`; `--dry-run` passes through. See it fail.
-- [ ] T021 Implement `FFD/lib/cli.dart` (command registry using `args`, JSON output, exit-code mapping) and wire `FFD/bin/ff.dart` + the `doctor` command until T020 passes.
+- [x] T021 Implement `FFD/lib/cli.dart` (command registry using `args`, JSON output, exit-code mapping) and wire `FFD/bin/ff.dart` + the `doctor` command until T020 passes.
 
 **Checkpoint**: `dart test` green; `dart run bin/ff.dart doctor` in the Food Manager repo reports the config as missing with a clear message.
 
