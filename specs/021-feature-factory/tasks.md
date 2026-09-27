@@ -30,7 +30,7 @@ scenarios named in each phase.
 ## Phase 1: Setup
 
 - [x] T001 Create the Dart package: `FFD/pubspec.yaml` (name `ff`, sdk `>=3.3.0 <4.0.0`, deps `args`, `yaml`; dev deps `test`, `lints`), `FFD/analysis_options.yaml` (include `package:lints/recommended.yaml`), `FFD/bin/ff.dart` (prints `{"ok":true}`), `FFD/.gitignore` (`.dart_tool/`, `pubspec.lock` kept). Run `dart pub get` and `dart analyze`.
-- [ ] T002 Create `FFD/lib/process.dart`: `abstract class ProcessRunner { Future<ProcResult> run(String cmd, List<String> args, {String? cwd}); }` + `ProcResult(exitCode, stdout, stderr)` + `SystemProcessRunner`. Create `FFD/test/fakes/fake_process.dart`: a `FakeProcessRunner` that matches `cmd + args` against scripted responses and records calls (so tests assert "this `gh` call was / was not made").
+- [x] T002 Create `FFD/lib/process.dart`: `abstract class ProcessRunner { Future<ProcResult> run(String cmd, List<String> args, {String? cwd}); }` + `ProcResult(exitCode, stdout, stderr)` + `SystemProcessRunner`. Create `FFD/test/fakes/fake_process.dart`: a `FakeProcessRunner` that matches `cmd + args` against scripted responses and records calls (so tests assert "this `gh` call was / was not made").
 - [ ] T003 [P] Create `FFD/lib/clock.dart` (`Clock` with `now()`, `SystemClock`) and `FFD/test/fakes/fake_clock.dart`.
 
 **Checkpoint**: `dart test` runs (zero tests), `dart analyze` clean.
