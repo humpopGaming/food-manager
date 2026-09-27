@@ -82,7 +82,7 @@ scenarios named in each phase.
 **Independent test**: quickstart §1, §2, §3.
 
 - [x] T022 [US1] Test `FFD/test/setup_test.dart`: on a temp repo containing `pubspec.yaml` under a subdir, `.specify/`, `.github/workflows/{bump-version,release-flutter,deploy-aws}.yml`, `setup` drafts a config with the detected `app.flutter_dir`, workflows and `worktrees_dir: ../<repo>.worktrees`; values it cannot detect (AVD, dev URL, prod URL) are left as `TODO` and make `doctor` fail; `setup --write` writes the config, copies `FF/templates/feature-idea.yml` to `.github/ISSUE_TEMPLATE/`, and creates only the missing labels. See it fail.
-- [ ] T023 [US1] Implement `FFD/lib/setup.dart` + `setup` command until T022 passes.
+- [x] T023 [US1] Implement `FFD/lib/setup.dart` + `setup` command until T022 passes.
 - [ ] T024 [P] [US1] Test `FFD/test/gates_test.dart` against the grammar in github-surface.md: `/go`, `/GO notes`, leading whitespace, `/revise` needs text, `/drop` needs text, only approver comments after the gate comment count, latest valid wins, an acted-on comment id is ignored, extra lines appended to notes, non-approver comments reported as `ignored[]`. See it fail.
 - [ ] T025 [US1] Implement `FFD/lib/gates.dart` + `gate` command until T024 passes.
 - [ ] T026 [US1] Test `FFD/test/begin_test.dart`: allocates the next free `0NN` by scanning `specs/` on `main` **and** remote branches named `0NN-*`; slug from issue title (kebab, ≤ 40 chars); creates the worktree under `worktrees_dir`, branch `0NN-<slug>` from `main`, `specs/0NN-<slug>/`, initial `PIPELINE.state.json` (stage `research`, state `running`) and `PIPELINE.md`; re-running `begin` for an issue that already has a run returns the existing one without creating anything. See it fail.

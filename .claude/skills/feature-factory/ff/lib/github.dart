@@ -62,6 +62,7 @@ abstract class GitHub {
   Future<PullRequest> pr(int n);
   Future<void> closeIssue(int n);
   Future<void> createLabel(FactoryLabel label);
+  Future<Set<String>> labelNames();
 }
 
 class GhCliGitHub implements GitHub {
@@ -198,5 +199,11 @@ class GhCliGitHub implements GitHub {
       return;
     }
     await _gh(['label', 'create', label.name, '--color', label.color, '--description', label.description, '--force']);
+  }
+
+  @override
+  Future<Set<String>> labelNames() async {
+    final list = jsonDecode(await _gh(['label', 'list', '--limit', '200', '--json', 'name'])) as List;
+    return {for (final l in list) (l as Map)['name'] as String};
   }
 }
