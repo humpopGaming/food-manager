@@ -207,5 +207,14 @@ void main() {
       expect((await ff(['lock', 'release', '--kind', 'run', '--issue', '42'])).json['released'], isTrue);
       expect((await ff(['lock', 'show', '--kind', 'run', '--issue', '42'])).json['holder'], isNull);
     });
+
+    test('take-over replaces a dead session and says who it replaced', () async {
+      await ff(['lock', 'acquire', '--kind', 'run', '--issue', '42'], session: 'dead');
+      final r = await ff(['lock', 'take-over', '--kind', 'run', '--issue', '42'], session: 'new');
+      expect(r.json['acquired'], isTrue);
+      expect((r.json['replaced'] as Map)['sessionId'], 'dead');
+      expect(((await ff(['lock', 'show', '--kind', 'run', '--issue', '42'])).json['holder'] as Map)['sessionId'],
+          'new');
+    });
   });
 }

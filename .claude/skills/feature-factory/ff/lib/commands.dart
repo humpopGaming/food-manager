@@ -233,12 +233,19 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
             throw FfBlocked(b);
           }
           return CliResult.ok(r.toJson());
+        case 'take-over':
+          // Only after the maintainer confirmed the holding session is gone.
+          final replaced = locks.forceBreak(kind, issue: n);
+          return CliResult.ok({
+            ...locks.acquire(kind, issue: n, sessionId: ctx.sessionId).toJson(),
+            'replaced': replaced?.toJson(),
+          });
         case 'release':
           return CliResult.ok({'released': locks.release(kind, issue: n, sessionId: ctx.sessionId)});
         case 'show':
           return CliResult.ok({'holder': locks.show(kind, issue: n)?.toJson()});
         default:
-          throw UsageError('lock needs acquire, release or show');
+          throw UsageError('lock needs acquire, take-over, release or show');
       }
     }, configure: (p) => p.addOption('kind')),
   };
