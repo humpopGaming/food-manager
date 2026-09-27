@@ -10,8 +10,8 @@ const issueFormPath = '.github/ISSUE_TEMPLATE/feature-idea.yml';
 const _installHints = {
   'flutter': 'install Flutter: https://docs.flutter.dev/get-started/install',
   'dart': 'install Flutter (it ships dart)',
-  'adb': 'install Android SDK platform-tools and add them to PATH',
-  'emulator': 'install the Android SDK emulator and add it to PATH',
+  'adb': r'add the Android SDK platform-tools folder to PATH (e.g. %LOCALAPPDATA%\Android\Sdk\platform-tools)',
+  'emulator': r'add the Android SDK emulator folder to PATH (e.g. %LOCALAPPDATA%\Android\Sdk\emulator)',
   'gitleaks': 'winget install gitleaks',
   'firecrawl': 'npx -y firecrawl-cli init, then check with firecrawl --status',
   'gh': 'winget install GitHub.cli',

@@ -1,6 +1,6 @@
 # Contract: `.claude/feature-factory.yml`
 
-Every key below is required unless marked optional. `ff doctor` rejects unknown keys (typos
+Every key below is required unless marked optional. All paths are relative to the repository root. `ff doctor` rejects unknown keys (typos
 fail loudly) and reports each problem as `<key>: <problem> — <how to fix>`.
 
 ```yaml

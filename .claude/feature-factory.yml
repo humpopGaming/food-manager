@@ -1,0 +1,82 @@
+# Feature Factory config — see specs/021-feature-factory/contracts/config-schema.md
+# Paths are relative to the repository root.
+schema: 1
+
+app:
+  name: food-manager
+  flutter_dir: src/FoodManager.Flutter
+  design_doc: DESIGN.md
+  release_checklist: RELEASE-CHECKLIST.md
+  constitution: .specify/memory/constitution.md
+
+worktrees_dir: ../food-manager.worktrees
+
+tests:
+  unit:
+    - { run: flutter test, cwd: src/FoodManager.Flutter }
+    - { run: dotnet test FoodManager.slnx, when_changed: [src/FoodManager.Api/, src/FoodManager.Shared/, src/FoodManager.AlexaLambda/, src/FoodManager.SmokeTest/, tests/] }
+  analyze: { run: dart analyze --fatal-infos, cwd: src/FoodManager.Flutter }
+  secret_scan: { run: "gitleaks detect --no-banner --log-opts={base}..HEAD" }
+  coverage: { run: flutter test --coverage, cwd: src/FoodManager.Flutter, lcov: coverage/lcov.info }
+
+device:
+  avd: FoodManager_API35
+  suites: integration_test/
+  # CLAUDE.md Definition of done item 2: categorisation pipeline, Alexa/voice path,
+  # sync, and the Alexa connect flow require the integration_test/ suites.
+  required_when_changed:
+    - src/FoodManager.Flutter/lib/services/ai_categorization_service.dart
+    - src/FoodManager.Flutter/lib/services/category_matcher.dart
+    - src/FoodManager.Flutter/lib/services/embedder.dart
+    - src/FoodManager.Flutter/lib/services/seed_dictionary.dart
+    - src/FoodManager.Flutter/assets/model/
+    - src/FoodManager.Flutter/assets/data/seed_embeddings.json
+    - src/FoodManager.Flutter/lib/services/alexa_connection_service.dart
+    - src/FoodManager.Flutter/lib/services/voice_link_status_store.dart
+    - src/FoodManager.Flutter/lib/pages/alexa_connect_flow.dart
+    - src/FoodManager.Flutter/lib/pages/alexa_connect_launcher.dart
+    - src/FoodManager.Flutter/lib/pages/alexa_troubleshooting_page.dart
+    - src/FoodManager.Flutter/lib/services/household_sync_service.dart
+    - src/FoodManager.Flutter/lib/services/household_repository.dart
+    - src/FoodManager.Flutter/lib/services/outbox_repository.dart
+    - src/FoodManager.AlexaLambda/
+
+dev:
+  api_base_url: https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com
+  deploy: gh workflow run deploy-aws.yml --ref {branch} -f env=dev
+  deploy_workflow: deploy-aws.yml
+
+backend:
+  paths: [src/FoodManager.Api/, src/FoodManager.Shared/, src/FoodManager.AlexaLambda/, src/FoodManager.SmokeTest/, infra/]
+  infra_paths: [infra/]
+  # Printed for the maintainer to run; the factory never deploys to prod.
+  prod_deploy_command: gh workflow run deploy-aws.yml --ref main -f env=prod
+
+release:
+  bump_workflow: bump-version.yml
+  release_workflow: release-flutter.yml
+  prod_api_base_url: https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com
+
+research:
+  max_pages: 15
+
+fix_loop:
+  cap: 3
+  stall_rounds: 2
+
+locks:
+  stale_after_minutes: 120
+
+models:
+  research: sonnet
+  spec: opus
+  code: sonnet
+  tests: haiku
+  review_code: sonnet
+  review_ux: sonnet
+  security: opus
+  triage: opus
+  fixer: sonnet
+  final_review: opus
+  status: haiku
+  release: haiku
