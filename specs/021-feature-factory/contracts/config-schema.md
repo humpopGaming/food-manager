@@ -88,6 +88,6 @@ models:                    # opus | sonnet | haiku
 | `gh auth status` ok, repo resolvable | `gh: not signed in — run gh auth login` |
 | AVD exists | `device.avd: FoodManager_API35 not found — run emulator -list-avds` |
 | workflows exist in `.github/workflows/` | `release.bump_workflow: bump-version.yml not found` |
-| `dev.api_base_url` ≠ `release.prod_api_base_url` | `dev.api_base_url is the prod API — never allowed` |
+| `dev.api_base_url` ≠ `release.prod_api_base_url` | `dev.api_base_url: is the prod API — never allowed — dev work must never target prod` |
 | tools on PATH: `flutter`, `dart`, `adb`, `gitleaks`, `firecrawl` | `gitleaks not found — winget install gitleaks` |
 | labels + issue form present | `labels missing: factory:blocked — run /feature-factory setup` |
