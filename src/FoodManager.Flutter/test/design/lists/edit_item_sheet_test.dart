@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:food_manager/design/design.dart';
+import 'package:food_manager/models/shopping_item.dart' show kMaxItemNameLength;
 
 const List<FmEditItemCategoryOption> _categories = <FmEditItemCategoryOption>[
   FmEditItemCategoryOption(id: 'c1', name: 'Dairy', icon: '🧀'),
@@ -452,5 +453,17 @@ void main() {
         expect(errors, isEmpty, reason: 'expected no RenderFlex overflow');
       });
     }
+  });
+
+  // Bug #9 (2026-09-26 QA pass): matches the same limit added to the add
+  // bar's name field.
+  testWidgets('the name field truncates input at kMaxItemNameLength characters', (tester) async {
+    await _open(tester, name: 'Milk');
+
+    await tester.enterText(find.byKey(const Key('fm-edit-item-name-field')), 'A' * 200);
+    await tester.pump();
+
+    final TextField field = tester.widget(find.byKey(const Key('fm-edit-item-name-field')));
+    expect(field.controller!.text.length, kMaxItemNameLength);
   });
 }

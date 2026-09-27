@@ -1,7 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show debugPrint;
-
 import '../models/category.dart';
 import '../models/category_correction.dart';
 import 'category_matcher.dart';
@@ -75,10 +73,6 @@ class AiCategorizationService {
     final List<Neighbor> pool = await _buildPool(categories);
 
     final CategoryMatch match = matchCategory(itemEmbedding: itemEmbedding, pool: pool);
-    debugPrint(
-      'DragDebug categorize "$itemName" -> ${match.categoryId} '
-      '(score=${match.score.toStringAsFixed(3)}, sim=${match.topSimilarity.toStringAsFixed(3)}, pool=${pool.length})',
-    );
     return (categoryId: match.categoryId, similarity: match.topSimilarity);
   }
 

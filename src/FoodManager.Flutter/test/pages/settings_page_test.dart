@@ -446,4 +446,70 @@ void main() {
     expect(tester.getRect(find.text('Disconnect Alexa')).right, greaterThan(rightHalf), reason: 'Disconnect Alexa');
     expect(tester.getRect(find.text('Change')).right, greaterThan(rightHalf), reason: 'voice list Change');
   });
+
+  // Bug #16 (2026-09-26 QA pass): tested at 1.5x/2.0x system font scale on
+  // a real device -- "Comfortable" (density picker) wrapped mid-word to
+  // "Comfortabl / e", and the "Settings" header title got clipped/cramped
+  // against its fixed-height header.
+  for (final double textScale in <double>[1.5, 2.0]) {
+    testWidgets('no overflow and no mid-word wrap at ${textScale}x text scale', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2700); // 360 x 900 logical
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        builder: (BuildContext context, Widget? child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: SettingsPage(services: makeServices()),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Comfortable'), 300.0, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
+      expect(find.text('Settings'), findsOneWidget, reason: 'header title still findable/intact');
+
+      // "Comfortable" must render as a single line (ellipsized if needed),
+      // never split mid-word across two lines.
+      final Text comfortable = tester.widget<Text>(find.text('Comfortable'));
+      expect(comfortable.maxLines, 1);
+      expect(comfortable.softWrap, isFalse);
+    });
+  }
+
+  // Bug #13 (2026-09-26 QA pass): the accessibility tree dump found the
+  // join-code field with an empty content-description. This card's
+  // Semantics nodes merge into one large ancestor node under
+  // `flutter_test`'s semantics tree (unrelated to this bug), which makes
+  // asserting on an isolated node unreliable here — check the widget tree
+  // directly instead: the field is wrapped in a `Semantics` carrying the
+  // intended accessible label.
+  testWidgets('the join-code field is wrapped in a Semantics node with the hint as its label',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Redeem invite code'), 300.0, scrollable: find.byType(Scrollable).first);
+
+    final Finder joinCodeField = find.ancestor(
+      of: find.byWidgetPredicate((Widget w) => w is TextField && w.decoration?.hintText == 'Enter 5-digit code'),
+      matching: find.byType(Semantics),
+    );
+    final Semantics semantics = tester.widget<Semantics>(joinCodeField.first);
+    expect(semantics.properties.label, 'Enter 5-digit code');
+  });
+
+  // Bug #12 (2026-09-26 QA pass): the Alexa card's "Sync" button measured
+  // 27dp tall on a real device, under Android's 48dp minimum tap target.
+  testWidgets('the Alexa card\'s "Sync" button is at least 48dp tall', (tester) async {
+    final services = makeServices(
+      status: _linked(listName: 'My List', listId: 'h1'),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Sync'), 300.0, scrollable: find.byType(Scrollable).first);
+
+    expect(tester.getSize(find.widgetWithText(TextButton, 'Sync')).height, greaterThanOrEqualTo(48));
+  });
 }

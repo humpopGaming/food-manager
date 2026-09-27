@@ -87,6 +87,27 @@ void main() {
       final Text text = tester.widget<Text>(find.text('L'));
       expect(text.style!.color, light.textOnAccent);
     });
+
+    // Bug #12 (2026-09-26 QA pass): category/list filter chips measured
+    // 24-36dp tall on a real device, under Android's 48dp minimum tap
+    // target. The visible pill itself must stay small (its own callers'
+    // rows are deliberately compact) — only the tappable area grows.
+    testWidgets('the tappable area is at least 48dp tall even when the '
+        'surrounding row gives it more room', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(height: 48, child: FmChip(label: 'kg', onTap: () {})),
+        ),
+      );
+
+      final Size gestureSize = tester.getSize(find.byType(GestureDetector));
+      expect(gestureSize.height, greaterThanOrEqualTo(48));
+
+      // The visible pill itself is unchanged (still FmSpacing.chipHeight),
+      // just centered within the taller tap area.
+      final Size pillSize = tester.getSize(find.byType(Container));
+      expect(pillSize.height, FmSpacing.chipHeight);
+    });
   });
 }
 

@@ -45,31 +45,43 @@ class FmChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
+    // Bug #12 (2026-09-26 QA pass): measured 24-36dp tall on a real device,
+    // under Android's 48dp minimum tap target. `ConstrainedBox` + `Center`
+    // grows the TAPPABLE area to at least 48dp (when the surrounding row
+    // gives it the room — see category_filter_chips.dart/lists_home_page.dart's
+    // own height bump) without stretching the visible pill, which stays a
+    // fixed `FmSpacing.chipHeight` regardless of how much room it's given.
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        height: FmSpacing.chipHeight,
-        padding: const EdgeInsets.symmetric(horizontal: FmSpacing.chipPadX),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          // greenFill, not green: this fill carries `textOnAccent` (black)
-          // text on top and needs the lighter of the app's two greens to
-          // clear WCAG AA 4.5:1 — see FmColorScheme.greenFill's doc comment.
-          color: selected ? colors.greenFill : colors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(FmRadius.pill),
-          // STITCH-HANDOVER.md §2.2: unselected chips use a subtle drop
-          // shadow (Tailwind `shadow-sm`), not a border.
-          boxShadow: selected ? null : FmShadow.card,
-        ),
-        child: Text(
-          label,
-          style: FmTypography.chipLabel.copyWith(
-            // `textOnAccent`, not `checkGlyph`: this is running text at
-            // 11px, which needs WCAG's 4.5:1 small-text bar rather than
-            // checkGlyph's icon-tuned 3:1 — checkGlyph's light-theme value
-            // (white) measured ~3.97:1 here and failed it (critic finding,
-            // 2026-08-15). See `FmColorScheme.textOnAccent`'s doc comment.
-            color: selected ? colors.textOnAccent : colors.textMuted,
+      behavior: HitTestBehavior.opaque,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: FmSpacing.tapTargetMinAndroid),
+        child: Center(
+          child: Container(
+            height: FmSpacing.chipHeight,
+            padding: const EdgeInsets.symmetric(horizontal: FmSpacing.chipPadX),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              // greenFill, not green: this fill carries `textOnAccent` (black)
+              // text on top and needs the lighter of the app's two greens to
+              // clear WCAG AA 4.5:1 — see FmColorScheme.greenFill's doc comment.
+              color: selected ? colors.greenFill : colors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(FmRadius.pill),
+              // STITCH-HANDOVER.md §2.2: unselected chips use a subtle drop
+              // shadow (Tailwind `shadow-sm`), not a border.
+              boxShadow: selected ? null : FmShadow.card,
+            ),
+            child: Text(
+              label,
+              style: FmTypography.chipLabel.copyWith(
+                // `textOnAccent`, not `checkGlyph`: this is running text at
+                // 11px, which needs WCAG's 4.5:1 small-text bar rather than
+                // checkGlyph's icon-tuned 3:1 — checkGlyph's light-theme value
+                // (white) measured ~3.97:1 here and failed it (critic finding,
+                // 2026-08-15). See `FmColorScheme.textOnAccent`'s doc comment.
+                color: selected ? colors.textOnAccent : colors.textMuted,
+              ),
+            ),
           ),
         ),
       ),

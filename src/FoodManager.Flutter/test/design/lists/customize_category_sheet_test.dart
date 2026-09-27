@@ -205,7 +205,10 @@ void main() {
       expect(saved?.color, 'fresh-mint');
     });
 
-    testWidgets('Delete Category closes the sheet and invokes onDelete, not onSave', (tester) async {
+    // Bug #8b (2026-09-26 QA pass): Delete Category used to delete
+    // immediately with no "Are you sure?" step, unlike every other
+    // destructive action in the app.
+    testWidgets('Delete Category asks for confirmation first, and does nothing on Cancel', (tester) async {
       FmCustomizeCategoryResult? saved;
       bool deleted = false;
       await _open(
@@ -215,6 +218,33 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('fm-customize-category-delete')));
+      await tester.pumpAndSettle();
+
+      // Still open, nothing deleted yet — a confirmation dialog is showing.
+      expect(find.byKey(const Key('fm-customize-category-sheet')), findsOneWidget);
+      expect(deleted, isFalse);
+
+      await tester.tap(find.text('Keep Category (Cancel)'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('fm-customize-category-sheet')), findsOneWidget);
+      expect(deleted, isFalse);
+      expect(saved, isNull);
+    });
+
+    testWidgets('Delete Category, confirmed, closes the sheet and invokes onDelete, not onSave',
+        (tester) async {
+      FmCustomizeCategoryResult? saved;
+      bool deleted = false;
+      await _open(
+        tester,
+        onSave: (FmCustomizeCategoryResult r) => saved = r,
+        onDelete: () => deleted = true,
+      );
+
+      await tester.tap(find.byKey(const Key('fm-customize-category-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yes, Delete Category'));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('fm-customize-category-sheet')), findsNothing);

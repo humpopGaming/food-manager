@@ -266,6 +266,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openAbout() async {
     final Object? result = await Navigator.of(context).push<Object?>(
       MaterialPageRoute<Object?>(
+        settings: const RouteSettings(name: '/settings/about'),
         builder: (_) => AboutPage(services: widget.services, version: _version, buildNumber: _buildNumber),
       ),
     );
@@ -411,7 +412,11 @@ class _SettingsPageState extends State<SettingsPage> {
   /// (YAGNI, not an oversight).
   Widget _header(FmColorScheme colors) {
     return Container(
-      height: 64,
+      // Bug #16 (2026-09-26 QA pass): a fixed `height: 64` clipped/cramped
+      // the title against the header at 2.0x system text scale -- a
+      // minHeight lets it grow with the "FOOD MANAGER"/"Settings" text
+      // stack instead.
+      constraints: const BoxConstraints(minHeight: 64),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
@@ -626,23 +631,31 @@ class _SettingsPageState extends State<SettingsPage> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: TextField(
-                    controller: _joinCodeCtrl,
-                    enabled: !_joinBusy,
-                    textAlign: TextAlign.center,
-                    textCapitalization: TextCapitalization.characters,
-                    maxLength: 5,
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
-                    decoration: InputDecoration(
-                      counterText: '',
-                      prefixIcon: Icon(Icons.pin, color: colors.outline, size: 20),
-                      hintText: 'Enter 5-digit code',
-                      filled: true,
-                      fillColor: colors.surfaceContainerLowest,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
+                  // Bug #13 (2026-09-26 QA pass): an accessibility-tree
+                  // dump found this field with an empty content-
+                  // description — the `prefixIcon` apparently keeps
+                  // `hintText` from becoming the field's semantic label on
+                  // its own, unlike the plain add-item field.
+                  child: Semantics(
+                    label: 'Enter 5-digit code',
+                    child: TextField(
+                      controller: _joinCodeCtrl,
+                      enabled: !_joinBusy,
+                      textAlign: TextAlign.center,
+                      textCapitalization: TextCapitalization.characters,
+                      maxLength: 5,
+                      style: TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        prefixIcon: Icon(Icons.pin, color: colors.outline, size: 20),
+                        hintText: 'Enter 5-digit code',
+                        filled: true,
+                        fillColor: colors.surfaceContainerLowest,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),
@@ -862,7 +875,10 @@ class _SettingsPageState extends State<SettingsPage> {
             children: <Widget>[
               TextButton.icon(
                 onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(builder: (_) => const AlexaTroubleshootingPage()),
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: '/alexa/troubleshooting'),
+                    builder: (_) => const AlexaTroubleshootingPage(),
+                  ),
                 ),
                 icon: const Icon(Icons.open_in_new, size: 14),
                 label: const Text('Connecting Alexa — help'),
@@ -1016,8 +1032,15 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             const SizedBox(height: 6),
+            // Bug #16 (2026-09-26 QA pass): at 1.5x-2.0x system text scale,
+            // "Comfortable" wrapped mid-word ("Comfortabl / e") in this
+            // narrow chip -- forcing a single line with ellipsis avoids the
+            // hyphen-less break without changing the label's copy.
             Text(
               _densityLabel(option).replaceAll(' (Default)', ''),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,

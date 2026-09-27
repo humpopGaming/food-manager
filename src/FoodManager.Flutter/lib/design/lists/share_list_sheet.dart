@@ -43,6 +43,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -78,6 +79,7 @@ class FmShareListSheet extends StatefulWidget {
     this.onShareText,
     this.onShareWhatsApp,
     this.onCopyCode,
+    this.isOffline,
     super.key,
   });
 
@@ -110,6 +112,13 @@ class FmShareListSheet extends StatefulWidget {
   /// shows its own 2s "Copied" confirmation regardless of what the
   /// callback does (presentation state).
   final void Function(String code)? onCopyCode;
+
+  /// Drives the "ACTIVE COLLABORATORS" header caption (bug #11, 2026-09-26
+  /// QA pass): "Syncing live" was showing even while offline, actively
+  /// misleading. `null` (e.g. in tests that don't care) behaves as always
+  /// online, matching `ListsHomePage`/`SettingsPage`'s own
+  /// `ConnectivityService.isOffline` usage.
+  final ValueListenable<bool>? isOffline;
 
   @override
   State<FmShareListSheet> createState() => _FmShareListSheetState();
@@ -597,7 +606,11 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  'Can also enter code manually in Settings → Join via code',
+                  // Bug #15 (2026-09-26 QA pass): matches the actual
+                  // Settings heading (settings_page.dart's Shared Lists
+                  // card) verbatim — was "Join via code", a heading that
+                  // doesn't exist.
+                  'Can also enter code manually in Settings → Redeem invite code',
                   style: TextStyle(
                     fontFamily: FmTypography.bodyFontFamily,
                     fontSize: 12,
@@ -771,13 +784,35 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
                 ),
               ),
               if (_collabState == _CollabState.loaded)
-                Text(
-                  'Syncing live',
-                  style: TextStyle(
-                    fontFamily: FmTypography.bodyFontFamily,
-                    fontSize: 11,
-                    color: colors.primary,
-                  ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: widget.isOffline ?? const _AlwaysOnline(),
+                  builder: (BuildContext context, bool offline, Widget? child) {
+                    if (offline) {
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(Icons.cloud_off, size: 14, color: colors.onSurfaceVariant),
+                          const SizedBox(width: 4),
+                          Text(
+                            'No network connection',
+                            style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily,
+                              fontSize: 11,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return Text(
+                      'Syncing live',
+                      style: TextStyle(
+                        fontFamily: FmTypography.bodyFontFamily,
+                        fontSize: 11,
+                        color: colors.primary,
+                      ),
+                    );
+                  },
                 ),
             ],
           ),
@@ -931,6 +966,7 @@ Future<void> showFmShareListSheet(
   void Function(String code)? onShareText,
   void Function(String code)? onShareWhatsApp,
   void Function(String code)? onCopyCode,
+  ValueListenable<bool>? isOffline,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -952,7 +988,23 @@ Future<void> showFmShareListSheet(
         onShareText: onShareText,
         onShareWhatsApp: onShareWhatsApp,
         onCopyCode: onCopyCode,
+        isOffline: isOffline,
       ),
     ),
   );
+}
+
+/// A `ValueListenable<bool>` that's always `false` and never notifies — the
+/// default when no real `ConnectivityService.isOffline` is supplied.
+class _AlwaysOnline implements ValueListenable<bool> {
+  const _AlwaysOnline();
+
+  @override
+  bool get value => false;
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
 }

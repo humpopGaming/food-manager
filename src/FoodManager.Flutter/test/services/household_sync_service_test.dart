@@ -137,6 +137,85 @@ void main() {
     await server.close(force: true);
   });
 
+  test('enqueueListDelete() flushes immediately, with no hub connection ever happening (bug #1)', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    await householdRepository.read();
+
+    final List<String> requestLog = <String>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      requestLog.add('${request.method} ${request.uri.path}');
+      await request.drain<void>();
+      request.response.statusCode = 204;
+      await request.response.close();
+    });
+
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: ListRepository(),
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    // Deleting a shared list from Lists Home never opens a hub connection for
+    // that household — flush() must not depend on one to run.
+    await withRealHttp(() => service.enqueueListDelete('house-1'));
+
+    expect(requestLog, <String>['DELETE /households/house-1']);
+    expect(await outboxRepository.list(), isEmpty);
+
+    await server.close(force: true);
+  });
+
+  test('enqueueRename() flushes immediately, with no hub connection ever happening (bug #1)', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    await householdRepository.read();
+
+    final List<String> requestLog = <String>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      requestLog.add('${request.method} ${request.uri.path}');
+      await request.drain<void>();
+      request.response.statusCode = 200;
+      await request.response.close();
+    });
+
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: ListRepository(),
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await withRealHttp(() => service.enqueueRename('house-1', 'New Name'));
+
+    expect(requestLog, <String>['PATCH /households/house-1']);
+    expect(await outboxRepository.list(), isEmpty);
+
+    await server.close(force: true);
+  });
+
+  test('enqueueListDelete() leaves the record queued for later retry when the flush fails', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    await householdRepository.read();
+
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: ListRepository(),
+      baseUrl: 'http://127.0.0.1:1', // nothing listens here
+    );
+
+    await withRealHttp(() => service.enqueueListDelete('house-1'));
+
+    final records = await outboxRepository.list();
+    expect(records, hasLength(1));
+    expect(records.single.type, 'list-delete');
+  });
+
   test('flush() sends queued records in order against the household-list-sync endpoints', () async {
     final outboxRepository = OutboxRepository();
     final householdRepository = HouseholdRepository();

@@ -556,7 +556,18 @@ class _TitleTapRegionState extends State<_TitleTapRegion> {
       onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
       onLongPressEnd: widget.onLongPressEnd,
       onLongPressCancel: widget.onLongPressCancel,
-      child: widget.child,
+      // Bug #12 (2026-09-26 QA pass): measured 20dp tall on a real device —
+      // just the title text's own line height, since `widget.child`'s row
+      // sizes to its content, not the card's full height. The enclosing
+      // Row (list_row.dart's `card`) gives this a loose height constraint
+      // (default crossAxisAlignment.center), so forcing a 48dp minimum
+      // here grows the tap area — and the row around it — without any
+      // extra alignment wrapper: a Row forced taller than its own content
+      // already centers that content within the extra space.
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: FmSpacing.tapTargetMinAndroid),
+        child: widget.child,
+      ),
     );
   }
 }

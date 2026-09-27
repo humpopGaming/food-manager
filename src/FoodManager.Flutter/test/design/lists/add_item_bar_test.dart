@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:food_manager/design/design.dart';
+import 'package:food_manager/models/shopping_item.dart' show kMaxItemNameLength;
 
 Widget _wrap(Widget child, {double width = 412}) {
   return MaterialApp(
@@ -314,6 +315,92 @@ void main() {
       await tester.pumpAndSettle();
       final AnimatedOpacity after = tester.widget<AnimatedOpacity>(qtyOpacity);
       expect(after.opacity, 1);
+    });
+
+    // Bug #9 (2026-09-26 QA pass): a 90-character item name was accepted
+    // with no truncation — overflows the row layout and is almost never
+    // what the user meant to type.
+    testWidgets('the name field truncates input at kMaxItemNameLength characters',
+        (tester) async {
+      await tester.pumpWidget(_wrap(FmAddItemBar(onSubmit: (_, __, {required viaKeyboard}) {})));
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'A' * 200);
+      await tester.pump();
+
+      final TextField field = tester.widget(find.byKey(const Key('fm-add-item-bar-name')));
+      expect(field.controller!.text.length, kMaxItemNameLength);
+    });
+
+    // Bug #13 (2026-09-26 QA pass): a full accessibility-tree dump on a
+    // real device found the quantity +/- steppers had no clickable nodes
+    // at all — invisible to a screen reader despite being visually
+    // tappable.
+    testWidgets('the quantity +/- steppers expose labelled button semantics nodes',
+        (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(FmAddItemBar(onSubmit: (_, __, {required viaKeyboard}) {})));
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Milk');
+      await tester.pump();
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Increase quantity')),
+        matchesSemantics(
+          label: 'Increase quantity',
+          isButton: true,
+          hasTapAction: true,
+          hasEnabledState: true,
+          isEnabled: true,
+        ),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Decrease quantity')),
+        matchesSemantics(
+          label: 'Decrease quantity',
+          isButton: true,
+          hasTapAction: false,
+          hasEnabledState: true,
+          isEnabled: false,
+        ),
+      );
+
+      handle.dispose();
+    });
+
+    // Bug #13 (2026-09-26 QA pass): the accessibility tree dump found the
+    // add-item field with an empty content-description.
+    testWidgets('the name field exposes its hint as an accessible label',
+        (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(FmAddItemBar(onSubmit: (_, __, {required viaKeyboard}) {})));
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Add item name (e.g. Oat milk)...')),
+        matchesSemantics(
+          isTextField: true,
+          label: 'Add item name (e.g. Oat milk)...',
+          hasEnabledState: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+
+      handle.dispose();
+    });
+
+    // Bug #14 (2026-09-26 QA pass): the keyboard's action key showed the
+    // "next field" glyph but actually submitted the item -- a mismatch
+    // between what the icon promises and what happens. There's no second
+    // field this moves focus to (onSubmitted submits directly), so the
+    // action should say "done", not "next".
+    testWidgets('the name field\'s textInputAction matches its actual submit behaviour (done, not next)',
+        (tester) async {
+      await tester.pumpWidget(_wrap(FmAddItemBar(onSubmit: (_, __, {required viaKeyboard}) {})));
+
+      final TextField field = tester.widget(find.byKey(const Key('fm-add-item-bar-name')));
+      expect(field.textInputAction, TextInputAction.done);
     });
   });
 }
