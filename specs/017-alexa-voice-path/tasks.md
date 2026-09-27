@@ -28,6 +28,15 @@ from day one rather than testing against a UI that's about to change. T010/T016/
 (live verification) and T024 (emulator suite) are blocked on that redesign landing, not on
 any remaining Alexa-side work — the voice path itself is ready to test today.
 
+**⚠️ UPDATE (2026-09-27) — merged to `main` and deployed WITHOUT T010/T016/T020/T021.**
+`main` was merged into this branch and the full test suites re-confirmed green (T022–T024
+done, see below), but the four live-device verification tasks were **explicitly not run** —
+the owner (Tony Simpson) made the call to merge/deploy without them, overriding
+`CLAUDE.md`'s definition-of-done requirement. This is a recorded, deliberate risk acceptance.
+Voice behaviour against the real production skill (add/edit/delete confirmations, list
+query, no-list-designated prompt, `AMAZON.FallbackIntent`) remains unverified on a real
+device as of this deploy. See [STATUS.md](./STATUS.md) for the full note.
+
 ## Path Conventions
 
 Single existing .NET project — no new directories. Paths below are exact, from plan.md's
@@ -132,6 +141,7 @@ seconds via the skill's own confirmation, and is absent from Amazon's native lis
   device + internal-testing Play build per `quickstart.md` §3 — voice add reaches the Food
   Manager list, confirmation names the item/quantity, item absent from Amazon's native
   list, carrier-phrase item resolution is bounded (SC-001, SC-002, SC-003; depends on T009).
+  **NOT RUN — explicitly skipped by owner decision 2026-09-27**, merged/deployed without it.
 
 **Checkpoint**: User Story 1 fully functional and independently verified live — this alone
 unblocks the tester invite dependency on the voice path (per PROGRAM-mvp-testability.md).
@@ -172,6 +182,7 @@ confirm the not-found response.
 - [ ] T016 [US2] **Maintainer-run**: verify Acceptance Scenarios 1–3 live per
   `quickstart.md` §3 (depends on T012, T013, T014, T015, and US1's T009 redeploy having
   already landed — bundle into the same redeploy if still pending).
+  **NOT RUN — explicitly skipped by owner decision 2026-09-27**, merged/deployed without it.
 
 **Checkpoint**: User Stories 1 and 2 both independently functional and live-verified.
 
@@ -206,6 +217,7 @@ the read-back; then clear the list and confirm the empty-list response.
 - [ ] T020 [US3] **Maintainer-run**: verify Acceptance Scenarios 1–2 live per
   `quickstart.md` §3 (depends on T018, T019, and a redeploy — bundle into US1's T009 if
   still pending, otherwise a follow-up `deploy-skill.ps1 -Env prod` run).
+  **NOT RUN — explicitly skipped by owner decision 2026-09-27**, merged/deployed without it.
 
 **Checkpoint**: All three user stories independently functional and live-verified.
 
@@ -220,6 +232,7 @@ stories together.
   skill invoked with no list designated still prompts to designate one in the app
   (regression-guard), and `AMAZON.FallbackIntent` gives a short retry hint without falling
   through to Amazon's native list.
+  **NOT RUN — explicitly skipped by owner decision 2026-09-27**, merged/deployed without it.
 - [x] T022 [P] Run `dotnet test tests/FoodManager.Api.Tests --filter "FullyQualifiedName~AlexaControllerTests"`
   and then the full `dotnet test FoodManager.slnx` — all green (SC-006). **Confirmed
   2026-09-27 after merging `main` into this branch**: `AlexaControllerTests` 21/21,

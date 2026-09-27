@@ -28,6 +28,16 @@ account and testing against the live production Lambda/skill — genuinely can't
 this environment regardless of emulator access. Per `CLAUDE.md`'s definition of done, the
 branch is still not PR-ready until a maintainer runs those on a real device.
 
+**⚠️ EXPLICIT RECORD (2026-09-27): T010, T016, T020, and T021 were NOT run before this branch
+was merged to `main` and deployed.** The owner (Tony Simpson) made the explicit call to merge
+and deploy without first completing this live-device verification, overriding
+`CLAUDE.md`'s definition-of-done requirement that these suites be run before calling
+Alexa/voice-path work PR-ready. This is a deliberate, acknowledged risk acceptance, not an
+oversight — recorded here so it isn't mistaken for a completed verification later. All three
+user stories' actual voice behaviour against the real production skill (add/edit/delete
+confirmations, list query, the no-list-designated prompt, and `AMAZON.FallbackIntent`
+handling) remains unverified on a real device as of the merge.
+
 ## Where this stands
 
 **Paused by owner decision, one click away from starting the Beta Test.** All Alexa-side
