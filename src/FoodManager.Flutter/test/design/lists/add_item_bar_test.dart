@@ -330,6 +330,65 @@ void main() {
       final TextField field = tester.widget(find.byKey(const Key('fm-add-item-bar-name')));
       expect(field.controller!.text.length, kMaxItemNameLength);
     });
+
+    // Bug #13 (2026-09-26 QA pass): a full accessibility-tree dump on a
+    // real device found the quantity +/- steppers had no clickable nodes
+    // at all — invisible to a screen reader despite being visually
+    // tappable.
+    testWidgets('the quantity +/- steppers expose labelled button semantics nodes',
+        (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(FmAddItemBar(onSubmit: (_, __, {required viaKeyboard}) {})));
+
+      await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Milk');
+      await tester.pump();
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Increase quantity')),
+        matchesSemantics(
+          label: 'Increase quantity',
+          isButton: true,
+          hasTapAction: true,
+          hasEnabledState: true,
+          isEnabled: true,
+        ),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Decrease quantity')),
+        matchesSemantics(
+          label: 'Decrease quantity',
+          isButton: true,
+          hasTapAction: false,
+          hasEnabledState: true,
+          isEnabled: false,
+        ),
+      );
+
+      handle.dispose();
+    });
+
+    // Bug #13 (2026-09-26 QA pass): the accessibility tree dump found the
+    // add-item field with an empty content-description.
+    testWidgets('the name field exposes its hint as an accessible label',
+        (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(FmAddItemBar(onSubmit: (_, __, {required viaKeyboard}) {})));
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Add item name (e.g. Oat milk)...')),
+        matchesSemantics(
+          isTextField: true,
+          label: 'Add item name (e.g. Oat milk)...',
+          hasEnabledState: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+
+      handle.dispose();
+    });
   });
 }
 

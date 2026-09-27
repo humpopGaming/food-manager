@@ -627,23 +627,31 @@ class _SettingsPageState extends State<SettingsPage> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: TextField(
-                    controller: _joinCodeCtrl,
-                    enabled: !_joinBusy,
-                    textAlign: TextAlign.center,
-                    textCapitalization: TextCapitalization.characters,
-                    maxLength: 5,
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
-                    decoration: InputDecoration(
-                      counterText: '',
-                      prefixIcon: Icon(Icons.pin, color: colors.outline, size: 20),
-                      hintText: 'Enter 5-digit code',
-                      filled: true,
-                      fillColor: colors.surfaceContainerLowest,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
+                  // Bug #13 (2026-09-26 QA pass): an accessibility-tree
+                  // dump found this field with an empty content-
+                  // description — the `prefixIcon` apparently keeps
+                  // `hintText` from becoming the field's semantic label on
+                  // its own, unlike the plain add-item field.
+                  child: Semantics(
+                    label: 'Enter 5-digit code',
+                    child: TextField(
+                      controller: _joinCodeCtrl,
+                      enabled: !_joinBusy,
+                      textAlign: TextAlign.center,
+                      textCapitalization: TextCapitalization.characters,
+                      maxLength: 5,
+                      style: TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 3, color: colors.onSurface),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        prefixIcon: Icon(Icons.pin, color: colors.outline, size: 20),
+                        hintText: 'Enter 5-digit code',
+                        filled: true,
+                        fillColor: colors.surfaceContainerLowest,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),

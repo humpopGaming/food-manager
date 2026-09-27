@@ -264,24 +264,35 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
     required bool up,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      key: key,
+    // Bug #13 (2026-09-26 QA pass): a full accessibility-tree dump found
+    // these steppers had no clickable nodes at all, despite being visually
+    // tappable — a bare GestureDetector around a CustomPaint exposes
+    // nothing to a screen reader on its own.
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: up ? 'Increase quantity' : 'Decrease quantity',
       onTap: enabled ? onTap : null,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 28,
-        height: 28,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: FmShadow.card,
-        ),
-        child: CustomPaint(
-          size: const Size(14, 14),
-          painter: up
-              ? _PlusPainter(color: enabled ? colors.textSecondary : colors.textDisabled)
-              : _MinusPainter(color: enabled ? colors.textSecondary : colors.textDisabled),
+      child: GestureDetector(
+        key: key,
+        onTap: enabled ? onTap : null,
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        child: Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: FmShadow.card,
+          ),
+          child: CustomPaint(
+            size: const Size(14, 14),
+            painter: up
+                ? _PlusPainter(color: enabled ? colors.textSecondary : colors.textDisabled)
+                : _MinusPainter(color: enabled ? colors.textSecondary : colors.textDisabled),
+          ),
         ),
       ),
     );
