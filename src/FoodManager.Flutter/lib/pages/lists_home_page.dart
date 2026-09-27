@@ -615,9 +615,11 @@ class ListsHomePageState extends State<ListsHomePage> {
   }
 
   Widget _contextMenuButton(FmColorScheme colors) {
+    // 48dp square (bug #12, 2026-09-26 QA pass — was 36x40, under
+    // Android's 48dp minimum tap target).
     return SizedBox(
-      width: 36,
-      height: 40,
+      width: 48,
+      height: 48,
       child: PopupMenuButton<String>(
         padding: EdgeInsets.zero,
         icon: Icon(Icons.more_vert, color: colors.onSurfaceVariant),
@@ -780,7 +782,10 @@ class ListsHomePageState extends State<ListsHomePage> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: SizedBox(
-        height: 36,
+        // 48dp (bug #12, 2026-09-26 QA pass — was 36, under Android's 48dp
+        // minimum tap target): FmChip's own tap area now grows to fill
+        // this without stretching the visible pill.
+        height: 48,
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: <Widget>[

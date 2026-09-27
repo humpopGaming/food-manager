@@ -446,4 +446,18 @@ void main() {
     expect(tester.getRect(find.text('Disconnect Alexa')).right, greaterThan(rightHalf), reason: 'Disconnect Alexa');
     expect(tester.getRect(find.text('Change')).right, greaterThan(rightHalf), reason: 'voice list Change');
   });
+
+  // Bug #12 (2026-09-26 QA pass): the Alexa card's "Sync" button measured
+  // 27dp tall on a real device, under Android's 48dp minimum tap target.
+  testWidgets('the Alexa card\'s "Sync" button is at least 48dp tall', (tester) async {
+    final services = makeServices(
+      status: _linked(listName: 'My List', listId: 'h1'),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Sync'), 300.0, scrollable: find.byType(Scrollable).first);
+
+    expect(tester.getSize(find.widgetWithText(TextButton, 'Sync')).height, greaterThanOrEqualTo(48));
+  });
 }
