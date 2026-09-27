@@ -11,12 +11,6 @@ const List<FmEditItemCategoryOption> _categories = <FmEditItemCategoryOption>[
   FmEditItemCategoryOption(id: 'c3', name: 'Bakery', icon: '🍞'),
 ];
 
-const List<FmEditItemCategoryOption> _categories = <FmEditItemCategoryOption>[
-  FmEditItemCategoryOption(id: 'c1', name: 'Dairy', icon: '🧀'),
-  FmEditItemCategoryOption(id: 'c2', name: 'Produce', icon: '🥬'),
-  FmEditItemCategoryOption(id: 'c3', name: 'Bakery', icon: '🍞'),
-];
-
 Future<void> _open(
   WidgetTester tester, {
   required String name,
