@@ -412,7 +412,11 @@ class _SettingsPageState extends State<SettingsPage> {
   /// (YAGNI, not an oversight).
   Widget _header(FmColorScheme colors) {
     return Container(
-      height: 64,
+      // Bug #16 (2026-09-26 QA pass): a fixed `height: 64` clipped/cramped
+      // the title against the header at 2.0x system text scale -- a
+      // minHeight lets it grow with the "FOOD MANAGER"/"Settings" text
+      // stack instead.
+      constraints: const BoxConstraints(minHeight: 64),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
@@ -1028,8 +1032,15 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             const SizedBox(height: 6),
+            // Bug #16 (2026-09-26 QA pass): at 1.5x-2.0x system text scale,
+            // "Comfortable" wrapped mid-word ("Comfortabl / e") in this
+            // narrow chip -- forcing a single line with ellipsis avoids the
+            // hyphen-less break without changing the label's copy.
             Text(
               _densityLabel(option).replaceAll(' (Default)', ''),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,

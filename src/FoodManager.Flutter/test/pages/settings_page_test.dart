@@ -447,6 +447,37 @@ void main() {
     expect(tester.getRect(find.text('Change')).right, greaterThan(rightHalf), reason: 'voice list Change');
   });
 
+  // Bug #16 (2026-09-26 QA pass): tested at 1.5x/2.0x system font scale on
+  // a real device -- "Comfortable" (density picker) wrapped mid-word to
+  // "Comfortabl / e", and the "Settings" header title got clipped/cramped
+  // against its fixed-height header.
+  for (final double textScale in <double>[1.5, 2.0]) {
+    testWidgets('no overflow and no mid-word wrap at ${textScale}x text scale', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2700); // 360 x 900 logical
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        builder: (BuildContext context, Widget? child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: SettingsPage(services: makeServices()),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Comfortable'), 300.0, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
+      expect(find.text('Settings'), findsOneWidget, reason: 'header title still findable/intact');
+
+      // "Comfortable" must render as a single line (ellipsized if needed),
+      // never split mid-word across two lines.
+      final Text comfortable = tester.widget<Text>(find.text('Comfortable'));
+      expect(comfortable.maxLines, 1);
+      expect(comfortable.softWrap, isFalse);
+    });
+  }
+
   // Bug #13 (2026-09-26 QA pass): the accessibility tree dump found the
   // join-code field with an empty content-description. This card's
   // Semantics nodes merge into one large ancestor node under
