@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:onnxruntime/onnxruntime.dart';
 
@@ -27,10 +27,8 @@ class Embedder {
   Future<void>? _readyFuture;
 
   Future<List<double>> embed(String text) async {
-    debugPrint('DragDebug embed() called for "$text"');
     await (_readyFuture ??= _spawnWorker());
     if (_failed || _workerCommandPort == null) {
-      debugPrint('DragDebug embed() aborting, embedder previously failed to load');
       return <double>[];
     }
 
@@ -56,10 +54,10 @@ class Embedder {
           _workerCommandPort = message;
         } else if (message is _ReadyMessage) {
           if (message.success) {
-            debugPrint('DragDebug embedder model+vocab loaded OK');
+            if (kDebugMode) debugPrint('embedder model+vocab loaded OK');
           } else {
             _failed = true;
-            debugPrint('DragDebug embedder load FAILED: ${message.error}');
+            if (kDebugMode) debugPrint('embedder load FAILED: ${message.error}');
           }
           subscription.cancel();
           initPort.close();
@@ -73,7 +71,7 @@ class Embedder {
       await ready.future;
     } catch (e, st) {
       _failed = true;
-      debugPrint('DragDebug embedder load FAILED: $e\n$st');
+      if (kDebugMode) debugPrint('embedder load FAILED: $e\n$st');
     }
   }
 }
