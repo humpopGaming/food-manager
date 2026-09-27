@@ -63,11 +63,15 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
     }),
     'setup': Command('Draft the config; with --write, write it plus the issue form and labels',
         (ctx, args) async {
+      // The main checkout's folder names the repo, even when run from a worktree.
+      final common = await Git(ctx.proc, ctx.repoRoot).commonDir();
+      final segments = common.split('/').where((s) => s.isNotEmpty).toList();
       final r = await runSetup(
         repoRoot: ctx.repoRoot,
         templatesDir: templatesDir(),
         github: github(ctx),
         write: args['write'] as bool,
+        repoName: segments.length >= 2 ? segments[segments.length - 2] : null,
       );
       return CliResult.ok(r.toJson());
     }, configure: (p) => p.addFlag('write', negatable: false)),

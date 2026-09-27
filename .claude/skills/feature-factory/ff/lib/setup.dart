@@ -39,7 +39,7 @@ String? _findFlutterDir(Directory root) {
   return null;
 }
 
-String? _workflow(List<String> names, RegExp pattern) => names.where(pattern.hasMatch).firstOrNull;
+List<String> _workflows(List<String> names, RegExp pattern) => names.where(pattern.hasMatch).toList()..sort();
 
 /// Drafts `.claude/feature-factory.yml` from the repo; with [write], also writes
 /// it (only if absent), the issue form (only if absent) and missing labels.
@@ -48,6 +48,7 @@ Future<SetupResult> runSetup({
   required String templatesDir,
   required GitHub github,
   bool write = false,
+  String? repoName,
 }) async {
   final root = Directory(repoRoot);
   bool exists(String rel) => FileSystemEntity.typeSync('$repoRoot/$rel') != FileSystemEntityType.notFound;
@@ -57,17 +58,23 @@ Future<SetupResult> runSetup({
     return v ?? 'TODO';
   }
 
-  final repoName = root.absolute.uri.pathSegments.where((s) => s.isNotEmpty).last;
+  /// One match is used; none or several leave a TODO that names the candidates.
+  String pick(String key, List<String> matches) {
+    if (matches.length == 1) return matches.single;
+    todo.add(matches.isEmpty ? key : '$key (one of ${matches.join(', ')})');
+    return 'TODO';
+  }
+
+  final name = repoName ?? root.absolute.uri.pathSegments.where((s) => s.isNotEmpty).last;
   final flutterDir = orTodo('app.flutter_dir', _findFlutterDir(root));
   final wfDir = Directory('$repoRoot/.github/workflows');
   final wfs = wfDir.existsSync()
       ? [for (final f in wfDir.listSync().whereType<File>()) f.uri.pathSegments.last]
       : <String>[];
-  final bump = orTodo('release.bump_workflow', _workflow(wfs, RegExp('bump')));
-  final release = orTodo('release.release_workflow', _workflow(wfs, RegExp('release')));
-  final deployWf = _workflow(wfs, RegExp('deploy'));
-  final deploy = orTodo('dev.deploy', deployWf == null ? null : 'gh workflow run $deployWf --ref {branch} -f env=dev');
-  final deployWorkflow = orTodo('dev.deploy_workflow', deployWf);
+  final bump = pick('release.bump_workflow', _workflows(wfs, RegExp('bump')));
+  final release = pick('release.release_workflow', _workflows(wfs, RegExp('release')));
+  final deployWorkflow = pick('dev.deploy_workflow', _workflows(wfs, RegExp('deploy')));
+  final deploy = deployWorkflow == 'TODO' ? 'TODO' : 'gh workflow run $deployWorkflow --ref {branch} -f env=dev';
   final sln = root.listSync().whereType<File>().map((f) => f.uri.pathSegments.last)
       .where((n) => n.endsWith('.slnx') || n.endsWith('.sln')).firstOrNull;
   for (final k in ['device.avd', 'dev.api_base_url', 'backend.paths', 'backend.prod_deploy_command',
@@ -81,14 +88,14 @@ Future<SetupResult> runSetup({
     ..writeln('schema: 1')
     ..writeln()
     ..writeln('app:')
-    ..writeln('  name: $repoName')
+    ..writeln('  name: $name')
     ..writeln('  flutter_dir: $flutterDir');
   if (exists('DESIGN.md')) draft.writeln('  design_doc: DESIGN.md');
   if (exists('RELEASE-CHECKLIST.md')) draft.writeln('  release_checklist: RELEASE-CHECKLIST.md');
   draft
     ..writeln('  constitution: .specify/memory/constitution.md')
     ..writeln()
-    ..writeln('worktrees_dir: ../$repoName.worktrees')
+    ..writeln('worktrees_dir: ../$name.worktrees')
     ..writeln()
     ..writeln('tests:')
     ..writeln('  unit:')

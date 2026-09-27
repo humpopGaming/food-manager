@@ -107,6 +107,25 @@ void main() {
     expect(r.files, isEmpty);
   });
 
+  test('repoName overrides the folder name (running from a worktree)', () async {
+    final r = await runSetup(
+      repoRoot: repo.path,
+      templatesDir: templates.path,
+      github: GhCliGitHub(ghFake(), repoRoot: repo.path),
+      repoName: 'food-manager',
+    );
+    expect(r.draft, contains('name: food-manager'));
+    expect(r.draft, contains('worktrees_dir: ../food-manager.worktrees'));
+  });
+
+  test('several matching workflows → TODO naming the candidates', () async {
+    touch(repo, '.github/workflows/deploy-alexa.yml');
+    final r = await run(ghFake());
+    expect(r.draft, contains('deploy_workflow: TODO'));
+    expect(r.draft, contains('deploy: TODO'));
+    expect(r.todo, contains('dev.deploy_workflow (one of deploy-alexa.yml, deploy-aws.yml)'));
+  });
+
   test('no Flutter pubspec found leaves flutter_dir as TODO', () async {
     File('${repo.path}/app/pubspec.yaml').deleteSync();
     final r = await run(ghFake());
