@@ -59,7 +59,7 @@ scenarios named in each phase.
 
 - [x] T014 Test `FFD/test/github_test.dart` with `FakeProcessRunner`: `issue(n)` parses `gh issue view --json number,title,body,labels,comments,state,author`; `repoOwner()`; `upsertMarkedComment(n, kind, body)` edits when a comment containing `<!-- feature-factory:<kind> -->` exists and posts otherwise (assert exactly one `gh` write either way); `setLabels(add, remove)`; `prForBranch(branch)`; `createPr` is never called when `prForBranch` returns one; `--dry-run` records `plannedWrites` and makes no write calls. See it fail.
 - [x] T015 Implement `FFD/lib/github.dart` (`GitHub` interface + `GhCliGitHub`) until T014 passes.
-- [ ] T016 [P] Test `FFD/test/git_test.dart`: `commonDir()`, `mergeBase(main)`, `changedFiles(base)`, `addWorktree(path, branch, from: main)`, `removeWorktree`, `commitPaths(paths, msg)`, `push(branch)` — each asserts the exact `git` argv. See it fail.
+- [x] T016 [P] Test `FFD/test/git_test.dart`: `commonDir()`, `mergeBase(main)`, `changedFiles(base)`, `addWorktree(path, branch, from: main)`, `removeWorktree`, `commitPaths(paths, msg)`, `push(branch)` — each asserts the exact `git` argv. See it fail.
 - [ ] T017 Implement `FFD/lib/git.dart` until T016 passes.
 
 ### Locks (research R5)
