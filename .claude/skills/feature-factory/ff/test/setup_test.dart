@@ -1,0 +1,115 @@
+import 'dart:io';
+
+import 'package:ff/config.dart';
+import 'package:ff/github.dart';
+import 'package:ff/process.dart';
+import 'package:ff/setup.dart';
+import 'package:test/test.dart';
+
+import 'fakes/fake_process.dart';
+
+late Directory repo;
+late Directory templates;
+
+void touch(Directory d, String rel, [String content = '']) {
+  final f = File('${d.path}/$rel');
+  f.parent.createSync(recursive: true);
+  f.writeAsStringSync(content);
+}
+
+const flutterPubspec = 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n';
+
+FakeProcessRunner ghFake({String labels = '[{"name":"factory:idea"},{"name":"bug"}]'}) => FakeProcessRunner()
+  ..on('gh label list', ProcResult(0, labels))
+  ..on('gh label create', const ProcResult(0));
+
+Future<SetupResult> run(FakeProcessRunner p, {bool write = false}) => runSetup(
+      repoRoot: repo.path,
+      templatesDir: templates.path,
+      github: GhCliGitHub(p, repoRoot: repo.path, tempDir: Directory.systemTemp.path),
+      write: write,
+    );
+
+void main() {
+  setUp(() {
+    final root = Directory.systemTemp.createTempSync('ff_setup_');
+    repo = Directory('${root.path}/my-app')..createSync();
+    templates = Directory('${root.path}/templates')..createSync();
+    touch(templates, 'feature-idea.yml', 'name: Feature idea\n');
+    touch(repo, 'app/pubspec.yaml', flutterPubspec);
+    touch(repo, 'tools/some_pkg/pubspec.yaml', 'name: tool\n');
+    touch(repo, 'app/.dart_tool/x/pubspec.yaml', flutterPubspec);
+    touch(repo, '.specify/memory/constitution.md');
+    touch(repo, 'DESIGN.md');
+    touch(repo, 'App.slnx');
+    for (final wf in ['bump-version.yml', 'release-flutter.yml', 'deploy-aws.yml', 'pr-check.yml']) {
+      touch(repo, '.github/workflows/$wf');
+    }
+  });
+  tearDown(() => repo.parent.deleteSync(recursive: true));
+
+  test('drafts a config from what it can detect', () async {
+    final r = await run(ghFake());
+    final parsed = FactoryConfig.parse(r.draft);
+    final keys = parsed.problems.map((p) => p.key).toSet();
+    // Only the values that cannot be detected are left to fill in.
+    expect(keys, {'device.avd', 'dev.api_base_url', 'release.prod_api_base_url',
+        'backend.paths', 'backend.prod_deploy_command'});
+    expect(parsed.problems.every((p) => p.message == 'not filled in'), isTrue);
+    expect(r.todo, containsAll(['device.avd', 'dev.api_base_url']));
+    expect(r.draft, contains('flutter_dir: app'));
+    expect(r.draft, contains('worktrees_dir: ../my-app.worktrees'));
+    expect(r.draft, contains('design_doc: DESIGN.md'));
+    expect(r.draft, isNot(contains('release_checklist')));
+    expect(r.draft, contains('bump_workflow: bump-version.yml'));
+    expect(r.draft, contains('release_workflow: release-flutter.yml'));
+    expect(r.draft, contains('deploy_workflow: deploy-aws.yml'));
+    expect(r.draft, contains('dotnet test App.slnx'));
+  });
+
+  test('a filled-in draft validates cleanly', () async {
+    final r = await run(ghFake());
+    final filled = r.draft
+        .replaceFirst('avd: TODO', 'avd: Pixel')
+        .replaceFirst('api_base_url: TODO', 'api_base_url: https://dev')
+        .replaceFirst('prod_api_base_url: TODO', 'prod_api_base_url: https://prod')
+        .replaceFirst('paths: TODO', 'paths: [api/]')
+        .replaceFirst('prod_deploy_command: TODO', 'prod_deploy_command: gh workflow run d.yml');
+    expect(FactoryConfig.parse(filled).problems, isEmpty);
+  });
+
+  test('without --write nothing is written or created', () async {
+    final p = ghFake();
+    final r = await run(p);
+    expect(File('${repo.path}/$configPath').existsSync(), isFalse);
+    expect(p.called('gh label create'), isFalse);
+    expect(r.labelsToCreate, isNot(contains('factory:idea')));
+    expect(r.labelsToCreate, contains('factory:blocked'));
+  });
+
+  test('--write writes the draft, the issue form and only the missing labels', () async {
+    final p = ghFake();
+    final r = await run(p, write: true);
+    expect(File('${repo.path}/$configPath').readAsStringSync(), r.draft);
+    expect(File('${repo.path}/.github/ISSUE_TEMPLATE/feature-idea.yml').readAsStringSync(),
+        'name: Feature idea\n');
+    expect(p.called('gh label create factory:idea'), isFalse);
+    expect(p.lines.where((l) => l.startsWith('gh label create')), hasLength(7));
+    expect(r.files, containsAll([configPath, '.github/ISSUE_TEMPLATE/feature-idea.yml']));
+  });
+
+  test('--write never overwrites an existing config or issue form', () async {
+    touch(repo, configPath, 'schema: 1 # mine\n');
+    touch(repo, '.github/ISSUE_TEMPLATE/feature-idea.yml', 'custom\n');
+    final r = await run(ghFake(), write: true);
+    expect(File('${repo.path}/$configPath').readAsStringSync(), 'schema: 1 # mine\n');
+    expect(File('${repo.path}/.github/ISSUE_TEMPLATE/feature-idea.yml').readAsStringSync(), 'custom\n');
+    expect(r.files, isEmpty);
+  });
+
+  test('no Flutter pubspec found leaves flutter_dir as TODO', () async {
+    File('${repo.path}/app/pubspec.yaml').deleteSync();
+    final r = await run(ghFake());
+    expect(r.todo, contains('app.flutter_dir'));
+  });
+}
