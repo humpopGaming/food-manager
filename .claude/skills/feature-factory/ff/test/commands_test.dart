@@ -110,7 +110,7 @@ void main() {
     final ev = state().timeline.last;
     expect(ev.kind, 'blocked');
     expect(state().blocked!.detailRef, '#${anchorFor(ev)}');
-    expect(anchorFor(ev), '2030-01-01-1200-utc--research--blocked');
+    expect(anchorFor(ev), '2026-10-01-1200-utc--research--blocked');
     final u = await ff(['unblock', '--issue', '42']);
     expect(u.exitCode, 0);
     expect(state().state, RunState.running);

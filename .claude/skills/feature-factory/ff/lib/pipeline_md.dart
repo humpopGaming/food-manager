@@ -116,10 +116,18 @@ String _details(String d) {
   return '```text\n$shown$more\n```\n';
 }
 
+String _heading(Event e) => '${_ts(e.at)} — ${e.stage.name} · ${e.kind}';
+
+/// The anchor GitHub generates for an event's heading, for `detailRef` links.
+String anchorFor(Event e) => _heading(e)
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\s_-]', unicode: true), '')
+    .replaceAll(' ', '-');
+
 String _timeline(FeatureRun r) {
   final b = StringBuffer();
   for (final e in r.timeline) {
-    b.writeln('### ${_ts(e.at)} — ${e.stage.name} · ${e.kind}');
+    b.writeln('### ${_heading(e)}');
     b.writeln();
     b.writeln(e.text);
     if (e.details != null) {
