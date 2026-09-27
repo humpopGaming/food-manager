@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'begin.dart';
 import 'cli.dart';
+import 'git.dart';
 import 'config.dart';
 import 'doctor.dart';
 import 'github.dart';
@@ -35,4 +37,18 @@ final ffCommands = <String, Command>{
     );
     return CliResult.ok(r.toJson());
   }, configure: (p) => p.addFlag('write', negatable: false)),
+  'begin': Command('Stage 1 start: create worktree, branch, spec folder and run state', (ctx, args) async {
+    final config = requireConfig(ctx);
+    final gh = githubFor(ctx);
+    final issue = await gh.issue(intIssue(args));
+    final r = await beginRun(
+      repoRoot: ctx.repoRoot,
+      config: config,
+      git: Git(ctx.proc, ctx.repoRoot),
+      issue: issue,
+      repoUrl: (await gh.repo()).url,
+      clock: ctx.clock,
+    );
+    return CliResult.ok(r.toJson());
+  }),
 };
