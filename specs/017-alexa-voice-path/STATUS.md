@@ -1,6 +1,32 @@
 # Status — Production Alexa Voice Path
 
-_Last updated 2026-09-14._
+_Last updated 2026-09-27._
+
+## 2026-09-27 update
+
+Merged `origin/main` into this branch (main had advanced through specs 018/020, the
+2026-09-26 device QA fix pass, and CI workflow bumps since this branch paused). Resolved a
+large conflict set — mostly Flutter redesign/QA-fix files this branch never intentionally
+touched (took `main`'s side), plus two real `main`-and-`017` overlapping edits
+(`settings_page.dart`'s "Disconnect Alexa" dialog copy and `category_management_page.dart`'s
+banner removal — `main` already carried both, so took `main`'s side there too), plus
+`FoodManager.AlexaLambda/Function.cs` and `Program.cs` gaining spec 018's DynamoDB error-sink
+wiring (additive, no 017 conflict). One auto-merge produced a duplicate `const _categories`
+declaration in `edit_item_sheet_test.dart` (not a real conflict, just a bad 3-way merge) —
+fixed in a follow-up commit. Post-merge: `dotnet test FoodManager.slnx` 378/378,
+`flutter test` 620/620, `AlexaControllerTests` 21/21 — all green (T022/T023 now done).
+
+The `FoodManager_API35` emulator turned out to be available in this environment (unlike
+2026-09-14), so **T024 is now done**: `alexa_voice_list_option_test.dart` 1/1 pass, confirming
+the client-side "Sync with Amazon Alexa" toggle. (Needed a throwaway dummy
+`android/app/src/debug/google-services.json` — gitignored, maintainer's real one wasn't
+present here — to get the debug APK to build at all; harmless, Firebase just reports nowhere
+useful with it.)
+
+**Still outstanding**: T010/T016/T020/T021 all require a real Alexa device with a linked
+account and testing against the live production Lambda/skill — genuinely can't be done from
+this environment regardless of emulator access. Per `CLAUDE.md`'s definition of done, the
+branch is still not PR-ready until a maintainer runs those on a real device.
 
 ## Where this stands
 

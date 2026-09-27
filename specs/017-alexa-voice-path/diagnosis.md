@@ -109,3 +109,17 @@ Beta-Test eligible and stays eligible across future redeploys.
 - Click "Start Test" on the Availability page to generate the beta invite link —
   maintainer-run, deliberately not done by the agent without explicit sign-off.
 - Live verification of all three user stories on a real device (T010, T016, T020).
+
+## Commit references (T025)
+
+- `83ce655` feat(017): speak resolved item/quantity in Alexa confirmations, add
+  `ListQueryIntent` (T003, T006, T011, T014, T015, T017, T019)
+- `13f0482` feat(017): carrier-phrase samples, expanded `ItemName`, `ListQueryIntent`
+  (T004, T005, T012, T013, T018)
+- `2020d1d` docs(017): document the Beta Test deploy model in `deploy-skill.ps1` (FR-008,
+  T007)
+- `2ad05fa` fix(017): stop `deploy-skill.ps1` from wiping export compliance on redeploy
+  (unplanned bug found during T009)
+- `e4659b5` fix(017): stop redeploy from silently wiping the uploaded skill icons
+  (unplanned bug found during T009)
+- Merged into `main` via PR #(pending) once the branch is opened for review.

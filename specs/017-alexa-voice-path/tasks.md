@@ -220,13 +220,22 @@ stories together.
   skill invoked with no list designated still prompts to designate one in the app
   (regression-guard), and `AMAZON.FallbackIntent` gives a short retry hint without falling
   through to Amazon's native list.
-- [ ] T022 [P] Run `dotnet test tests/FoodManager.Api.Tests --filter "FullyQualifiedName~AlexaControllerTests"`
-  and then the full `dotnet test FoodManager.slnx` — all green (SC-006).
-- [ ] T023 [P] Run `flutter test` — green (SC-006; no Flutter code changed by this feature,
-  confirms no regression).
-- [ ] T024 **Maintainer-run**: run the `integration_test/alexa_voice_list_option_test.dart`
+- [x] T022 [P] Run `dotnet test tests/FoodManager.Api.Tests --filter "FullyQualifiedName~AlexaControllerTests"`
+  and then the full `dotnet test FoodManager.slnx` — all green (SC-006). **Confirmed
+  2026-09-27 after merging `main` into this branch**: `AlexaControllerTests` 21/21,
+  full suite 378/378 (with a local `dynamodb-local` container for the contract tests).
+- [x] T023 [P] Run `flutter test` — green (SC-006; no Flutter code changed by this feature,
+  confirms no regression). **Confirmed 2026-09-27 post-merge**: 620/620 green. The merge's
+  auto-resolution of `edit_item_sheet_test.dart` had duplicated a `const` declaration
+  (compile error, not a real conflict) — fixed in a follow-up commit.
+- [x] T024 **Maintainer-run**: run the `integration_test/alexa_voice_list_option_test.dart`
   suite on the `FoodManager_API35` emulator per the repo's definition of done for any
-  change touching the Alexa/voice path (SC-006).
+  change touching the Alexa/voice path (SC-006). **Run 2026-09-27**: 1/1 pass (confirms the
+  "Sync with Amazon Alexa" toggle appears in the edit-list sheet after session restore).
+  **Scope note**: this suite only exercises the client-side voice-list designation toggle,
+  not the actual "Alexa, ask Food Manager to add milk" server round trip — that still
+  requires T010's real-device verification against a linked Alexa account, which this
+  environment cannot do.
 - [ ] T025 Finalize `specs/017-alexa-voice-path/diagnosis.md`'s "Fix Applied" section to
   reference the actual commits/PR (SC-005), and confirm `deploy/alexa/deploy-skill.ps1`'s
   in-file documentation of the live-stage deploy path is accurate (FR-008).
