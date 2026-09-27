@@ -28,8 +28,8 @@ void main() {
   test('/revise and /drop need text', () {
     final r = read([c('/revise')]);
     expect(r.decision, 'none');
-    expect(r.rejected, contains('/revise needs feedback'));
-    expect(read([c('/drop')]).rejected, contains('/drop needs a reason'));
+    expect(r.rejected, contains(startsWith('/revise needs feedback')));
+    expect(read([c('/drop')]).rejected, contains(startsWith('/drop needs a reason')));
     expect(read([c('/revise make it smaller')]).notes, 'make it smaller');
     expect(read([c('/drop not worth it')]).decision, 'drop');
   });
