@@ -50,7 +50,7 @@ scenarios named in each phase.
 
 - [x] T008 [P] Test `FFD/test/run_state_test.dart`: JSON round-trip of `FeatureRun` (all data-model fields, `schema: 1`); every transition in the data-model state diagram is allowed and every other one throws `InvalidTransition`; `timeline` is append-only. See it fail.
 - [x] T009 Implement `FFD/lib/run_state.dart` (`FeatureRun`, `Stage`, `RunState`, `Blocked`, `GateDecision`, `Event`, `RunStateStore.load/save(specDir)` for `PIPELINE.state.json`) until T008 passes.
-- [ ] T010 [P] Test `FFD/test/labels_test.dart`: stage-completion → label table from data-model.md; setting a stage label removes other `factory:` stage labels but keeps `factory:blocked` handling separate (add/remove only). See it fail.
+- [x] T010 [P] Test `FFD/test/labels_test.dart`: stage-completion → label table from data-model.md; setting a stage label removes other `factory:` stage labels but keeps `factory:blocked` handling separate (add/remove only). See it fail.
 - [ ] T011 Implement `FFD/lib/labels.dart` (pure: `labelsFor(run) → {add, remove}`; the 8 labels with colours/descriptions from contracts/github-surface.md) until T010 passes.
 - [ ] T012 [P] Test `FFD/test/pipeline_md_test.dart`: golden-string tests for the `PIPELINE.md` layout in github-surface.md — status table (Stage, State, Why, Next, Device-test lock, Links), Gate decisions, Fix loop table, Timeline with details capped at 40 lines; the status-comment body = status table + link + marker `<!-- feature-factory:status -->`. See it fail.
 - [ ] T013 Implement `FFD/lib/pipeline_md.dart` (`renderPipelineMd(run, lockInfo)`, `renderStatusComment(run, repoUrl)`) until T012 passes.
