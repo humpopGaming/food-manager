@@ -187,7 +187,10 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         controller: _nameController,
         focusNode: _nameFocusNode,
         onSubmitted: (_) => _submit(viaKeyboard: true),
-        textInputAction: TextInputAction.next,
+        // Bug #14 (2026-09-26 QA pass): `.next` showed the "next field"
+        // keyboard glyph, but onSubmitted above actually submits the item
+        // directly -- there's no second field this moves focus to.
+        textInputAction: TextInputAction.done,
         maxLength: kMaxItemNameLength,
         style: FmTypography.addBarInput.copyWith(color: colors.onSurface),
         decoration: InputDecoration(

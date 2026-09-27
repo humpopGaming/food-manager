@@ -66,6 +66,26 @@ void main() {
 
       expect(find.byKey(const Key('fm-share-list-sheet')), findsNothing);
     });
+
+    // Bug #15 (2026-09-26 QA pass): this sheet told users to look for
+    // "Settings -> Join via code", but the actual Settings section is
+    // labelled "Redeem invite code" -- a user following these instructions
+    // finds no matching heading.
+    testWidgets('points to the Settings section by its real heading, "Redeem invite code"',
+        (tester) async {
+      await _open(
+        tester,
+        generateInvite: (String name) async =>
+            FmShareInviteResult(code: '12345', expiresAt: DateTime.now().add(const Duration(hours: 1))),
+      );
+      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Sam');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Redeem invite code'), findsOneWidget);
+      expect(find.textContaining('Join via code'), findsNothing);
+    });
   });
 
   group('FmShareListSheet — generating a code', () {

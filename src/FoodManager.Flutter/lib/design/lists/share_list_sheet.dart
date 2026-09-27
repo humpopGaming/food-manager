@@ -606,7 +606,11 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  'Can also enter code manually in Settings → Join via code',
+                  // Bug #15 (2026-09-26 QA pass): matches the actual
+                  // Settings heading (settings_page.dart's Shared Lists
+                  // card) verbatim — was "Join via code", a heading that
+                  // doesn't exist.
+                  'Can also enter code manually in Settings → Redeem invite code',
                   style: TextStyle(
                     fontFamily: FmTypography.bodyFontFamily,
                     fontSize: 12,

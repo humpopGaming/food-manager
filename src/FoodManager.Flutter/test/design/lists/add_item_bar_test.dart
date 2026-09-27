@@ -389,6 +389,19 @@ void main() {
 
       handle.dispose();
     });
+
+    // Bug #14 (2026-09-26 QA pass): the keyboard's action key showed the
+    // "next field" glyph but actually submitted the item -- a mismatch
+    // between what the icon promises and what happens. There's no second
+    // field this moves focus to (onSubmitted submits directly), so the
+    // action should say "done", not "next".
+    testWidgets('the name field\'s textInputAction matches its actual submit behaviour (done, not next)',
+        (tester) async {
+      await tester.pumpWidget(_wrap(FmAddItemBar(onSubmit: (_, __, {required viaKeyboard}) {})));
+
+      final TextField field = tester.widget(find.byKey(const Key('fm-add-item-bar-name')));
+      expect(field.textInputAction, TextInputAction.done);
+    });
   });
 }
 
