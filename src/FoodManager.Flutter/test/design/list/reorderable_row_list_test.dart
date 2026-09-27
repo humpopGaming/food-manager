@@ -662,5 +662,73 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
     });
+
+    // Bug #1 (2026-09-26 device QA pass): SingleTickerProviderStateMixin
+    // only ever tolerates ONE createTicker() call for the lifetime of the
+    // State object — even after the first ticker is fully stopped and
+    // disposed, a second createTicker() throws "multiple tickers were
+    // created". _startAutoScroll's own re-entrancy guard doesn't help here:
+    // it only prevents creating a second ticker *while one is still live*,
+    // but re-entering the auto-scroll edge band after having left it once
+    // (dispose -> null out -> createTicker again) still calls createTicker()
+    // a second time on the same widget State.
+    testWidgets(
+        'auto-scroll can restart within the same drag after leaving the '
+        'edge band once, with no "multiple tickers" FlutterError',
+        (tester) async {
+      await tester.pumpWidget(
+        _harness(itemCount: 20, onReorder: (_, __) {}),
+      );
+
+      final TestGesture gesture =
+          await tester.startGesture(tester.getCenter(find.text('row-0')));
+      await tester.pump(kLongPressTimeout + kPressTimeout);
+
+      // Enter the bottom edge band: starts the auto-scroll ticker.
+      await gesture.moveTo(const Offset(400, 390));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Leave the edge band: stops and disposes the ticker.
+      await gesture.moveTo(const Offset(400, 200));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Re-enter the edge band within the same drag: must create a new
+      // ticker on the same State object without throwing.
+      await gesture.moveTo(const Offset(400, 390));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await gesture.up();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'auto-scroll can restart across two separate drag sessions on the '
+        'same mounted list, with no "multiple tickers" FlutterError',
+        (tester) async {
+      await tester.pumpWidget(
+        _harness(itemCount: 20, onReorder: (_, __) {}),
+      );
+
+      Future<void> dragIntoEdgeBandAndRelease() async {
+        final TestGesture gesture =
+            await tester.startGesture(tester.getCenter(find.text('row-0')));
+        await tester.pump(kLongPressTimeout + kPressTimeout);
+        await gesture.moveTo(const Offset(400, 390));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        await gesture.up();
+        await tester.pump();
+      }
+
+      await dragIntoEdgeBandAndRelease();
+      await dragIntoEdgeBandAndRelease();
+
+      expect(tester.takeException(), isNull);
+    });
   });
 }
