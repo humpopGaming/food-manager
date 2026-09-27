@@ -3,6 +3,7 @@ import 'package:food_manager/models/category.dart';
 import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/services/category_repository.dart';
+import 'package:food_manager/services/duplicate_category_name_exception.dart';
 import 'package:food_manager/services/list_repository.dart';
 import 'package:food_manager/services/shopping_list_repository.dart';
 
@@ -29,7 +30,7 @@ void main() {
     await listRepository.create('Hardware Store');
 
     final Category added = await categoryRepo.add(
-      Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+      Category(id: '', name: 'Camping Gear', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
     );
 
     final List<ShoppingList> lists = await listRepository.getAllOrdered();
@@ -38,12 +39,32 @@ void main() {
     }
   });
 
+  // Bug #8a (2026-09-26 QA pass): creating two categories with the same
+  // name (case-insensitive, trimmed) silently succeeded with no warning.
+  test('add throws DuplicateCategoryNameException for a case-insensitive, trimmed name match', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepo = CategoryRepository(listRepository);
+    await categoryRepo.add(
+      Category(id: '', name: 'QA Aisle', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+    );
+
+    await expectLater(
+      categoryRepo.add(
+        Category(id: '', name: '  qa aisle  ', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+      ),
+      throwsA(isA<DuplicateCategoryNameException>()),
+    );
+
+    final List<Category> categories = await categoryRepo.getAll();
+    expect(categories.where((Category c) => c.name.toLowerCase() == 'qa aisle'), hasLength(1));
+  });
+
   test('deleting a category reassigns its items to Uncategorized across every list, not just one', () async {
     final ListRepository listRepository = ListRepository();
     final CategoryRepository categoryRepo = CategoryRepository(listRepository);
 
     final Category custom = await categoryRepo.add(
-      Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+      Category(id: '', name: 'Camping Gear', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
     );
 
     final ShoppingList firstList = (await listRepository.getAllOrdered()).first;
@@ -96,7 +117,7 @@ void main() {
     final ListRepository listRepository = ListRepository();
     final CategoryRepository categoryRepo = CategoryRepository(listRepository);
     final Category added = await categoryRepo.add(
-      Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+      Category(id: '', name: 'Camping Gear', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
     );
 
     await categoryRepo.update(added.id, name: 'Snacks & Treats');
@@ -109,13 +130,13 @@ void main() {
     final ListRepository listRepository = ListRepository();
     final CategoryRepository categoryRepo = CategoryRepository(listRepository);
     final Category added = await categoryRepo.add(
-      Category(id: '', name: 'Snacks', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+      Category(id: '', name: 'Camping Gear', isSystemDefault: false, createdAt: DateTime.now().toUtc()),
     );
 
     await categoryRepo.update(added.id, icon: '🍫', color: 'sunny-lemon');
 
     final Category updated = (await categoryRepo.getAll()).firstWhere((Category c) => c.id == added.id);
-    expect(updated.name, 'Snacks');
+    expect(updated.name, 'Camping Gear');
     expect(updated.icon, '🍫');
     expect(updated.color, 'sunny-lemon');
   });

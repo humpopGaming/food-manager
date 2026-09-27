@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
+import 'duplicate_category_name_exception.dart';
 import 'json_store.dart';
 import 'list_repository.dart';
 
@@ -27,9 +28,17 @@ class CategoryRepository {
     return _categoriesOf(doc);
   }
 
+  /// Throws [DuplicateCategoryNameException] if a category with the same
+  /// name (case-insensitive, trimmed) already exists.
   Future<Category> add(Category category) async {
     final Category added = await _store.update((Map<String, dynamic> doc) async {
       final List<Category> categories = _categoriesOf(doc);
+      final bool exists = categories.any(
+        (Category c) => c.name.trim().toLowerCase() == category.name.trim().toLowerCase(),
+      );
+      if (exists) {
+        throw DuplicateCategoryNameException(category.name.trim());
+      }
       final Category created = Category(
         id: _uuid.v4(),
         name: category.name,

@@ -9,6 +9,7 @@ import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
+import '../services/duplicate_category_name_exception.dart';
 import '../services/list_repository.dart';
 
 /// Manage categories for one [ShoppingList] — inline add (with icon preview
@@ -170,9 +171,17 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     }
     final String name = raw[0].toUpperCase() + raw.substring(1);
     final int lockedIndex = _categories.indexWhere(_isLocked);
-    final Category added = await widget.services.categoryRepository.add(
-      Category(id: '', name: name, isSystemDefault: false, createdAt: DateTime.now().toUtc()),
-    );
+    Category added;
+    try {
+      added = await widget.services.categoryRepository.add(
+        Category(id: '', name: name, isSystemDefault: false, createdAt: DateTime.now().toUtc()),
+      );
+    } on DuplicateCategoryNameException {
+      if (mounted) {
+        _showSnack('"$name" already exists');
+      }
+      return;
+    }
     if (!mounted) {
       return;
     }
