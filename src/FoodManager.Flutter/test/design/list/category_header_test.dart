@@ -73,4 +73,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('12 items'), findsOneWidget);
   });
+
+  // Bug #7 (2026-09-26 QA pass): Bakery and Dairy both resolved to 🧀,
+  // visually indistinguishable in the category list / section headers.
+  test('categoryIconFor: Bakery and Dairy resolve to different emoji', () {
+    expect(categoryIconFor('Dairy'), '🧀');
+    expect(categoryIconFor('Bakery'), isNot('🧀'));
+    expect(categoryIconFor('Bakery'), '🍞');
+  });
 }
