@@ -48,6 +48,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../models/shopping_item.dart' show kMaxItemNameLength;
 import '../tokens/colors.dart';
 import '../tokens/shape.dart';
 import '../tokens/typography.dart';
@@ -187,10 +188,12 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         focusNode: _nameFocusNode,
         onSubmitted: (_) => _submit(viaKeyboard: true),
         textInputAction: TextInputAction.next,
+        maxLength: kMaxItemNameLength,
         style: FmTypography.addBarInput.copyWith(color: colors.onSurface),
         decoration: InputDecoration(
           isDense: true,
           isCollapsed: true,
+          counterText: '',
           border: InputBorder.none,
           hintText: 'Add item name (e.g. Oat milk)...',
           hintStyle: FmTypography.addBarInput.copyWith(color: colors.textFaint),

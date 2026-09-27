@@ -1,3 +1,9 @@
+/// Max length for a [ShoppingItem.name], enforced on the add bar and edit
+/// sheet's name fields (bug #9, 2026-09-26 QA pass: an unbounded name — a
+/// 90-char paste, or a keyboard swipe-typing mishap — overflows the row
+/// layout and is almost never what the user meant to type).
+const int kMaxItemNameLength = 80;
+
 /// How a shopping item was created.
 enum ItemSource { manual, voice }
 
