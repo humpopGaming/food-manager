@@ -57,6 +57,8 @@ running ──stage done, gate follows──▶ waiting-gate ──/go──▶ 
    │                                       └──closed unmerged──▶ dropped
    ├──stall / cap / lock / failure─────▶ blocked ──cause cleared + rerun──▶ running
    └──release done─────────────────────▶ released
+
+blocked ──/drop or PR closed──▶ dropped   (a blocked feature can still be abandoned)
 ```
 
 ## Blocked
