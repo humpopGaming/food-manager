@@ -41,7 +41,7 @@ scenarios named in each phase.
 
 ### Config (contracts/config-schema.md)
 
-- [ ] T004 Test `FFD/test/config_test.dart`: parses the full example from config-schema.md; unknown key → problem `models.reviw_code: unknown key — did you mean review_code?`; missing required key → `<key>: required`; `dev.api_base_url == release.prod_api_base_url` → `dev.api_base_url is the prod API — never allowed`; `{branch}`/`{base}` substitution; model values restricted to `opus|sonnet|haiku`; `tests.unit[].when_changed` parsed. See it fail.
+- [x] T004 Test `FFD/test/config_test.dart`: parses the full example from config-schema.md; unknown key → problem `models.reviw_code: unknown key — did you mean review_code?`; missing required key → `<key>: required`; `dev.api_base_url == release.prod_api_base_url` → `dev.api_base_url is the prod API — never allowed`; `{branch}`/`{base}` substitution; model values restricted to `opus|sonnet|haiku`; `tests.unit[].when_changed` parsed. See it fail.
 - [ ] T005 Implement `FFD/lib/config.dart` (`FactoryConfig.load(repoRoot)`, `validate()` → `List<Problem>` with `key`, `message`, `fix`) until T004 passes.
 - [ ] T006 Test `FFD/test/doctor_test.dart` with `FakeProcessRunner` + a temp repo dir: path-exists checks; `gh auth status` failure → `gh: not signed in — run gh auth login`; `emulator -list-avds` without the AVD → `device.avd: <avd> not found — run emulator -list-avds`; workflow file missing; tool missing on PATH (`flutter`, `dart`, `adb`, `gitleaks`, `firecrawl`) with install hint; `gh label list` missing `factory:*` labels → `labels missing: … — run /feature-factory setup`. See it fail.
 - [ ] T007 Implement `FFD/lib/doctor.dart` (`Doctor.run(config) → DoctorReport{ok, problems}`) until T006 passes.
