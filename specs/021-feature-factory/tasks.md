@@ -53,7 +53,7 @@ scenarios named in each phase.
 - [x] T010 [P] Test `FFD/test/labels_test.dart`: stage-completion → label table from data-model.md; setting a stage label removes other `factory:` stage labels but keeps `factory:blocked` handling separate (add/remove only). See it fail.
 - [x] T011 Implement `FFD/lib/labels.dart` (pure: `labelsFor(run) → {add, remove}`; the 8 labels with colours/descriptions from contracts/github-surface.md) until T010 passes.
 - [x] T012 [P] Test `FFD/test/pipeline_md_test.dart`: golden-string tests for the `PIPELINE.md` layout in github-surface.md — status table (Stage, State, Why, Next, Device-test lock, Links), Gate decisions, Fix loop table, Timeline with details capped at 40 lines; the status-comment body = status table + link + marker `<!-- feature-factory:status -->`. See it fail.
-- [ ] T013 Implement `FFD/lib/pipeline_md.dart` (`renderPipelineMd(run, lockInfo)`, `renderStatusComment(run, repoUrl)`) until T012 passes.
+- [x] T013 Implement `FFD/lib/pipeline_md.dart` (`renderPipelineMd(run, lockInfo)`, `renderStatusComment(run, repoUrl)`) until T012 passes.
 
 ### GitHub + git seams (research R3, R15)
 
