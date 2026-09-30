@@ -32,11 +32,17 @@ data "aws_iam_policy_document" "github_actions_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Restrict to this repo's own branch/PR refs.
+    # Only deploy jobs for this env (Deploy to Dev / Promote to Prod / Deploy Alexa Skill,
+    # which run in these GitHub environments) and runs on main (the daily status report).
+    # PR and feature-branch runs cannot assume the role.
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:*"]
+      values = [
+        "repo:${var.github_repo}:environment:api-${var.env}",
+        "repo:${var.github_repo}:environment:alexa-${var.env}",
+        "repo:${var.github_repo}:ref:refs/heads/main",
+      ]
     }
   }
 }
@@ -58,7 +64,7 @@ data "aws_iam_policy_document" "deploy_permissions" {
       "lambda:CreateAlias",
       "lambda:UpdateAlias",
       "lambda:GetAlias",
-      "lambda:InvokeFunction", # deploy-aws.yml post-deploy smoke check
+      "lambda:InvokeFunction", # deploy-stage.yml post-deploy smoke test
     ]
     resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:lambda-foodmgr-*-${var.env}-*"]
   }
