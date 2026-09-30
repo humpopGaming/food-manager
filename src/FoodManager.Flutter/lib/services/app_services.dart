@@ -23,7 +23,6 @@ import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
 import 'session_token_store.dart';
 import 'settings_service.dart';
-import 'shopping_hub_client.dart';
 import 'shopping_list_repository.dart';
 import 'voice_link_status_store.dart';
 
@@ -49,6 +48,7 @@ class AppServices {
     ConnectivityService? connectivityService,
     VoiceLinkStatusStore? voiceLinkStatusStore,
     MembershipService? membershipService,
+    HouseholdSyncService? householdSyncServiceOverride,
   })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
@@ -81,39 +81,16 @@ class AppServices {
       correctionService: correctionService,
       onError: errorReportingService.report,
     );
-    shoppingHubClient = ShoppingHubClient();
-    householdSyncService = HouseholdSyncService(
-      outboxRepository: outboxRepository,
-      householdRepository: householdRepository,
-      listRepository: listRepository,
-      onError: errorReportingService.report,
-    );
+    householdSyncService = householdSyncServiceOverride ??
+        HouseholdSyncService(
+          outboxRepository: outboxRepository,
+          householdRepository: householdRepository,
+          listRepository: listRepository,
+          onError: errorReportingService.report,
+        );
     listRepository.onLocalRename =
         (householdId, name) => unawaited(householdSyncService.enqueueRename(householdId, name));
     listRepository.onLocalDelete = (householdId) => unawaited(householdSyncService.enqueueListDelete(householdId));
-    // A freshly (re)established hub connection is this feature's flush
-    // trigger (research.md §9), far more direct than 004's timer-only cadence.
-    // Reconcile runs only after flush completes (not concurrently) — it
-    // overwrites local state with the server's response via `saveAll`, so
-    // running it before a pending local add has been flushed would silently
-    // drop that add. Reconciling at all recovers a change made by another
-    // party while disconnected (e.g. an Alexa voice command) that the hub
-    // itself never pushed a snapshot for.
-    shoppingHubClient.onConnected = (householdId, repository) {
-      unawaited(() async {
-        await householdSyncService.flush();
-        if (householdId != null && repository != null) {
-          final bool accessRevoked = await householdSyncService.reconcile(householdId, repository);
-          if (accessRevoked) {
-            // This device is no longer a member (spec 016, FR-006) — same
-            // "list is gone" effect an explicit `ListDeleted` hub push has;
-            // `applyRemoteDelete` already ran inside `reconcile`.
-            shoppingHubClient.onListDeleted?.call();
-          }
-          shoppingHubClient.onReconciled?.call();
-        }
-      }());
-    };
     inviteService = InviteService(
       householdRepository: householdRepository,
       listRepository: listRepository,
@@ -186,7 +163,6 @@ class AppServices {
   late final InviteService inviteService;
   late final MembershipService membershipService;
   late final AccountDeletionService accountDeletionService;
-  late final ShoppingHubClient shoppingHubClient;
   late final HouseholdSyncService householdSyncService;
 
   /// Builds a `ShoppingListRepository` scoped to [list], wiring its local
@@ -204,24 +180,30 @@ class AppServices {
     return repo;
   }
 
-  /// Connects the hub for [list] if it's shared — a no-op, no-network call
-  /// for a local-only list (FR-006). Call from the page showing [list] when
-  /// it opens; call [disconnectHub] when leaving it. Unlike the pre-006
-  /// device-wide connection kept alive for the app's whole lifetime, this is
-  /// scoped to whichever single shared list is currently on screen.
-  Future<void> connectHubFor(ShoppingList list, ShoppingListRepository shoppingListRepository) async {
+  /// Pulls [list]'s authoritative server state into the local copy — a
+  /// no-op, no-network call for a local-only list (FR-006). Replaces the old
+  /// SignalR-hub-triggered reconcile (spec 006/016): the hub could never
+  /// actually connect against the AWS Lambda + HTTP API Gateway backend (no
+  /// WebSocket-capable API Gateway exists — a live push connection isn't
+  /// something Lambda's request/response model supports without dedicated
+  /// infra), so the app silently never recovered a change made by another
+  /// party (e.g. an Alexa voice command, or another device) — found
+  /// 2026-09-29. This is called from the page showing [list] on open, on a
+  /// periodic timer while it's on screen, on app resume, and on
+  /// pull-to-refresh.
+  ///
+  /// Flush runs first and is never concurrent with reconcile — reconcile
+  /// overwrites local state with the server's response via `saveAll`, so
+  /// running it before a pending local add has been flushed would silently
+  /// drop that add. Returns whether this device's access to the list was
+  /// revoked (owner removed it) — the caller should then treat the list as
+  /// gone, matching the old `ListDeleted` push's effect.
+  Future<bool> syncListWithServer(ShoppingList list, ShoppingListRepository shoppingListRepository) async {
     final String? householdId = list.householdId;
     if (householdId == null) {
-      return;
+      return false;
     }
-    final deviceId = (await householdRepository.read()).deviceId;
-    await shoppingHubClient.connect(
-      householdId: householdId,
-      deviceId: deviceId,
-      shoppingListRepository: shoppingListRepository,
-      listRepository: listRepository,
-    );
+    await householdSyncService.flush();
+    return householdSyncService.reconcile(householdId, shoppingListRepository);
   }
-
-  Future<void> disconnectHub() => shoppingHubClient.disconnect();
 }

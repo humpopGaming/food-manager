@@ -1,9 +1,7 @@
 using FoodManager.Api.Controllers;
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 using Moq;
 using Xunit;
 
@@ -16,8 +14,6 @@ public class HouseholdItemsControllerTests
     private readonly Mock<IHouseholdShoppingDataFactory> _mockDataFactory;
     private readonly Mock<IShoppingListRepository> _mockShoppingListRepo;
     private readonly Mock<ICategoryRepository> _mockCategoryRepo;
-    private readonly Mock<IHubContext<ShoppingHub>> _mockHub;
-    private readonly Mock<IClientProxy> _mockGroupProxy;
     private readonly HouseholdItemsController _controller;
     private readonly Guid _householdId = Guid.NewGuid();
     private const string DeviceId = "device-1";
@@ -29,22 +25,13 @@ public class HouseholdItemsControllerTests
         _mockDataFactory = new Mock<IHouseholdShoppingDataFactory>();
         _mockShoppingListRepo = new Mock<IShoppingListRepository>();
         _mockCategoryRepo = new Mock<ICategoryRepository>();
-        _mockHub = new Mock<IHubContext<ShoppingHub>>();
-
-        var mockClients = new Mock<IHubClients>();
-        _mockGroupProxy = new Mock<IClientProxy>();
-        _mockHub.Setup(h => h.Clients).Returns(mockClients.Object);
-        mockClients.Setup(c => c.Group(It.IsAny<string>())).Returns(_mockGroupProxy.Object);
-        _mockGroupProxy
-            .Setup(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
 
         _mockDataFactory.Setup(d => d.CreateShoppingListRepository(_householdId)).Returns(_mockShoppingListRepo.Object);
         _mockDataFactory.Setup(d => d.CreateCategoryRepository(_householdId)).Returns(_mockCategoryRepo.Object);
         _mockHouseholds.Setup(h => h.GetByIdAsync(_householdId)).ReturnsAsync(new Household { Id = _householdId, CreatedAt = DateTimeOffset.UtcNow });
         _mockMemberships.Setup(m => m.ExistsAsync(_householdId, DeviceId)).ReturnsAsync(true);
 
-        _controller = new HouseholdItemsController(_mockHouseholds.Object, _mockMemberships.Object, _mockDataFactory.Object, _mockHub.Object);
+        _controller = new HouseholdItemsController(_mockHouseholds.Object, _mockMemberships.Object, _mockDataFactory.Object);
     }
 
     private static AddItemRequest AddRequest(Guid id) => new()
@@ -119,7 +106,7 @@ public class HouseholdItemsControllerTests
     // ── POST /households/{householdId}/items ────────────────────────────────
 
     [Fact]
-    public async Task AddItem_Member_PersistsUnderClientSuppliedIdAndBroadcasts()
+    public async Task AddItem_Member_PersistsUnderClientSuppliedId()
     {
         var itemId = Guid.NewGuid();
         _mockShoppingListRepo.Setup(r => r.AddWithIdAsync(It.IsAny<ShoppingItem>()))
@@ -130,7 +117,6 @@ public class HouseholdItemsControllerTests
 
         var created = Assert.IsType<CreatedResult>(result);
         _mockShoppingListRepo.Verify(r => r.AddWithIdAsync(It.Is<ShoppingItem>(i => i.Id == itemId)), Times.Once);
-        _mockGroupProxy.Verify(p => p.SendCoreAsync("ItemAdded", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -162,7 +148,7 @@ public class HouseholdItemsControllerTests
     // ── PUT /households/{householdId}/items/{itemId} ────────────────────────
 
     [Fact]
-    public async Task UpdateItem_Member_UpdatesAndBroadcasts()
+    public async Task UpdateItem_Member_Updates()
     {
         var itemId = Guid.NewGuid();
         var existing = new ShoppingItem { Id = itemId, Name = "Milk", CategoryId = Guid.NewGuid() };
@@ -173,7 +159,6 @@ public class HouseholdItemsControllerTests
 
         Assert.IsType<OkObjectResult>(result);
         _mockShoppingListRepo.Verify(r => r.UpdateAsync(It.Is<ShoppingItem>(i => i.Id == itemId)), Times.Once);
-        _mockGroupProxy.Verify(p => p.SendCoreAsync("ItemUpdated", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -204,7 +189,7 @@ public class HouseholdItemsControllerTests
     // ── DELETE /households/{householdId}/items/{itemId} ─────────────────────
 
     [Fact]
-    public async Task DeleteItem_Member_DeletesAndBroadcasts()
+    public async Task DeleteItem_Member_Deletes()
     {
         var itemId = Guid.NewGuid();
         _mockShoppingListRepo.Setup(r => r.DeleteAsync(itemId)).Returns(Task.CompletedTask);
@@ -212,7 +197,7 @@ public class HouseholdItemsControllerTests
         var result = await _controller.DeleteItem(_householdId, itemId, new DeleteItemRequest { DeviceId = DeviceId });
 
         Assert.IsType<NoContentResult>(result);
-        _mockGroupProxy.Verify(p => p.SendCoreAsync("ItemDeleted", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
+        _mockShoppingListRepo.Verify(r => r.DeleteAsync(itemId), Times.Once);
     }
 
     [Fact]

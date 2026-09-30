@@ -3,7 +3,6 @@ using Alexa.NET.Request;
 using Alexa.NET.Response;
 using Amazon.Lambda.Core;
 using FoodManager.Api.Controllers;
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -48,9 +47,7 @@ public class Function
             new DynamoDbHouseholdShoppingDataFactory(provider),
             new MockAiCategorizationService(),
             new DynamoDbUserAccountRepository(provider),
-            new DynamoDbAlexaOAuthTokenRepository(provider),
-            new NoOpHubContext<ShoppingHub>()); // ShoppingHub is unused today (TODOS.md); no real
-                                                  // SignalR host runs in this thin Lambda regardless.
+            new DynamoDbAlexaOAuthTokenRepository(provider));
     }
 
     public async Task<SkillResponse> FunctionHandler(SkillRequest skillRequest, ILambdaContext context)

@@ -1,9 +1,7 @@
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
 using FoodManager.Shared.Dtos;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 
 namespace FoodManager.Api.Controllers;
 
@@ -38,32 +36,27 @@ public sealed class DeleteItemRequest
 
 /// <summary>Household-scoped mutation endpoints (contracts/household-sync-api.md). Mirrors
 /// AlexaController/GoogleController's call pattern into IShoppingListRepository, but reading/writing
-/// the per-household file and broadcasting on the household's ShoppingHub group.</summary>
+/// the per-household file.</summary>
 [ApiController]
 public class HouseholdItemsController : ControllerBase
 {
     private readonly IHouseholdRepository _households;
     private readonly IMembershipRepository _memberships;
     private readonly IHouseholdShoppingDataFactory _dataFactory;
-    private readonly IHubContext<ShoppingHub> _hubContext;
 
     public HouseholdItemsController(
         IHouseholdRepository households,
         IMembershipRepository memberships,
-        IHouseholdShoppingDataFactory dataFactory,
-        IHubContext<ShoppingHub> hubContext)
+        IHouseholdShoppingDataFactory dataFactory)
     {
         _households = households;
         _memberships = memberships;
         _dataFactory = dataFactory;
-        _hubContext = hubContext;
     }
 
-    // No snapshot is pushed on ShoppingHub connect/reconnect (contracts/shopping-hub.md predates
-    // this endpoint) — a device only ever learns of a change via a live push received while
-    // actively connected. This endpoint lets a client reconcile against the household's current,
-    // authoritative state on connect/reconnect, recovering changes made by another party (e.g.
-    // AlexaController) while this device wasn't connected to hear about them.
+    // The client polls this endpoint (page open, periodic timer, app resume, pull-to-refresh —
+    // `AppServices.syncListWithServer`) to reconcile against the household's current, authoritative
+    // state, recovering changes made by another party (e.g. AlexaController) since its last poll.
     [HttpGet("/households/{householdId}/items")]
     public async Task<IActionResult> GetItems(Guid householdId, [FromQuery] string? deviceId)
     {
@@ -101,7 +94,6 @@ public class HouseholdItemsController : ControllerBase
         var added = await shoppingListRepository.AddWithIdAsync(item);
 
         var dto = await ToDtoAsync(householdId, added);
-        await ShoppingHub.NotifyItemAdded(_hubContext, householdId.ToString(), dto);
 
         return Created(string.Empty, dto);
     }
@@ -141,7 +133,6 @@ public class HouseholdItemsController : ControllerBase
         }
 
         var dto = await ToDtoAsync(householdId, updated);
-        await ShoppingHub.NotifyItemUpdated(_hubContext, householdId.ToString(), dto);
 
         return Ok(dto);
     }
@@ -164,8 +155,6 @@ public class HouseholdItemsController : ControllerBase
             // absent — already holds. Required for at-least-once outbox retry safety
             // (research.md §10, contracts/household-sync-api.md).
         }
-
-        await ShoppingHub.NotifyItemDeleted(_hubContext, householdId.ToString(), itemId);
 
         return NoContent();
     }

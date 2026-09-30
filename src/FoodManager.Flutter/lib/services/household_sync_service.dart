@@ -23,10 +23,11 @@ const String typeListDelete = 'list-delete';
 
 /// Enqueues shopping-list mutations into 004's `OutboxRepository` (new record
 /// types only — data-model.md Outbox Entry) and flushes them against
-/// contracts/household-list-sync.md's endpoints in queue order, on the
-/// trigger set from research.md §9. Enqueueing never touches the network —
-/// it is always a pure local write, so a mutation made while offline (or
-/// with no live hub connection) behaves identically to one made online.
+/// contracts/household-list-sync.md's endpoints in queue order, on a poll
+/// (`shopping_list_page.dart`: page open, periodic timer, app resume,
+/// pull-to-refresh). Enqueueing never touches the network — it is always a
+/// pure local write, so a mutation made while offline behaves identically to
+/// one made online.
 ///
 /// Sharing is per-list now (spec 006) — every enqueue method takes the
 /// specific list's `householdId` explicitly (from the caller's list
@@ -97,9 +98,9 @@ class HouseholdSyncService {
   /// Enqueues a list rename for [householdId] — any member may call this
   /// (contracts §2/§6).
   ///
-  /// Unlike item-level mutations (flushed by [flush] once a hub connects for
-  /// the open list), a rename/delete from Lists Home never opens a hub
-  /// connection for that household, so nothing would otherwise flush this —
+  /// Unlike item-level mutations (flushed by whichever poll trigger is next
+  /// due for the open list), a rename/delete from Lists Home isn't shown on
+  /// any currently-polling page, so nothing would otherwise flush this —
   /// [flush] is called immediately here (bug #1, 2026-09-26 QA pass). A
   /// failed flush (offline, server error) just leaves the record queued for
   /// the next flush trigger — same at-least-once contract as [flush] itself.
@@ -118,7 +119,7 @@ class HouseholdSyncService {
   /// (item-level) since Dart has no method overloading.
   ///
   /// See [enqueueRename] for why this flushes immediately rather than
-  /// waiting for a hub connection that will never happen (bug #1).
+  /// waiting for a poll trigger that will never happen (bug #1).
   Future<void> enqueueListDelete(String householdId) async {
     final HouseholdInfo info = await _householdRepository.read();
     await _outboxRepository.enqueue(typeListDelete, <String, dynamic>{
@@ -168,21 +169,20 @@ class HouseholdSyncService {
   }
 
   /// Fetches [householdId]'s current, authoritative item list and replaces
-  /// [repository]'s local state with it (research.md §9 predates this: the
-  /// hub only ever pushes changes made *while* connected, with no
-  /// snapshot-on-connect or missed-event replay — see
-  /// `HouseholdItemsController.GetItems`). Called from
-  /// `ShoppingHubClient.onConnected` alongside [flush] so this device
-  /// recovers any change made by another party (another device, or Alexa via
-  /// `AlexaController`) while it wasn't connected to hear about it live.
-  /// Silently does nothing on failure — same "nice to have, not a hard
-  /// dependency" posture as the hub connection itself (shopping_list_page.dart) —
-  /// EXCEPT a `403` (this device is no longer a member — e.g. the owner removed
-  /// it, spec 016 FR-006), which is distinguished from a mere network hiccup:
-  /// the local list is dropped immediately, exactly like the `ListDeleted` hub
-  /// push already does. Returns `true` when that happened, so the caller can
-  /// also fire whatever "list gone" UI hook (e.g. popping an open
-  /// `ShoppingListPage`) the `ListDeleted` push already triggers.
+  /// [repository]'s local state with it (see `HouseholdItemsController.GetItems`).
+  /// Called from `AppServices.syncListWithServer`, polled from
+  /// `shopping_list_page.dart` (on open, on a timer, on app resume, on
+  /// pull-to-refresh) so this device recovers any change made by another
+  /// party (another device, or Alexa via `AlexaController`) since its last
+  /// poll — there is no live push (the SignalR hub this used to run from
+  /// could never actually connect against the AWS Lambda + HTTP API Gateway
+  /// backend, found 2026-09-29). Silently does nothing on failure — same
+  /// "nice to have, not a hard dependency" posture as polling itself — EXCEPT
+  /// a `403` (this device is no longer a member — e.g. the owner removed it,
+  /// spec 016 FR-006), which is distinguished from a mere network hiccup: the
+  /// local list is dropped immediately. Returns `true` when that happened, so
+  /// the caller can also fire whatever "list gone" UI hook (e.g. popping an
+  /// open `ShoppingListPage`) applies.
   Future<bool> reconcile(String householdId, ShoppingListRepository repository) async {
     final _FetchItemsResult result = await _fetchItems(householdId);
     if (result.items != null) {
