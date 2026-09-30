@@ -1,4 +1,4 @@
-name: Deployment status
+name: Report Deployment Status
 
 # Introspects what is ACTUALLY live in each environment (API Lambdas, Alexa skill,
 # Play Store tracks) and renders a drift report:
