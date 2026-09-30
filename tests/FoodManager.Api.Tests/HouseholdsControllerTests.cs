@@ -1,10 +1,8 @@
 using FoodManager.Api.Controllers;
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
 using FoodManager.Shared.Dtos;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 using Moq;
 using Xunit;
 
@@ -16,7 +14,6 @@ public class HouseholdsControllerTests
     private readonly Mock<IMembershipRepository> _mockMemberships;
     private readonly Mock<IInviteRepository> _mockInvites;
     private readonly Mock<IHouseholdShoppingDataFactory> _mockDataFactory;
-    private readonly Mock<IHubContext<ShoppingHub>> _mockHub;
     private readonly HouseholdsController _controller;
 
     public HouseholdsControllerTests()
@@ -25,18 +22,12 @@ public class HouseholdsControllerTests
         _mockMemberships = new Mock<IMembershipRepository>();
         _mockInvites = new Mock<IInviteRepository>();
         _mockDataFactory = new Mock<IHouseholdShoppingDataFactory>();
-        _mockHub = new Mock<IHubContext<ShoppingHub>>();
-        var mockClients = new Mock<IHubClients>();
-        var mockClientProxy = new Mock<IClientProxy>();
-        mockClients.Setup(c => c.Group(It.IsAny<string>())).Returns(mockClientProxy.Object);
-        _mockHub.Setup(h => h.Clients).Returns(mockClients.Object);
 
         _controller = new HouseholdsController(
             _mockHouseholds.Object,
             _mockMemberships.Object,
             _mockInvites.Object,
-            _mockDataFactory.Object,
-            _mockHub.Object);
+            _mockDataFactory.Object);
     }
 
     // ── GenerateInvite ────────────────────────────────────────────────────────

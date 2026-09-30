@@ -2,13 +2,19 @@
 
 Deferred work captured during reviews. Each item names the trigger for picking it back up.
 
-## Sync transport for cross-device sync (AWS)
-**What:** Build the real-time transport for cross-device shopping-list sync — API
+## Real-time push for cross-device sync (AWS)
+**What:** Build a real-time push transport for cross-device shopping-list sync — API
 Gateway WebSockets + a connection-tracking DynamoDB table, or AppSync managed GraphQL
-subscriptions — to replace the currently-unused SignalR `ShoppingHub`.
-**Why:** The constitution lists cross-device sync as an active roadmap item, but
-nothing calls `ShoppingHub` today. Picking its AWS equivalent now would be speculative.
-**Trigger:** Start this when list-sharing/sync work actually begins.
+subscriptions — as a lower-latency alternative to the current poll-based sync
+(`ShoppingListPage._syncWithServer`, `AppServices.syncListWithServer`: page open, a
+30s timer, app resume, pull-to-refresh).
+**Why:** The SignalR `Hubs/ShoppingHub.cs` this repo shipped for this earlier (spec
+005/006) was removed 2026-09-30 — it could never actually connect against the AWS
+Lambda + HTTP API Gateway backend (no WebSocket-capable API Gateway exists), so no
+client ever received a push through it; an item added by Alexa or another device
+simply never appeared. Polling now works and ships correctly in the meantime; a
+real push transport is a latency improvement, not a correctness fix.
+**Trigger:** Start this if poll latency (up to ~30s) becomes a real user complaint.
 **Source:** docs/designs/2026-09-05-aws-architecture-redesign.md, architecture non-goals (§2).
 
 ## Delete orphaned FoodManager.Mobile.Tests project

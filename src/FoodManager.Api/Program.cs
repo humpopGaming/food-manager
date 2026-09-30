@@ -1,4 +1,3 @@
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -39,7 +38,6 @@ builder.Services.AddControllers().AddControllersAsServices().AddNewtonsoftJson(o
     options.SerializerSettings.ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver());
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services.AddSignalR();
 builder.Services.AddScoped<FoodManager.Api.Controllers.GoogleWebhookAuthFilter>();
 
 // Logged events (server exceptions + POST /events) fan out to every registered sink (spec 018
@@ -236,7 +234,6 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.UseAuthorization();
 app.MapControllers();
-app.MapHub<ShoppingHub>("/hubs/shopping");
 
 app.Run();
 

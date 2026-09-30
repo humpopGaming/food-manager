@@ -1,10 +1,8 @@
 using FoodManager.Api.Controllers;
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
 using FoodManager.Shared.Dtos;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 using Moq;
 using Xunit;
 
@@ -34,16 +32,7 @@ public class HouseholdItemsControllerConflictTests : IDisposable
         var mockMemberships = new Mock<IMembershipRepository>();
         mockMemberships.Setup(m => m.ExistsAsync(_householdId, DeviceId)).ReturnsAsync(true);
 
-        var mockHub = new Mock<IHubContext<ShoppingHub>>();
-        var mockClients = new Mock<IHubClients>();
-        var mockProxy = new Mock<IClientProxy>();
-        mockHub.Setup(h => h.Clients).Returns(mockClients.Object);
-        mockClients.Setup(c => c.Group(It.IsAny<string>())).Returns(mockProxy.Object);
-        mockProxy
-            .Setup(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-
-        _controller = new HouseholdItemsController(mockHouseholds.Object, mockMemberships.Object, _dataFactory, mockHub.Object);
+        _controller = new HouseholdItemsController(mockHouseholds.Object, mockMemberships.Object, _dataFactory);
     }
 
     public void Dispose()

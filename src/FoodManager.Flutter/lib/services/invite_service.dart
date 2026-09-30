@@ -63,8 +63,7 @@ class InviteService {
 
   /// Called right after a `householdId` is first persisted onto a list —
   /// either by generating the first invite for that list or by redeeming
-  /// another household's invite. Lets `AppServices` start the
-  /// `ShoppingHubClient` connection for that list.
+  /// another household's invite.
   final void Function(String householdId)? onHouseholdEstablished;
 
   /// Generates a fresh invite for the list identified by [listId], labeled

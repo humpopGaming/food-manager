@@ -1,8 +1,6 @@
 using FoodManager.Api.Services;
-using FoodManager.Api.Hubs;
 using FoodManager.Shared.Dtos;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 
 namespace FoodManager.Api.Controllers;
 
@@ -55,20 +53,17 @@ public class HouseholdsController : ControllerBase
     private readonly IMembershipRepository _memberships;
     private readonly IInviteRepository _invites;
     private readonly IHouseholdShoppingDataFactory _dataFactory;
-    private readonly IHubContext<ShoppingHub> _hub;
 
     public HouseholdsController(
         IHouseholdRepository households,
         IMembershipRepository memberships,
         IInviteRepository invites,
-        IHouseholdShoppingDataFactory dataFactory,
-        IHubContext<ShoppingHub> hub)
+        IHouseholdShoppingDataFactory dataFactory)
     {
         _households = households;
         _memberships = memberships;
         _invites = invites;
         _dataFactory = dataFactory;
-        _hub = hub;
     }
 
     [HttpPost("/households/invites")]
@@ -183,7 +178,6 @@ public class HouseholdsController : ControllerBase
 
         var name = request.Name.Trim();
         await _households.UpdateNameAsync(householdId, name);
-        await ShoppingHub.NotifyListRenamed(_hub, householdId.ToString(), name);
         return Ok(new RenameHouseholdResponse(name));
     }
 
@@ -212,7 +206,6 @@ public class HouseholdsController : ControllerBase
             await _memberships.DeleteAsync(householdId, member.DeviceId);
         }
         await _households.DeleteAsync(householdId);
-        await ShoppingHub.NotifyListDeleted(_hub, householdId.ToString());
         return NoContent();
     }
 
