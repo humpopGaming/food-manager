@@ -2,15 +2,15 @@
 
 _Regenerated on every run of [`deployment-status.yml`](../.github/workflows/deployment-status.yml) (daily + on demand); this file changes only when live state changes._
 
-**pubspec version:** `0.1.013+8`  ·  **latest tag:** `v0.1.013+8`
+**pubspec version:** `0.1.014+9`  ·  **latest tag:** `v0.1.014+9`
 
 | Component | dev | prod | baseline | |
 |---|---|---|---|---|
-| API · Api | v10  ·  2026-09-27 | v6  ·  2026-09-24 | — | ⚠️ prod v6 vs dev v10 |
-| API · AlexaLambda | 2026-09-27T08:00:15 | 2026-09-24T21:17:11 | — | ✅  |
-| API · SmokeTest | 2026-09-27T08:00:17 | 2026-09-24T21:17:14 | — | ✅  |
+| API · Api | v11  ·  2026-09-30 | v7  ·  2026-09-30 | — | ⚠️ prod v7 vs dev v11 |
+| API · AlexaLambda | 2026-09-30T19:32:53 | 2026-09-30T19:37:55 | — | ✅  |
+| API · SmokeTest | 2026-09-30T19:32:56 | 2026-09-30T19:37:57 | — | ✅  |
 | Alexa skill | SUCCEEDED | SUCCEEDED | — | ✅  |
-| Android app | 0.1.013 (completed)  ·  internal | (no release)  ·  production | 0.1.013+8 | ✅  |
+| Android app | 0.1.014 (completed)  ·  internal | (no release)  ·  production | 0.1.014+9 | ✅  |
 
 ## Topology
 
