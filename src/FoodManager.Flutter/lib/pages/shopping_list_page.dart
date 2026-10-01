@@ -209,10 +209,18 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// "nice to have" posture as before; a network hiccup here must never
   /// surface to the user or block the page.
   Future<void> _syncWithServer() async {
-    if ((_householdId ?? widget.list.householdId) == null) return;
+    // Read from storage, not widget.list: the list may have been shared or
+    // joined since this page was pushed with its snapshot.
+    final String? householdId;
+    try {
+      householdId = (await widget.services.listRepository.getById(widget.list.id)).householdId;
+    } catch (_) {
+      return;
+    }
+    if (householdId == null) return;
     final bool accessRevoked;
     try {
-      accessRevoked = await widget.services.syncListWithServer(widget.list, _shoppingListRepository);
+      accessRevoked = await widget.services.syncListWithServer(householdId, _shoppingListRepository);
     } catch (_) {
       return;
     }
@@ -235,7 +243,6 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     await widget.services.settingsService.getListItemSize();
     final String deviceId =
         (await widget.services.householdRepository.read()).deviceId;
-    final String? householdId = _householdId ?? widget.list.householdId;
     // Re-read this list's own categoryOrder from disk rather than trusting
     // `widget.list.categoryOrder` — a snapshot taken when this page was
     // pushed. Manage Categories persists a reorder to a freshly
@@ -244,9 +251,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     // re-fetch, returning from Manage Categories after a reorder left the
     // shopping list showing the stale order until a full app restart
     // (spec 015, US1).
-    final List<String> categoryOrder =
-        (await widget.services.listRepository.getById(widget.list.id))
-            .categoryOrder;
+    final ShoppingList freshList = await widget.services.listRepository.getById(widget.list.id);
+    final List<String> categoryOrder = freshList.categoryOrder;
+    final String? householdId = freshList.householdId ?? _householdId;
 
     if (!mounted) {
       return;
