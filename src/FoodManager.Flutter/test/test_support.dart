@@ -59,7 +59,9 @@ Future<void> pumpWithRealIO(WidgetTester tester, Widget widget) async {
 /// using this helper for an interaction (not just initial pump) must
 /// therefore live alone in its own file — see the `lists_home_page_*_test.dart`
 /// split.
-Future<void> settleRealIO(WidgetTester tester, {int cycles = 20, Duration step = const Duration(milliseconds: 50)}) async {
+/// Each real I/O hop (open, write, flush, rename…) needs its own cycle; a
+/// JsonStore save is several hops, hence 40.
+Future<void> settleRealIO(WidgetTester tester, {int cycles = 40, Duration step = const Duration(milliseconds: 50)}) async {
   for (int i = 0; i < cycles; i++) {
     await tester.pump(step);
     await tester.runAsync(() => Future<void>.delayed(step));

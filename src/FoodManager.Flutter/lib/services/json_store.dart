@@ -38,7 +38,7 @@ class JsonStore {
       await file.writeAsString(seed);
       return jsonDecode(seed) as Map<String, dynamic>;
     }
-    final String contents = await file.readAsString();
+    final String contents = await _onWindowsRetry(file.readAsString);
     return jsonDecode(contents) as Map<String, dynamic>;
   }
 
@@ -60,7 +60,35 @@ class JsonStore {
     final Map<String, dynamic> document = await read();
     final T value = await mutate(document);
     final File file = await _resolveFile();
-    await file.writeAsString(const JsonEncoder.withIndent('  ').convert(document));
+    // Write-then-rename, so a concurrent read() sees the old or the new document,
+    // never the truncated file an in-place write leaves mid-flight.
+    final File temp = File('${file.path}.${identityHashCode(this)}-${_tempCounter++}.tmp');
+    // The rename also means an app killed mid-save keeps the previous document intact.
+    await temp.writeAsString(const JsonEncoder.withIndent('  ').convert(document), flush: true);
+    try {
+      await _onWindowsRetry(() => temp.rename(file.path));
+    } on FileSystemException {
+      await temp.delete().catchError((Object _) => temp);
+      rethrow;
+    }
     return value;
+  }
+
+  int _tempCounter = 0;
+
+  // Windows (where tests run) refuses to rename over a file another handle has
+  // open, and to open one mid-rename, so retry briefly there. Android, the only
+  // shipping target, never hits this.
+  static Future<T> _onWindowsRetry<T>(Future<T> Function() action) async {
+    for (int attempt = 0;; attempt++) {
+      try {
+        return await action();
+      } on FileSystemException {
+        if (!Platform.isWindows || attempt >= 50) {
+          rethrow;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
   }
 }

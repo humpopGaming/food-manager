@@ -28,18 +28,22 @@ void main() {
     final JsonStore reader = JsonStore(fileName: fileName, seedAssetPath: 'unused');
 
     for (int round = 0; round < 30; round++) {
+      bool writing = true;
       final Future<void> write = writer.update((Map<String, dynamic> doc) async {
         doc
           ..clear()
           ..addAll(bigDocument(round));
-      });
-      final List<Future<Map<String, dynamic>>> reads =
-          List<Future<Map<String, dynamic>>>.generate(10, (_) => reader.read());
+      }).whenComplete(() => writing = false);
 
-      await write;
-      for (final Map<String, dynamic> doc in await Future.wait(reads)) {
+      // Keep reading for the whole time the write is in flight.
+      int reads = 0;
+      while (writing) {
+        final Map<String, dynamic> doc = await reader.read();
         expect(doc['items'], isA<List<dynamic>>());
+        reads++;
       }
+      await write;
+      expect(reads, greaterThan(0));
     }
 
     expect((await reader.read())['round'], 29);
