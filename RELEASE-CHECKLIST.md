@@ -24,6 +24,7 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
 - [ ] 5. `terraform apply` the `infra/iam.tf` deploy-role trust change in dev and prod (only `api-<env>`/`alexa-<env>` environment jobs and `main` runs may assume the role). Until applied, the old wide trust still works, so this is not blocking — but it's the actual fix
 - [ ] 6. Tidy-up, optional: delete the `API_BASE_URL` repo variable and the `android-app-internal` environment (neither is used any more)
 - [ ] 7. First real run end to end: merge → Deploy to Dev green → dev app installed from Play shows the new build → Promote to Prod green → prod internal track has the same build number → smoke test ran strictly (no `/health` fallback exists any more)
+- [ ] Before merging `ci/release-pipeline`: run the `integration_test/` suites with `--flavor dev` on `FoodManager_API35` (needs step 1), plus a manual sync repro (item added to a shared list from elsewhere while the list is open shows up). The branch also changes how `JsonStore` saves every local document (temp file + rename, fixing reads that hit a half-written file), so this covers the sync storage path too. Only unit/widget-tested so far (614/614 locally and on CI)
 - [ ] Not wired yet: the dev listing isn't in the daily Report Deployment Status (`PLAY_PACKAGE` is prod only); the integration_test/ emulator suites are still manual (Promote to Prod asks you to confirm them)
 
 ## 1. Definition of done (every release)
