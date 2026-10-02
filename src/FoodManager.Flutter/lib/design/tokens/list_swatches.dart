@@ -26,8 +26,8 @@ String _slug(String label) => label.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+
 final List<FmListSwatch> fmListSwatches = <FmListSwatch>[
   FmListSwatch(id: _slug('Forest Green'), label: 'Forest Green', color: const Color(0xFF3A7D44)),
   FmListSwatch(id: _slug('Coral'), label: 'Coral', color: const Color(0xFFE06D53)),
-  FmListSwatch(id: _slug('Citrus Amber'), label: 'Citrus Amber', color: const Color(0xFFE5A038)),
-  FmListSwatch(id: _slug('Sky Blue'), label: 'Sky Blue', color: const Color(0xFF77CFF3)),
+  FmListSwatch(id: _slug('Citrus Amber'), label: 'Citrus Amber', color: const Color(0xFFE37505)),
+  FmListSwatch(id: _slug('Sky Blue'), label: 'Sky Blue', color: const Color(0xFF182254)),
   FmListSwatch(id: _slug('Lavender Berry'), label: 'Lavender Berry', color: const Color(0xFF826BB0)),
   FmListSwatch(id: _slug('Dusty Teal'), label: 'Dusty Teal', color: const Color(0xFF3D8C83)),
   // White and Black added 2026-10-02 for supermarket-style letter badges.
