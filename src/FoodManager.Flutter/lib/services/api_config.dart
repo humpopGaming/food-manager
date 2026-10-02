@@ -7,11 +7,9 @@
 /// dev certificate — see `EventsClient` for how its trust is handled
 /// on-device.
 ///
-/// Override at build time for release/CI builds pointed at a deployed API.
-/// The release pipeline (.github/workflows/release-flutter.yml) passes this
-/// from the `API_BASE_URL` repo variable, defaulting to the AWS prod API
-/// Gateway (spec 013):
-///   --dart-define=API_BASE_URL=https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com
+/// Override at build time for builds pointed at a deployed API. The release
+/// pipeline (.github/workflows/deploy-stage.yml) passes the dev API for the dev
+/// flavor and the prod API for the prod flavor.
 const String apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'https://10.0.2.2:5001',

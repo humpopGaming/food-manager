@@ -2,12 +2,9 @@ using Alexa.NET;
 using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
-using FoodManager.Shared.Dtos;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 
 namespace FoodManager.Api.Controllers;
 
@@ -22,20 +19,17 @@ public class AlexaController : ControllerBase
     private readonly IAiCategorizationService _categorizationService;
     private readonly IUserAccountRepository _userAccounts;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
-    private readonly IHubContext<ShoppingHub> _hubContext;
 
     public AlexaController(
         IHouseholdShoppingDataFactory dataFactory,
         IAiCategorizationService categorizationService,
         IUserAccountRepository userAccounts,
-        IAlexaOAuthTokenRepository alexaTokens,
-        IHubContext<ShoppingHub> hubContext)
+        IAlexaOAuthTokenRepository alexaTokens)
     {
         _dataFactory = dataFactory;
         _categorizationService = categorizationService;
         _userAccounts = userAccounts;
         _alexaTokens = alexaTokens;
-        _hubContext = hubContext;
     }
 
     [HttpPost]
@@ -62,9 +56,9 @@ public class AlexaController : ControllerBase
 
         return intentRequest.Intent.Name switch
         {
-            "AddItemIntent" => await HandleAddItemAsync(intentRequest, householdId, repository, categoryRepository),
-            "EditItemIntent" => await HandleEditItemAsync(intentRequest, householdId, repository, categoryRepository),
-            "DeleteItemIntent" => await HandleDeleteItemAsync(intentRequest, householdId, repository),
+            "AddItemIntent" => await HandleAddItemAsync(intentRequest, repository, categoryRepository),
+            "EditItemIntent" => await HandleEditItemAsync(intentRequest, repository, categoryRepository),
+            "DeleteItemIntent" => await HandleDeleteItemAsync(intentRequest, repository),
             "ListQueryIntent" => await HandleListQueryAsync(repository),
             _ => Ok(BuildSpeechResponse("Sorry, I didn't understand that. You can say add, change, or remove an item."))
         };
@@ -84,7 +78,7 @@ public class AlexaController : ControllerBase
     }
 
     private async Task<IActionResult> HandleAddItemAsync(
-        IntentRequest intentRequest, Guid householdId, IShoppingListRepository repository, ICategoryRepository categoryRepository)
+        IntentRequest intentRequest, IShoppingListRepository repository, ICategoryRepository categoryRepository)
     {
         var itemName = GetSlotValue(intentRequest, "item");
         if (string.IsNullOrWhiteSpace(itemName))
@@ -92,14 +86,13 @@ public class AlexaController : ControllerBase
 
         var (item, categoryName) = await CreateItemAsync(itemName, intentRequest, categoryRepository);
         var added = await repository.AddAsync(item);
-        await ShoppingHub.NotifyItemAdded(_hubContext, householdId.ToString(), ToDto(added, categoryName));
 
         var quantityPrefix = added.Quantity.HasValue ? $"{added.Quantity.Value} " : "";
         return Ok(BuildSpeechResponse($"Added {quantityPrefix}{itemName}."));
     }
 
     private async Task<IActionResult> HandleEditItemAsync(
-        IntentRequest intentRequest, Guid householdId, IShoppingListRepository repository, ICategoryRepository categoryRepository)
+        IntentRequest intentRequest, IShoppingListRepository repository, ICategoryRepository categoryRepository)
     {
         var oldName = GetSlotValue(intentRequest, "item");
         var newName = GetSlotValue(intentRequest, "newItem") ?? oldName;
@@ -130,8 +123,6 @@ public class AlexaController : ControllerBase
         };
 
         var saved = await repository.UpdateAsync(updated);
-        var dto = ToDto(saved, categoryName);
-        await ShoppingHub.NotifyItemUpdated(_hubContext, householdId.ToString(), dto);
 
         var resolvedName = newName ?? oldName;
         var namePart = resolvedName.Equals(oldName, StringComparison.OrdinalIgnoreCase) ? oldName : $"{oldName} to {resolvedName}";
@@ -142,7 +133,7 @@ public class AlexaController : ControllerBase
     }
 
     private async Task<IActionResult> HandleDeleteItemAsync(
-        IntentRequest intentRequest, Guid householdId, IShoppingListRepository repository)
+        IntentRequest intentRequest, IShoppingListRepository repository)
     {
         var itemName = GetSlotValue(intentRequest, "item");
         if (string.IsNullOrWhiteSpace(itemName))
@@ -154,7 +145,6 @@ public class AlexaController : ControllerBase
             return Ok(BuildSpeechResponse($"I couldn't find {itemName} on your shopping list."));
 
         await repository.DeleteAsync(existing.Id);
-        await ShoppingHub.NotifyItemDeleted(_hubContext, householdId.ToString(), existing.Id);
 
         return Ok(BuildSpeechResponse($"Removed {itemName}."));
     }
@@ -198,11 +188,6 @@ public class AlexaController : ControllerBase
 
         return (item, categoryName);
     }
-
-    private static ShoppingItemDto ToDto(ShoppingItem item, string categoryName) =>
-        new(item.Id, item.Name, item.Quantity, item.Unit,
-            item.CategoryId, categoryName, item.Source.ToString(),
-            item.IsPurchased, item.CreatedAt, item.UpdatedAt);
 
     private static string? GetSlotValue(IntentRequest request, string slotName)
     {

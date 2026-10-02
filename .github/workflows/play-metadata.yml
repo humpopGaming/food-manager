@@ -1,7 +1,8 @@
-name: Play Store metadata
+name: "Play Store: Update Listing or Publish to Production"
 
-# Pushes the store listing (text + graphics) via the Google Play Developer API,
-# and can optionally promote the current internal build to the production track.
+# Pushes the prod store listing (text + graphics) via the Google Play Developer API,
+# and/or publishes the build on the prod app's internal track (put there by
+# "Promote to Prod") to the production track — the last step of a release.
 # Uses the raw Android Publisher API (google-api-python-client) rather than
 # fastlane supply, which mishandles metadata-only edits (fastlane/fastlane#21007).
 #

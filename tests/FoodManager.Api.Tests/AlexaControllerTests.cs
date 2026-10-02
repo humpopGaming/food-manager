@@ -3,11 +3,9 @@ using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
 using FoodManager.Api.Controllers;
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Services;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 using Moq;
 using Xunit;
 
@@ -23,8 +21,6 @@ public class AlexaControllerTests
     private readonly Mock<IAlexaOAuthTokenRepository> _mockAlexaTokens;
     private readonly Mock<IShoppingListRepository> _mockRepo;
     private readonly Mock<ICategoryRepository> _mockCategoryRepo;
-    private readonly Mock<IHubContext<ShoppingHub>> _mockHub;
-    private readonly Mock<IClientProxy> _mockClientProxy;
     private readonly AlexaController _controller;
     private readonly Guid _householdId = Guid.NewGuid();
 
@@ -36,22 +32,12 @@ public class AlexaControllerTests
         _mockAlexaTokens = new Mock<IAlexaOAuthTokenRepository>();
         _mockRepo = new Mock<IShoppingListRepository>();
         _mockCategoryRepo = new Mock<ICategoryRepository>();
-        _mockHub = new Mock<IHubContext<ShoppingHub>>();
-
-        var mockClients = new Mock<IHubClients>();
-        _mockClientProxy = new Mock<IClientProxy>();
-        _mockHub.Setup(h => h.Clients).Returns(mockClients.Object);
-        mockClients.Setup(c => c.Group(It.IsAny<string>())).Returns(_mockClientProxy.Object);
-        _mockClientProxy
-            .Setup(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
 
         _controller = new AlexaController(
             _mockDataFactory.Object,
             _mockCategorization.Object,
             _mockUserAccounts.Object,
-            _mockAlexaTokens.Object,
-            _mockHub.Object);
+            _mockAlexaTokens.Object);
 
         // Default: ValidAccessToken resolves to a UserAccount linked to _householdId, whose
         // per-household repositories are the mocked _mockRepo/_mockCategoryRepo — the "linked,
@@ -156,25 +142,6 @@ public class AlexaControllerTests
     }
 
     [Fact]
-    public async Task Post_AddItemIntent_ValidRequest_BroadcastsItemAddedToHouseholdGroup()
-    {
-        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
-        _mockCategorization.Setup(s => s.SuggestCategoryAsync("milk")).ReturnsAsync("Dairy");
-        _mockCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
-        _mockRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>()))
-                 .ReturnsAsync((ShoppingItem i) => i);
-        var mockClients = new Mock<IHubClients>();
-        _mockHub.Setup(h => h.Clients).Returns(mockClients.Object);
-        mockClients.Setup(c => c.Group(_householdId.ToString())).Returns(_mockClientProxy.Object);
-
-        await _controller.Post(BuildAddItemRequest("milk"));
-
-        mockClients.Verify(c => c.Group(_householdId.ToString()), Times.Once);
-        _mockClientProxy.Verify(p =>
-            p.SendCoreAsync("ItemAdded", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
     public async Task Post_AddItemIntent_NoItemSlot_ReturnsErrorSpeechWithoutAdding()
     {
         var result = await _controller.Post(BuildRequestWithNoSlots("AddItemIntent"));
@@ -256,8 +223,6 @@ public class AlexaControllerTests
 
         Assert.IsType<OkObjectResult>(result);
         _mockRepo.Verify(r => r.DeleteAsync(itemId), Times.Once);
-        _mockClientProxy.Verify(p =>
-            p.SendCoreAsync("ItemDeleted", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal("Removed milk.", GetSpeechText(result));
     }
 
@@ -289,7 +254,7 @@ public class AlexaControllerTests
     // ── Edit Item ─────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Post_EditItemIntent_ExistingItem_UpdatesAndBroadcasts()
+    public async Task Post_EditItemIntent_ExistingItem_Updates()
     {
         var itemId = Guid.NewGuid();
         var existing = new ShoppingItem { Id = itemId, Name = "milk", CategoryId = Guid.NewGuid() };
@@ -321,8 +286,6 @@ public class AlexaControllerTests
         Assert.IsType<OkObjectResult>(result);
         _mockRepo.Verify(r => r.UpdateAsync(It.Is<ShoppingItem>(i =>
             i.Id == itemId && i.Quantity == 2m && i.Unit == "litres")), Times.Once);
-        _mockClientProxy.Verify(p =>
-            p.SendCoreAsync("ItemUpdated", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal("Updated milk to 2 litres.", GetSpeechText(result));
     }
 

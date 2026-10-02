@@ -10,8 +10,8 @@ just start it in Android Studio):
 
 ```powershell
 cd src/FoodManager.Flutter
-flutter test integration_test/shopping_list_crud_test.dart
-flutter test integration_test/alexa_voice_list_option_test.dart
+flutter test --flavor dev integration_test/shopping_list_crud_test.dart
+flutter test --flavor dev integration_test/alexa_voice_list_option_test.dart
 ```
 
 ## What's covered here vs. elsewhere

@@ -27,5 +27,5 @@ compiled/run here).
 ```
 cd flutter_poc
 flutter pub get
-flutter run
+flutter run --flavor dev
 ```

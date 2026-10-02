@@ -1,10 +1,7 @@
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Models;
 using FoodManager.Api.Services;
-using FoodManager.Shared.Dtos;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 
 namespace FoodManager.Api.Controllers;
 
@@ -19,18 +16,15 @@ public class GoogleController : ControllerBase
     private readonly IShoppingListRepository _repository;
     private readonly IAiCategorizationService _categorizationService;
     private readonly ICategoryRepository _categoryRepository;
-    private readonly IHubContext<ShoppingHub> _hubContext;
 
     public GoogleController(
         IShoppingListRepository repository,
         IAiCategorizationService categorizationService,
-        ICategoryRepository categoryRepository,
-        IHubContext<ShoppingHub> hubContext)
+        ICategoryRepository categoryRepository)
     {
         _repository = repository;
         _categorizationService = categorizationService;
         _categoryRepository = categoryRepository;
-        _hubContext = hubContext;
     }
 
     [HttpPost]
@@ -74,9 +68,7 @@ public class GoogleController : ControllerBase
             UpdatedAt = DateTimeOffset.UtcNow
         };
 
-        var added = await _repository.AddAsync(item);
-        var dto = ToDto(added, categoryName);
-        await ShoppingHub.NotifyItemAdded(_hubContext, dto);
+        await _repository.AddAsync(item);
 
         return Ok(new GoogleFulfillmentResponse($"I've added {itemName} to your shopping list."));
     }
@@ -110,8 +102,7 @@ public class GoogleController : ControllerBase
             UpdatedAt = DateTimeOffset.UtcNow
         };
 
-        var saved = await _repository.UpdateAsync(updated);
-        await ShoppingHub.NotifyItemUpdated(_hubContext, ToDto(saved, categoryName));
+        await _repository.UpdateAsync(updated);
 
         return Ok(new GoogleFulfillmentResponse($"I've updated {oldName} on your shopping list."));
     }
@@ -128,13 +119,7 @@ public class GoogleController : ControllerBase
             return Ok(new GoogleFulfillmentResponse($"I couldn't find {itemName} on your shopping list."));
 
         await _repository.DeleteAsync(existing.Id);
-        await ShoppingHub.NotifyItemDeleted(_hubContext, existing.Id);
 
         return Ok(new GoogleFulfillmentResponse($"I've removed {itemName} from your shopping list."));
     }
-
-    private static ShoppingItemDto ToDto(ShoppingItem item, string categoryName) =>
-        new(item.Id, item.Name, item.Quantity, item.Unit,
-            item.CategoryId, categoryName, item.Source.ToString(),
-            item.IsPurchased, item.CreatedAt, item.UpdatedAt);
 }

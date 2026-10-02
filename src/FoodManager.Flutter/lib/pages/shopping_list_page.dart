@@ -101,13 +101,16 @@ class ShoppingListPage extends StatefulWidget {
 }
 
 class _ShoppingListPageState extends State<ShoppingListPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final ShoppingListRepository _shoppingListRepository =
       widget.services.shoppingListRepositoryFor(widget.list);
 
   List<ShoppingItem> _allItems = <ShoppingItem>[];
   List<Category> _categories = <Category>[];
   bool _isLoading = true;
+  // The add-item bar is usable before the first load finishes; adding waits
+  // for it so categorisation isn't handed an empty category list.
+  late final Future<void> _initialLoad;
   bool _checkedSectionExpanded = false;
   // App redesign (Stitch, spec 014): category filter chips, new to this
   // screen (see tasks.md gap analysis) — defaults to "All", matching the
@@ -131,6 +134,13 @@ class _ShoppingListPageState extends State<ShoppingListPage>
 
   Timer? _autoDeleteTimer;
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
+
+  /// Polls the server for this list while it's on screen — the sole
+  /// replacement for the old (never-actually-working, see
+  /// `AppServices.syncListWithServer`) SignalR hub reconcile. A no-op tick
+  /// for a local-only list (`_householdId == null`).
+  Timer? _syncTimer;
+  static const Duration _syncInterval = Duration(seconds: 30);
 
   Timer? _toastTimer;
   String? _toastMessage;
@@ -164,29 +174,13 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     _alexaStatus = widget.services.alexaConnectionService.status.value;
     widget.services.alexaConnectionService.status
         .addListener(_onAlexaStatusChanged);
-    _load();
-    // A shared list's real-time hub sync is a nice-to-have on top of the
+    WidgetsBinding.instance.addObserver(this);
+    _initialLoad = _load();
+    // A shared list's server sync is a nice-to-have on top of the
     // local-first CRUD flow above, not a hard dependency — offline/unreachable
     // shouldn't surface as an unhandled async exception.
-    unawaited(widget.services
-        .connectHubFor(widget.list, _shoppingListRepository)
-        .catchError((_) {}));
-    // Another member deleted this shared list remotely (contracts §5) — leave
-    // Navigator with nothing further to show for it.
-    widget.services.shoppingHubClient.onListDeleted = () {
-      if (mounted) {
-        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
-      }
-    };
-    // `_load()` above only reads whatever was on disk at page-open time.
-    // `HouseholdSyncService.reconcile` (triggered by the hub connect just
-    // above) may still be in flight and write newer data afterward — this is
-    // the only thing that tells this already-mounted page to pick that up.
-    widget.services.shoppingHubClient.onReconciled = () {
-      if (mounted) {
-        unawaited(_load());
-      }
-    };
+    unawaited(_syncWithServer());
+    _syncTimer = Timer.periodic(_syncInterval, (_) => unawaited(_syncWithServer()));
   }
 
   @override
@@ -195,12 +189,52 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     _undoTimer?.cancel();
     _undoCountdownController.dispose();
     _autoDeleteTimer?.cancel();
+    _syncTimer?.cancel();
     widget.services.alexaConnectionService.status
         .removeListener(_onAlexaStatusChanged);
-    widget.services.shoppingHubClient.onListDeleted = null;
-    widget.services.shoppingHubClient.onReconciled = null;
-    unawaited(widget.services.disconnectHub());
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncWithServer());
+    }
+  }
+
+  /// Pulls the server's authoritative item list for this list and reloads
+  /// from disk to pick it up. A no-op for a local-only list — `_load()` is
+  /// deliberately not re-run in that case, matching the old hub-triggered
+  /// reconcile's behaviour (it never fired for a local-only list either), so
+  /// a sync tick can never race a concurrent local mutation (e.g. this list
+  /// being deleted) with a redundant reload. Failures are swallowed — same
+  /// "nice to have" posture as before; a network hiccup here must never
+  /// surface to the user or block the page.
+  Future<void> _syncWithServer() async {
+    // Read from storage, not widget.list: the list may have been shared or
+    // joined since this page was pushed with its snapshot.
+    final String? householdId;
+    try {
+      householdId = (await widget.services.listRepository.getById(widget.list.id)).householdId;
+    } catch (_) {
+      return;
+    }
+    if (householdId == null) return;
+    final bool accessRevoked;
+    try {
+      accessRevoked = await widget.services.syncListWithServer(householdId, _shoppingListRepository);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    if (accessRevoked) {
+      // This device is no longer a member (spec 016, FR-006) — leave
+      // Navigator with nothing further to show for it.
+      Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      return;
+    }
+    await _load();
   }
 
   Future<void> _load() async {
@@ -212,7 +246,6 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     await widget.services.settingsService.getListItemSize();
     final String deviceId =
         (await widget.services.householdRepository.read()).deviceId;
-    final String? householdId = _householdId ?? widget.list.householdId;
     // Re-read this list's own categoryOrder from disk rather than trusting
     // `widget.list.categoryOrder` — a snapshot taken when this page was
     // pushed. Manage Categories persists a reorder to a freshly
@@ -221,9 +254,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     // re-fetch, returning from Manage Categories after a reorder left the
     // shopping list showing the stale order until a full app restart
     // (spec 015, US1).
-    final List<String> categoryOrder =
-        (await widget.services.listRepository.getById(widget.list.id))
-            .categoryOrder;
+    final ShoppingList freshList = await widget.services.listRepository.getById(widget.list.id);
+    final List<String> categoryOrder = freshList.categoryOrder;
+    final String? householdId = freshList.householdId ?? _householdId;
 
     if (!mounted) {
       return;
@@ -594,6 +627,10 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     }
     final String name = raw[0].toUpperCase() + raw.substring(1);
     final int quantity = rawQuantity < 1 ? 1 : rawQuantity;
+    await _initialLoad;
+    if (!mounted) {
+      return;
+    }
     final (:String categoryId, :double similarity) = await widget
         .services.aiCategorizationService
         .suggestCategoryWithConfidence(name, _categories);
@@ -1040,7 +1077,13 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                     children: <Widget>[
                       _progressBar(context),
                       if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
-                      Expanded(child: _body()),
+                      Expanded(
+                        child: RefreshIndicator(
+                          color: context.fmColors.green,
+                          onRefresh: _syncWithServer,
+                          child: _body(),
+                        ),
+                      ),
                     ],
                   ),
                   // STITCH-HANDOVER.md §2.5: a floating dock hovering above

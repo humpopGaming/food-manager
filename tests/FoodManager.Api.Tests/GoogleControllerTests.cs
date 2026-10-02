@@ -1,12 +1,10 @@
 using FoodManager.Api.Controllers;
-using FoodManager.Api.Hubs;
 using FoodManager.Api.Models;
 using FoodManager.Api.Services;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Moq;
 using System.Text.Json;
@@ -19,8 +17,6 @@ public class GoogleControllerTests
     private readonly Mock<IShoppingListRepository> _mockRepo;
     private readonly Mock<IAiCategorizationService> _mockCategorization;
     private readonly Mock<ICategoryRepository> _mockCategoryRepo;
-    private readonly Mock<IHubContext<ShoppingHub>> _mockHub;
-    private readonly Mock<IClientProxy> _mockClientProxy;
     private readonly GoogleController _controller;
 
     public GoogleControllerTests()
@@ -28,21 +24,11 @@ public class GoogleControllerTests
         _mockRepo = new Mock<IShoppingListRepository>();
         _mockCategorization = new Mock<IAiCategorizationService>();
         _mockCategoryRepo = new Mock<ICategoryRepository>();
-        _mockHub = new Mock<IHubContext<ShoppingHub>>();
-
-        var mockClients = new Mock<IHubClients>();
-        _mockClientProxy = new Mock<IClientProxy>();
-        _mockHub.Setup(h => h.Clients).Returns(mockClients.Object);
-        mockClients.Setup(c => c.Group(It.IsAny<string>())).Returns(_mockClientProxy.Object);
-        _mockClientProxy
-            .Setup(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
 
         _controller = new GoogleController(
             _mockRepo.Object,
             _mockCategorization.Object,
-            _mockCategoryRepo.Object,
-            _mockHub.Object);
+            _mockCategoryRepo.Object);
     }
 
     private static GoogleWebhookRequest BuildRequest(string intent, Dictionary<string, string?> parameters) =>
@@ -87,20 +73,6 @@ public class GoogleControllerTests
     }
 
     [Fact]
-    public async Task Post_AddItemIntent_ValidRequest_BroadcastsItemAddedViaSignalR()
-    {
-        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
-        _mockCategorization.Setup(s => s.SuggestCategoryAsync("milk")).ReturnsAsync("Dairy");
-        _mockCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
-        _mockRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>())).ReturnsAsync((ShoppingItem i) => i);
-
-        await _controller.Post(BuildRequest("Add Item", new() { ["item"] = "milk" }));
-
-        _mockClientProxy.Verify(p =>
-            p.SendCoreAsync("ItemAdded", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
     public async Task Post_AddItemIntent_MissingItem_ReturnsFulfillmentTextWithoutAdding()
     {
         var result = await _controller.Post(BuildRequest("Add Item", new()));
@@ -112,7 +84,7 @@ public class GoogleControllerTests
     // ── Delete Item ───────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Post_DeleteItemIntent_ExistingItem_DeletesAndBroadcasts()
+    public async Task Post_DeleteItemIntent_ExistingItem_Deletes()
     {
         var itemId = Guid.NewGuid();
         var existing = new ShoppingItem { Id = itemId, Name = "milk", CategoryId = Guid.NewGuid() };
@@ -123,8 +95,6 @@ public class GoogleControllerTests
 
         Assert.IsType<OkObjectResult>(result);
         _mockRepo.Verify(r => r.DeleteAsync(itemId), Times.Once);
-        _mockClientProxy.Verify(p =>
-            p.SendCoreAsync("ItemDeleted", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -152,7 +122,7 @@ public class GoogleControllerTests
     // ── Edit Item (T062) ──────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Post_EditItem_ExistingItem_UpdatesAndBroadcasts()
+    public async Task Post_EditItem_ExistingItem_Updates()
     {
         var itemId = Guid.NewGuid();
         var existing = new ShoppingItem { Id = itemId, Name = "milk", CategoryId = Guid.NewGuid() };
@@ -166,8 +136,6 @@ public class GoogleControllerTests
         Assert.IsType<OkObjectResult>(result);
         _mockRepo.Verify(r => r.UpdateAsync(It.Is<ShoppingItem>(i =>
             i.Id == itemId && i.Quantity == 2m && i.Unit == "litres")), Times.Once);
-        _mockClientProxy.Verify(p =>
-            p.SendCoreAsync("ItemUpdated", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

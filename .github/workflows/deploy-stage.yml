@@ -1,0 +1,202 @@
+name: Deploy stage (shared by Deploy to Dev and Promote to Prod)
+
+# One commit, one build number, deployed as a pair: the API first, then the app.
+# The app is only uploaded once its API is live and the smoke test passes, so an
+# app build never reaches a Play track ahead of the API it needs.
+
+on:
+  workflow_call:
+    inputs:
+      env:
+        description: dev or prod
+        type: string
+        required: true
+      commit:
+        description: Git commit to deploy
+        type: string
+        required: true
+      build_number:
+        description: Android version code, shown in the app as "Build N"
+        type: string
+        required: true
+
+env:
+  AWS_REGION: eu-west-1
+  AWS_ACCOUNT_ID: "328996809020"
+
+jobs:
+  deploy-api:
+    name: Deploy API to ${{ inputs.env }}
+    runs-on: ubuntu-latest
+    environment: api-${{ inputs.env }}
+    permissions:
+      id-token: write   # OIDC — no long-lived AWS credentials in this repo
+      contents: read
+    steps:
+      - name: Check target environment
+        run: |
+          case "${{ inputs.env }}" in dev|prod) ;; *) echo "::error::env must be dev or prod"; exit 1 ;; esac
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Lambda packaging tool
+        run: dotnet tool install -g Amazon.Lambda.Tools
+
+      - name: Package API, Alexa and smoke-test Lambdas
+        run: |
+          dotnet lambda package --project-location src/FoodManager.Api        -o api.zip
+          dotnet lambda package --project-location src/FoodManager.AlexaLambda -o alexa.zip
+          dotnet lambda package --project-location src/FoodManager.SmokeTest   -o smoke.zip
+
+      - name: Sign in to AWS (${{ inputs.env }} deploy role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/role-foodmgr-deploy-${{ inputs.env }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload packages to S3
+        id: stage
+        run: |
+          set -euo pipefail
+          # The zips are over Lambda's direct-upload limit, so Lambda pulls them from S3.
+          # The artifacts bucket expires objects after 7 days.
+          BUCKET="s3-foodmgr-artifacts-${{ inputs.env }}-euw1"
+          PREFIX="${{ inputs.env }}/build-${{ inputs.build_number }}-${GITHUB_RUN_ATTEMPT}"
+          for z in api alexa smoke; do
+            aws s3 cp "$z.zip" "s3://$BUCKET/$PREFIX/$z.zip"
+          done
+          echo "bucket=$BUCKET" >> "$GITHUB_OUTPUT"
+          echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy Alexa and smoke-test Lambdas
+        env:
+          BUCKET: ${{ steps.stage.outputs.bucket }}
+          PREFIX: ${{ steps.stage.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          for z in alexa smoke; do
+            fn="lambda-foodmgr-$z-${{ inputs.env }}-euw1"
+            aws lambda update-function-code --function-name "$fn" --s3-bucket "$BUCKET" --s3-key "$PREFIX/$z.zip" --publish > /dev/null
+            aws lambda wait function-updated-v2 --function-name "$fn"
+            echo "$fn updated"
+          done
+
+      - name: Deploy API Lambda and switch live traffic to it
+        env:
+          BUCKET: ${{ steps.stage.outputs.bucket }}
+          PREFIX: ${{ steps.stage.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          FN=lambda-foodmgr-api-${{ inputs.env }}-euw1
+          NEW_VERSION=$(aws lambda update-function-code --function-name "$FN" --s3-bucket "$BUCKET" --s3-key "$PREFIX/api.zip" --publish --query Version --output text)
+          aws lambda wait function-updated-v2 --function-name "$FN"
+          aws lambda update-alias --function-name "$FN" --name live --function-version "$NEW_VERSION" > /dev/null
+          echo "$FN live alias -> version $NEW_VERSION"
+
+      - name: Run smoke test against ${{ inputs.env }}
+        run: |
+          set -euo pipefail
+          aws lambda invoke --function-name lambda-foodmgr-smoke-${{ inputs.env }}-euw1 \
+            --cli-binary-format raw-in-base64-out --payload '{}' smoke-out.json > invoke-meta.json
+          cat smoke-out.json
+          if jq -e '.FunctionError' invoke-meta.json > /dev/null; then
+            echo "::error::Smoke test failed on ${{ inputs.env }} — the API is live but broken. Fix forward or redeploy the previous build."
+            exit 1
+          fi
+          echo "Smoke test passed"
+
+  deploy-app:
+    name: Build and upload ${{ inputs.env }} app
+    needs: deploy-api
+    runs-on: ubuntu-latest
+    environment: android-app-${{ inputs.env }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: src/FoodManager.Flutter
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+
+      - name: Pick ${{ inputs.env }} settings
+        id: cfg
+        env:
+          FIREBASE_DEV: ${{ secrets.GOOGLE_SERVICES_JSON_DEV_BASE64 }}
+          FIREBASE_PROD: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          case "${{ inputs.env }}" in
+            dev)
+              api=https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com
+              package=com.humpopgaming.foodmanager.dev
+              firebase="$FIREBASE_DEV"; secret=GOOGLE_SERVICES_JSON_DEV_BASE64 ;;
+            prod)
+              api=https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com
+              package=com.humpopgaming.foodmanager
+              firebase="$FIREBASE_PROD"; secret=GOOGLE_SERVICES_JSON_BASE64 ;;
+          esac
+          if [ -z "$firebase" ]; then
+            echo "::error::The $secret secret is not set"; exit 1
+          fi
+          mkdir -p android/app/src/${{ inputs.env }}
+          echo "$firebase" | base64 -d > android/app/src/${{ inputs.env }}/google-services.json
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: '3.44.8'
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Set up signing key
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=${{ secrets.ANDROID_STORE_PASSWORD }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          storeFile=upload-keystore.jks
+          EOF
+
+      - name: Build ${{ inputs.env }} app (build ${{ inputs.build_number }})
+        run: >
+          flutter build appbundle --release
+          --flavor ${{ inputs.env }}
+          --build-number=${{ inputs.build_number }}
+          --dart-define=API_BASE_URL=${{ steps.cfg.outputs.api }}
+
+      - name: Keep the app bundle with this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ inputs.env }}-aab
+          path: src/FoodManager.Flutter/build/app/outputs/bundle/${{ inputs.env }}Release/app-${{ inputs.env }}-release.aab
+          retention-days: 30
+
+      - name: Upload to Play internal testing (${{ steps.cfg.outputs.package }})
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ steps.cfg.outputs.package }}
+          releaseFiles: src/FoodManager.Flutter/build/app/outputs/bundle/${{ inputs.env }}Release/app-${{ inputs.env }}-release.aab
+          tracks: internal
+          status: completed
+          whatsNewDirectory: src/FoodManager.Flutter/android/fastlane/whatsnew

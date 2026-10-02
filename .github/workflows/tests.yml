@@ -1,0 +1,63 @@
+name: Tests
+
+# Runs on every pull request, and again inside "Deploy to Dev" before anything is deployed
+# (this repo's plan has no branch protection, so a red PR can still be merged — the
+# deploy re-check is the real gate).
+#
+# Not covered here: the integration_test/ emulator suites. "Promote to Prod" asks you
+# to confirm you ran them.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call: {}
+
+jobs:
+  api-tests:
+    name: API tests (.NET)
+    runs-on: ubuntu-latest
+    # DynamoDB Local backs the DynamoDb*RepositoryContractTests — a real DynamoDB API
+    # surface, not a mock. No AWS credentials needed.
+    services:
+      dynamodb-local:
+        image: amazon/dynamodb-local:latest
+        ports:
+          - 8000:8000
+    env:
+      DYNAMODB_LOCAL_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run .NET tests
+        run: dotnet test tests/FoodManager.Api.Tests/FoodManager.Api.Tests.csproj -c Release
+
+  app-tests:
+    name: App tests (Flutter)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/FoodManager.Flutter
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: '3.44.8'
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Check code (flutter analyze, fails on warnings and errors)
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter tests
+        run: |
+          export LD_LIBRARY_PATH="$PWD/third_party/onnxruntime/linux:$LD_LIBRARY_PATH"
+          flutter test
