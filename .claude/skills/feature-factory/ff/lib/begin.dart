@@ -4,6 +4,7 @@ import 'clock.dart';
 import 'config.dart';
 import 'git.dart';
 import 'github.dart';
+import 'labels.dart';
 import 'pipeline_md.dart';
 import 'run_state.dart';
 
@@ -21,7 +22,7 @@ String slugify(String title) {
 int nextSpecNumber(List<String> specPaths, List<String> branches) {
   final nums = [
     for (final p in specPaths) RegExp(r'specs/(\d{3})-').firstMatch(p)?.group(1),
-    for (final b in branches) RegExp(r'^(\d{3})-').firstMatch(b)?.group(1),
+    for (final b in branches) RegExp(r'^(?:fix/)?(\d{3})-').firstMatch(b)?.group(1),
   ].whereType<String>().map(int.parse);
   return nums.isEmpty ? 1 : nums.reduce((a, b) => a > b ? a : b) + 1;
 }
@@ -71,8 +72,23 @@ class BeginResult {
       {'created': created, 'specDir': run.specDir, 'branch': run.branch, 'worktree': run.worktree};
 }
 
+String _fixBrief(Issue issue) => '''
+# Fix: ${issue.title}
+
+Issue #${issue.number}. `main` fails the full device suite on dev, so every feature is held
+at Gate 3 until this is merged and a later dev build passes. The failing suites are the red
+tests: make them pass without weakening them. A flaky test is fixed, not skipped.
+
+## What the dev run reported
+
+${issue.body.trim()}
+''';
+
 /// Stage 1 start: allocate `0NN`, create branch + worktree + spec folder,
 /// write the initial state and log. Re-running returns the existing run.
+///
+/// With [fix], the run is the fix for a `factory:main-regression` issue
+/// (research R18): it starts at the code stage with `fix.md` as its brief.
 Future<BeginResult> beginRun({
   required String repoRoot,
   required FactoryConfig config,
@@ -80,7 +96,11 @@ Future<BeginResult> beginRun({
   required Issue issue,
   required String repoUrl,
   required Clock clock,
+  bool fix = false,
 }) async {
+  if (fix && !issue.labels.contains(mainRegressionLabel)) {
+    throw ArgumentError('issue #${issue.number} is not labelled $mainRegressionLabel, so it is not a fix run');
+  }
   final existing = findRun(repoRoot, config, issue.number);
   if (existing != null) return BeginResult(existing, false);
 
@@ -90,16 +110,20 @@ Future<BeginResult> beginRun({
   final worktree = '${worktreesRoot(repoRoot, config)}/$name';
   await git.addWorktree(worktree, name, from: 'origin/main');
 
+  final stage = fix ? Stage.code : Stage.research;
   final run = FeatureRun(
     issue: issue.number,
     slug: slugify(issue.title),
     specDir: 'specs/$name',
     branch: name,
     worktree: worktree,
-  )..addEvent(Event(at: clock.now(), stage: Stage.research, kind: 'started',
-      text: 'Feature Factory started on issue #${issue.number}: ${issue.title}'));
+    kind: fix ? RunKind.fix : RunKind.feature,
+    stage: stage,
+  )..addEvent(Event(at: clock.now(), stage: stage, kind: 'started',
+      text: '${fix ? 'Fix run' : 'Feature Factory'} started on issue #${issue.number}: ${issue.title}'));
   final dir = specDirOf(run);
   RunStateStore.save(dir, run);
+  if (fix) File('$dir/fix.md').writeAsStringSync(_fixBrief(issue));
   File('$dir/PIPELINE.md').writeAsStringSync(renderPipelineMd(run, PipelineView(title: issue.title, repoUrl: repoUrl)));
   return BeginResult(run, true);
 }

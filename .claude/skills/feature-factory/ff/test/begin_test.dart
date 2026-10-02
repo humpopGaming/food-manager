@@ -27,13 +27,14 @@ FakeProcessRunner gitFake() => FakeProcessRunner()
     return const ProcResult(0);
   });
 
-Future<BeginResult> go(FakeProcessRunner p, Issue i) => beginRun(
+Future<BeginResult> go(FakeProcessRunner p, Issue i, {bool fix = false}) => beginRun(
       repoRoot: repo,
       config: FactoryConfig.parse(fullConfigYaml.replaceFirst('../food-manager.worktrees', '../app.worktrees')).config!,
       git: Git(p, repo),
       issue: i,
       repoUrl: 'https://github.com/o/r',
       clock: FakeClock(),
+      fix: fix,
     );
 
 void main() {
@@ -55,6 +56,32 @@ void main() {
   test('next number is one past the highest spec folder or remote branch', () {
     expect(nextSpecNumber(['specs/019-a', 'specs/020-b', 'specs/PROGRAM.md'], ['main', '021-x', 'fix/y']), 22);
     expect(nextSpecNumber([], []), 1);
+  });
+
+  test('fix branches count too', () {
+    expect(nextSpecNumber(['specs/020-b'], ['fix/023-regression-on-main']), 24);
+  });
+
+  test('--fix: a fix run for a main-regression issue starts at code with the failure as its brief', () async {
+    final p = gitFake();
+    final i = Issue(77, 'Regression on main: dev build 142 fails the device suites',
+        '### `integration_test/sync_test.dart`\n\n```text\nExpected: 3\n```', {'factory:main-regression'}, true,
+        'tony', []);
+    final r = await go(p, i, fix: true);
+    final run = r.run;
+    expect(run.kind, RunKind.fix);
+    expect(run.stage, Stage.code);
+    expect(run.branch, '022-regression-on-main-dev-build-142-fails');
+    expect(run.branch, isNot(startsWith('fix/')), reason: 'kept on the 0NN- scheme so numbering stays unique');
+    expect(p.called('git worktree add -b ${run.branch}'), isTrue);
+    final fixMd = File('${run.worktree}/${run.specDir}/fix.md').readAsStringSync();
+    expect(fixMd, contains('integration_test/sync_test.dart'));
+    expect(fixMd, contains('Expected: 3'));
+    expect(fixMd, contains('#77'));
+  });
+
+  test('--fix refuses an issue that is not a main-regression issue', () async {
+    expect(() => go(gitFake(), issue(42, 'Per-store lists'), fix: true), throwsA(isA<ArgumentError>()));
   });
 
   test('creates worktree, branch, spec folder, state and log', () async {

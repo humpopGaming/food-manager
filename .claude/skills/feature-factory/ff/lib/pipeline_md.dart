@@ -52,6 +52,10 @@ String _stateText(FeatureRun r, PipelineView v) => v.held != null && r.state != 
       RunState.dropped => 'DROPPED',
     };
 
+/// The State and Next cells, shared with `ff status` so both always agree.
+String stateText(FeatureRun r, PipelineView v) => _stateText(r, v);
+String nextText(FeatureRun r, PipelineView v) => _next(r, v);
+
 String _why(FeatureRun r) {
   final b = r.blocked;
   if (b == null) return '—';
