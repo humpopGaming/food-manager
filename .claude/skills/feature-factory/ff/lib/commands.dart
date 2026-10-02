@@ -16,6 +16,7 @@ import 'pipeline_md.dart';
 import 'run_io.dart';
 import 'run_state.dart';
 import 'setup.dart';
+import 'stage_commands.dart';
 
 /// `<skill>/templates`, found relative to `<skill>/ff/bin/ff.dart`.
 String templatesDir() => '${File.fromUri(Platform.script).parent.parent.parent.path}/templates';
@@ -31,24 +32,24 @@ FactoryConfig requireConfig(CliContext ctx) {
   return r.config!;
 }
 
-String _req(ArgResults a, String name) {
+String reqArg(ArgResults a, String name) {
   final v = a[name] as String?;
   if (v == null || v.isEmpty) throw UsageError('--$name is required');
   return v;
 }
 
-String? _detailsFrom(ArgResults a) {
+String? detailsFrom(ArgResults a) {
   final f = a['details-file'] as String?;
   return f == null ? null : File(f).readAsStringSync();
 }
 
-Stage _stage(ArgResults a) {
-  final s = _req(a, 'stage');
+Stage stageArg(ArgResults a) {
+  final s = reqArg(a, 'stage');
   return Stage.values.where((v) => v.name == s).firstOrNull ??
       (throw UsageError('unknown stage "$s" — one of ${Stage.values.map((v) => v.name).join(', ')}'));
 }
 
-LockKind _kind(ArgResults a) => _req(a, 'kind') == 'device' ? LockKind.device : LockKind.run;
+LockKind _kind(ArgResults a) => reqArg(a, 'kind') == 'device' ? LockKind.device : LockKind.run;
 
 final ffCommands = buildCommands();
 
@@ -56,6 +57,7 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
   RunIO io(CliContext ctx) => RunIO.load(ctx, github: github(ctx));
 
   return {
+    ...buildStageCommands(io),
     'doctor': Command('Validate config, tools, auth and labels', (ctx, args) async {
       final config = requireConfig(ctx);
       final report = await Doctor(ctx.repoRoot, config, ctx.proc).run();
@@ -76,20 +78,27 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
       );
       return CliResult.ok(r.toJson());
     }, configure: (p) => p.addFlag('write', negatable: false)),
-    'begin': Command('Stage 1 start: create worktree, branch, spec folder and run state', (ctx, args) async {
+    'begin': Command('Stage 1 start (or, with --fix, a main-regression fix run): worktree, branch, spec folder, state',
+        (ctx, args) async {
       final x = io(ctx);
       final issue = await x.gh.issue(intIssue(args));
-      final r = await beginRun(
-        repoRoot: ctx.repoRoot,
-        config: x.config,
-        git: Git(ctx.proc, ctx.repoRoot),
-        issue: issue,
-        repoUrl: (await x.repo()).url,
-        clock: ctx.clock,
-      );
+      final BeginResult r;
+      try {
+        r = await beginRun(
+          repoRoot: ctx.repoRoot,
+          config: x.config,
+          git: Git(ctx.proc, ctx.repoRoot),
+          issue: issue,
+          repoUrl: (await x.repo()).url,
+          clock: ctx.clock,
+          fix: args['fix'] as bool,
+        );
+      } on ArgumentError catch (e) {
+        throw UsageError('${e.message}');
+      }
       if (r.created) await x.persist(r.run);
-      return CliResult.ok(r.toJson());
-    }),
+      return CliResult.ok({...r.toJson(), 'kind': r.run.kind.name, 'stage': r.run.stage.name});
+    }, configure: (p) => p.addFlag('fix', negatable: false)),
     'next': Command('Decide what to do now; records a gate /go or /revise before returning', (ctx, args) async {
       final n = intIssue(args);
       final loaded = FactoryConfig.load(ctx.repoRoot);
@@ -112,12 +121,25 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
     'stage-done': Command('Mark the current stage complete', (ctx, args) async {
       final x = io(ctx);
       final run = x.requireRun(intIssue(args));
-      final stage = _stage(args);
+      final stage = stageArg(args);
       if (run.stage != stage) {
         throw UsageError('current stage is ${run.stage.name}, not ${stage.name}');
       }
       final pr = int.tryParse('${args['pr'] ?? ''}');
       if (stage == Stage.pr && pr == null) throw UsageError('stage-done --stage pr needs --pr <number>');
+      if (stage == Stage.code && run.kind == RunKind.feature) {
+        final suite = featureSuite(x.config, run);
+        if (!File('${flutterDirOf(x.config, run)}/$suite').existsSync()) {
+          throw FfBlocked(await blockRun(x, run, 'feature-suite-missing',
+              'the code stage must add the feature\'s own device suite $suite, which joins the regression suite',
+              're-run the code stage: /feature-factory ${run.issue} --stage code'));
+        }
+      }
+      if (stage == Stage.pr) await requireRegressionPass(x, run);
+      if (stage == Stage.release) {
+        await requireHandoff(x, run);
+        run.devRun?.handedOff = true;
+      }
       run.addEvent(x.event(stage, 'done', '${stage.name} complete'));
       switch (stage) {
         case Stage.research:
@@ -144,7 +166,7 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
     'event': Command('Append a timeline event', (ctx, args) async {
       final x = io(ctx);
       final run = x.requireRun(intIssue(args));
-      run.addEvent(x.event(_stage(args), _req(args, 'kind'), _req(args, 'text'), details: _detailsFrom(args)));
+      run.addEvent(x.event(stageArg(args), reqArg(args, 'kind'), reqArg(args, 'text'), details: detailsFrom(args)));
       await x.persist(run);
       return CliResult.ok({});
     }, configure: (p) => p
@@ -155,8 +177,8 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
     'block': Command('Stop the run with a reason and the next action', (ctx, args) async {
       final x = io(ctx);
       final run = x.requireRun(intIssue(args));
-      final b = await blockRun(x, run, _req(args, 'code'), _req(args, 'reason'), _req(args, 'next'),
-          details: _detailsFrom(args));
+      final b = await blockRun(x, run, reqArg(args, 'code'), reqArg(args, 'reason'), reqArg(args, 'next'),
+          details: detailsFrom(args));
       throw FfBlocked(b);
     }, configure: (p) => p
       ..addOption('code')
@@ -181,7 +203,7 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
       if (onPr && run.prNumber == null) throw UsageError('--on-pr but the run has no PR yet');
       final target = onPr ? run.prNumber! : run.issue;
       final id = await x.gh.upsertMarkedComment(
-          target, _req(args, 'kind'), File(_req(args, 'body-file')).readAsStringSync());
+          target, reqArg(args, 'kind'), File(reqArg(args, 'body-file')).readAsStringSync());
       return CliResult.ok({'commentId': id, 'target': target});
     }, configure: (p) => p
       ..addOption('kind')
@@ -192,14 +214,14 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
       final run = x.requireRun(intIssue(args));
       if (ctx.dryRun) return CliResult.ok({'sha': null, 'plannedWrites': ['commit+push ${run.branch}']});
       final git = Git(ctx.proc, run.worktree);
-      final sha = await git.commitPaths([run.specDir], _req(args, 'message'));
+      final sha = await git.commitPaths([run.specDir], reqArg(args, 'message'));
       await git.push(run.branch);
       return CliResult.ok({'sha': sha});
     }, configure: (p) => p.addOption('message', abbr: 'm')),
     'drop': Command('Close the issue, record why, remove the worktree and branch', (ctx, args) async {
       final x = io(ctx);
       final run = x.requireRun(intIssue(args));
-      final reason = _req(args, 'reason');
+      final reason = reqArg(args, 'reason');
       run
         ..addEvent(x.event(run.stage, 'done', 'Dropped: $reason'))
         ..transition(RunState.dropped);

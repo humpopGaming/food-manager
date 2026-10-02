@@ -68,6 +68,7 @@ void main() {
     });
 
     test('code/verify/review/fix advance the stage and keep running', () async {
+      File('$wt/src/FoodManager.Flutter/integration_test/per_store_lists_test.dart').createSync(recursive: true);
       final run = state()
         ..stage = Stage.code
         ..addEvent(Event(at: DateTime.utc(2026), stage: Stage.code, kind: 'started', text: ''));
@@ -78,7 +79,11 @@ void main() {
     });
 
     test('pr needs --pr and waits for merge', () async {
-      RunStateStore.save(stateDir, state()..stage = Stage.pr);
+      RunStateStore.save(stateDir, state()
+        ..stage = Stage.pr
+        ..regression = (RegressionRun(target: 'pre-merge', sha: 'sha1', url: 'u', suites: ['a_test.dart'],
+            startedAt: DateTime.utc(2026))
+          ..record(SuiteResult('a_test.dart', passed: true, durationMs: 1))));
       expect((await ff(['stage-done', '--issue', '42', '--stage', 'pr'])).exitCode, 1);
       await ff(['stage-done', '--issue', '42', '--stage', 'pr', '--pr', '57']);
       expect(state().state, RunState.waitingMerge);
