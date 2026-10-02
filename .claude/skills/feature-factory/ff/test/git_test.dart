@@ -5,6 +5,34 @@ import 'package:test/test.dart';
 import 'fakes/fake_process.dart';
 
 void main() {
+  group('2026-10-02 additions', () {
+    test('isAncestor maps exit 0/1 to true/false and other failures to an error', () async {
+      final p = FakeProcessRunner()
+        ..on('git merge-base --is-ancestor a b', const ProcResult(0))
+        ..on('git merge-base --is-ancestor a c', const ProcResult(1))
+        ..on('git merge-base --is-ancestor a z', const ProcResult(128, '', 'Not a valid commit name z'));
+      final g = Git(p, '/wt');
+      expect(await g.isAncestor('a', 'b'), isTrue);
+      expect(await g.isAncestor('a', 'c'), isFalse);
+      expect(() => g.isAncestor('a', 'z'), throwsA(isA<GitException>()));
+    });
+
+    test('head, filesInCommit, checkoutDetached, tagCommit use the exact argv', () async {
+      final p = FakeProcessRunner()
+        ..on('git rev-parse HEAD', const ProcResult(0, 'abc\n'))
+        ..on('git diff --name-only m^ m', const ProcResult(0, 'a\nb\n'))
+        ..on('git checkout -q --detach m', const ProcResult(0))
+        ..on('git fetch -q --tags origin', const ProcResult(0))
+        ..on('git rev-list -n 1 v1+2', const ProcResult(0, 'sha\n'));
+      final g = Git(p, '/wt');
+      expect(await g.head(), 'abc');
+      expect(await g.filesInCommit('m'), ['a', 'b']);
+      await g.checkoutDetached('m');
+      expect(await g.tagCommit('v1+2'), 'sha');
+      expect(p.lines, contains('git fetch -q --tags origin'));
+    });
+  });
+
   test('commonDir resolves a relative answer against the working dir', () async {
     final p = FakeProcessRunner()..on('git rev-parse --git-common-dir', const ProcResult(0, '.git\n'));
     expect(await Git(p, '/repo').commonDir(), '/repo/.git');

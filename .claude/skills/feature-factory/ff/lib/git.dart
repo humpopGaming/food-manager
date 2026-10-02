@@ -63,4 +63,24 @@ class Git {
 
   Future<List<String>> listTree(String ref, String path) async =>
       _lines(await _git(['ls-tree', '--name-only', ref, path]));
+
+  Future<String> head() async => (await _git(['rev-parse', 'HEAD'])).trim();
+
+  /// True when [ancestor] is contained in [descendant] (or is it).
+  Future<bool> isAncestor(String ancestor, String descendant) async {
+    final r = await proc.run('git', ['merge-base', '--is-ancestor', ancestor, descendant], cwd: cwd);
+    if (r.exitCode == 0) return true;
+    if (r.exitCode == 1) return false;
+    throw GitException('git merge-base --is-ancestor $ancestor $descendant', r.stderr);
+  }
+
+  /// Files changed by [sha] against its first parent.
+  Future<List<String>> filesInCommit(String sha) async => _lines(await _git(['diff', '--name-only', '$sha^', sha]));
+
+  Future<void> checkoutDetached(String sha) => _git(['checkout', '-q', '--detach', sha]);
+
+  Future<String> tagCommit(String tag) async {
+    await _git(['fetch', '-q', '--tags', 'origin']);
+    return (await _git(['rev-list', '-n', '1', tag])).trim();
+  }
 }
