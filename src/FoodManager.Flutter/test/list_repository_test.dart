@@ -112,18 +112,31 @@ void main() {
     expect(renamed.updatedAt.isAfter(beforeUpdate), isTrue);
   });
 
-  test('updateAppearance persists icon and color independently of name', () async {
+  test('updateAppearance persists badge colours independently of name', () async {
     final ListRepository repo = ListRepository();
     final ShoppingList seeded = (await repo.getAllOrdered()).first;
     final DateTime beforeUpdate = seeded.updatedAt;
 
-    await repo.updateAppearance(seeded.id, icon: '🍏', color: 'sky-blue');
+    await repo.updateAppearance(seeded.id, color: 'sky-blue', textColor: 'citrus-amber', outlineColor: 'coral');
 
     final ShoppingList updated = await repo.getById(seeded.id);
     expect(updated.name, seeded.name);
-    expect(updated.icon, '🍏');
     expect(updated.color, 'sky-blue');
+    expect(updated.textColor, 'citrus-amber');
+    expect(updated.outlineColor, 'coral');
     expect(updated.updatedAt.isAfter(beforeUpdate), isTrue);
+  });
+
+  test('updateAppearance with null text/outline colours clears them back to auto/none', () async {
+    final ListRepository repo = ListRepository();
+    final ShoppingList seeded = (await repo.getAllOrdered()).first;
+    await repo.updateAppearance(seeded.id, color: 'coral', textColor: 'sky-blue', outlineColor: 'coral');
+
+    await repo.updateAppearance(seeded.id, color: 'coral');
+
+    final ShoppingList updated = await repo.getById(seeded.id);
+    expect(updated.textColor, isNull);
+    expect(updated.outlineColor, isNull);
   });
 
   test('delete permanently removes the list and its items, leaving others untouched', () async {

@@ -25,8 +25,9 @@ final WidgetbookComponent useCases = WidgetbookComponent(
       builder: (BuildContext context) => _OpenSheetDemo(
         buttonLabel: 'Open edit-list sheet (owner, thisList)',
         currentName: 'Weekly Essentials & Groceries',
-        currentIcon: '🛍️',
         currentColor: 'sky-blue',
+        currentTextColor: 'citrus-amber',
+        currentOutlineColor: 'coral',
         isOwner: true,
         alexaState: FmEditListAlexaState.thisList,
         alexaEmail: 'alice@example.com',
@@ -51,7 +52,8 @@ class _OpenSheetDemo extends StatelessWidget {
     required this.currentName,
     required this.isOwner,
     required this.alexaState,
-    this.currentIcon,
+    this.currentTextColor,
+    this.currentOutlineColor,
     this.currentColor,
     this.alexaEmail,
     this.otherListName,
@@ -59,8 +61,9 @@ class _OpenSheetDemo extends StatelessWidget {
 
   final String buttonLabel;
   final String currentName;
-  final String? currentIcon;
   final String? currentColor;
+  final String? currentTextColor;
+  final String? currentOutlineColor;
   final bool isOwner;
   final FmEditListAlexaState alexaState;
   final String? alexaEmail;
@@ -73,13 +76,14 @@ class _OpenSheetDemo extends StatelessWidget {
         onPressed: () => showFmEditListSheet(
           context,
           currentName: currentName,
-          currentIcon: currentIcon,
           currentColor: currentColor,
+          currentTextColor: currentTextColor,
+          currentOutlineColor: currentOutlineColor,
           isOwner: isOwner,
           alexaState: alexaState,
           alexaEmail: alexaEmail,
           otherListName: otherListName,
-          onSave: (FmEditListResult r) => debugPrint('saved: ${r.name} / ${r.icon} / ${r.color}'),
+          onSave: (FmEditListResult r) => debugPrint('saved: ${r.name} / ${r.color} / ${r.textColor} / ${r.outlineColor}'),
           onDuplicate: () => debugPrint('duplicate'),
           onDelete: () => debugPrint('delete'),
           onShare: isOwner ? () => debugPrint('share') : null,

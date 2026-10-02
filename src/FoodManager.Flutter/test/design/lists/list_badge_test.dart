@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:food_manager/design/design.dart';
+
+Future<void> _pump(WidgetTester tester, Widget badge) {
+  return tester.pumpWidget(MaterialApp(theme: FmAppTheme.light(), home: Scaffold(body: Center(child: badge))));
+}
+
+void main() {
+  group('listInitials', () {
+    test('one word gives its first letter, upper-cased', () {
+      expect(listInitials('Tesco'), 'T');
+      expect(listInitials('aldi'), 'A');
+    });
+
+    test('two or more words give the first letters of the first two', () {
+      expect(listInitials('Whole Foods'), 'WF');
+      expect(listInitials('Rewe Markt Berlin'), 'RM');
+    });
+
+    test('collapses extra whitespace', () {
+      expect(listInitials('  whole   foods  '), 'WF');
+    });
+
+    test('skips words that start with an emoji or symbol', () {
+      expect(listInitials('🛒 Lidl'), 'L');
+      expect(listInitials('BBQ 🔥'), 'B');
+    });
+
+    test('keeps digits', () {
+      expect(listInitials('7 Eleven'), '7E');
+    });
+
+    test('handles non-Latin scripts as whole characters', () {
+      expect(listInitials('イオン'), 'イ');
+      expect(listInitials('Пятёрочка Магазин'), 'ПМ');
+    });
+
+    test('falls back to the first character when no word starts with a letter or digit', () {
+      expect(listInitials('🛒'), '🛒');
+    });
+
+    test('blank name gives an empty string', () {
+      expect(listInitials('   '), '');
+    });
+  });
+
+  group('fmAutoTextColorOn', () {
+    test('picks whichever of white or near-black contrasts more with every swatch', () {
+      for (final FmListSwatch swatch in fmListSwatches) {
+        final Color text = fmAutoTextColorOn(swatch.color);
+        final Color other = text == Colors.white ? fmListBadgeDarkText : Colors.white;
+        expect(_contrast(text, swatch.color), greaterThanOrEqualTo(_contrast(other, swatch.color)), reason: swatch.label);
+      }
+    });
+  });
+
+  group('FmListBadge', () {
+    testWidgets('shows the initials on the chosen background colour', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Whole Foods', color: 'coral'));
+
+      expect(find.text('WF'), findsOneWidget);
+      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      expect(box.color, fmListSwatchById('coral')!.color);
+    });
+
+    testWidgets('defaults to the default swatch and auto text colour', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco'));
+
+      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      expect(box.color, fmDefaultListSwatch.color);
+      expect(tester.widget<Text>(find.text('T')).style!.color, fmAutoTextColorOn(fmDefaultListSwatch.color));
+      expect(find.byKey(const Key('fm-list-badge-outline')), findsNothing);
+    });
+
+    testWidgets('uses the chosen text colour', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'sky-blue', textColor: 'citrus-amber'));
+
+      expect(tester.widget<Text>(find.text('T').last).style!.color, fmListSwatchById('citrus-amber')!.color);
+    });
+
+    testWidgets('draws an outline behind the letters in the chosen colour', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', outlineColor: 'coral'));
+
+      final Text outline = tester.widget<Text>(find.byKey(const Key('fm-list-badge-outline')));
+      final Paint stroke = outline.style!.foreground!;
+      expect(stroke.style, PaintingStyle.stroke);
+      expect(stroke.color.toARGB32(), fmListSwatchById('coral')!.color.toARGB32());
+    });
+
+    testWidgets('unknown colour ids fall back to the defaults', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'gone', textColor: 'gone', outlineColor: 'gone'));
+
+      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      expect(box.color, fmDefaultListSwatch.color);
+      expect(find.byKey(const Key('fm-list-badge-outline')), findsNothing);
+    });
+
+    testWidgets('is announced with the list name, not the letters', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await _pump(tester, const FmListBadge(name: 'Whole Foods'));
+
+      expect(find.bySemanticsLabel('WF'), findsNothing);
+      handle.dispose();
+    });
+  });
+}
+
+double _contrast(Color a, Color b) {
+  final double la = a.computeLuminance();
+  final double lb = b.computeLuminance();
+  return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+}

@@ -16,6 +16,8 @@ class ShoppingList {
     required this.updatedAt,
     this.icon,
     this.color,
+    this.textColor,
+    this.outlineColor,
   });
 
   factory ShoppingList.fromJson(Map<String, dynamic> json) {
@@ -35,6 +37,8 @@ class ShoppingList {
       updatedAt: DateTime.parse(json['updatedAt'] as String),
       icon: json['icon'] as String?,
       color: json['color'] as String?,
+      textColor: json['textColor'] as String?,
+      outlineColor: json['outlineColor'] as String?,
     );
   }
 
@@ -48,13 +52,21 @@ class ShoppingList {
   final DateTime createdAt;
   DateTime updatedAt;
 
-  /// User-chosen emoji (Edit List Sheet, STITCH-HANDOVER.md §15). Null falls
-  /// back to a code-drawn default badge (`Icons.shopping_bag_outlined`).
+  /// Emoji chosen in the old Edit List Sheet icon picker. No longer shown or
+  /// editable: list badges are letters only (`FmListBadge`). Kept so lists
+  /// saved with it still load and round-trip unchanged.
   String? icon;
 
-  /// User-chosen accent swatch id (`fmListSwatches`). Null falls back to the
-  /// default decorative badge tint.
+  /// Badge background swatch id (`fmListSwatches`). Null shows the default
+  /// swatch.
   String? color;
+
+  /// Badge letter colour swatch id. Null picks white or dark automatically
+  /// for contrast with [color].
+  String? textColor;
+
+  /// Badge letter outline swatch id. Null draws no outline.
+  String? outlineColor;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
@@ -68,6 +80,8 @@ class ShoppingList {
         'updatedAt': updatedAt.toUtc().toIso8601String(),
         if (icon != null) 'icon': icon,
         if (color != null) 'color': color,
+        if (textColor != null) 'textColor': textColor,
+        if (outlineColor != null) 'outlineColor': outlineColor,
       };
 
   /// Whether [deviceId] owns this list — true for any unshared list (no

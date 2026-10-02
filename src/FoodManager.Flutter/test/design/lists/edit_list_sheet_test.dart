@@ -6,8 +6,9 @@ import 'package:food_manager/design/design.dart';
 Future<void> _open(
   WidgetTester tester, {
   String currentName = 'Weekly Essentials',
-  String? currentIcon,
   String? currentColor,
+  String? currentTextColor,
+  String? currentOutlineColor,
   bool isOwner = true,
   FmEditListAlexaState alexaState = FmEditListAlexaState.notConnected,
   String? alexaEmail,
@@ -31,8 +32,9 @@ Future<void> _open(
               onPressed: () => showFmEditListSheet(
                 context,
                 currentName: currentName,
-                currentIcon: currentIcon,
                 currentColor: currentColor,
+                currentTextColor: currentTextColor,
+                currentOutlineColor: currentOutlineColor,
                 isOwner: isOwner,
                 alexaState: alexaState,
                 alexaEmail: alexaEmail,
@@ -91,20 +93,92 @@ void main() {
     });
   });
 
-  group('FmEditListSheet — icon and color', () {
-    testWidgets('tapping an icon and a swatch is reflected in the saved result', (tester) async {
+  group('FmEditListSheet — badge colours', () {
+    testWidgets('has no emoji picker; the preview shows the list initials', (tester) async {
+      await _open(tester, currentName: 'Whole Foods');
+
+      expect(find.byWidgetPredicate((Widget w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fm-edit-list-icon-')), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.text('WF')), findsOneWidget);
+    });
+
+    testWidgets('the preview follows the name as it is edited', (tester) async {
+      await _open(tester, currentName: 'Whole Foods');
+
+      await tester.enterText(find.byKey(const Key('fm-edit-list-name-field')), 'Lidl');
+      await tester.pump();
+
+      expect(find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.text('L')), findsOneWidget);
+    });
+
+    testWidgets('offers the 6 swatches for background, plus Auto for text and None for outline', (tester) async {
+      await _open(tester);
+
+      for (final FmListSwatch swatch in fmListSwatches) {
+        expect(find.byKey(Key('fm-edit-list-swatch-${swatch.id}')), findsOneWidget);
+        expect(find.byKey(Key('fm-edit-list-text-${swatch.id}')), findsOneWidget);
+        expect(find.byKey(Key('fm-edit-list-outline-${swatch.id}')), findsOneWidget);
+      }
+      expect(find.byKey(const Key('fm-edit-list-text-auto')), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-list-outline-none')), findsOneWidget);
+    });
+
+    testWidgets('defaults save as default background, auto text, no outline', (tester) async {
       FmEditListResult? saved;
       await _open(tester, onSave: (FmEditListResult r) => saved = r);
 
-      await tester.tap(find.byKey(const Key('fm-edit-list-icon-🍏')));
-      await tester.pump();
-      await tester.tap(find.byKey(const Key('fm-edit-list-swatch-sky-blue')));
-      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
       await tester.tap(find.byKey(const Key('fm-edit-list-save')));
       await tester.pumpAndSettle();
 
-      expect(saved?.icon, '🍏');
+      expect(saved?.color, fmDefaultListSwatch.id);
+      expect(saved?.textColor, isNull);
+      expect(saved?.outlineColor, isNull);
+    });
+
+    testWidgets('chosen background, text and outline colours are saved and previewed', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, onSave: (FmEditListResult r) => saved = r);
+
+      await tester.tap(find.byKey(const Key('fm-edit-list-swatch-sky-blue')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-text-citrus-amber')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-text-citrus-amber')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-outline-coral')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-outline-coral')));
+      await tester.pump();
+
+      final FmListBadge preview = tester.widget<FmListBadge>(
+          find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.byType(FmListBadge)));
+      expect(preview.color, 'sky-blue');
+      expect(preview.textColor, 'citrus-amber');
+      expect(preview.outlineColor, 'coral');
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
       expect(saved?.color, 'sky-blue');
+      expect(saved?.textColor, 'citrus-amber');
+      expect(saved?.outlineColor, 'coral');
+    });
+
+    testWidgets('Auto and None clear previously saved text and outline colours', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, currentTextColor: 'coral', currentOutlineColor: 'sky-blue', onSave: (FmEditListResult r) => saved = r);
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-text-auto')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-text-auto')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-outline-none')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-outline-none')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.textColor, isNull);
+      expect(saved?.outlineColor, isNull);
     });
   });
 
@@ -214,12 +288,14 @@ void main() {
       await _open(tester);
 
       expect(find.byKey(const Key('fm-edit-list-delete-zone')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-delete-open')));
       await tester.tap(find.byKey(const Key('fm-edit-list-delete-open')));
       await tester.pump();
 
       expect(find.byKey(const Key('fm-edit-list-delete-zone')), findsOneWidget);
       expect(find.textContaining("Delete 'Weekly Essentials'?"), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-delete-cancel')));
       await tester.tap(find.byKey(const Key('fm-edit-list-delete-cancel')));
       await tester.pump();
 
@@ -231,8 +307,10 @@ void main() {
       bool deleted = false;
       await _open(tester, onSave: (FmEditListResult r) => saved = r, onDelete: () => deleted = true);
 
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-delete-open')));
       await tester.tap(find.byKey(const Key('fm-edit-list-delete-open')));
       await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-delete-confirm')));
       await tester.tap(find.byKey(const Key('fm-edit-list-delete-confirm')));
       await tester.pumpAndSettle();
 
@@ -249,21 +327,19 @@ void main() {
   });
 
   group('FmEditListSheet — Save', () {
-    testWidgets('Save List Changes commits the trimmed name, icon, and color', (tester) async {
+    testWidgets('Save List Changes commits the trimmed name and colour', (tester) async {
       FmEditListResult? saved;
       await _open(tester, currentName: 'Weekly Essentials', onSave: (FmEditListResult r) => saved = r);
 
       await tester.enterText(find.byKey(const Key('fm-edit-list-name-field')), '  Weekly Shop  ');
-      await tester.tap(find.byKey(const Key('fm-edit-list-icon-🧊')));
-      await tester.pump();
       await tester.tap(find.byKey(const Key('fm-edit-list-swatch-dusty-teal')));
       await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
       await tester.tap(find.byKey(const Key('fm-edit-list-save')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('fm-edit-list-sheet')), findsNothing);
       expect(saved?.name, 'Weekly Shop');
-      expect(saved?.icon, '🧊');
       expect(saved?.color, 'dusty-teal');
     });
   });

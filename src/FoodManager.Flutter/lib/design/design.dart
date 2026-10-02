@@ -37,6 +37,7 @@ export 'lists/collaborators_sheet.dart';
 export 'lists/customize_category_sheet.dart';
 export 'lists/edit_item_sheet.dart';
 export 'lists/edit_list_sheet.dart';
+export 'lists/list_badge.dart';
 export 'lists/join_shared_list_sheet.dart';
 export 'lists/list_options_sheet.dart';
 export 'lists/lists_home_empty_state.dart';

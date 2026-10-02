@@ -41,5 +41,3 @@ FmListSwatch? fmListSwatchById(String? id) {
   return null;
 }
 
-/// Ground truth: `edit-list-sheet-wrapped.txt` lines 222-242, in order.
-const List<String> fmListIconChoices = <String>['🛍️', '🛒', '🍴', '🍏', '🧊', '🏷️', '✨'];
