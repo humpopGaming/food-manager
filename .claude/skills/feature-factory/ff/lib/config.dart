@@ -82,8 +82,10 @@ final _schema = <String, _K>{
   'device': _K(_T.map, children: {
     'avd': _str,
     'suites': _str,
+    'test_args': _optStr,
     'required_when_changed': _optList,
     'boot': _optStr,
+    'boot_timeout_seconds': _optInt,
   }),
   'local_api': _K(_T.map, children: {
     'start': _str,
@@ -304,6 +306,9 @@ class FactoryConfig {
   String get deviceSuites => _sec('device')['suites'] as String;
   List<String> get deviceRequiredWhenChanged => _strings(_sec('device')['required_when_changed']);
   String? get deviceBoot => _sec('device')['boot'] as String?;
+  List<String> get deviceTestArgs =>
+      '${_sec('device')['test_args'] ?? ''}'.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+  Duration get deviceBootTimeout => Duration(seconds: (_sec('device')['boot_timeout_seconds'] as int?) ?? 300);
 
   String get localApiStart => _sec('local_api')['start'] as String;
   String get localApiEmulatorUrl => '${_sec('local_api')['emulator_url']}';

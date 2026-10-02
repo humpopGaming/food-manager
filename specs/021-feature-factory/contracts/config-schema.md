@@ -26,6 +26,8 @@ tests:
 device:
   avd: FoodManager_API35                         # must appear in `emulator -list-avds`
   suites: integration_test/                      # relative to flutter_dir; EVERY *_test.dart here runs on every device run
+  test_args: --flavor dev                        # optional; added to every `flutter test` / `flutter drive`
+  boot_timeout_seconds: 300                      # optional, default 300
   required_when_changed:                         # optional; only called out in the Gate 3 summary, never used to skip suites
     - lib/services/ai_categorization_service.dart
     - lib/services/alexa_connection_service.dart

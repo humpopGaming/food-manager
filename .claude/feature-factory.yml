@@ -22,6 +22,8 @@ tests:
 device:
   avd: FoodManager_API35
   suites: integration_test/
+  test_args: --flavor dev        # CLAUDE.md: always the dev flavor locally
+  boot_timeout_seconds: 300
   # Every suite runs on every device run. These are the areas CLAUDE.md's Definition of
   # done item 2 names (categorisation, Alexa/voice path, sync, Alexa connect flow); a change
   # here is called out in the Gate 3 summary.
