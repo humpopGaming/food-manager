@@ -31,10 +31,15 @@ body:
 | `factory:research-done` | `bfd4f2` | Research brief posted — waiting for /go, /revise or /drop |
 | `factory:spec-approved` | `0e8a16` | Spec approved at Gate 2 |
 | `factory:in-build` | `fbca04` | Code, tests and reviews in progress |
-| `factory:ready-to-merge` | `1d76db` | PR open — merge it to release |
-| `factory:released` | `5319e7` | Released to the Play internal track |
+| `factory:ready-to-merge` | `1d76db` | PR open, full regression suite green — merge it |
+| `factory:released` | `5319e7` | Passed on dev — Promote to Prod handed to the maintainer |
 | `factory:blocked` | `d93f0b` | Stopped — see the Pipeline status comment |
 | `factory:dropped` | `cccccc` | Dropped by the maintainer |
+| `factory:main-regression` | `b60205` | main fails the regression suite on dev — features held at Gate 3 |
+
+`factory:main-regression` is not a stage label. `ff main-health set` puts it on the one
+open issue that tracks a failed post-merge dev run (research R18); stage moves never add or
+remove it, and that issue is closed when a later dev run passes.
 
 ## Gate commands (Gates 1 and 2)
 

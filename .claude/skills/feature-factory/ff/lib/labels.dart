@@ -2,6 +2,10 @@ import 'run_state.dart';
 
 const blockedLabel = 'factory:blocked';
 
+/// Set only by `main-health` on the issue tracking a failed post-merge dev run
+/// (research R18); stage moves never touch it.
+const mainRegressionLabel = 'factory:main-regression';
+
 class LabelDiff {
   final List<String> add;
   final List<String> remove;
@@ -43,7 +47,7 @@ String stageLabel(FeatureRun run) {
 /// Minimal label changes to bring [current] in line with [run].
 LabelDiff labelsFor(FeatureRun run, Set<String> current) {
   final want = {stageLabel(run), if (run.state == RunState.blocked) blockedLabel};
-  final have = current.where((l) => l.startsWith('factory:')).toSet();
+  final have = current.where((l) => l.startsWith('factory:') && l != mainRegressionLabel).toSet();
   return LabelDiff(
     [for (final l in want) if (!have.contains(l)) l],
     [for (final l in have) if (!want.contains(l)) l],
@@ -63,8 +67,9 @@ const factoryLabels = [
   FactoryLabel('factory:research-done', 'bfd4f2', 'Research brief posted — waiting for /go, /revise or /drop'),
   FactoryLabel('factory:spec-approved', '0e8a16', 'Spec approved at Gate 2'),
   FactoryLabel('factory:in-build', 'fbca04', 'Code, tests and reviews in progress'),
-  FactoryLabel('factory:ready-to-merge', '1d76db', 'PR open — merge it to release'),
-  FactoryLabel('factory:released', '5319e7', 'Released to the Play internal track'),
+  FactoryLabel('factory:ready-to-merge', '1d76db', 'PR open, full regression suite green — merge it'),
+  FactoryLabel('factory:released', '5319e7', 'Passed on dev — Promote to Prod handed to the maintainer'),
   FactoryLabel('factory:blocked', 'd93f0b', 'Stopped — see the Pipeline status comment'),
   FactoryLabel('factory:dropped', 'cccccc', 'Dropped by the maintainer'),
+  FactoryLabel(mainRegressionLabel, 'b60205', 'main fails the regression suite on dev — features held at Gate 3'),
 ];

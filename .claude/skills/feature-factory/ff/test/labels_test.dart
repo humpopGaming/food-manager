@@ -12,9 +12,19 @@ FeatureRun at(Stage s, RunState st, {bool codeStarted = false}) {
 }
 
 void main() {
-  test('eight labels with colours', () {
-    expect(factoryLabels, hasLength(8));
+  test('nine labels with colours, including main-regression', () {
+    expect(factoryLabels, hasLength(9));
     expect(factoryLabels.every((l) => l.name.startsWith('factory:') && l.color.length == 6), isTrue);
+    expect(factoryLabels.map((l) => l.name), contains(mainRegressionLabel));
+  });
+
+  test('stage moves never add or remove factory:main-regression', () {
+    final d = labelsFor(at(Stage.code, RunState.running, codeStarted: true),
+        {'factory:spec-approved', mainRegressionLabel});
+    expect(d.add, ['factory:in-build']);
+    expect(d.remove, ['factory:spec-approved']);
+    final none = labelsFor(at(Stage.code, RunState.running, codeStarted: true), {'factory:in-build'});
+    expect(none.add, isNot(contains(mainRegressionLabel)));
   });
 
   group('stage label (last completed stage)', () {
