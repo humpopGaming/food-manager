@@ -78,8 +78,8 @@ class GateDecision {
 class Finding {
   final String fingerprint;
   final String source;
-  final String severity;
-  final String summary;
+  String severity;
+  String summary;
   final String? file;
   String? triage; // fix-now | out-of-scope | false-positive
   String? triageReason;
