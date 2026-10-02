@@ -9,11 +9,12 @@ Future<void> _pump(WidgetTester tester, Widget badge) {
 
 void main() {
   group('fmListSwatches', () {
-    test('has the 8 colours with the pinned exact hex values', () {
+    test('has the 9 colours with the pinned exact hex values', () {
       expect(fmListSwatches.map((FmListSwatch s) => s.id), <String>[
         'forest-green',
         'coral',
         'citrus-amber',
+        'yellow',
         'sky-blue',
         'lavender-berry',
         'dusty-teal',
@@ -21,6 +22,7 @@ void main() {
         'black',
       ]);
       expect(fmListSwatchById('citrus-amber')!.color.toARGB32(), 0xFFE37505);
+      expect(fmListSwatchById('yellow')!.color.toARGB32(), 0xFFFFF000);
       expect(fmListSwatchById('sky-blue')!.color.toARGB32(), 0xFF182254);
       expect(fmListSwatchById('white')!.color.toARGB32(), 0xFFFFFFFF);
       expect(fmListSwatchById('black')!.color.toARGB32(), 0xFF000000);

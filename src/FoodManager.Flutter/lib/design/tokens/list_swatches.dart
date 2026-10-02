@@ -22,11 +22,15 @@ class FmListSwatch {
 String _slug(String label) => label.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
 
 /// Ground truth: `edit-list-sheet-wrapped.txt` lines 250-262, in order;
-/// Sky Blue retuned to #77CFF3 and White/Black appended 2026-10-02.
+/// Sky Blue retuned to #182254 and Citrus Amber to #E37505, Yellow inserted,
+/// White/Black appended — all 2026-10-02, to cover common supermarket brand
+/// colours for the letter-badge feature (`list_badge.dart`).
 final List<FmListSwatch> fmListSwatches = <FmListSwatch>[
   FmListSwatch(id: _slug('Forest Green'), label: 'Forest Green', color: const Color(0xFF3A7D44)),
   FmListSwatch(id: _slug('Coral'), label: 'Coral', color: const Color(0xFFE06D53)),
   FmListSwatch(id: _slug('Citrus Amber'), label: 'Citrus Amber', color: const Color(0xFFE37505)),
+  // Added 2026-10-02 so a Lidl-style list can match its signature yellow.
+  FmListSwatch(id: _slug('Yellow'), label: 'Yellow', color: const Color(0xFFFFF000)),
   FmListSwatch(id: _slug('Sky Blue'), label: 'Sky Blue', color: const Color(0xFF182254)),
   FmListSwatch(id: _slug('Lavender Berry'), label: 'Lavender Berry', color: const Color(0xFF826BB0)),
   FmListSwatch(id: _slug('Dusty Teal'), label: 'Dusty Teal', color: const Color(0xFF3D8C83)),
