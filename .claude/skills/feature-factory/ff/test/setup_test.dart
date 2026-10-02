@@ -19,6 +19,15 @@ void touch(Directory d, String rel, [String content = '']) {
 
 const flutterPubspec = 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n';
 
+const deployToDev = '''
+name: Deploy to Dev
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'specs/**', 'docs/**']
+  workflow_dispatch: {}
+''';
+
 FakeProcessRunner ghFake({String labels = '[{"name":"factory:idea"},{"name":"bug"}]'}) => FakeProcessRunner()
   ..on('gh label list', ProcResult(0, labels))
   ..on('gh label create', const ProcResult(0));
@@ -42,9 +51,11 @@ void main() {
     touch(repo, '.specify/memory/constitution.md');
     touch(repo, 'DESIGN.md');
     touch(repo, 'App.slnx');
-    for (final wf in ['bump-version.yml', 'release-flutter.yml', 'deploy-aws.yml', 'pr-check.yml']) {
-      touch(repo, '.github/workflows/$wf');
-    }
+    touch(repo, '.github/workflows/deploy-to-dev.yml', deployToDev);
+    touch(repo, '.github/workflows/promote-to-prod.yml', 'name: Promote to Prod\non:\n  workflow_dispatch: {}\n');
+    touch(repo, '.github/workflows/deploy-stage.yml',
+        'name: Deploy stage (shared by Deploy to Dev and Promote to Prod)\non:\n  workflow_call: {}\n');
+    touch(repo, '.github/workflows/tests.yml', 'name: Tests\non: [pull_request]\n');
   });
   tearDown(() => repo.parent.deleteSync(recursive: true));
 
@@ -54,17 +65,31 @@ void main() {
     final keys = parsed.problems.map((p) => p.key).toSet();
     // Only the values that cannot be detected are left to fill in.
     expect(keys, {'device.avd', 'dev.api_base_url', 'release.prod_api_base_url',
-        'backend.paths', 'backend.prod_deploy_command'});
+        'backend.paths', 'local_api.start', 'local_api.health_url'});
     expect(parsed.problems.every((p) => p.message == 'not filled in'), isTrue);
-    expect(r.todo, containsAll(['device.avd', 'dev.api_base_url']));
+    expect(r.todo, containsAll(['device.avd', 'dev.api_base_url', 'local_api.start']));
     expect(r.draft, contains('flutter_dir: app'));
     expect(r.draft, contains('worktrees_dir: ../my-app.worktrees'));
     expect(r.draft, contains('design_doc: DESIGN.md'));
     expect(r.draft, isNot(contains('release_checklist')));
-    expect(r.draft, contains('bump_workflow: bump-version.yml'));
-    expect(r.draft, contains('release_workflow: release-flutter.yml'));
-    expect(r.draft, contains('deploy_workflow: deploy-aws.yml'));
+    expect(r.draft, contains('dev_workflow: deploy-to-dev.yml'));
+    expect(r.draft, contains('prod_workflow: promote-to-prod.yml'));
+    expect(r.draft, contains('emulator_url: https://10.0.2.2:5001'));
     expect(r.draft, contains('dotnet test App.slnx'));
+    expect(r.draft, isNot(contains('bump')));
+  });
+
+  test('dev_ignored_paths is copied from the dev workflow trigger', () async {
+    final r = await run(ghFake());
+    final c = FactoryConfig.parse(r.draft
+        .replaceFirst('avd: TODO', 'avd: Pixel')
+        .replaceFirst('api_base_url: TODO', 'api_base_url: https://dev')
+        .replaceFirst('prod_api_base_url: TODO', 'prod_api_base_url: https://prod')
+        .replaceFirst('paths: TODO', 'paths: [api/]')
+        .replaceFirst('start: TODO', 'start: dotnet run')
+        .replaceFirst('health_url: TODO', 'health_url: https://localhost:5001/health'));
+    expect(c.problems, isEmpty);
+    expect(c.config!.devIgnoredPaths, ['**.md', 'specs/**', 'docs/**']);
   });
 
   test('a filled-in draft validates cleanly', () async {
@@ -74,8 +99,15 @@ void main() {
         .replaceFirst('api_base_url: TODO', 'api_base_url: https://dev')
         .replaceFirst('prod_api_base_url: TODO', 'prod_api_base_url: https://prod')
         .replaceFirst('paths: TODO', 'paths: [api/]')
-        .replaceFirst('prod_deploy_command: TODO', 'prod_deploy_command: gh workflow run d.yml');
+        .replaceFirst('start: TODO', 'start: dotnet run')
+        .replaceFirst('health_url: TODO', 'health_url: https://localhost:5001/health');
     expect(FactoryConfig.parse(filled).problems, isEmpty);
+  });
+
+  test('workflows are found by their name, not their file name', () async {
+    File('${repo.path}/.github/workflows/deploy-to-dev.yml').renameSync('${repo.path}/.github/workflows/dev.yml');
+    final r = await run(ghFake());
+    expect(r.draft, contains('dev_workflow: dev.yml'));
   });
 
   test('without --write nothing is written or created', () async {
@@ -119,11 +151,10 @@ void main() {
   });
 
   test('several matching workflows → TODO naming the candidates', () async {
-    touch(repo, '.github/workflows/deploy-alexa.yml');
+    touch(repo, '.github/workflows/deploy-to-dev-2.yml', 'name: Deploy to Dev (old)\non: [push]\n');
     final r = await run(ghFake());
-    expect(r.draft, contains('deploy_workflow: TODO'));
-    expect(r.draft, contains('deploy: TODO'));
-    expect(r.todo, contains('dev.deploy_workflow (one of deploy-alexa.yml, deploy-aws.yml)'));
+    expect(r.draft, contains('dev_workflow: TODO'));
+    expect(r.todo, contains('release.dev_workflow (one of deploy-to-dev-2.yml, deploy-to-dev.yml)'));
   });
 
   test('no Flutter pubspec found leaves flutter_dir as TODO', () async {

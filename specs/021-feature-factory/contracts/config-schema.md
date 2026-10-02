@@ -25,28 +25,32 @@ tests:
 
 device:
   avd: FoodManager_API35                         # must appear in `emulator -list-avds`
-  suites: integration_test/                      # relative to flutter_dir
-  required_when_changed:                         # Definition of done item 2
+  suites: integration_test/                      # relative to flutter_dir; EVERY *_test.dart here runs on every device run
+  required_when_changed:                         # optional; only called out in the Gate 3 summary, never used to skip suites
     - lib/services/ai_categorization_service.dart
     - lib/services/alexa_connection_service.dart
     # …
   boot: ./deploy/run.ps1 -BootOnly               # optional; else `emulator -avd <avd>`
 
-dev:
+local_api:                                       # pre-merge device runs (research R11)
+  start: dotnet run --project src/FoodManager.Api -- --environment Development   # run from the feature worktree root
+  emulator_url: https://10.0.2.2:5001            # API_BASE_URL for the app on the emulator
+  health_url: https://localhost:5001/health      # polled from this machine until it answers
+  startup_timeout_seconds: 240                   # optional, default 180
+
+dev:                                             # post-merge device runs (research R12)
   api_base_url: https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com
-  deploy: gh workflow run deploy-aws.yml --ref {branch} -f env=dev
-  deploy_workflow: deploy-aws.yml                # watched with `gh run watch`
 
 backend:
-  paths: [src/FoodManager.Api/, src/FoodManager.Shared/, src/FoodManager.AlexaLambda/, infra/]
+  paths: [src/FoodManager.Api/, src/FoodManager.Shared/, src/FoodManager.AlexaLambda/, infra/]   # called out in the Gate 3 summary
   infra_paths: [infra/]                          # changes here → stop with terraform commands
-  prod_deploy_command: gh workflow run deploy-aws.yml --ref main -f env=prod
-  smoke_check: optional command; exit 0 = healthy, read-only
 
 release:
-  bump_workflow: bump-version.yml
-  release_workflow: release-flutter.yml
-  prod_api_base_url: https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com   # used only to refuse it as a dev URL
+  dev_workflow: deploy-to-dev.yml                # deploys main to dev on every merge; watched, never dispatched
+  prod_workflow: promote-to-prod.yml             # printed for the maintainer to run; never run by the factory
+  build_number_offset: 100                       # optional, default 0; build N = offset + dev workflow run number
+  dev_ignored_paths: ['**.md', 'specs/**', 'docs/**']   # optional; the dev workflow's paths-ignore (merge touching only these → no dev build)
+  prod_api_base_url: https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com   # used only to refuse it as a device-run URL
 
 research:
   max_pages: 15
@@ -77,7 +81,19 @@ models:                    # opus | sonnet | haiku
 ```
 
 `{branch}` and `{base}` are substituted by `ff`. Commands run through the platform shell
-(`pwsh` if present, else `bash`); exit code is authoritative.
+(`cmd` on Windows, else `sh`); exit code is authoritative.
+
+## Keys removed 2026-10-02
+
+A config that still has one of these is refused with what replaced it, e.g.
+`dev.deploy: removed 2026-10-02 — feature branches are never deployed to dev; pre-merge device runs use local_api`.
+
+| Removed | Replaced by |
+|---|---|
+| `dev.deploy`, `dev.deploy_workflow` | `local_api` (pre-merge) and `release.dev_workflow` (post-merge) |
+| `release.bump_workflow` | nothing — the build number comes from `release.dev_workflow` |
+| `release.release_workflow` | `release.prod_workflow` |
+| `backend.prod_deploy_command`, `backend.smoke_check` | the Promote to Prod handoff; the dev workflow runs the smoke test |
 
 ## Checks performed by `ff doctor`
 
@@ -87,7 +103,8 @@ models:                    # opus | sonnet | haiku
 | paths exist | `app.flutter_dir: src/Foo does not exist` |
 | `gh auth status` ok, repo resolvable | `gh: not signed in — run gh auth login` |
 | AVD exists | `device.avd: FoodManager_API35 not found — run emulator -list-avds` |
-| workflows exist in `.github/workflows/` | `release.bump_workflow: bump-version.yml not found` |
-| `dev.api_base_url` ≠ `release.prod_api_base_url` | `dev.api_base_url: is the prod API — never allowed — dev work must never target prod` |
-| tools on PATH: `flutter`, `dart`, `adb`, `gitleaks`, `firecrawl` | `gitleaks not found — winget install gitleaks` |
-| labels + issue form present | `labels missing: factory:blocked — run /feature-factory setup` |
+| workflows exist in `.github/workflows/` | `release.prod_workflow: promote-to-prod.yml not found` |
+| neither device URL is `release.prod_api_base_url` | `local_api.emulator_url: is the prod API — never allowed — …` |
+| tools on PATH: `flutter`, `dart`, `adb`, `emulator`, `gitleaks`, `firecrawl`, `gh` | `gitleaks: not found on PATH — winget install gitleaks` |
+| the first word of `local_api.start` on PATH | `local_api.start: dotnet not found on PATH — install it, or fix local_api.start` |
+| labels + issue form present | `labels: missing factory:blocked — run /feature-factory setup` |

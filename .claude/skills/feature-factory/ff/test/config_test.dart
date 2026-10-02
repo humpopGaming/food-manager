@@ -49,6 +49,46 @@ void main() {
         contains(startsWith('dev.api_base_url: is the prod API — never allowed')));
   });
 
+  test('local API and release keys are read', () {
+    final c = FactoryConfig.parse(fullConfigYaml).config!;
+    expect(c.localApiStart, 'dotnet run --project src/FoodManager.Api -- --environment Development');
+    expect(c.localApiEmulatorUrl, 'https://10.0.2.2:5001');
+    expect(c.localApiHealthUrl, 'https://localhost:5001/health');
+    expect(c.localApiStartupTimeout, const Duration(seconds: 180));
+    expect(c.devWorkflow, 'deploy-to-dev.yml');
+    expect(c.prodWorkflow, 'promote-to-prod.yml');
+    expect(c.buildNumberOffset, 100);
+    expect(c.devIgnoredPaths, ['**.md', 'specs/**', 'docs/**']);
+    expect(c.workflows, ['deploy-to-dev.yml', 'promote-to-prod.yml']);
+  });
+
+  test('keys removed on 2026-10-02 say what replaced them', () {
+    final yaml = fullConfigYaml
+        .replaceFirst('dev:\n', 'dev:\n  deploy: gh workflow run deploy-aws.yml\n  deploy_workflow: deploy-aws.yml\n')
+        .replaceFirst('release:\n', 'release:\n  bump_workflow: bump-version.yml\n  release_workflow: release-flutter.yml\n')
+        .replaceFirst('backend:\n', 'backend:\n  prod_deploy_command: gh workflow run x\n  smoke_check: x\n');
+    final ps = problemsOf(yaml);
+    expect(ps, contains(startsWith('dev.deploy: removed 2026-10-02 — feature branches are never deployed to dev')));
+    expect(ps, contains(startsWith('dev.deploy_workflow: removed 2026-10-02 — use release.dev_workflow')));
+    expect(ps, contains(startsWith('release.bump_workflow: removed 2026-10-02 — the build number comes from')));
+    expect(ps, contains(startsWith('release.release_workflow: removed 2026-10-02 — use release.prod_workflow')));
+    expect(ps, contains(startsWith('backend.prod_deploy_command: removed 2026-10-02 — prod is the')));
+    expect(ps, contains(startsWith('backend.smoke_check: removed 2026-10-02')));
+    expect(ps.where((p) => p.contains('unknown key')), isEmpty);
+  });
+
+  test('emulator URL equal to prod URL is refused', () {
+    final yaml = fullConfigYaml.replaceFirst(
+        'emulator_url: https://10.0.2.2:5001', 'emulator_url: https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com/');
+    expect(problemsOf(yaml), contains(startsWith('local_api.emulator_url: is the prod API — never allowed')));
+  });
+
+  test('local_api is required', () {
+    final yaml = fullConfigYaml.replaceFirst(
+        RegExp(r'local_api:\n(  .*\n)+'), '');
+    expect(problemsOf(yaml), contains(startsWith('local_api: required')));
+  });
+
   test('model values are restricted', () {
     final yaml = fullConfigYaml.replaceFirst('  spec: opus', '  spec: gpt');
     expect(problemsOf(yaml), contains(startsWith('models.spec: must be one of opus, sonnet, haiku')));

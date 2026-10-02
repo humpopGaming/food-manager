@@ -22,8 +22,9 @@ tests:
 device:
   avd: FoodManager_API35
   suites: integration_test/
-  # CLAUDE.md Definition of done item 2: categorisation pipeline, Alexa/voice path,
-  # sync, and the Alexa connect flow require the integration_test/ suites.
+  # Every suite runs on every device run. These are the areas CLAUDE.md's Definition of
+  # done item 2 names (categorisation, Alexa/voice path, sync, Alexa connect flow); a change
+  # here is called out in the Gate 3 summary.
   required_when_changed:
     - src/FoodManager.Flutter/lib/services/ai_categorization_service.dart
     - src/FoodManager.Flutter/lib/services/category_matcher.dart
@@ -41,20 +42,29 @@ device:
     - src/FoodManager.Flutter/lib/services/outbox_repository.dart
     - src/FoodManager.AlexaLambda/
 
+# Pre-merge device runs: the API built from the feature branch, on this machine.
+# Program.cs binds https://localhost:5001 only in Development, and the dev app trusts the
+# local certificate for 10.0.2.2 (the emulator's name for this machine).
+local_api:
+  start: dotnet run --project src/FoodManager.Api -- --environment Development
+  emulator_url: https://10.0.2.2:5001
+  health_url: https://localhost:5001/health
+  startup_timeout_seconds: 240
+
+# Post-merge device runs: the dev deployment that Deploy to Dev makes from main.
 dev:
   api_base_url: https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com
-  deploy: gh workflow run deploy-aws.yml --ref {branch} -f env=dev
-  deploy_workflow: deploy-aws.yml
 
 backend:
   paths: [src/FoodManager.Api/, src/FoodManager.Shared/, src/FoodManager.AlexaLambda/, src/FoodManager.SmokeTest/, infra/]
   infra_paths: [infra/]
-  # Printed for the maintainer to run; the factory never deploys to prod.
-  prod_deploy_command: gh workflow run deploy-aws.yml --ref main -f env=prod
 
 release:
-  bump_workflow: bump-version.yml
-  release_workflow: release-flutter.yml
+  dev_workflow: deploy-to-dev.yml
+  # Printed for the maintainer to run; the factory never runs it.
+  prod_workflow: promote-to-prod.yml
+  build_number_offset: 100      # deploy-to-dev.yml: build N = 100 + run number
+  dev_ignored_paths: ['**.md', 'specs/**', 'docs/**']
   prod_api_base_url: https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com
 
 research:

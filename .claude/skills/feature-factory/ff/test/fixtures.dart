@@ -25,19 +25,22 @@ device:
   required_when_changed:
     - lib/services/ai_categorization_service.dart
 
+local_api:
+  start: dotnet run --project src/FoodManager.Api -- --environment Development
+  emulator_url: https://10.0.2.2:5001
+  health_url: https://localhost:5001/health
+
 dev:
   api_base_url: https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com
-  deploy: gh workflow run deploy-aws.yml --ref {branch} -f env=dev
-  deploy_workflow: deploy-aws.yml
 
 backend:
   paths: [src/FoodManager.Api/, src/FoodManager.Shared/, infra/]
   infra_paths: [infra/]
-  prod_deploy_command: gh workflow run deploy-aws.yml --ref main -f env=prod
 
 release:
-  bump_workflow: bump-version.yml
-  release_workflow: release-flutter.yml
+  dev_workflow: deploy-to-dev.yml
+  prod_workflow: promote-to-prod.yml
+  build_number_offset: 100
   prod_api_base_url: https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com
 
 research:

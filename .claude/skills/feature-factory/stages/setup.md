@@ -9,11 +9,18 @@ eight `factory:*` labels, reviewed by the maintainer and merged through a normal
    values:
    - `dev.api_base_url` must be the **dev** API. Never the prod one. If you cannot find a dev
      URL, ask; do not guess.
-   - `release.prod_api_base_url` is only used to refuse it as a dev URL.
-   - `backend.prod_deploy_command` is printed for the maintainer to run; the factory never
-     runs it.
+   - `release.prod_api_base_url` is only used to refuse it as a device-run URL.
+   - `local_api.start` runs the API from a feature worktree, the way the repo's own local run
+     does (README/CLAUDE.md/deploy scripts; check which environment binds the local port).
+     `local_api.health_url` is an endpoint on this machine that answers once it is up.
+     `local_api.emulator_url` is the same API as the Android emulator sees it (`10.0.2.2`).
+     Check the app trusts that address's certificate before relying on HTTPS.
+   - `release.dev_workflow` deploys `main` to dev on merge; `release.prod_workflow` is
+     printed for the maintainer to run and never run by the factory.
+     `release.build_number_offset` must match how the dev workflow computes its build number.
    - `device.required_when_changed`: copy the files/dirs the repo's Definition of done says
-     require device suites (e.g. categorisation pipeline, voice path, sync, connect flow).
+     need device suites (e.g. categorisation pipeline, voice path, sync, connect flow). Every
+     suite still runs every time; these are only called out in the Gate 3 summary.
 2. Ask the maintainer to confirm or correct every value. Wait for the answer.
 3. Create a branch from `origin/main` in a temporary worktree:
    `git worktree add -b chore/feature-factory-setup ../<repo>.worktrees/feature-factory-setup origin/main`

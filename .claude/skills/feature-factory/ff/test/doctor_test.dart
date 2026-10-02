@@ -40,9 +40,8 @@ void main() {
     touch('.specify/memory/constitution.md');
     touch('DESIGN.md');
     touch('RELEASE-CHECKLIST.md');
-    touch('.github/workflows/deploy-aws.yml');
-    touch('.github/workflows/bump-version.yml');
-    touch('.github/workflows/release-flutter.yml');
+    touch('.github/workflows/deploy-to-dev.yml');
+    touch('.github/workflows/promote-to-prod.yml');
     touch('.github/ISSUE_TEMPLATE/feature-idea.yml');
   });
   tearDown(() => repo.deleteSync(recursive: true));
@@ -79,9 +78,15 @@ void main() {
   });
 
   test('workflow file missing', () async {
-    File('${repo.path}/.github/workflows/bump-version.yml').deleteSync();
+    File('${repo.path}/.github/workflows/promote-to-prod.yml').deleteSync();
     expect(await problems(healthy()),
-        contains(startsWith('release.bump_workflow: bump-version.yml not found')));
+        contains(startsWith('release.prod_workflow: promote-to-prod.yml not found')));
+  });
+
+  test('the local API start command must be on PATH', () async {
+    final p = healthy()..on('which dotnet', const ProcResult(1));
+    expect(await problems(p),
+        contains('local_api.start: dotnet not found on PATH — install it, or fix local_api.start'));
   });
 
   test('tool missing on PATH has an install hint', () async {

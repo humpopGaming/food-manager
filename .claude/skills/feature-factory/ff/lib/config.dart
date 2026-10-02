@@ -85,20 +85,24 @@ final _schema = <String, _K>{
     'required_when_changed': _optList,
     'boot': _optStr,
   }),
+  'local_api': _K(_T.map, children: {
+    'start': _str,
+    'emulator_url': _str,
+    'health_url': _str,
+    'startup_timeout_seconds': _optInt,
+  }),
   'dev': _K(_T.map, children: {
     'api_base_url': _str,
-    'deploy': _str,
-    'deploy_workflow': _str,
   }),
   'backend': _K(_T.map, children: {
     'paths': _list,
     'infra_paths': _optList,
-    'prod_deploy_command': _str,
-    'smoke_check': _optStr,
   }),
   'release': _K(_T.map, children: {
-    'bump_workflow': _str,
-    'release_workflow': _str,
+    'dev_workflow': _str,
+    'prod_workflow': _str,
+    'build_number_offset': _optInt,
+    'dev_ignored_paths': _optList,
     'prod_api_base_url': _str,
   }),
   'research': _K(_T.map, required: false, children: {'max_pages': _optInt}),
@@ -110,11 +114,26 @@ final _schema = <String, _K>{
 
 const _cmdKeys = {'run', 'cwd', 'when_changed', 'lcov'};
 
+/// Keys from the pre-2026-10-02 design, with what replaced them.
+const _removed = {
+  'dev.deploy': 'feature branches are never deployed to dev; pre-merge device runs use local_api',
+  'dev.deploy_workflow': 'use release.dev_workflow (the workflow that deploys main to dev on merge)',
+  'release.bump_workflow': 'the build number comes from release.dev_workflow; delete this key',
+  'release.release_workflow': 'use release.prod_workflow (the factory only prints its command)',
+  'backend.prod_deploy_command': 'prod is the release.prod_workflow handoff; delete this key',
+  'backend.smoke_check': 'release.dev_workflow runs the smoke test; delete this key',
+};
+
 class _Validator {
   final problems = <Problem>[];
 
   void map(Map yaml, Map<String, _K> schema, String prefix) {
     for (final k in yaml.keys) {
+      final gone = _removed['$prefix$k'];
+      if (gone != null) {
+        problems.add(Problem('$prefix$k', 'removed 2026-10-02', gone));
+        continue;
+      }
       if (!schema.containsKey(k)) {
         final hint = _closest('$k', schema.keys);
         problems.add(Problem('$prefix$k', 'unknown key', hint == null ? null : 'did you mean $hint?'));
@@ -237,13 +256,23 @@ class FactoryConfig {
     }
     v.map(doc, _schema, '');
     final c = FactoryConfig._(doc);
-    if (v.problems.every((p) => !p.key.startsWith('dev.') && !p.key.startsWith('release.')) &&
-        _norm(c.devApiBaseUrl) == _norm(c.prodApiBaseUrl)) {
-      v.problems.add(const Problem('dev.api_base_url', 'is the prod API — never allowed',
-          'dev work must never target prod; use the dev API URL'));
+    final prod = _norm(c.prodApiBaseUrl);
+    for (final (key, url) in [
+      ('dev.api_base_url', c._secRaw('dev', 'api_base_url')),
+      ('local_api.emulator_url', c._secRaw('local_api', 'emulator_url')),
+    ]) {
+      if (url != null && url != 'TODO' && prod.isNotEmpty && prod != 'todo' && _norm('$url') == prod) {
+        v.problems.add(Problem(key, 'is the prod API — never allowed',
+            'dev work must never target prod; use a dev or local URL'));
+      }
     }
     return ConfigResult(v.problems.isEmpty ? c : null, v.problems);
   }
+
+  /// True when [url] is the configured prod API (used to refuse device runs).
+  bool isProdUrl(String url) => _norm(url) == _norm(prodApiBaseUrl);
+
+  Object? _secRaw(String section, String key) => _sec(section)[key];
 
   static String _norm(String u) => u.trim().toLowerCase().replaceAll(RegExp(r'/+$'), '');
 
@@ -276,18 +305,24 @@ class FactoryConfig {
   List<String> get deviceRequiredWhenChanged => _strings(_sec('device')['required_when_changed']);
   String? get deviceBoot => _sec('device')['boot'] as String?;
 
+  String get localApiStart => _sec('local_api')['start'] as String;
+  String get localApiEmulatorUrl => '${_sec('local_api')['emulator_url']}';
+  String get localApiHealthUrl => '${_sec('local_api')['health_url']}';
+  Duration get localApiStartupTimeout =>
+      Duration(seconds: (_sec('local_api')['startup_timeout_seconds'] as int?) ?? 180);
+
   String get devApiBaseUrl => '${_sec('dev')['api_base_url']}';
-  String get devDeploy => _sec('dev')['deploy'] as String;
-  String get devDeployWorkflow => _sec('dev')['deploy_workflow'] as String;
 
   List<String> get backendPaths => _strings(_sec('backend')['paths']);
   List<String> get infraPaths => _strings(_sec('backend')['infra_paths']);
-  String get prodDeployCommand => _sec('backend')['prod_deploy_command'] as String;
-  String? get smokeCheck => _sec('backend')['smoke_check'] as String?;
 
-  String get bumpWorkflow => _sec('release')['bump_workflow'] as String;
-  String get releaseWorkflow => _sec('release')['release_workflow'] as String;
-  String get prodApiBaseUrl => '${_sec('release')['prod_api_base_url']}';
+  String get devWorkflow => _sec('release')['dev_workflow'] as String;
+  String get prodWorkflow => _sec('release')['prod_workflow'] as String;
+  int get buildNumberOffset => (_sec('release')['build_number_offset'] as int?) ?? 0;
+  List<String> get devIgnoredPaths => _sec('release')['dev_ignored_paths'] == null
+      ? const ['**.md', 'specs/**', 'docs/**']
+      : _strings(_sec('release')['dev_ignored_paths']);
+  String get prodApiBaseUrl => '${_sec('release')['prod_api_base_url'] ?? ''}';
 
   int get maxPages => (_sec('research')['max_pages'] as int?) ?? 15;
   int get fixLoopCap => (_sec('fix_loop')['cap'] as int?) ?? 3;
@@ -297,7 +332,7 @@ class FactoryConfig {
 
   Map<String, String> get models => {for (final e in _sec('models').entries) '${e.key}': '${e.value}'};
 
-  List<String> get workflows => [devDeployWorkflow, bumpWorkflow, releaseWorkflow];
+  List<String> get workflows => [devWorkflow, prodWorkflow];
 
   static List<String> _strings(Object? v) => [...((v as List?) ?? const []).map((e) => '$e')];
 }

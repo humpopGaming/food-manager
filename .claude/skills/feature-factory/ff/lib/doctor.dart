@@ -76,9 +76,8 @@ class Doctor {
 
   List<Problem> _workflows() => [
         for (final (key, wf) in [
-          ('dev.deploy_workflow', config.devDeployWorkflow),
-          ('release.bump_workflow', config.bumpWorkflow),
-          ('release.release_workflow', config.releaseWorkflow),
+          ('release.dev_workflow', config.devWorkflow),
+          ('release.prod_workflow', config.prodWorkflow),
         ])
           if (!_exists('.github/workflows/$wf'))
             Problem(key, '$wf not found', 'expected in .github/workflows/'),
@@ -89,6 +88,10 @@ class Doctor {
     for (final tool in _installHints.keys) {
       final r = await proc.run(whichCmd, [tool]);
       if (!r.ok) out.add(Problem(tool, 'not found on PATH', _installHints[tool]));
+    }
+    final apiTool = config.localApiStart.trim().split(RegExp(r'\s+')).first;
+    if (!_installHints.containsKey(apiTool) && !(await proc.run(whichCmd, [apiTool])).ok) {
+      out.add(Problem('local_api.start', '$apiTool not found on PATH', 'install it, or fix local_api.start'));
     }
     return out;
   }
