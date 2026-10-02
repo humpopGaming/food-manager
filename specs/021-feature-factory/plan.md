@@ -180,9 +180,9 @@ keeping a test that fails, so it is fixed rather than skipped.
 ### Pre-merge device run (stage 4)
 
 - Takes the device lock (emulator only; the old dev-backend lock is removed).
-- Builds and runs the branch's API locally (`Storage:Backend` JSON/SQLite) when the app
-  under test needs a server, the same way `deploy/run.ps1` does. The app is the `dev` flavor
-  pointed at `https://10.0.2.2:5001`.
+- Builds and runs the branch's API locally (`Storage:Backend` JSON/SQLite) for every
+  pre-merge device run, because the regression suite includes server flows whatever the
+  change was. The app is the `dev` flavor pointed at `https://10.0.2.2:5001`.
 - Runs every suite in `integration_test/`: `flutter test --flavor dev integration_test/<suite>.dart`.
 - No feature branch is ever deployed to dev AWS.
 
