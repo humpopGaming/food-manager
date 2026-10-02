@@ -204,6 +204,7 @@ void main() {
     File('$stateDir/tasks.md').writeAsStringSync('- [x] T001 a\n- [ ] T002 b\n');
     final r = await ff(['next', '--issue', '42']);
     expect(r.json['resumeTask'], 'T002');
+    expect((r.json['run'] as Map)['featureSuite'], 'integration_test/per_store_lists_test.dart');
   });
 
   test('next holds a ready PR while an issue has factory:main-regression', () async {

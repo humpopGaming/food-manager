@@ -357,7 +357,13 @@ Future<Map<String, Object?>> runNext(RunIO io, int n) async {
     ...action.toJson(),
     ...resume,
     if (run != null)
-      'run': {'branch': run.branch, 'worktree': run.worktree, 'specDir': run.specDir, 'kind': run.kind.name},
+      'run': {
+        'branch': run.branch,
+        'worktree': run.worktree,
+        'specDir': run.specDir,
+        'kind': run.kind.name,
+        'featureSuite': featureSuite(io.config, run),
+      },
     if (red != null) 'mainRegression': {'issue': red.number, 'title': red.title},
     'issueTitle': issue.title,
   };

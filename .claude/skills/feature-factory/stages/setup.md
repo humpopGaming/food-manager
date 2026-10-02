@@ -1,7 +1,7 @@
 # Stage: first-run setup (runs in this session — it needs the maintainer)
 
 Goal: this repo gets `.claude/feature-factory.yml`, the `feature-idea.yml` issue form and the
-eight `factory:*` labels, reviewed by the maintainer and merged through a normal PR.
+nine `factory:*` labels, reviewed by the maintainer and merged through a normal PR.
 
 1. `{FF} setup`. Show the maintainer `configDraft` in a yaml block and list each key in
    `todo`. For each TODO, propose a value from what you can see in the repo (CLAUDE.md,
