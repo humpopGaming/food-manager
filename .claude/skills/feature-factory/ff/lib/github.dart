@@ -49,6 +49,40 @@ class PullRequest {
   bool get closedUnmerged => state == 'CLOSED';
 }
 
+class IssueSummary {
+  final int number;
+  final String title;
+  final Set<String> labels;
+  IssueSummary(this.number, this.title, this.labels);
+}
+
+class WorkflowRun {
+  final int id;
+  final int number;
+  final String status; // queued | in_progress | completed | …
+  final String conclusion; // success | failure | cancelled | '' while running
+  final String headSha;
+  final String url;
+  WorkflowRun(this.id, this.number, this.status, this.conclusion, this.headSha, this.url);
+  bool get inProgress => status != 'completed';
+  bool get succeeded => status == 'completed' && conclusion == 'success';
+}
+
+class ReleaseInfo {
+  final String tag;
+  final DateTime publishedAt;
+  ReleaseInfo(this.tag, this.publishedAt);
+}
+
+class MergedPr {
+  final int number;
+  final String title;
+  final String branch;
+  final DateTime mergedAt;
+  final String? mergeSha;
+  MergedPr(this.number, this.title, this.branch, this.mergedAt, this.mergeSha);
+}
+
 /// Every read and write the factory makes on GitHub. Writes are idempotent:
 /// marked comments are edited in place, PRs are looked up by branch first.
 abstract class GitHub {
@@ -63,6 +97,11 @@ abstract class GitHub {
   Future<void> closeIssue(int n);
   Future<void> createLabel(FactoryLabel label);
   Future<Set<String>> labelNames();
+  Future<List<IssueSummary>> openIssues();
+  Future<int> createIssue({required String title, required String body, required List<String> labels});
+  Future<List<WorkflowRun>> workflowRuns(String workflow, {String? branch, String? commit, int limit = 20});
+  Future<List<ReleaseInfo>> releases();
+  Future<List<MergedPr>> mergedPrs();
 }
 
 class GhCliGitHub implements GitHub {
@@ -205,5 +244,65 @@ class GhCliGitHub implements GitHub {
   Future<Set<String>> labelNames() async {
     final list = jsonDecode(await _gh(['label', 'list', '--limit', '200', '--json', 'name'])) as List;
     return {for (final l in list) (l as Map)['name'] as String};
+  }
+
+  static Set<String> _labels(Map j) => {for (final l in (j['labels'] as List? ?? const [])) (l as Map)['name'] as String};
+
+  @override
+  Future<List<IssueSummary>> openIssues() async {
+    final list = jsonDecode(await _gh(['issue', 'list', '--state', 'open', '--limit', '200', '--json', 'number,title,labels']))
+        as List;
+    return [for (final i in list.cast<Map>()) IssueSummary(i['number'], i['title'], _labels(i))];
+  }
+
+  @override
+  Future<int> createIssue({required String title, required String body, required List<String> labels}) async {
+    if (dryRun) {
+      plannedWrites.add('issue:create "$title"');
+      return 0;
+    }
+    final file = _bodyFile(body);
+    try {
+      final url = (await _gh([
+        'issue', 'create', '--title', title, '--body-file', file,
+        if (labels.isNotEmpty) ...['--label', labels.join(',')],
+      ])).trim();
+      return int.parse(url.split('/').last);
+    } finally {
+      File(file).deleteSync();
+    }
+  }
+
+  @override
+  Future<List<WorkflowRun>> workflowRuns(String workflow, {String? branch, String? commit, int limit = 20}) async {
+    final list = jsonDecode(await _gh([
+      'run', 'list', '--workflow', workflow, '--limit', '$limit',
+      '--json', 'databaseId,number,status,conclusion,headSha,url',
+      if (branch != null) ...['--branch', branch],
+      if (commit != null) ...['--commit', commit],
+    ])) as List;
+    return [
+      for (final r in list.cast<Map>())
+        WorkflowRun(r['databaseId'], r['number'], '${r['status']}', '${r['conclusion'] ?? ''}', r['headSha'], r['url']),
+    ];
+  }
+
+  @override
+  Future<List<ReleaseInfo>> releases() async {
+    final list = jsonDecode(await _gh(['release', 'list', '--limit', '30', '--json', 'tagName,publishedAt'])) as List;
+    return [for (final r in list.cast<Map>()) ReleaseInfo(r['tagName'], DateTime.parse(r['publishedAt']).toUtc())];
+  }
+
+  @override
+  Future<List<MergedPr>> mergedPrs() async {
+    final list = jsonDecode(await _gh([
+      'pr', 'list', '--state', 'merged', '--base', 'main', '--limit', '100',
+      '--json', 'number,title,headRefName,mergedAt,mergeCommit',
+    ])) as List;
+    return [
+      for (final p in list.cast<Map>())
+        MergedPr(p['number'], p['title'], p['headRefName'], DateTime.parse(p['mergedAt']).toUtc(),
+            (p['mergeCommit'] as Map?)?['oid']),
+    ];
   }
 }

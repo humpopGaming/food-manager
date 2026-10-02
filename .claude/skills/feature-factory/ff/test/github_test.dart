@@ -158,4 +158,67 @@ void main() {
     expect(() => gh(p).issue(42), throwsA(isA<GitHubException>()
         .having((e) => e.toString(), 'text', contains('HTTP 404'))));
   });
+
+  group('2026-10-02 additions', () {
+    test('openIssues lists open issues with their labels', () async {
+      final p = FakeProcessRunner()
+        ..on('gh issue list', ProcResult(0, jsonEncode([
+          {'number': 7, 'title': 'Idea', 'labels': [{'name': 'factory:idea'}]},
+          {'number': 8, 'title': 'Bug', 'labels': <Object>[]},
+        ])));
+      final list = await gh(p).openIssues();
+      expect(list.map((i) => i.number), [7, 8]);
+      expect(list.first.labels, {'factory:idea'});
+      expect(p.lines.single, 'gh issue list --state open --limit 200 --json number,title,labels');
+    });
+
+    test('createIssue posts title, body file and labels and returns the number', () async {
+      final p = FakeProcessRunner()..on('gh issue create', const ProcResult(0, 'https://github.com/o/r/issues/91\n'));
+      final n = await gh(p).createIssue(title: 'Regression on main', body: 'x', labels: ['a', 'b']);
+      expect(n, 91);
+      expect(p.lines.single, startsWith('gh issue create --title Regression on main --body-file '));
+      expect(p.lines.single, endsWith('--label a,b'));
+    });
+
+    test('createIssue in dry-run writes nothing', () async {
+      final p = FakeProcessRunner();
+      final g = gh(p, dryRun: true);
+      expect(await g.createIssue(title: 't', body: 'b', labels: []), 0);
+      expect(p.calls, isEmpty);
+      expect(g.plannedWrites.single, 'issue:create "t"');
+    });
+
+    test('workflowRuns filters by branch and commit and parses runs', () async {
+      final p = FakeProcessRunner()
+        ..on('gh run list', ProcResult(0, jsonEncode([
+          {'databaseId': 555, 'number': 42, 'status': 'completed', 'conclusion': 'success',
+           'headSha': 'abc', 'url': 'https://github.com/o/r/actions/runs/555'},
+        ])));
+      final runs = await gh(p).workflowRuns('deploy-to-dev.yml', branch: 'main', commit: 'abc', limit: 1);
+      expect(runs.single.number, 42);
+      expect(runs.single.succeeded, isTrue);
+      expect(runs.single.inProgress, isFalse);
+      expect(p.lines.single, 'gh run list --workflow deploy-to-dev.yml --limit 1 '
+          '--json databaseId,number,status,conclusion,headSha,url --branch main --commit abc');
+    });
+
+    test('releases and merged PRs are parsed', () async {
+      final p = FakeProcessRunner()
+        ..on('gh release list', ProcResult(0, jsonEncode([
+          {'tagName': 'v0.2.0+140', 'publishedAt': '2026-10-01T09:00:00Z'},
+        ])))
+        ..on('gh pr list', ProcResult(0, jsonEncode([
+          {'number': 60, 'title': 'Per-store lists', 'headRefName': '022-per-store-lists',
+           'mergedAt': '2026-10-02T10:00:00Z', 'mergeCommit': {'oid': 'm60'}},
+        ])));
+      final rel = await gh(p).releases();
+      expect(rel.single.tag, 'v0.2.0+140');
+      expect(rel.single.publishedAt, DateTime.utc(2026, 10, 1, 9));
+      final prs = await gh(p).mergedPrs();
+      expect(prs.single.mergeSha, 'm60');
+      expect(prs.single.branch, '022-per-store-lists');
+      expect(p.lines.last, 'gh pr list --state merged --base main --limit 100 '
+          '--json number,title,headRefName,mergedAt,mergeCommit');
+    });
+  });
 }

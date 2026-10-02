@@ -92,4 +92,38 @@ class FakeGitHub implements GitHub {
 
   @override
   Future<Set<String>> labelNames() async => labels;
+
+  @override
+  Future<List<IssueSummary>> openIssues() async => [
+        for (final i in issues.values)
+          if (i.open && !prs.containsKey(i.number)) IssueSummary(i.number, i.title, i.labels),
+      ];
+
+  var _nextIssue = 90;
+
+  @override
+  Future<int> createIssue({required String title, required String body, required List<String> labels}) async {
+    final n = _nextIssue++;
+    issues[n] = Issue(n, title, body, {...labels}, true, owner, []);
+    writes.add('issue:$title');
+    return n;
+  }
+
+  /// Scripted workflow runs, newest first, keyed by workflow file.
+  final runs = <String, List<WorkflowRun>>{};
+
+  @override
+  Future<List<WorkflowRun>> workflowRuns(String workflow, {String? branch, String? commit, int limit = 20}) async =>
+      [...(runs[workflow] ?? const <WorkflowRun>[]).where((r) => commit == null || r.headSha == commit)]
+          .take(limit)
+          .toList();
+
+  final releaseList = <ReleaseInfo>[];
+  final merged = <MergedPr>[];
+
+  @override
+  Future<List<ReleaseInfo>> releases() async => releaseList;
+
+  @override
+  Future<List<MergedPr>> mergedPrs() async => merged;
 }
