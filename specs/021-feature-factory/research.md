@@ -4,6 +4,12 @@ Phase 0 for [plan.md](plan.md). Each entry: Decision / Rationale / Alternatives 
 Product decisions are already fixed in [spec.md](spec.md) § Decisions; this file settles the
 technical ones.
 
+> **Revision 2026-10-02.** The release process changed (Deploy to Dev on merge, manual
+> Promote to Prod, no version bump) and regression testing is now the full suite on every
+> emulator run. R5, R6, R9, R10, R11, R12 and R13 are rewritten below; R17 and R18 are new.
+> The old R11 (branch deploys to dev), R12 (`bump-version.yml` + `release-flutter.yml`) and
+> R13 (prod deploy stop + smoke check) are superseded.
+
 ## R1. Where logic lives: skill Markdown vs helper CLI
 
 **Decision**: Split by kind of work.
@@ -66,10 +72,13 @@ plugin is used by a repo under an organisation.
 
 **Decision**: Under the repo's **common git directory** (`git rev-parse --git-common-dir`,
 i.e. the main checkout's `.git/`), in `feature-factory/`:
-- `device-test.lock.json` — the single emulator + dev-backend lock (holder issue, session
-  id, since, branch on dev).
+- `device-test.lock.json` — the emulator lock (holder issue, session id, since). It no
+  longer covers a dev backend, because feature branches never go to dev.
 - `run-<issue>.lock.json` — "a session is driving this issue" (edge case: two sessions on
   one issue).
+
+Main health (R18) is **not** kept here. It must be the same for every clone and every
+session, so it lives on GitHub.
 
 Created atomically (exclusive create); a lock older than a configurable age is reported as
 **stale** by `status` but never auto-broken — `/feature-factory unlock` breaks it.
@@ -86,7 +95,8 @@ to commit by mistake); the user temp dir (not tied to the repo, collides across 
 **Decision**: The only stored state is (a) the issue's `factory:*` label, (b) the committed
 files in the feature folder, and (c) a small `PIPELINE.state.json` next to `PIPELINE.md`
 that holds what cannot be derived from files — gate decisions seen, fix-loop round counts
-and finding fingerprints, the status comment id, the release-lock answer. `PIPELINE.md` is
+and finding fingerprints, the status comment id, and the dev run (merge commit, build N,
+Deploy to Dev run id, suite result). `PIPELINE.md` is
 **rendered** from the JSON plus the timeline so the two never disagree.
 
 **Rationale**: The stall rule ("same finding survives 2 rounds") needs finding identity
@@ -120,9 +130,10 @@ session is using. Self-contained prompts make a stage re-runnable on its own (`-
 ## R9. Emulator evidence capture
 
 **Decision**:
-- **Screenshots** come from the feature's own integration test: the code stage writes
-  `integration_test/<feature>_evidence_test.dart`, one test per `quickstart.md` scenario,
-  calling `binding.takeScreenshot('<scenario>')` at each checkpoint, driven by
+- **Screenshots** come from the feature's own integration suite (R17): the code stage writes
+  `integration_test/<feature>_test.dart`, one test per `quickstart.md` scenario, calling
+  `binding.takeScreenshot('<scenario>')` at each checkpoint. The same file is both the
+  feature's regression suite and its evidence. It is driven by
   `flutter drive --driver=test_driver/integration_test.dart` (the screenshot-capable
   runner; added to the app repo on first use).
 - **The four variants** (1× / 2.0 font scale × light / dark) are set before each run with
@@ -139,56 +150,86 @@ cannot be repeated reliably across rounds.
 **Alternatives considered**: `run` skill walkthrough (not repeatable); golden tests (no real
 device, misses platform text scaling).
 
-## R10. Which API the emulator suites call
+## R10. Which API the emulator suites call (revised 2026-10-02)
 
-**Decision**: Device suites always run with `--dart-define=API_BASE_URL=<config.dev.api_base_url>`
-(Food Manager: `https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com`). `ff` refuses any
-config whose dev URL equals `release.prod_api_base_url`.
+**Decision**: Two cases, both with an explicit `--dart-define=API_BASE_URL=…` and the `dev`
+flavor:
+- **Pre-merge** (stage 4, fix-loop re-verify): the local API from R11, at
+  `config.local_api.emulator_url` (Food Manager: `https://10.0.2.2:5001`).
+- **Post-merge** (stage 7): the dev API, `config.dev.api_base_url` (Food Manager:
+  `https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com`).
+
+`ff` refuses any config where either URL equals `release.prod_api_base_url`, and refuses
+to start a device run with no URL.
 
 **Rationale**: CLAUDE.md: a build with no `API_BASE_URL` fails every server call with a
 misleading error, and dev work must never target prod. The explicit check makes that rule
 enforceable, not just documented.
 
-## R11. Deploying a branch to dev
+## R11. Running the branch's API locally (revised 2026-10-02; replaces branch deploys to dev)
 
-**Decision**: `gh workflow run deploy-aws.yml --ref <branch> -f env=dev`, then `gh run
-watch --exit-status`. Config key `dev.deploy` holds the command, so other repos set their
-own.
+**Decision**: Before the pre-merge device run, `ff` starts the API from the branch with
+`config.local_api.start` (Food Manager, to confirm at setup: `dotnet run --project
+src/FoodManager.Api --urls https://0.0.0.0:5001`, default `Storage:Backend` = JSON/SQLite).
+It waits until `config.local_api.health_url` answers, runs the suites, then stops the
+process in a `finally`. The API runs for every pre-merge device run, not only
+backend-touching ones, because the regression suite includes server flows (sharing, sync,
+Alexa link) whatever the change was.
 
-**Rationale**: Uses the existing OIDC path, so no AWS credentials are needed locally and
-the run is visible in the GitHub `api-dev` environment history. **Open risk**: if the
-`api-dev` environment restricts deployment branches, a feature branch will be refused — `ff
-doctor` checks the environment's branch policy and the fallback is `deploy/aws/deploy-code.ps1
--Env dev` with the maintainer's dev credentials. Verified during pilot 2.
+**Rationale**: The maintainer chose to keep feature branches off dev AWS: no dev lock, no
+queueing behind another feature's deploy, no branch-policy problems, and no AWS
+credentials. What the local API can't show (DynamoDB, permissions, Lambda packaging, API
+Gateway) is covered by the DynamoDB contract tests in the Tests check and by the
+post-merge dev run (R12).
 
-**Restore on release**: the same command with `--ref main`.
+**Open item**: no launch profile pins port 5001 today (`deploy/run.ps1` assumes the API is
+already running). The exact start command, and whether the emulator trusts the local HTTPS
+certificate, are confirmed in setup (T036c) and checked by `doctor`.
 
-## R12. Release: the tag does not trigger the release workflow by itself
+**Alternatives considered**: deploying the branch to dev (the old R11; rejected by the
+maintainer, 2026-10-02); local API only for backend-touching changes (would skip server
+flows in the regression suite for app-only changes).
 
-**Finding**: `bump-version.yml` pushes its tag with the default `GITHUB_TOKEN`. GitHub does
-not start other workflows from events created by that token, so the `v*` tag push does
-**not** run `release-flutter.yml`.
+## R12. Post-merge dev run (revised 2026-10-02; replaces version bump + release workflow)
 
-**Decision**: Stage 7 runs `gh workflow run bump-version.yml -f bump=<patch|minor|major>`,
-waits for it, pulls `main` to read the new version, then runs `gh workflow run
-release-flutter.yml --ref main` (its `workflow_dispatch` derives the tag from
-`pubspec.yaml`), and waits for it. Reported link: the GitHub Release plus "Play internal
-track draft".
+**Decision**: When the PR is merged, stage 7:
+1. Finds the Deploy to Dev run for the merge commit: `gh run list --workflow
+   "<config.release.dev_workflow>" --commit <sha> --json databaseId,number,status,conclusion`.
+   Build N = `config.release.build_number_offset` (Food Manager: 100) + the run `number`.
+   Still running → `gh run watch --exit-status`. Failed → `blocked(dev-deploy-failed)` with
+   the run link and log excerpt. No run because the merge was docs-only → says so and ends
+   with nothing to hand off.
+2. Checks out the merge commit in the feature worktree (detached), builds the `dev` flavor
+   with the dev API URL (R10), takes the device lock, and runs the full suite (R17).
+3. Records the result in the run state (R6) and in main health (R18).
 
-**Rationale**: Works with the workflows as they are. Changing `bump-version.yml` to push
-with a PAT would be a separate, security-relevant decision.
+**Rationale**: Deploy to Dev already runs the tests, deploys the API and runs the smoke
+test, so the factory only needs to find it, wait for it and test the result on the
+emulator. The emulator build uses the same commit and dev API as build N. It is not the
+Play-installed binary, but nothing about the app code differs.
 
-## R13. Prod backend stop and smoke check
+**Alternatives considered**: installing build N from Play on the emulator (needs a signed-in
+Play account on the AVD; fragile).
 
-**Decision**: When the merged diff touches `config.backend.paths`, stage 7 blocks with the
-exact command (`gh workflow run deploy-aws.yml --ref main -f env=prod`) and records the
-`main` SHA. On the next run, `ff` finds the latest successful `deploy-aws.yml` run for
-`env=prod` at or after that SHA, then checks the smoke-test result using
-`config.backend.smoke_check` (Food Manager: the smoke Lambda's latest CloudWatch result,
-read-only). No match → still blocked, saying which of the two is missing.
+## R13. Promote to Prod handoff (revised 2026-10-02; replaces the prod deploy stop)
 
-**Rationale**: Read-only prod inspection is allowed (CLAUDE.md); deploying is not the
-agent's call (FR-008).
+**Decision**: When the dev run passes, `ff release-check`:
+- finds the last prod release: the newest GitHub Release created by Promote to Prod
+  (`v<version>+<N>`), and its commit;
+- lists every factory issue whose PR merged after that commit, each with its dev run
+  result against the **current** dev build (dev may have moved on since this feature's own
+  run);
+- returns `ready` only when all of them passed against the current build N, otherwise names
+  the ones that haven't.
+
+On `ready`, the stage posts the handoff (features, build N, Deploy to Dev link) and stops
+with `gh workflow run "<config.release.prod_workflow>" -f build_number=N -f
+emulator_suites_passed=true`. It never runs this. Promote to Prod itself refuses unless dev
+runs exactly build N, which is a second check.
+
+**Rationale**: Prod is always the maintainer's click (FR-008). Promote to Prod ships the
+whole commit, so every feature in it must be green. Infra changes still block with the
+exact `terraform plan`/`apply` commands (unchanged).
 
 ## R14. Static analysis and secret scan (security stage)
 
@@ -223,3 +264,48 @@ equivalents. Scanning only the diff avoids re-flagging history.
 
 **Rationale**: Constitution III (test-first) applies to code; the Markdown is instructions,
 tested by use.
+
+## R17. The full regression suite (new 2026-10-02)
+
+**Decision**:
+- `ff` lists every `*_test.dart` under `config.device.suites` (Food Manager:
+  `integration_test/`) and runs each one with `flutter test --flavor dev <file>
+  --dart-define=API_BASE_URL=<url>`, one at a time on the locked emulator. It records each
+  suite's pass/fail, duration and first failure (≤ 40 lines).
+- Every device run runs every suite. `device.required_when_changed` is no longer used to
+  choose suites; it only decides which suites the Gate 3 summary calls out as directly
+  affected.
+- **Any failure blocks**, including ones the change didn't cause. For a failing suite, `ff`
+  also reports the last commit on `main` where it passed (from earlier dev runs in run
+  state), so a pre-existing failure is easy to tell apart.
+- Total suite time is printed on every run, so growth is visible.
+- Stage 3 writes `integration_test/<slug>_test.dart` (one test per `quickstart.md`
+  scenario, with screenshots, R9). Once merged, it is part of the suite for every later
+  feature.
+
+**Rationale**: The maintainer's goal is that a change can't introduce a bug unnoticed, and
+that automated UI tests catch it instead of manual testing. Running only "related" suites
+misses exactly the regressions that matter: the ones nobody expected.
+
+**Alternatives considered**: feature-related suites only (rejected 2026-10-02); an agent
+exploring the app by hand (not repeatable; kept only as a fallback for a scenario a UI test
+can't drive, listed in the Gate 3 summary).
+
+## R18. Main health: holding features while `main` is red (new 2026-10-02)
+
+**Decision**: Main health lives on GitHub, so every clone and session sees the same value.
+It is a pinned issue labelled `factory:main-regression`, opened by `ff` when a post-merge
+dev run fails. The issue body holds the commit, build N, the failing suites and a link to
+the fix branch's run. It is closed when a later dev run passes. `ff next` checks for it
+before Gate 3: if it is open, every feature waits as `held(main-regression)` instead of
+asking for a merge. That includes the fix itself, which is never held.
+
+The fix loop opens a new factory run for that issue (branch `fix/<slug>`), starting at the
+code stage with the failing suites as the spec. It goes through stages 3–6 and Gate 3 like
+any feature, then stage 7 again.
+
+**Rationale**: A label plus an issue is the GitHub-native state machine the design already
+uses (no new storage), and it is visible in the GitHub app without running the factory.
+
+**Alternatives considered**: a file under the git common dir (only this clone sees it); a
+repo variable (needs extra `gh` scopes and is invisible in the issue list).

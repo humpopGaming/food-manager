@@ -10,7 +10,8 @@
 > testing). The factory no longer deploys feature branches to dev, no longer bumps versions,
 > runs the **full** emulator regression suite before every merge and again on dev after it,
 > and stops before prod. See [Revision 2026-10-02](#revision-2026-10-02) below; spec.md,
-> tasks.md and research.md R10/R11 still describe the old design and need the same update.
+> research.md (R10–R13, R17, R18) and tasks.md are updated to match. data-model.md,
+> quickstart.md and contracts/ are brought in line by tasks T036c–T036e.
 
 ## Summary
 
