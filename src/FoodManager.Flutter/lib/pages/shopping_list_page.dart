@@ -25,6 +25,7 @@ import '../services/shopping_list_repository.dart';
 import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
+import '../design/core/app_mark.dart';
 
 FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
 
@@ -1127,21 +1128,13 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// the literal static string "My Lists", matching Stitch exactly, not this
   /// list's own name — this page no longer has a back arrow (see
   /// `automaticallyImplyLeading: false` above); the "My Lists" bottom-nav tab
-  /// is how a user returns to Lists Home instead. The logo stays a
-  /// code-drawn glyph rather than Stitch's generated PNG asset — bundling
-  /// that Google-hosted image is a separate decision, not made here.
+  /// is how a user returns to Lists Home instead. The logo is
+  /// `FmAppMark` (the launcher icon), shared with every branded header.
   Widget _brandedTitle(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-              color: context.fmColors.green,
-              borderRadius: BorderRadius.circular(8)),
-          child: Icon(Icons.eco, size: 18, color: context.fmColors.checkGlyph),
-        ),
+        const FmAppMark(),
         const SizedBox(width: 10),
         Expanded(
           child: Column(

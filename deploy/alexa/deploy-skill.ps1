@@ -148,6 +148,9 @@ try {
   # Drop empty example phrases (the export padded the array with "").
   if ($loc.PSObject.Properties['examplePhrases']) {
     $loc.examplePhrases = @($loc.examplePhrases | Where-Object { $_ -and $_.Trim() })
+    # The console rejects a phrase that doesn't end in this skill's own invocation name, so the
+    # dev skill ("food manager dev") can't reuse skill.json's prod phrase verbatim.
+    $loc.examplePhrases = @($loc.examplePhrases | ForEach-Object { $_ -replace '\bfood manager\b', $invocationName })
   }
   $manifestPath = Join-Path $work 'skill.json'
   Write-JsonNoBom $manifestPath $skill

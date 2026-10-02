@@ -93,4 +93,30 @@ void main() {
     expect(list.isOwnedByDevice('owner-device'), isTrue);
     expect(list.isOwnedByDevice('some-other-device'), isFalse);
   });
+
+  test('fromJson/toJson round-trips badge colours, and omits them when unset', () {
+    final DateTime now = DateTime.now().toUtc();
+    ShoppingList build({String? textColor, String? outlineColor}) => ShoppingList(
+          id: 'list-3',
+          name: 'Tesco',
+          displayOrder: 0,
+          categoryOrder: <String>[],
+          items: <ShoppingItem>[],
+          createdAt: now,
+          updatedAt: now,
+          color: 'coral',
+          textColor: textColor,
+          outlineColor: outlineColor,
+        );
+
+    final ShoppingList roundTripped = ShoppingList.fromJson(build(textColor: 'sky-blue', outlineColor: 'citrus-amber').toJson());
+    expect(roundTripped.color, 'coral');
+    expect(roundTripped.textColor, 'sky-blue');
+    expect(roundTripped.outlineColor, 'citrus-amber');
+
+    final Map<String, dynamic> unset = build().toJson();
+    expect(unset.containsKey('textColor'), isFalse);
+    expect(unset.containsKey('outlineColor'), isFalse);
+    expect(ShoppingList.fromJson(unset).textColor, isNull);
+  });
 }

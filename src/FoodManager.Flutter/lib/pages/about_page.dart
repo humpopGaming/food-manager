@@ -7,6 +7,7 @@ import '../services/account_deletion_service.dart';
 import '../services/api_config.dart';
 import '../services/app_services.dart';
 import '../services/feedback_service.dart' show LaunchUri;
+import '../design/core/app_mark.dart';
 
 /// "About Food Manager" (spec 020, US2) — everything the Settings page deliberately keeps out of
 /// sight until the user taps its bottom "Food Manager" card: the privacy policy, the anonymous
@@ -228,13 +229,7 @@ class _AboutPageState extends State<AboutPage> {
     return _card(colors, children: <Widget>[
       Row(
         children: <Widget>[
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
-            child: Icon(Icons.eco, size: 22, color: colors.onPrimaryFixed),
-          ),
+          const FmAppMark(size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

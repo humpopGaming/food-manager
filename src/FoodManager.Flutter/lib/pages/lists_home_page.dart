@@ -19,6 +19,7 @@ import 'alexa_connect_launcher.dart';
 import 'duplicate_list_sheet.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
+import '../design/core/app_mark.dart';
 
 /// Which lists show — Personal/Shared derived straight from
 /// `ShoppingList.householdId` (STITCH-HANDOVER.md §13/§14). Stitch's own
@@ -54,14 +55,9 @@ enum _ListsFilter { all, personal, shared }
 ///   the user's explicit choice. "All Lists"/"Personal"/"Shared" filter
 ///   pills are kept (real, from `householdId`), as are per-list progress
 ///   bars (real, from actual item/purchased counts).
-/// - Every list card uses the same icon/badge treatment (no per-list icon
-///   variety) — Stitch's own per-card icons (`local_mall`/`restaurant`/
-///   `yard`/`shelves`) trace to fictional per-list "type" data this app's
-///   `ShoppingList` model has no equivalent field for; inventing a
-///   meaningless per-row cycle (the way Manage Categories' badges
-///   legitimately do for pure decoration) wasn't judged worth the
-///   complexity here since Stitch's variety was never decorative to begin
-///   with — it was standing in for real per-list category data.
+/// - Each list card shows an `FmListBadge`: the list name's initials in the
+///   background/letter/outline colours chosen in the Edit List sheet (lists
+///   are usually one per supermarket; letters stand in for store logos).
 /// - No "who last updated it" attribution (Stitch's "• Sarah" author tag) —
 ///   this app's `ShoppingList` has no per-edit attribution data, only
 ///   `updatedAt`. Subtitle shows a real relative-time label instead.
@@ -249,17 +245,24 @@ class ListsHomePageState extends State<ListsHomePage> {
     await showFmEditListSheet(
       context,
       currentName: list.name,
-      currentIcon: list.icon,
       currentColor: list.color,
+      currentTextColor: list.textColor,
+      currentOutlineColor: list.outlineColor,
       isOwner: isOwner,
       onSave: (FmEditListResult result) {
         setState(() {
           list.name = result.name;
-          list.icon = result.icon;
           list.color = result.color;
+          list.textColor = result.textColor;
+          list.outlineColor = result.outlineColor;
         });
         pendingSave = widget.services.listRepository.rename(list.id, result.name).then(
-              (_) => widget.services.listRepository.updateAppearance(list.id, icon: result.icon, color: result.color),
+              (_) => widget.services.listRepository.updateAppearance(
+                list.id,
+                color: result.color,
+                textColor: result.textColor,
+                outlineColor: result.outlineColor,
+              ),
             );
       },
       onDuplicate: () => unawaited(_handleDuplicate(list)),
@@ -554,12 +557,7 @@ class ListsHomePageState extends State<ListsHomePage> {
       ),
       child: Row(
         children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: colors.green, borderRadius: BorderRadius.circular(8)),
-            child: Icon(Icons.eco, size: 18, color: colors.checkGlyph),
-          ),
+          const FmAppMark(),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -890,7 +888,7 @@ class ListsHomePageState extends State<ListsHomePage> {
                         isDense: true,
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                        hintText: 'Name your new list...',
+                        hintText: 'e.g. Supermarket, Market, Pharmacy',
                         hintStyle: TextStyle(color: colors.outline),
                       ),
                     ),
@@ -949,9 +947,6 @@ class ListsHomePageState extends State<ListsHomePage> {
     final int done = list.items.where((item) => item.isPurchased).length;
     final double pct = total == 0 ? 0 : done / total;
     final bool complete = total > 0 && done == total;
-    // STITCH-HANDOVER.md §13/§14 flagged "no per-list icon variety" — §15/§16's
-    // Edit List Sheet is what actually lets a user persist one, so prefer it here.
-    final FmListSwatch? swatch = fmListSwatchById(list.color);
 
     final Widget card = Container(
       padding: const EdgeInsets.all(14),
@@ -966,18 +961,7 @@ class ListsHomePageState extends State<ListsHomePage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: swatch != null ? swatch.color.withValues(alpha: 0.16) : colors.primaryFixed,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: list.icon != null
-                    ? Text(list.icon!, style: const TextStyle(fontSize: 20))
-                    : Icon(Icons.shopping_bag_outlined, size: 22, color: swatch?.color ?? colors.onPrimaryFixed),
-              ),
+              FmListBadge(name: list.name, color: list.color, textColor: list.textColor, outlineColor: list.outlineColor),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(

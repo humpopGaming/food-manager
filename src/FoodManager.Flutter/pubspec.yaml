@@ -64,6 +64,7 @@ flutter:
     - assets/data/seed_embeddings.json
     - assets/model/model.onnx
     - assets/model/vocab.txt
+    - assets/icon/app_mark.png
     # Test-only fixture (~2KB), registered as an asset purely so
     # integration_test/embedder_parity_test.dart can rootBundle.loadString it
     # on-device — integration tests run in the on-device Dart runtime, which
@@ -96,11 +97,12 @@ flutter:
       fonts:
         - asset: fonts/PlusJakartaSans-Variable.ttf
 
-# Real launcher icon (2026-09-21): shopping-cart/checklist mark, sourced from
-# assets/icon/icon.svg + icon_foreground.svg (rendered to PNG via resvg-cli).
-# Regenerate via `dart run flutter_launcher_icons` after changing either SVG.
+# Launcher icon (2026-10-02): shopping bag + carrot mark. Single source is
+# assets/icon/icon_source.jpg; `tools/icon/generate_icons.py` (repo root) renders
+# icon.png/icon_foreground.png and the store/Alexa/web sizes from it, then
+# `dart run flutter_launcher_icons` regenerates the Android mipmaps/drawables.
 flutter_launcher_icons:
   android: true
   image_path: "assets/icon/icon.png"
-  adaptive_icon_background: "#FAF7F2"
+  adaptive_icon_background: "#FDF8F2"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"

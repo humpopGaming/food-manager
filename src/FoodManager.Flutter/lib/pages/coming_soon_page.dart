@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design/design.dart';
+import '../design/core/app_mark.dart';
 
 /// Shared body for the Pantry & Fridge and Recipes root tabs — both trace to
 /// the same Stitch screen ("Coming Soon - Pantry & Recipes"), which is
@@ -91,12 +92,7 @@ class ComingSoonHeader extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: colors.green, borderRadius: BorderRadius.circular(8)),
-            child: Icon(Icons.eco, size: 18, color: colors.checkGlyph),
-          ),
+          const FmAppMark(),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

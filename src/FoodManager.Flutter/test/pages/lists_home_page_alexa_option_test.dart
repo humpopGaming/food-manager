@@ -64,6 +64,7 @@ void main() {
 
     await _doubleTap(tester, find.text('My List'));
     await settleRealIO(tester);
+    await tester.ensureVisible(find.byKey(const Key('fm-edit-list-alexa-toggle')));
     await tester.tap(find.byKey(const Key('fm-edit-list-alexa-toggle')));
     await settleRealIO(tester);
 

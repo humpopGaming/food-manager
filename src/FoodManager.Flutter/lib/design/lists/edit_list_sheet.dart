@@ -25,6 +25,10 @@
 // selection stays entirely the caller's concern (`onDuplicate` is a plain
 // callback, not wired to `showDuplicateListSheet` from in here).
 //
+// 2026-10-02: the emoji icon picker was replaced by letter badges
+// (`FmListBadge`, `list_badge.dart`) with three colour rows: background,
+// letters (Auto = contrast-picked white/dark), outline (None by default).
+//
 // Two decisions flagged rather than silently invented:
 // - **The delete zone is collapsed behind a "Delete List" link by
 //   default**, expanding to Stitch's inline warning+confirm UI only when
@@ -45,6 +49,7 @@ import '../tokens/colors.dart';
 import '../tokens/list_swatches.dart';
 import '../tokens/shape.dart';
 import '../tokens/typography.dart';
+import 'list_badge.dart';
 
 /// Mirrors `services/alexa_connection_service.dart`'s `DrawerAlexaState`
 /// four-state matrix (FR-024) without importing the service layer — see
@@ -54,25 +59,31 @@ enum FmEditListAlexaState { notConnected, thisList, otherList, noListChosen }
 /// The result of committing `FmEditListSheet` via "Save List Changes".
 @immutable
 class FmEditListResult {
-  const FmEditListResult({required this.name, required this.icon, required this.color});
+  const FmEditListResult({required this.name, required this.color, this.textColor, this.outlineColor});
 
   final String name;
-  final String icon;
 
-  /// An `fmListSwatches` id.
+  /// Badge background, an `fmListSwatches` id.
   final String color;
+
+  /// Badge letter colour swatch id; null = automatic contrast.
+  final String? textColor;
+
+  /// Badge letter outline swatch id; null = no outline.
+  final String? outlineColor;
 }
 
 /// The Edit List sheet (opened via double-tap on a Lists Home card): a name
-/// field, icon + accent-color customizer, Duplicate/Share quick actions, an
+/// field, badge colour pickers, Duplicate/Share quick actions, an
 /// Alexa sync card, a collapsible delete zone, and a pinned Save action. See
 /// this file's header for the full anatomy/decision trace against
 /// `edit-list-sheet.html`.
 class FmEditListSheet extends StatefulWidget {
   const FmEditListSheet({
     required this.currentName,
-    required this.currentIcon,
     required this.currentColor,
+    this.currentTextColor,
+    this.currentOutlineColor,
     required this.isOwner,
     required this.onSave,
     required this.onDuplicate,
@@ -89,11 +100,12 @@ class FmEditListSheet extends StatefulWidget {
   });
 
   final String currentName;
-  final String? currentIcon;
   final String? currentColor;
+  final String? currentTextColor;
+  final String? currentOutlineColor;
 
   /// Gates Share/Delete/Alexa re-point — any member may still rename or
-  /// re-customize the icon/color (matches the retired sheet's own rule: no
+  /// re-customize the badge colours (matches the retired sheet's own rule: no
   /// owner check on rename).
   final bool isOwner;
 
@@ -129,8 +141,9 @@ class FmEditListSheet extends StatefulWidget {
 class _FmEditListSheetState extends State<FmEditListSheet> {
   late final TextEditingController _nameController = TextEditingController(text: widget.currentName);
   late final FocusNode _nameFocusNode = FocusNode();
-  late String _selectedIcon = widget.currentIcon ?? fmListIconChoices.first;
   late String _selectedSwatchId = fmListSwatchById(widget.currentColor)?.id ?? fmDefaultListSwatch.id;
+  late String? _selectedTextColor = fmListSwatchById(widget.currentTextColor)?.id;
+  late String? _selectedOutlineColor = fmListSwatchById(widget.currentOutlineColor)?.id;
   bool _deleteZoneOpen = false;
 
   @override
@@ -152,7 +165,12 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
     if (trimmed.isEmpty) {
       return;
     }
-    widget.onSave(FmEditListResult(name: trimmed, icon: _selectedIcon, color: _selectedSwatchId));
+    widget.onSave(FmEditListResult(
+      name: trimmed,
+      color: _selectedSwatchId,
+      textColor: _selectedTextColor,
+      outlineColor: _selectedOutlineColor,
+    ));
     Navigator.of(context).maybePop();
   }
 
@@ -204,7 +222,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                     children: <Widget>[
                       _nameField(colors),
                       const SizedBox(height: 20),
-                      _iconColorSection(colors),
+                      _badgeSection(colors),
                       const SizedBox(height: 16),
                       _quickActionsRow(colors),
                       const SizedBox(height: 16),
@@ -241,7 +259,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   }
 
   Widget _header(FmColorScheme colors) {
-    final FmListSwatch? swatch = fmListSwatchById(_selectedSwatchId);
+    final String typedName = _nameController.text.trim();
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
       decoration: BoxDecoration(
@@ -249,15 +267,15 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
       ),
       child: Row(
         children: <Widget>[
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: (swatch?.color ?? colors.primaryFixed).withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(14),
+          KeyedSubtree(
+            key: const Key('fm-edit-list-preview'),
+            child: FmListBadge(
+              name: typedName.isEmpty ? widget.currentName : typedName,
+              color: _selectedSwatchId,
+              textColor: _selectedTextColor,
+              outlineColor: _selectedOutlineColor,
+              size: 40,
             ),
-            child: Text(_selectedIcon, style: const TextStyle(fontSize: 18)),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -366,52 +384,87 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
     );
   }
 
-  Widget _iconColorSection(FmColorScheme colors) {
+  Widget _badgeSection(FmColorScheme colors) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        _sectionLabel(colors, 'LIST ICON & COLOR'),
+        _sectionLabel(colors, 'LIST BADGE COLOURS'),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: fmListIconChoices.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (BuildContext context, int index) {
-              final String icon = fmListIconChoices[index];
-              final bool selected = icon == _selectedIcon;
-              return GestureDetector(
-                key: Key('fm-edit-list-icon-$icon'),
-                onTap: () => setState(() => _selectedIcon = icon),
+        _swatchRow(
+          colors,
+          label: 'Background',
+          keyPrefix: 'fm-edit-list-swatch',
+          selectedId: _selectedSwatchId,
+          onSelect: (String? id) => setState(() => _selectedSwatchId = id!),
+        ),
+        const SizedBox(height: 10),
+        _swatchRow(
+          colors,
+          label: 'Letters',
+          keyPrefix: 'fm-edit-list-text',
+          selectedId: _selectedTextColor,
+          noneKey: 'auto',
+          noneLabel: 'Auto',
+          onSelect: (String? id) => setState(() => _selectedTextColor = id),
+        ),
+        const SizedBox(height: 10),
+        _swatchRow(
+          colors,
+          label: 'Outline',
+          keyPrefix: 'fm-edit-list-outline',
+          selectedId: _selectedOutlineColor,
+          noneKey: 'none',
+          noneLabel: 'None',
+          onSelect: (String? id) => setState(() => _selectedOutlineColor = id),
+        ),
+      ],
+    );
+  }
+
+  /// One labelled row of the 6 swatches. When [noneKey] is given, a leading
+  /// text chip (Auto/None) selects null.
+  Widget _swatchRow(
+    FmColorScheme colors, {
+    required String label,
+    required String keyPrefix,
+    required String? selectedId,
+    required ValueChanged<String?> onSelect,
+    String? noneKey,
+    String? noneLabel,
+  }) {
+    final bool noneSelected = selectedId == null;
+    // Label above, circles wrapping below: 8 swatches + Auto/None don't fit
+    // beside a label on a phone, and a sideways-scrolling row hid the last ones.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            if (noneKey != null)
+              GestureDetector(
+                key: Key('$keyPrefix-$noneKey'),
+                onTap: () => onSelect(null),
                 child: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
                     color: colors.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: selected ? colors.primaryContainer : colors.outlineVariant, width: selected ? 2 : 1),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: noneSelected ? colors.onSurface : colors.outlineVariant, width: noneSelected ? 2 : 1),
                   ),
-                  child: Text(icon, style: const TextStyle(fontSize: 17)),
+                  // widthFactor keeps the chip as wide as its label inside the Wrap.
+                  child: Align(widthFactor: 1, child: Text(noneLabel!, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, fontWeight: FontWeight.w700, color: colors.onSurface))),
                 ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 32,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: fmListSwatches.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (BuildContext context, int index) {
-              final FmListSwatch swatch = fmListSwatches[index];
-              final bool selected = swatch.id == _selectedSwatchId;
-              return GestureDetector(
-                key: Key('fm-edit-list-swatch-${swatch.id}'),
-                onTap: () => setState(() => _selectedSwatchId = swatch.id),
+              ),
+            for (final FmListSwatch swatch in fmListSwatches)
+              GestureDetector(
+                key: Key('$keyPrefix-${swatch.id}'),
+                onTap: () => onSelect(swatch.id),
                 child: Container(
                   width: 28,
                   height: 28,
@@ -419,13 +472,14 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                   decoration: BoxDecoration(
                     color: swatch.color,
                     shape: BoxShape.circle,
-                    border: selected ? Border.all(color: colors.onSurface, width: 2) : null,
+                    border: swatch.id == selectedId
+                        ? Border.all(color: colors.onSurface, width: 2)
+                        : (swatch.color.computeLuminance() > 0.85 ? Border.all(color: colors.outlineVariant) : null),
                   ),
-                  child: selected ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
+                  child: swatch.id == selectedId ? Icon(Icons.check, size: 14, color: fmAutoTextColorOn(swatch.color)) : null,
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
       ],
     );
@@ -690,8 +744,9 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
 Future<void> showFmEditListSheet(
   BuildContext context, {
   required String currentName,
-  required String? currentIcon,
   required String? currentColor,
+  String? currentTextColor,
+  String? currentOutlineColor,
   required bool isOwner,
   required ValueChanged<FmEditListResult> onSave,
   required VoidCallback onDuplicate,
@@ -714,8 +769,9 @@ Future<void> showFmEditListSheet(
       data: FmAppTheme.of(brightness),
       child: FmEditListSheet(
         currentName: currentName,
-        currentIcon: currentIcon,
         currentColor: currentColor,
+        currentTextColor: currentTextColor,
+        currentOutlineColor: currentOutlineColor,
         isOwner: isOwner,
         onSave: onSave,
         onDuplicate: onDuplicate,
