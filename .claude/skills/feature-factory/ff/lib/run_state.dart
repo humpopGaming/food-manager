@@ -110,26 +110,75 @@ class FixLoop {
       round: j['round'] ?? 0, findings: [...(j['findings'] as List? ?? const []).map((f) => Finding.fromJson(f))]);
 }
 
-class Release {
-  String bump;
-  final List<int> batchedIssues;
-  String prodDeploy; // not-needed | awaiting | confirmed
-  String? mainSha;
-  String? version;
-  String? releaseRunUrl;
-  String? releaseUrl;
-  Release({this.bump = 'patch', List<int>? batchedIssues, this.prodDeploy = 'not-needed', this.mainSha,
-      this.version, this.releaseRunUrl, this.releaseUrl})
-      : batchedIssues = batchedIssues ?? [];
+/// `feature`: an idea from the issue form. `fix`: the run that fixes a failed
+/// post-merge dev run (research R18); it starts at the code stage.
+enum RunKind { feature, fix }
+
+class SuiteResult {
+  final String suite;
+  final bool passed;
+  final int durationMs;
+  final String? failure;
+  SuiteResult(this.suite, {required this.passed, required this.durationMs, this.failure});
+
+  Map<String, Object?> toJson() => {'suite': suite, 'passed': passed, 'durationMs': durationMs, 'failure': failure};
+  factory SuiteResult.fromJson(Map j) =>
+      SuiteResult(j['suite'], passed: j['passed'], durationMs: j['durationMs'], failure: j['failure']);
+}
+
+/// One full run of every device suite at one commit against one API (research R17).
+class RegressionRun {
+  final String target; // pre-merge | dev
+  final String sha;
+  final String url;
+  final int? build;
+  final List<String> suites;
+  final Map<String, SuiteResult> results;
+  final DateTime startedAt;
+  RegressionRun({required this.target, required this.sha, required this.url, this.build, required this.suites,
+      Map<String, SuiteResult>? results, required this.startedAt})
+      : results = results ?? {};
+
+  void record(SuiteResult r) => results[r.suite] = r;
+
+  List<String> get remaining => [for (final s in suites) if (!results.containsKey(s)) s];
+  List<SuiteResult> get failed => [for (final s in suites) if (results[s]?.passed == false) results[s]!];
+  int get totalMs => results.values.fold(0, (a, r) => a + r.durationMs);
+
+  /// `pass` only when every suite ran and passed; no suites at all is a `fail`.
+  String get result {
+    if (suites.isEmpty || failed.isNotEmpty) return 'fail';
+    return remaining.isEmpty ? 'pass' : 'incomplete';
+  }
 
   Map<String, Object?> toJson() => {
-        'bump': bump, 'batchedIssues': batchedIssues, 'prodDeploy': prodDeploy, 'mainSha': mainSha,
-        'version': version, 'releaseRunUrl': releaseRunUrl, 'releaseUrl': releaseUrl,
+        'target': target, 'sha': sha, 'url': url, 'build': build, 'suites': suites,
+        'results': [for (final s in suites) if (results[s] != null) results[s]!.toJson()],
+        'startedAt': _iso(startedAt),
       };
-  factory Release.fromJson(Map j) => Release(
-      bump: j['bump'], batchedIssues: [...(j['batchedIssues'] as List? ?? const []).cast<int>()],
-      prodDeploy: j['prodDeploy'], mainSha: j['mainSha'], version: j['version'],
-      releaseRunUrl: j['releaseRunUrl'], releaseUrl: j['releaseUrl']);
+  factory RegressionRun.fromJson(Map j) => RegressionRun(
+      target: j['target'], sha: j['sha'], url: j['url'], build: j['build'],
+      suites: [...(j['suites'] as List).cast<String>()],
+      results: {for (final r in (j['results'] as List? ?? const [])) (r as Map)['suite'] as String: SuiteResult.fromJson(r)},
+      startedAt: _date(j['startedAt'])!);
+}
+
+/// Stage 7 bookkeeping: the dev build that contains this feature's merge.
+class DevRun {
+  String? mergeSha;
+  int? build;
+  String? sha;
+  String? runUrl;
+  String result; // pending | pass | fail | none (docs-only merge, no dev build)
+  bool handedOff;
+  DevRun({this.mergeSha, this.build, this.sha, this.runUrl, this.result = 'pending', this.handedOff = false});
+
+  Map<String, Object?> toJson() => {
+        'mergeSha': mergeSha, 'build': build, 'sha': sha, 'runUrl': runUrl, 'result': result, 'handedOff': handedOff,
+      };
+  factory DevRun.fromJson(Map j) => DevRun(
+      mergeSha: j['mergeSha'], build: j['build'], sha: j['sha'], runUrl: j['runUrl'],
+      result: j['result'] ?? 'pending', handedOff: j['handedOff'] ?? false);
 }
 
 class Event {
@@ -156,6 +205,7 @@ class FeatureRun {
   final String specDir;
   final String branch;
   final String worktree;
+  final RunKind kind;
   Stage stage;
   RunState _state;
   Blocked? _blocked;
@@ -164,7 +214,9 @@ class FeatureRun {
   int? statusCommentId;
   int? prNumber;
   bool? backendChanged;
-  Release? release;
+  bool? infraChanged;
+  RegressionRun? regression;
+  DevRun? devRun;
   final List<Event> _timeline;
 
   FeatureRun({
@@ -173,6 +225,7 @@ class FeatureRun {
     required this.specDir,
     required this.branch,
     required this.worktree,
+    this.kind = RunKind.feature,
     this.stage = Stage.research,
     RunState state = RunState.running,
     Blocked? blocked,
@@ -181,7 +234,9 @@ class FeatureRun {
     this.statusCommentId,
     this.prNumber,
     this.backendChanged,
-    this.release,
+    this.infraChanged,
+    this.regression,
+    this.devRun,
     List<Event>? timeline,
   })  : _state = state,
         _blocked = blocked,
@@ -218,6 +273,7 @@ class FeatureRun {
         'specDir': specDir,
         'branch': branch,
         'worktree': worktree,
+        'kind': kind.name,
         'stage': stage.name,
         'state': _state.json,
         'blocked': _blocked?.toJson(),
@@ -226,7 +282,9 @@ class FeatureRun {
         'statusCommentId': statusCommentId,
         'prNumber': prNumber,
         'backendChanged': backendChanged,
-        'release': release?.toJson(),
+        'infraChanged': infraChanged,
+        'regression': regression?.toJson(),
+        'devRun': devRun?.toJson(),
         'timeline': [..._timeline.map((e) => e.toJson())],
       };
 
@@ -236,6 +294,7 @@ class FeatureRun {
         specDir: j['specDir'],
         branch: j['branch'],
         worktree: j['worktree'],
+        kind: j['kind'] == null ? RunKind.feature : RunKind.values.byName(j['kind']),
         stage: Stage.values.byName(j['stage']),
         state: RunState.parse(j['state']),
         blocked: j['blocked'] == null ? null : Blocked.fromJson(j['blocked']),
@@ -244,7 +303,9 @@ class FeatureRun {
         statusCommentId: j['statusCommentId'],
         prNumber: j['prNumber'],
         backendChanged: j['backendChanged'],
-        release: j['release'] == null ? null : Release.fromJson(j['release']),
+        infraChanged: j['infraChanged'],
+        regression: j['regression'] == null ? null : RegressionRun.fromJson(j['regression']),
+        devRun: j['devRun'] == null ? null : DevRun.fromJson(j['devRun']),
         timeline: [...(j['timeline'] as List? ?? const []).map((e) => Event.fromJson(e))],
       );
 }

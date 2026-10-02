@@ -26,7 +26,12 @@ FeatureRun full() {
     ..fixLoop.findings.add(Finding(
         fingerprint: 'abc', source: 'ux', severity: 'high', summary: 'No label',
         file: 'lib/a.dart', triage: 'fix-now', triageReason: 'real', seenInRounds: [1]))
-    ..release = Release(bump: 'patch', batchedIssues: [43], prodDeploy: 'awaiting', mainSha: 'deadbeef')
+    ..infraChanged = false
+    ..regression = (RegressionRun(target: 'pre-merge', sha: 'abc123', url: 'https://10.0.2.2:5001',
+        suites: ['a_test.dart', 'b_test.dart'], startedAt: t0)
+      ..record(SuiteResult('a_test.dart', passed: true, durationMs: 1200))
+      ..record(SuiteResult('b_test.dart', passed: false, durationMs: 900, failure: 'Expected: 1')))
+    ..devRun = DevRun(mergeSha: 'm1', build: 142, sha: 's1', runUrl: 'https://run/1', result: 'pending')
     ..addEvent(Event(at: t0, stage: Stage.research, kind: 'started', text: 'go', details: 'x'));
   r.block(Blocked(code: 'stall', reason: 'r', nextAction: 'n', detailRef: '#round-1', since: t0));
   return r;
@@ -48,7 +53,56 @@ void main() {
     expect(back.blocked!.code, 'stall');
     expect(back.state, RunState.blocked);
     expect(back.fixLoop.findings.single.seenInRounds, [1]);
-    expect(back.release!.batchedIssues, [43]);
+    expect(back.devRun!.build, 142);
+    expect(back.regression!.results['b_test.dart']!.failure, 'Expected: 1');
+    expect(back.kind, RunKind.feature);
+  });
+
+  test('a fix run keeps its kind', () {
+    final r = FeatureRun(issue: 9, slug: 's', specDir: 'd', branch: 'fix/023-s', worktree: 'w', kind: RunKind.fix,
+        stage: Stage.code);
+    expect(FeatureRun.fromJson(jsonDecode(jsonEncode(r.toJson())) as Map).kind, RunKind.fix);
+  });
+
+  test('a state file from before 2026-10-02 (with release, without kind) still loads', () {
+    final old = sample().toJson()
+      ..remove('kind')
+      ..['release'] = {'bump': 'patch', 'batchedIssues': <int>[], 'prodDeploy': 'not-needed'};
+    final back = FeatureRun.fromJson(jsonDecode(jsonEncode(old)) as Map);
+    expect(back.kind, RunKind.feature);
+    expect(back.devRun, isNull);
+  });
+
+  group('regression run result', () {
+    RegressionRun rr() => RegressionRun(target: 'pre-merge', sha: 's', url: 'u',
+        suites: ['a_test.dart', 'b_test.dart'], startedAt: t0);
+
+    test('incomplete until every suite has a result', () {
+      final r = rr()..record(SuiteResult('a_test.dart', passed: true, durationMs: 1));
+      expect(r.result, 'incomplete');
+      expect(r.remaining, ['b_test.dart']);
+    });
+
+    test('one failure fails the whole run', () {
+      final r = rr()
+        ..record(SuiteResult('a_test.dart', passed: true, durationMs: 1))
+        ..record(SuiteResult('b_test.dart', passed: false, durationMs: 1, failure: 'x'));
+      expect(r.result, 'fail');
+      expect(r.failed.map((s) => s.suite), ['b_test.dart']);
+    });
+
+    test('all passed → pass, with total time', () {
+      final r = rr()
+        ..record(SuiteResult('a_test.dart', passed: true, durationMs: 1000))
+        ..record(SuiteResult('b_test.dart', passed: true, durationMs: 2500));
+      expect(r.result, 'pass');
+      expect(r.totalMs, 3500);
+    });
+
+    test('no suites at all is a fail, never a pass', () {
+      final r = RegressionRun(target: 'pre-merge', sha: 's', url: 'u', suites: [], startedAt: t0);
+      expect(r.result, 'fail');
+    });
   });
 
   test('states use kebab-case names in JSON', () {
