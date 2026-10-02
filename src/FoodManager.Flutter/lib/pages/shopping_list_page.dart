@@ -25,6 +25,7 @@ import '../services/shopping_list_repository.dart';
 import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
+import '../design/core/app_mark.dart';
 
 FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
 
@@ -1134,14 +1135,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-              color: context.fmColors.green,
-              borderRadius: BorderRadius.circular(8)),
-          child: Icon(Icons.eco, size: 18, color: context.fmColors.checkGlyph),
-        ),
+        const FmAppMark(),
         const SizedBox(width: 10),
         Expanded(
           child: Column(

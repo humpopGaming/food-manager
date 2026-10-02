@@ -19,6 +19,7 @@ import 'alexa_connect_launcher.dart';
 import 'duplicate_list_sheet.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
+import '../design/core/app_mark.dart';
 
 /// Which lists show — Personal/Shared derived straight from
 /// `ShoppingList.householdId` (STITCH-HANDOVER.md §13/§14). Stitch's own
@@ -554,12 +555,7 @@ class ListsHomePageState extends State<ListsHomePage> {
       ),
       child: Row(
         children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: colors.green, borderRadius: BorderRadius.circular(8)),
-            child: Icon(Icons.eco, size: 18, color: colors.checkGlyph),
-          ),
+          const FmAppMark(),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

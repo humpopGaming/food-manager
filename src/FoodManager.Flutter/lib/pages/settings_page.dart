@@ -18,6 +18,7 @@ import '../services/settings_service.dart';
 import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
+import '../design/core/app_mark.dart';
 
 /// Settings — rebuilt to match Stitch's "Settings - Sprout Market" screen
 /// (STITCH-HANDOVER.md §17/§18). Every real feature from the pre-Stitch
@@ -424,12 +425,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       child: Row(
         children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: colors.green, borderRadius: BorderRadius.circular(8)),
-            child: Icon(Icons.eco, size: 18, color: colors.checkGlyph),
-          ),
+          const FmAppMark(),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1145,13 +1141,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: _card(colors, children: <Widget>[
         Row(
           children: <Widget>[
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
-              child: Icon(Icons.eco, size: 22, color: colors.onPrimaryFixed),
-            ),
+            const FmAppMark(size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
