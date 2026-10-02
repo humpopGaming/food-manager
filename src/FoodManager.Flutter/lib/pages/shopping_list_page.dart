@@ -1128,9 +1128,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// the literal static string "My Lists", matching Stitch exactly, not this
   /// list's own name — this page no longer has a back arrow (see
   /// `automaticallyImplyLeading: false` above); the "My Lists" bottom-nav tab
-  /// is how a user returns to Lists Home instead. The logo stays a
-  /// code-drawn glyph rather than Stitch's generated PNG asset — bundling
-  /// that Google-hosted image is a separate decision, not made here.
+  /// is how a user returns to Lists Home instead. The logo is
+  /// `FmAppMark` (the launcher icon), shared with every branded header.
   Widget _brandedTitle(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
