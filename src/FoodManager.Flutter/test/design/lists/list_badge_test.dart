@@ -8,6 +8,24 @@ Future<void> _pump(WidgetTester tester, Widget badge) {
 }
 
 void main() {
+  group('fmListSwatches', () {
+    test('has the 6 colours with Sky Blue as #77CFF3, then White and Black', () {
+      expect(fmListSwatches.map((FmListSwatch s) => s.id), <String>[
+        'forest-green',
+        'coral',
+        'citrus-amber',
+        'sky-blue',
+        'lavender-berry',
+        'dusty-teal',
+        'white',
+        'black',
+      ]);
+      expect(fmListSwatchById('sky-blue')!.color.toARGB32(), 0xFF77CFF3);
+      expect(fmListSwatchById('white')!.color.toARGB32(), 0xFFFFFFFF);
+      expect(fmListSwatchById('black')!.color.toARGB32(), 0xFF000000);
+    });
+  });
+
   group('listInitials', () {
     test('one word gives its first letter, upper-cased', () {
       expect(listInitials('Tesco'), 'T');
@@ -72,6 +90,14 @@ void main() {
       expect(box.color, fmDefaultListSwatch.color);
       expect(tester.widget<Text>(find.text('T')).style!.color, fmAutoTextColorOn(fmDefaultListSwatch.color));
       expect(find.byKey(const Key('fm-list-badge-outline')), findsNothing);
+    });
+
+    testWidgets('a white background gets an edge so it shows on white cards', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'white'));
+
+      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      expect(box.border, isNotNull);
+      expect(tester.widget<Text>(find.text('T')).style!.color, fmListBadgeDarkText);
     });
 
     testWidgets('uses the chosen text colour', (tester) async {

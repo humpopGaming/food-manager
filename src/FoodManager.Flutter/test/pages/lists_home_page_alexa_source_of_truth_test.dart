@@ -69,6 +69,7 @@ void main() {
     final Switch toggleBefore = tester.widget(find.byKey(const Key('fm-edit-list-alexa-toggle')));
     expect(toggleBefore.value, isFalse);
 
+    await tester.ensureVisible(find.byKey(const Key('fm-edit-list-alexa-toggle')));
     await tester.tap(find.byKey(const Key('fm-edit-list-alexa-toggle')));
     await settleRealIO(tester);
 

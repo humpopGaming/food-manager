@@ -15,6 +15,9 @@ import '../tokens/typography.dart';
 /// `text-strong`).
 const Color fmListBadgeDarkText = Color(0xFF22201C);
 
+/// Hairline around very light badges (DESIGN.md `border-strong`).
+const Color fmListBadgeEdge = Color(0xFFD8D0C0);
+
 final RegExp _letterOrDigit = RegExp(r'^[\p{L}\p{N}]', unicode: true);
 
 /// The first character of the first two words of [name] that start with a
@@ -86,7 +89,12 @@ class FmListBadge extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(size * 0.27)),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(size * 0.27),
+          // A hairline so a white/near-white badge doesn't vanish on a white card.
+          border: background.computeLuminance() > 0.85 ? Border.all(color: fmListBadgeEdge) : null,
+        ),
         child: Stack(
           alignment: Alignment.center,
           children: <Widget>[

@@ -433,59 +433,53 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
     String? noneLabel,
   }) {
     final bool noneSelected = selectedId == null;
-    return Row(
+    // Label above, circles wrapping below: 8 swatches + Auto/None don't fit
+    // beside a label on a phone, and a sideways-scrolling row hid the last ones.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        SizedBox(
-          width: 84,
-          child: Text(label, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        ),
-        Expanded(
-          child: SizedBox(
-            height: 32,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: <Widget>[
-                if (noneKey != null) ...<Widget>[
-                  GestureDetector(
-                    key: Key('$keyPrefix-$noneKey'),
-                    onTap: () => onSelect(null),
-                    child: Container(
-                      height: 28,
-                      margin: const EdgeInsets.symmetric(vertical: 2),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: noneSelected ? colors.onSurface : colors.outlineVariant, width: noneSelected ? 2 : 1),
-                      ),
-                      child: Text(noneLabel!, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, fontWeight: FontWeight.w700, color: colors.onSurface)),
-                    ),
+        Text(label, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            if (noneKey != null)
+              GestureDetector(
+                key: Key('$keyPrefix-$noneKey'),
+                onTap: () => onSelect(null),
+                child: Container(
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: noneSelected ? colors.onSurface : colors.outlineVariant, width: noneSelected ? 2 : 1),
                   ),
-                  const SizedBox(width: 10),
-                ],
-                for (final FmListSwatch swatch in fmListSwatches) ...<Widget>[
-                  GestureDetector(
-                    key: Key('$keyPrefix-${swatch.id}'),
-                    onTap: () => onSelect(swatch.id),
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      margin: const EdgeInsets.symmetric(vertical: 2),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: swatch.color,
-                        shape: BoxShape.circle,
-                        border: swatch.id == selectedId ? Border.all(color: colors.onSurface, width: 2) : null,
-                      ),
-                      child: swatch.id == selectedId ? Icon(Icons.check, size: 14, color: fmAutoTextColorOn(swatch.color)) : null,
-                    ),
+                  // widthFactor keeps the chip as wide as its label inside the Wrap.
+                  child: Align(widthFactor: 1, child: Text(noneLabel!, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, fontWeight: FontWeight.w700, color: colors.onSurface))),
+                ),
+              ),
+            for (final FmListSwatch swatch in fmListSwatches)
+              GestureDetector(
+                key: Key('$keyPrefix-${swatch.id}'),
+                onTap: () => onSelect(swatch.id),
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: swatch.color,
+                    shape: BoxShape.circle,
+                    border: swatch.id == selectedId
+                        ? Border.all(color: colors.onSurface, width: 2)
+                        : (swatch.color.computeLuminance() > 0.85 ? Border.all(color: colors.outlineVariant) : null),
                   ),
-                  const SizedBox(width: 10),
-                ],
-              ],
-            ),
-          ),
+                  child: swatch.id == selectedId ? Icon(Icons.check, size: 14, color: fmAutoTextColorOn(swatch.color)) : null,
+                ),
+              ),
+          ],
         ),
       ],
     );

@@ -221,6 +221,7 @@ void main() {
       final Switch toggle = tester.widget(find.byKey(const Key('fm-edit-list-alexa-toggle')));
       expect(toggle.value, isFalse);
 
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-alexa-toggle')));
       await tester.tap(find.byKey(const Key('fm-edit-list-alexa-toggle')));
       await tester.pump();
 
@@ -240,6 +241,7 @@ void main() {
       final Switch toggle = tester.widget(find.byKey(const Key('fm-edit-list-alexa-toggle')));
       expect(toggle.value, isTrue);
 
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-alexa-toggle')));
       await tester.tap(find.byKey(const Key('fm-edit-list-alexa-toggle')));
       await tester.pump();
 
@@ -270,6 +272,7 @@ void main() {
         onUseThisListForAlexa: () => used = true,
       );
 
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-alexa-toggle')));
       await tester.tap(find.byKey(const Key('fm-edit-list-alexa-toggle')));
       await tester.pump();
 
