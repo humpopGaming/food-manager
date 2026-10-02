@@ -62,11 +62,22 @@ ignored:
 
 | Kind | Marker | Content |
 |---|---|---|
-| status | `<!-- feature-factory:status -->` | Mirror of the `PIPELINE.md` status block + link to the file |
+| status | `<!-- feature-factory:status -->` | Mirror of the `PIPELINE.md` status block + link to the file (says HELD while main has a known regression) |
 | research | `<!-- feature-factory:research -->` | `market-research.md` + the Gate 1 prompt |
 | spec | `<!-- feature-factory:spec -->` | Spec summary + link to `spec.md`/`plan.md`/`tasks.md` + the Gate 2 prompt |
+| handoff | `<!-- feature-factory:handoff -->` | Build N passed on dev, the PRs it ships, the Promote to Prod command for the maintainer |
+| main-health | `<!-- feature-factory:main-health -->` | On the main-regression issue only: the latest failing build, or "Fixed: build N passes" |
 
 On the PR: `<!-- feature-factory:gate3 -->` — the Gate 3 summary.
+
+## Main-regression issue
+
+Opened by `ff` (never by hand) when the full device suite fails against a dev build:
+title `Regression on main: dev build <N> fails the device suites`, label
+`factory:main-regression`, body = build, commit, Deploy to Dev link, each failing suite with
+its output, and the feature that found it. A later failing build edits its `main-health`
+comment instead of opening another. It is closed when a dev build passes. It is also the
+issue the fix run (`ff begin --fix`) is driven by.
 
 ## `PIPELINE.md` layout (rendered by `ff`, never hand-edited)
 
@@ -94,10 +105,17 @@ On the PR: `<!-- feature-factory:gate3 -->` — the Gate 3 summary.
 
 ## Gate 3 PR summary (in the PR body and the marked PR comment)
 
+Template: `templates/gate3-summary.md`. Starts with a HELD note when main has a known
+regression (not for the fix run).
+
 1. What changed (from `spec.md` user stories).
-2. Tests: unit results, coverage %, device suites **run** and **not run, with reason**.
+2. Tests: unit results, coverage %, the **full device suite** at HEAD against the branch's
+   local API (every suite, pass/fail, time), the new feature suite, Definition-of-done areas
+   touched, scenarios only agent-checked, and anything **not run, with reason**.
 3. Reviews: counts by triage category; any capped leftovers listed in full.
 4. Security: findings and triage.
 5. Evidence: screenshots (1×/2× × light/dark per scenario).
-6. Backend: changed? deployed to dev at `<sha>`? backward-compatibility statement from spec.
-7. What happens after merge (release steps, any prod-deploy stop).
+6. Backend: changed? tested against the branch's API locally (never deployed to dev);
+   backward-compatibility statement from spec; infra commands for the maintainer.
+7. After merge: Deploy to Dev runs on its own → the factory reruns the full suite against
+   that dev build → Promote to Prod command handed over, or a main-regression fix run.

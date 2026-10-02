@@ -182,9 +182,14 @@ credentials. What the local API can't show (DynamoDB, permissions, Lambda packag
 Gateway) is covered by the DynamoDB contract tests in the Tests check and by the
 post-merge dev run (R12).
 
-**Open item**: no launch profile pins port 5001 today (`deploy/run.ps1` assumes the API is
-already running). The exact start command, and whether the emulator trusts the local HTTPS
-certificate, are confirmed in setup (T036c) and checked by `doctor`.
+**Resolved (T036c)**: `Program.cs` binds `https://localhost:5001` only in the Development
+environment and there is no launch profile, so the start command passes it explicitly:
+`dotnet run --project src/FoodManager.Api -- --environment Development`. The emulator's
+`10.0.2.2` maps to this machine's loopback, and the dev app's HTTP clients already accept the
+local certificate for that host (`badCertificateCallback` in the services). `doctor` checks
+`dotnet` is on PATH. If something else is already answering the port (e.g. an API you
+started by hand from `main`), `local-api start` refuses, because the suite would test that
+instead of the branch.
 
 **Alternatives considered**: deploying the branch to dev (the old R11; rejected by the
 maintainer, 2026-10-02); local API only for backend-touching changes (would skip server
@@ -300,9 +305,10 @@ the fix branch's run. It is closed when a later dev run passes. `ff next` checks
 before Gate 3: if it is open, every feature waits as `held(main-regression)` instead of
 asking for a merge. That includes the fix itself, which is never held.
 
-The fix loop opens a new factory run for that issue (branch `fix/<slug>`), starting at the
-code stage with the failing suites as the spec. It goes through stages 3–6 and Gate 3 like
-any feature, then stage 7 again.
+The fix loop opens a new factory run for that issue (`ff begin --issue <M> --fix`), kind
+`fix`, starting at the code stage with the failing suites as its brief (`fix.md`). Its
+branch stays on the `0NN-<slug>` scheme so spec numbering stays unique. It goes through
+stages 3–6 and Gate 3 like any feature (never held), then stage 7 again.
 
 **Rationale**: A label plus an issue is the GitHub-native state machine the design already
 uses (no new storage), and it is visible in the GitHub app without running the factory.
