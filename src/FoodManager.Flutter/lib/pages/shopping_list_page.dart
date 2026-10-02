@@ -108,6 +108,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   List<ShoppingItem> _allItems = <ShoppingItem>[];
   List<Category> _categories = <Category>[];
   bool _isLoading = true;
+  // The add-item bar is usable before the first load finishes; adding waits
+  // for it so categorisation isn't handed an empty category list.
+  late final Future<void> _initialLoad;
   bool _checkedSectionExpanded = false;
   // App redesign (Stitch, spec 014): category filter chips, new to this
   // screen (see tasks.md gap analysis) — defaults to "All", matching the
@@ -172,7 +175,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     widget.services.alexaConnectionService.status
         .addListener(_onAlexaStatusChanged);
     WidgetsBinding.instance.addObserver(this);
-    _load();
+    _initialLoad = _load();
     // A shared list's server sync is a nice-to-have on top of the
     // local-first CRUD flow above, not a hard dependency — offline/unreachable
     // shouldn't surface as an unhandled async exception.
@@ -624,6 +627,10 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     }
     final String name = raw[0].toUpperCase() + raw.substring(1);
     final int quantity = rawQuantity < 1 ? 1 : rawQuantity;
+    await _initialLoad;
+    if (!mounted) {
+      return;
+    }
     final (:String categoryId, :double similarity) = await widget
         .services.aiCategorizationService
         .suggestCategoryWithConfidence(name, _categories);

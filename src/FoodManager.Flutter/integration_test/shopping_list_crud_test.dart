@@ -44,11 +44,23 @@ Future<void> _waitFor(WidgetTester tester, Finder finder, {Duration timeout = co
   }
 }
 
+/// Waits (in real time) for [finder] to stop matching, e.g. after a delete is saved.
+Future<void> _waitForGone(WidgetTester tester, Finder finder, {Duration timeout = const Duration(seconds: 15)}) async {
+  final DateTime deadline = DateTime.now().add(timeout);
+  while (finder.evaluate().isNotEmpty) {
+    if (DateTime.now().isAfter(deadline)) {
+      throw TestFailure('Timed out waiting for $finder to disappear');
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> _addList(WidgetTester tester, String name) async {
   await tester.enterText(find.byType(TextField), name);
   await tester.pump();
   await tester.tap(find.byIcon(Icons.add));
-  await tester.pumpAndSettle();
+  // The list appears once its save finishes, not on the next frame.
+  await _waitFor(tester, find.text(name));
 }
 
 Future<void> _addItem(WidgetTester tester, String name) async {
@@ -99,6 +111,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ListsHomePage(services: services)));
     await tester.pumpAndSettle();
 
+    await _waitFor(tester, find.text('My List'));
     await tester.tap(find.text('My List'));
     await tester.pumpAndSettle();
 
@@ -115,14 +128,14 @@ void main() {
     await tester.enterText(nameField, 'wholemeal bread');
     await tester.pump();
     await tester.tap(find.text('Save Changes'));
-    await tester.pumpAndSettle();
+    await _waitForGone(tester, find.text('Edit Item'));
     expect(find.text('wholemeal bread', findRichText: true), findsOneWidget);
 
     // Delete Item from the edit sheet removes it outright.
     await _doubleTap(tester, find.text('wholemeal bread', findRichText: true));
     await tester.ensureVisible(find.text('Delete Item'));
     await tester.tap(find.text('Delete Item'));
-    await tester.pumpAndSettle();
+    await _waitForGone(tester, find.text('wholemeal bread', findRichText: true));
     expect(find.text('wholemeal bread', findRichText: true), findsNothing);
   });
 
@@ -139,7 +152,7 @@ void main() {
     await tester.tap(find.text('Delete List'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete Forever'));
-    await tester.pumpAndSettle();
+    await _waitForGone(tester, find.text('Throwaway List'));
 
     expect(find.text('Throwaway List'), findsNothing);
   });
