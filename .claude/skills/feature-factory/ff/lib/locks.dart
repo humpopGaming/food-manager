@@ -3,22 +3,20 @@ import 'dart:io';
 
 import 'clock.dart';
 
-/// `device`: the one emulator + dev-backend lock. `run`: one session per issue.
+/// `device`: the one emulator lock. `run`: one session per issue.
 enum LockKind { device, run }
 
 class LockInfo {
   final int issue;
   final String sessionId;
   final DateTime since;
-  final String? branchOnDev;
   final bool stale;
-  LockInfo(this.issue, this.sessionId, this.since, this.branchOnDev, this.stale);
+  LockInfo(this.issue, this.sessionId, this.since, this.stale);
 
   Map<String, Object?> toJson() => {
         'issue': issue,
         'sessionId': sessionId,
         'since': since.toUtc().toIso8601String(),
-        'branchOnDev': branchOnDev,
         'stale': stale,
       };
 }
@@ -48,18 +46,12 @@ class Locks {
     if (!f.existsSync()) return null;
     final j = jsonDecode(f.readAsStringSync()) as Map;
     final since = DateTime.parse(j['since']);
-    return LockInfo(j['issue'], j['sessionId'], since, j['branchOnDev'],
-        clock.now().difference(since) > staleAfter);
+    return LockInfo(j['issue'], j['sessionId'], since, clock.now().difference(since) > staleAfter);
   }
 
-  void _write(File f, int issue, String sessionId, DateTime since, String? branchOnDev, {bool exclusive = false}) {
+  void _write(File f, int issue, String sessionId, DateTime since, {bool exclusive = false}) {
     _dir.createSync(recursive: true);
-    final body = jsonEncode({
-      'issue': issue,
-      'sessionId': sessionId,
-      'since': since.toUtc().toIso8601String(),
-      'branchOnDev': branchOnDev,
-    });
+    final body = jsonEncode({'issue': issue, 'sessionId': sessionId, 'since': since.toUtc().toIso8601String()});
     if (exclusive) {
       f.createSync(exclusive: true); // throws if another process got there first
     }
@@ -68,17 +60,17 @@ class Locks {
 
   LockInfo? show(LockKind kind, {int? issue}) => _read(_file(kind, issue));
 
-  AcquireResult acquire(LockKind kind, {required int issue, required String sessionId, String? branchOnDev}) {
+  AcquireResult acquire(LockKind kind, {required int issue, required String sessionId}) {
     final f = _file(kind, issue);
     final current = _read(f);
     if (current != null) {
       final mine = kind == LockKind.device ? current.issue == issue : current.sessionId == sessionId;
       if (!mine) return AcquireResult(false, current);
-      _write(f, issue, sessionId, current.since, branchOnDev ?? current.branchOnDev);
+      _write(f, issue, sessionId, current.since);
       return AcquireResult(true, _read(f));
     }
     try {
-      _write(f, issue, sessionId, clock.now(), branchOnDev, exclusive: true);
+      _write(f, issue, sessionId, clock.now(), exclusive: true);
     } on FileSystemException {
       return AcquireResult(false, _read(f));
     }
@@ -100,13 +92,6 @@ class Locks {
     final current = _read(f);
     if (current != null) f.deleteSync();
     return current;
-  }
-
-  void setBranchOnDev(int issue, String branch) {
-    final f = _file(LockKind.device, null);
-    final current = _read(f);
-    if (current == null || current.issue != issue) return;
-    _write(f, issue, current.sessionId, current.since, branch);
   }
 
   List<LockInfo> runLocks() {

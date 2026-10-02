@@ -15,8 +15,7 @@ const _docFiles = ['market-research.md', 'spec.md', 'plan.md', 'tasks.md'];
 String lockText(LockInfo? l) {
   if (l == null) return 'not held';
   final since = l.since.toUtc().toIso8601String().substring(0, 16).replaceFirst('T', ' ');
-  return 'held by #${l.issue} since $since UTC'
-      '${l.branchOnDev == null ? '' : ', dev = ${l.branchOnDev}'}${l.stale ? ' — STALE, see /feature-factory unlock' : ''}';
+  return 'held by #${l.issue} since $since UTC${l.stale ? ' — STALE, see /feature-factory unlock' : ''}';
 }
 
 /// Shared reads and the one write path for a feature run: every state change

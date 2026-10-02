@@ -18,13 +18,19 @@ void main() {
 
   group('device-test lock', () {
     test('acquire creates the file under <common>/feature-factory', () {
-      final r = locks().acquire(LockKind.device, issue: 42, sessionId: 's1', branchOnDev: '022-x');
+      final r = locks().acquire(LockKind.device, issue: 42, sessionId: 's1');
       expect(r.acquired, isTrue);
       expect(File('${common.path}/feature-factory/device-test.lock.json').existsSync(), isTrue);
       final shown = locks().show(LockKind.device)!;
       expect(shown.issue, 42);
-      expect(shown.branchOnDev, '022-x');
       expect(shown.since, clock.now());
+    });
+
+    test('a lock file from before 2026-10-02 (with branchOnDev) still reads', () {
+      Directory('${common.path}/feature-factory').createSync(recursive: true);
+      File('${common.path}/feature-factory/device-test.lock.json').writeAsStringSync(
+          '{"issue":42,"sessionId":"s1","since":"2026-10-01T12:00:00.000Z","branchOnDev":"022-x"}');
+      expect(locks().show(LockKind.device)!.issue, 42);
     });
 
     test('another issue cannot take it and sees the holder', () {
@@ -57,17 +63,11 @@ void main() {
     });
 
     test('forceBreak removes it and returns what was held', () {
-      locks().acquire(LockKind.device, issue: 42, sessionId: 's1', branchOnDev: '022-x');
+      locks().acquire(LockKind.device, issue: 42, sessionId: 's1');
       final broken = locks().forceBreak(LockKind.device);
-      expect(broken!.branchOnDev, '022-x');
+      expect(broken!.issue, 42);
       expect(locks().show(LockKind.device), isNull);
       expect(locks().forceBreak(LockKind.device), isNull);
-    });
-
-    test('setBranchOnDev updates the holder record', () {
-      locks().acquire(LockKind.device, issue: 42, sessionId: 's1');
-      locks().setBranchOnDev(42, '022-x');
-      expect(locks().show(LockKind.device)!.branchOnDev, '022-x');
     });
   });
 
@@ -100,7 +100,6 @@ void main() {
       'issue': 42,
       'sessionId': 's1',
       'since': '2026-10-01T12:00:00.000Z',
-      'branchOnDev': null,
       'stale': false,
     });
   });

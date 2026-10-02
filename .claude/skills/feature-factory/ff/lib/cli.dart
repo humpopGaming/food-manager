@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:args/args.dart';
 
@@ -32,6 +33,32 @@ class CliResult {
   String get output => jsonEncode(json);
 }
 
+/// Answers whether [url] responds with a 2xx, for health checks.
+typedef HttpProbe = Future<bool> Function(String url);
+
+/// Waits; a seam so polling loops run instantly in tests.
+typedef Delay = Future<void> Function(Duration d);
+
+/// Hosts whose self-signed dev certificate is accepted by the probe.
+const _localHosts = {'localhost', '127.0.0.1', '10.0.2.2'};
+
+Future<bool> systemHttpProbe(String url) async {
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 5)
+    ..badCertificateCallback = (_, host, __) => _localHosts.contains(host);
+  try {
+    final res = await (await client.getUrl(Uri.parse(url))).close().timeout(const Duration(seconds: 10));
+    await res.drain<void>();
+    return res.statusCode >= 200 && res.statusCode < 300;
+  } on Exception {
+    return false;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+Future<void> systemDelay(Duration d) => Future<void>.delayed(d);
+
 /// What every command gets: where the repo is and the seams to the outside world.
 class CliContext {
   final String repoRoot;
@@ -39,12 +66,16 @@ class CliContext {
   final Clock clock;
   final bool dryRun;
   final String sessionId;
+  final HttpProbe probe;
+  final Delay delay;
   const CliContext({
     required this.repoRoot,
     required this.proc,
     required this.clock,
     this.dryRun = false,
     this.sessionId = 'unknown',
+    this.probe = systemHttpProbe,
+    this.delay = systemDelay,
   });
 
   CliContext copyWith({String? repoRoot, bool? dryRun, String? sessionId}) => CliContext(
@@ -52,7 +83,9 @@ class CliContext {
       proc: proc,
       clock: clock,
       dryRun: dryRun ?? this.dryRun,
-      sessionId: sessionId ?? this.sessionId);
+      sessionId: sessionId ?? this.sessionId,
+      probe: probe,
+      delay: delay);
 }
 
 typedef CommandFn = Future<CliResult> Function(CliContext ctx, ArgResults args);

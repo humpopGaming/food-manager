@@ -34,7 +34,7 @@ void main() {
   });
 
   test('another session holds the issue → held-by-other-session', () {
-    final a = next(otherSession: LockInfo(42, 's9', t0, null, false));
+    final a = next(otherSession: LockInfo(42, 's9', t0, false));
     expect(a.action, 'held-by-other-session');
     expect(a.reason, contains('s9'));
   });
