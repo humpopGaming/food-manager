@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ff/cli.dart';
 import 'package:ff/commands.dart';
+import 'package:ff/github.dart';
 import 'package:ff/pipeline_md.dart';
 import 'package:ff/process.dart';
 import 'package:ff/run_state.dart';
@@ -181,6 +182,36 @@ void main() {
     final again = await ff(['next', '--issue', '42']);
     expect(again.json['action'], 'run-stage');
     expect(state().gates, hasLength(1));
+  });
+
+  test('next for the spec stage hands back the Q&A already answered', () async {
+    RunStateStore.save(stateDir, state()
+      ..stage = Stage.spec
+      ..addEvent(Event(at: DateTime.utc(2026, 10, 1, 13), stage: Stage.spec, kind: 'qa',
+          text: 'Q: Per store or per aisle? A: Per store')));
+    final r = await ff(['next', '--issue', '42']);
+    expect(r.json['action'], 'run-stage');
+    expect(r.json['qa'], ['Q: Per store or per aisle? A: Per store']);
+  });
+
+  test('next for the code stage says which task to resume at', () async {
+    RunStateStore.save(stateDir, state()..stage = Stage.code);
+    File('$stateDir/tasks.md').writeAsStringSync('- [x] T001 a\n- [ ] T002 b\n');
+    final r = await ff(['next', '--issue', '42']);
+    expect(r.json['resumeTask'], 'T002');
+  });
+
+  test('next holds a ready PR while an issue has factory:main-regression', () async {
+    RunStateStore.save(stateDir, state()
+      ..stage = Stage.pr
+      ..prNumber = 57
+      ..forceState(RunState.waitingMerge));
+    gh.prs[57] = PullRequest(57, 'OPEN', null);
+    gh.addIssue(77, 'Regression on main', labels: {'factory:main-regression'});
+    final r = await ff(['next', '--issue', '42']);
+    expect(r.json['action'], 'held');
+    expect(r.json['reason'], contains('#77'));
+    expect(gh.marked(42, 'status').single.body, contains('Do not merge PR #57 yet'));
   });
 
   test('next with no config says setup-needed', () async {

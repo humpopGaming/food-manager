@@ -10,12 +10,20 @@ class NextInput {
   final GateRead? gate;
   final LockInfo? otherSession;
   final PullRequest? pr;
-  NextInput({required this.configOk, this.run, required this.issue, this.gate, this.otherSession, this.pr});
+
+  /// The open `factory:main-regression` issue, if `main` is known to fail on dev.
+  final IssueSummary? mainRegression;
+  NextInput({required this.configOk, this.run, required this.issue, this.gate, this.otherSession, this.pr,
+      this.mainRegression});
 }
+
+/// The id of the first `- [ ] T…` line in a tasks.md, where the code stage resumes.
+String? firstOpenTask(String tasksMd) =>
+    RegExp(r'^\s*-\s\[ \]\s+(T\d+[a-z]?)\b', multiLine: true).firstMatch(tasksMd)?.group(1);
 
 class NextAction {
   /// setup-needed | begin | run-stage | wait-gate | revise-stage | drop |
-  /// wait-merge | release | blocked | done | held-by-other-session
+  /// wait-merge | held | release | blocked | done | held-by-other-session
   final String action;
   final Stage? stage;
   final String reason;
@@ -47,6 +55,7 @@ NextAction decideNext(NextInput i) {
         ? NextAction('begin', stage: Stage.research, reason: 'new idea')
         : NextAction('done', reason: 'issue #${i.issue.number} is closed');
   }
+  final red = r.kind == RunKind.fix ? null : i.mainRegression;
   switch (r.state) {
     case RunState.released:
     case RunState.dropped:
@@ -54,12 +63,24 @@ NextAction decideNext(NextInput i) {
     case RunState.blocked:
       return NextAction('blocked', stage: r.stage, reason: r.blocked!.reason, notes: r.blocked!.nextAction);
     case RunState.running:
+      if (r.stage == Stage.release && r.devRun?.result == 'fail' && red != null) {
+        return NextAction('held', stage: r.stage,
+            reason: 'dev build ${r.devRun!.build} failed the device suites; waiting for the fix tracked in '
+                '#${red.number}',
+            notes: 'run /feature-factory ${red.number} to drive the fix, then /feature-factory ${i.issue.number}');
+      }
       return NextAction('run-stage', stage: r.stage, reason: 'continuing ${r.stage.name}');
     case RunState.waitingMerge:
       final pr = i.pr;
       if (pr != null && pr.merged) return NextAction('release', stage: Stage.release, reason: 'PR #${pr.number} merged');
       if (pr != null && pr.closedUnmerged) {
         return NextAction('drop', reason: 'PR #${pr.number} was closed without merging — give a reason to record');
+      }
+      if (red != null) {
+        return NextAction('held', stage: r.stage,
+            reason: 'main has a known regression (#${red.number}), so every feature is held at Gate 3 — '
+                'do not merge PR #${r.prNumber} yet',
+            notes: 'run /feature-factory ${red.number} to drive the fix, then /feature-factory ${i.issue.number}');
       }
       return NextAction('wait-merge', stage: r.stage, reason: 'waiting for you to merge PR #${r.prNumber}');
     case RunState.waitingGate:

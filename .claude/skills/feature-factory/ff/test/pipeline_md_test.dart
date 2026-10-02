@@ -73,6 +73,17 @@ Research started
     expect(md, contains('[PR #57](https://github.com/o/r/pull/57)'));
   });
 
+  test('held: says why and does not ask for a merge', () {
+    final r = base()
+      ..stage = Stage.pr
+      ..prNumber = 57
+      ..forceState(RunState.waitingMerge);
+    final md = renderPipelineMd(r, view.copyWith(held: 77));
+    expect(md, contains('| **State** | HELD — main has a known regression (#77) |'));
+    expect(md, contains('| **Next** | Do not merge PR #57 yet. Fix main first: run `/feature-factory 77`, '
+        'then `/feature-factory 42` |'));
+  });
+
   test('links only list files that exist', () {
     final md = renderPipelineMd(base(), view.copyWith(files: {'market-research.md', 'spec.md'}));
     expect(md, contains('[research](market-research.md) · [spec](spec.md)'));

@@ -11,16 +11,21 @@ class PipelineView {
   final String lock;
   final Set<String> files;
 
+  /// The open main-regression issue holding this run, if any.
+  final int? held;
+
   const PipelineView({
     required this.title,
     required this.repoUrl,
     this.cap = 3,
     this.lock = 'not held',
     this.files = const {},
+    this.held,
   });
 
-  PipelineView copyWith({int? cap, String? lock, Set<String>? files}) => PipelineView(
-      title: title, repoUrl: repoUrl, cap: cap ?? this.cap, lock: lock ?? this.lock, files: files ?? this.files);
+  PipelineView copyWith({int? cap, String? lock, Set<String>? files, int? held}) => PipelineView(
+      title: title, repoUrl: repoUrl, cap: cap ?? this.cap, lock: lock ?? this.lock, files: files ?? this.files,
+      held: held ?? this.held);
 }
 
 String _ts(DateTime d) {
@@ -36,7 +41,9 @@ String _stageText(FeatureRun r, int cap) {
   return inLoop && r.fixLoop.round > 0 ? '${r.stage.name} — round ${r.fixLoop.round} of $cap' : r.stage.name;
 }
 
-String _stateText(FeatureRun r) => switch (r.state) {
+String _stateText(FeatureRun r, PipelineView v) => v.held != null && r.state != RunState.blocked
+    ? 'HELD — main has a known regression (#${v.held})'
+    : switch (r.state) {
       RunState.running => 'RUNNING',
       RunState.waitingGate => 'WAITING for your decision',
       RunState.waitingMerge => 'WAITING for you to merge',
@@ -51,8 +58,12 @@ String _why(FeatureRun r) {
   return b.detailRef == null ? _cell(b.reason) : '${_cell(b.reason)} ([details](${b.detailRef}))';
 }
 
-String _next(FeatureRun r) {
+String _next(FeatureRun r, PipelineView v) {
   final cmd = '`/feature-factory ${r.issue}`';
+  if (v.held != null && r.state != RunState.blocked) {
+    final fix = 'Fix main first: run `/feature-factory ${v.held}`, then $cmd';
+    return r.state == RunState.waitingMerge ? 'Do not merge PR #${r.prNumber} yet. $fix' : fix;
+  }
   return switch (r.state) {
     RunState.running => '$cmd resumes it',
     RunState.waitingGate =>
@@ -82,9 +93,9 @@ String _statusTable(FeatureRun r, PipelineView v) => '''
 | | |
 |---|---|
 | **Stage** | ${_stageText(r, v.cap)} |
-| **State** | ${_stateText(r)} |
+| **State** | ${_stateText(r, v)} |
 | **Why** | ${_why(r)} |
-| **Next** | ${_next(r)} |
+| **Next** | ${_next(r, v)} |
 | **Device-test lock** | ${_cell(v.lock)} |
 | **Links** | ${_links(r, v)} |
 ''';

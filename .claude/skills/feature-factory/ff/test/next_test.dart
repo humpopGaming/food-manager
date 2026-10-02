@@ -24,9 +24,13 @@ NextAction next({
   GateRead? g,
   LockInfo? otherSession,
   PullRequest? pr,
+  IssueSummary? mainRegression,
 }) =>
     decideNext(NextInput(
-        configOk: configOk, run: r, issue: i ?? issue(), gate: g, otherSession: otherSession, pr: pr));
+        configOk: configOk, run: r, issue: i ?? issue(), gate: g, otherSession: otherSession, pr: pr,
+        mainRegression: mainRegression));
+
+final red = IssueSummary(77, 'Regression on main: dev build 142 fails the device suites', {'factory:main-regression'});
 
 void main() {
   test('no config → setup-needed', () {
@@ -110,9 +114,57 @@ void main() {
     expect(closed.reason, contains('closed without merging'));
   });
 
+  group('main has a known regression', () {
+    test('a ready PR is held at Gate 3, not invited to merge', () {
+      final r = run(Stage.pr, RunState.waitingMerge)..prNumber = 57;
+      final a = next(r: r, pr: PullRequest(57, 'OPEN', null), mainRegression: red);
+      expect(a.action, 'held');
+      expect(a.reason, contains('#77'));
+      expect(a.reason, contains('held at Gate 3'));
+    });
+
+    test('the fix run itself is never held', () {
+      final r = FeatureRun(issue: 77, slug: 's', specDir: 'd', branch: 'fix/023-s', worktree: 'w',
+          kind: RunKind.fix, stage: Stage.pr)
+        ..forceState(RunState.waitingMerge)
+        ..prNumber = 58;
+      expect(next(r: r, pr: PullRequest(58, 'OPEN', null), mainRegression: red).action, 'wait-merge');
+    });
+
+    test('a merged PR still goes on to the dev check (merging anyway is the maintainer\'s call)', () {
+      final r = run(Stage.pr, RunState.waitingMerge)..prNumber = 57;
+      expect(next(r: r, pr: PullRequest(57, 'MERGED', 'abc'), mainRegression: red).action, 'release');
+    });
+
+    test('a feature whose dev run failed waits for the fix', () {
+      final r = run(Stage.release, RunState.running)..devRun = DevRun(build: 142, result: 'fail');
+      final a = next(r: r, mainRegression: red);
+      expect(a.action, 'held');
+      expect(a.reason, contains('build 142'));
+    });
+
+    test('once main is healthy again, that feature re-runs the dev check', () {
+      final r = run(Stage.release, RunState.running)..devRun = DevRun(build: 142, result: 'fail');
+      expect(next(r: r).action, 'run-stage');
+      expect(next(r: r).stage, Stage.release);
+    });
+  });
+
   test('released or dropped → done', () {
     expect(next(r: run(Stage.release, RunState.released)).action, 'done');
     expect(next(r: run(Stage.spec, RunState.dropped)).action, 'done');
+  });
+
+  test('the code stage resumes at the first unticked task', () {
+    const tasks = '''
+- [x] T001 Setup
+- [X] T002 [P] Model
+- [ ] T003 [US1] Test the repository
+- [ ] T004 Implement
+''';
+    expect(firstOpenTask(tasks), 'T003');
+    expect(firstOpenTask('- [x] T001 a\n'), isNull);
+    expect(firstOpenTask('no tasks here'), isNull);
   });
 
   test('toJson has action, stage, reason, notes', () {

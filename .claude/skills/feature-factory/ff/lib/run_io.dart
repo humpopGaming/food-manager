@@ -7,6 +7,7 @@ import 'git.dart';
 import 'github.dart';
 import 'labels.dart';
 import 'locks.dart';
+import 'main_health.dart';
 import 'pipeline_md.dart';
 import 'run_state.dart';
 
@@ -47,6 +48,15 @@ class RunIO {
   Future<Set<String>> approvers() async =>
       config.approvers.isNotEmpty ? config.approvers.toSet() : {(await repo()).owner};
 
+  /// Whether [run] is held by an open main-regression issue (never a fix run).
+  Future<int?> heldBy(FeatureRun run) async {
+    if (run.kind == RunKind.fix) return null;
+    final atGate3 = run.state == RunState.waitingMerge;
+    final waitingForFix = run.stage == Stage.release && run.devRun?.result == 'fail';
+    if (!atGate3 && !waitingForFix) return null;
+    return (await MainHealth(gh).get())?.number;
+  }
+
   Future<PipelineView> view(FeatureRun run, {String? title}) async {
     final dir = specDirOf(run);
     return PipelineView(
@@ -55,6 +65,7 @@ class RunIO {
       cap: config.fixLoopCap,
       lock: lockText((await locks()).show(LockKind.device)),
       files: {for (final f in _docFiles) if (File('$dir/$f').existsSync()) f},
+      held: await heldBy(run),
     );
   }
 

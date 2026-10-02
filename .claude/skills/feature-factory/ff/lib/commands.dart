@@ -10,6 +10,7 @@ import 'gates.dart';
 import 'git.dart';
 import 'github.dart';
 import 'locks.dart';
+import 'main_health.dart';
 import 'next.dart';
 import 'pipeline_md.dart';
 import 'run_io.dart';
@@ -293,9 +294,11 @@ Future<Map<String, Object?>> runNext(RunIO io, int n) async {
   if (run != null && run.state == RunState.waitingMerge && run.prNumber != null) {
     pr = await io.gh.pr(run.prNumber!);
   }
+  final needsHealth = run != null && (run.state == RunState.waitingMerge || run.stage == Stage.release);
+  final red = needsHealth ? await MainHealth(io.gh).get() : null;
 
   final action = decideNext(NextInput(
-      configOk: true, run: run, issue: issue, gate: gate, otherSession: other, pr: pr));
+      configOk: true, run: run, issue: issue, gate: gate, otherSession: other, pr: pr, mainRegression: red));
 
   if (action.applyGate && run != null && gate?.comment != null) {
     final c = gate!.comment!;
@@ -315,9 +318,25 @@ Future<Map<String, Object?>> runNext(RunIO io, int n) async {
       ..stage = action.stage!;
     await io.persist(run);
   }
+  // The status comment must say "held", not "merge it", while main is red.
+  if (action.action == 'held' && run != null) await io.persist(run);
+
+  final resume = <String, Object?>{};
+  if (run != null && action.action == 'run-stage') {
+    if (action.stage == Stage.spec) {
+      resume['qa'] = [for (final e in run.timeline) if (e.kind == 'qa') e.text];
+    }
+    final tasks = File('${specDirOf(run)}/tasks.md');
+    if (action.stage == Stage.code && tasks.existsSync()) {
+      resume['resumeTask'] = firstOpenTask(tasks.readAsStringSync());
+    }
+  }
   return {
     ...action.toJson(),
-    if (run != null) 'run': {'branch': run.branch, 'worktree': run.worktree, 'specDir': run.specDir},
+    ...resume,
+    if (run != null)
+      'run': {'branch': run.branch, 'worktree': run.worktree, 'specDir': run.specDir, 'kind': run.kind.name},
+    if (red != null) 'mainRegression': {'issue': red.number, 'title': red.title},
     'issueTitle': issue.title,
   };
 }
