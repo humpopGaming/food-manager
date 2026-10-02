@@ -110,7 +110,8 @@ def main():
          ROOT / "src/FoodManager.Alexa/skill-package/assets/images/en-GB_smallIconUri.png", size=108)
 
     # In-app brand mark (FmAppMark in lib/design/core/app_mark.dart clips the corners).
-    save(store, APP / "assets/icon/app_mark.png", size=192)
+    # Art fills more of the tile than the store icon so it reads at 32dp.
+    save(on_card(art, (1024, 1024), 0.88), APP / "assets/icon/app_mark.png", size=192)
 
     # Web (manifest + favicon); maskable icons keep the art inside the 80% safe zone.
     rounded_web = rounded(on_card(art, (1024, 1024), 0.74), 0.22)
