@@ -105,4 +105,41 @@ void main() {
 
     await tester.runAsync(() => server.close(force: true));
   });
+
+  // 2026-10-01 emulator repro: sharing a list from inside its open page left
+  // the page holding the pre-share ShoppingList (householdId null), so every
+  // sync tick skipped it and Alexa's items never appeared until reopening.
+  testWidgets('a list shared after its page was given the list still syncs', (tester) async {
+    late final HttpServer server;
+    late final AppServices services;
+    late ShoppingList unsharedSnapshot;
+
+    await tester.runAsync(() async {
+      server = await _startItemsServer('Oat milk');
+      final HouseholdRepository householdRepository = HouseholdRepository();
+      services = AppServices(
+        householdRepositoryOverride: householdRepository,
+        householdSyncServiceOverride: HouseholdSyncService(
+          outboxRepository: OutboxRepository(),
+          householdRepository: householdRepository,
+          listRepository: ListRepository(),
+          baseUrl: 'http://127.0.0.1:${server.port}',
+        ),
+      );
+      unsharedSnapshot = await services.listRepository.create('My List');
+      final String deviceId = (await householdRepository.read()).deviceId;
+      await services.listRepository.setHouseholdId(unsharedSnapshot.id, 'household-1', deviceId);
+    });
+
+    expect(unsharedSnapshot.householdId, isNull);
+
+    await _withRealHttp(() async {
+      await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: unsharedSnapshot)));
+      await settleRealIO(tester);
+    });
+
+    expect(find.text('Oat milk'), findsOneWidget);
+
+    await tester.runAsync(() => server.close(force: true));
+  });
 }

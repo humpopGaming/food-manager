@@ -198,11 +198,7 @@ class AppServices {
   /// drop that add. Returns whether this device's access to the list was
   /// revoked (owner removed it) — the caller should then treat the list as
   /// gone, matching the old `ListDeleted` push's effect.
-  Future<bool> syncListWithServer(ShoppingList list, ShoppingListRepository shoppingListRepository) async {
-    final String? householdId = list.householdId;
-    if (householdId == null) {
-      return false;
-    }
+  Future<bool> syncListWithServer(String householdId, ShoppingListRepository shoppingListRepository) async {
     await householdSyncService.flush();
     return householdSyncService.reconcile(householdId, shoppingListRepository);
   }

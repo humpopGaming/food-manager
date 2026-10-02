@@ -1,0 +1,115 @@
+name: Promote to Prod
+
+# Ships the build you tested on dev to prod: the same commit's API goes to prod AWS,
+# then the prod app goes to the Play internal testing track, then a GitHub Release is
+# created. Rolling it out to users is the last, separate step: "Play Store: Update
+# Listing or Publish to Production" (or the Play Console).
+#
+# Refuses to run unless the build number you enter is what dev is running right now.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Build number you tested on the dev app (Settings shows "Version … (Build N)")
+        required: true
+        type: string
+      emulator_suites_passed:
+        description: I ran the integration_test/ suites on the FoodManager_API35 emulator for this build
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: promote-to-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # GitHub Release + tag
+  id-token: write   # OIDC for the prod deploy role
+  actions: read     # look up the Deploy to Dev run behind the build number
+
+jobs:
+  check:
+    name: Check this build is what dev is running
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.find.outputs.commit }}
+    steps:
+      - name: Check it was started from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Promote to Prod from the main branch."
+          exit 1
+
+      - name: Check the emulator suites were run
+        if: ${{ !inputs.emulator_suites_passed }}
+        run: |
+          echo "::error::Run the integration_test/ suites on the FoodManager_API35 emulator against this commit, then tick the box."
+          exit 1
+
+      - name: Find the commit behind build ${{ inputs.build_number }}
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$BUILD" =~ ^[0-9]+$ ]] || fail "Build number must be a number, got '$BUILD'."
+
+          latest=$(gh run list -R "$GITHUB_REPOSITORY" --workflow deploy-to-dev.yml --branch main \
+            --limit 1 --json number,headSha,status,conclusion --jq 'first')
+          [ -n "$latest" ] && [ "$latest" != null ] || fail "No Deploy to Dev run found."
+
+          status=$(jq -r .status <<<"$latest")
+          conclusion=$(jq -r .conclusion <<<"$latest")
+          [ "$status" = completed ] || fail "Deploy to Dev is running right now, so dev is changing. Wait for it, test the new build, then promote that."
+          [ "$conclusion" = success ] || fail "The latest Deploy to Dev failed, so dev may be half-deployed. Fix it and let it redeploy before promoting."
+
+          # Same offset as deploy-to-dev.yml's "Assign build number" job.
+          dev_build=$(( $(jq -r .number <<<"$latest") + 100 ))
+          [ "$dev_build" = "$BUILD" ] || fail "Dev is running build $dev_build, not $BUILD. Test build $dev_build on the dev app, then promote it."
+
+          commit=$(jq -r .headSha <<<"$latest")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "### Promoting build $BUILD (commit \`${commit::7}\`) to prod" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy
+    needs: check
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      env: prod
+      commit: ${{ needs.check.outputs.commit }}
+      build_number: ${{ inputs.build_number }}
+    secrets: inherit
+
+  release:
+    name: Create GitHub Release
+    needs: [check, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+
+      - name: Work out release tag
+        id: tag
+        run: |
+          name=$(grep -m1 '^version:' src/FoodManager.Flutter/pubspec.yaml | sed 's/^version:[[:space:]]*//; s/+.*//' | tr -d '\r')
+          echo "tag=v${name}+${{ inputs.build_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Download prod app bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: app-prod-aab
+
+      - name: Create release ${{ steps.tag.outputs.tag }}
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: ${{ steps.tag.outputs.tag }}
+          target_commitish: ${{ needs.check.outputs.commit }}
+          generate_release_notes: true
+          files: app-prod-release.aab

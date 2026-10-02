@@ -1,25 +1,20 @@
 <#
 .SYNOPSIS
-  Build, package and deploy the three Lambda functions to an environment using your LOCAL
-  AWS credentials. For dev iteration and the first prod deploy; routine prod redeploys go
-  through .github/workflows/deploy-aws.yml (OIDC, no local creds).
+  Build, package and deploy the three Lambda functions to DEV using your LOCAL AWS
+  credentials, for quick iteration on the API. Prod is deployed only by the
+  "Promote to Prod" workflow, so the same commit's API and app ship together.
 
 .PARAMETER Env
-  dev | prod
-
-.PARAMETER Canary
-  Shift API traffic via CodeDeploy canary instead of moving the `live` alias immediately.
-  prod only, once CodeDeploy is activated + `enable_canary_deploy` applied. Default: immediate.
+  dev (the only allowed value; kept as a parameter so the target is always explicit)
 
 .PARAMETER SkipTests
   Skip `dotnet test` (not recommended).
 
 .EXAMPLE
-  .\deploy\aws\deploy-code.ps1 -Env dev
+  ./deploy/aws/deploy-code.ps1 -Env dev
 #>
 param(
-  [Parameter(Mandatory)][ValidateSet('dev', 'prod')][string]$Env,
-  [switch]$Canary,
+  [Parameter(Mandatory)][ValidateSet('dev')][string]$Env,
   [switch]$SkipTests
 )
 
@@ -93,24 +88,9 @@ $apiFn = "lambda-foodmgr-api-$Env-euw1"
 $newVersion = Publish-Fn $apiFn $zips['api']
 Write-Host "==> $apiFn published version $newVersion"
 
-if ($Canary) {
-  $current = (Assert-Native 'aws' @('lambda', 'get-alias', '--function-name', $apiFn, '--name', 'live',
-      '--query', 'FunctionVersion', '--output', 'text', '--region', $region)).Trim()
-  $appspec = @{ version = 0.0; Resources = @(@{ myfn = @{ Type = 'AWS::Lambda::Function'
-        Properties = @{ Name = $apiFn; Alias = 'live'; CurrentVersion = $current; TargetVersion = $newVersion }
-      }
-    })
-  } | ConvertTo-Json -Depth 10 -Compress
-  Write-Host "==> CodeDeploy canary $current -> $newVersion"
-  Assert-Native 'aws' @('deploy', 'create-deployment', '--region', $region,
-    '--application-name', "foodmgr-api-$Env", '--deployment-group-name', "foodmgr-api-$Env",
-    '--revision', "revisionType=AppSpecContent,appSpecContent={content='$appspec'}")
-}
-else {
-  Write-Host "==> move alias 'live' -> version $newVersion"
-  Assert-Native 'aws' @('lambda', 'update-alias', '--function-name', $apiFn, '--name', 'live',
-    '--function-version', $newVersion, '--region', $region) | Out-Null
-}
+Write-Host "==> move alias 'live' -> version $newVersion"
+Assert-Native 'aws' @('lambda', 'update-alias', '--function-name', $apiFn, '--name', 'live',
+  '--function-version', $newVersion, '--region', $region) | Out-Null
 
 # -- smoke check ---------------------------------------------------------------
 Write-Host "==> smoke check (invoke lambda-foodmgr-smoke-$Env-euw1)"
@@ -120,6 +100,6 @@ Assert-Native 'aws' @('lambda', 'invoke', '--function-name', "lambda-foodmgr-smo
 $smoke = Get-Content artifacts/smoke-out.json -Raw
 Write-Host $smoke
 if ($smoke -match '"errorType"') {
-  Write-Warning "smoke lambda reported an error (may just be a missing SYNTHETIC_HOUSEHOLD_ID - check the message)"
+  throw "Smoke test failed on $Env - the API is live but broken."
 }
 Write-Host "==> done ($Env)"

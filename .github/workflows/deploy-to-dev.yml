@@ -1,0 +1,50 @@
+name: Deploy to Dev
+
+# Every merge to main: run all tests, deploy the API to dev AWS, then upload the
+# "Food Manager DEV" app to its Play internal testing track. Update it on your phone
+# from Play and test. When you're happy, run "Promote to Prod" with the build number
+# the dev app shows in Settings ("Version … (Build N)").
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'specs/**', 'docs/**']
+  workflow_dispatch: {}   # redeploy main to dev by hand
+
+concurrency:
+  group: deploy-to-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+
+  build-number:
+    name: Assign build number
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.n.outputs.value }}
+    steps:
+      - id: n
+        # Build number = 100 + this run's number. The offset keeps new builds above the
+        # version codes already on the prod Play listing. promote-to-prod.yml uses the same
+        # offset to find the commit behind a build number.
+        run: |
+          n=$((100 + GITHUB_RUN_NUMBER))
+          echo "value=$n" >> "$GITHUB_OUTPUT"
+          echo "### Dev build $n from commit \`${GITHUB_SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy
+    needs: [tests, build-number]
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      env: dev
+      commit: ${{ github.sha }}
+      build_number: ${{ needs.build-number.outputs.value }}
+    secrets: inherit
