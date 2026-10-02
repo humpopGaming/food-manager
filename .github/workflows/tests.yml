@@ -61,3 +61,29 @@ jobs:
         run: |
           export LD_LIBRARY_PATH="$PWD/third_party/onnxruntime/linux:$LD_LIBRARY_PATH"
           flutter test
+
+  feature-factory-tests:
+    name: Feature Factory helper tests (ff)
+    runs-on: ubuntu-latest
+    # Developer tooling, not shipped. Runs in a few seconds, so it runs every time rather
+    # than behind a path filter.
+    defaults:
+      run:
+        working-directory: .claude/skills/feature-factory/ff
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Flutter (provides dart)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: '3.44.8'
+
+      - name: Install packages
+        run: dart pub get
+
+      - name: Check code
+        run: dart analyze --fatal-infos
+
+      - name: Run ff tests
+        run: dart test

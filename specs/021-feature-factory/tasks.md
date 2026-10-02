@@ -173,8 +173,8 @@ scenarios named in each phase.
 - [ ] T061 Pilot 1 (quickstart §6): the maintainer files a new small user-facing idea; run it end to end. Every factory bug found → a test-first fix task appended here, fixed before continuing.
 - [ ] T062 Pilot 2 (quickstart §7): a small backend-touching idea; confirms the pre-merge full suite against the branch's local API (research R11), the post-merge full suite against dev after Deploy to Dev, and the Promote to Prod handoff. If no real dev failure happens during the pilots, exercise the main-regression hold once on purpose (e.g. a deliberately failing assertion on a throwaway PR) and revert.
 - [ ] T063 SC-003 review (quickstart §8) of both pilots' `PIPELINE.md` with the maintainer; fix any stop that needed explaining.
-- [ ] T064 [P] Update `CLAUDE.md`: replace the `gauntlet-dev` mention in "Workflow: one spec per branch" with Feature Factory; add a short Feature Factory entry to Commands (`/feature-factory <issue>|status|unlock`, config path); add `dart test` in `.claude/skills/feature-factory/ff` to the Definition of done when `ff` changes. Mirror the DoD change in `RELEASE-CHECKLIST.md` §1.
-- [ ] T065 [P] Add a `dart test` job for `.claude/skills/feature-factory/ff` to `.github/workflows/tests.yml` (path-filtered to that folder; `pr-check.yml` was replaced by the Tests workflow).
+- [x] T064 [P] Update `CLAUDE.md`: replace the `gauntlet-dev` mention in "Workflow: one spec per branch" with Feature Factory; add a short Feature Factory entry to Commands (`/feature-factory <issue>|status|unlock`, config path); add `dart test` in `.claude/skills/feature-factory/ff` to the Definition of done when `ff` changes. Mirror the DoD change in `RELEASE-CHECKLIST.md` §1.
+- [x] T065 [P] Add a `dart test` job for `.claude/skills/feature-factory/ff` to `.github/workflows/tests.yml` (path-filtered to that folder; `pr-check.yml` was replaced by the Tests workflow).
 - [ ] T066 Final gate: `dart test` + `dart analyze` in `FFD`, `flutter test`, `dotnet test FoodManager.slnx`; open the PR for 021 with the DoD statement (device suites: not applicable to tooling, except the pilots' own PRs).
 
 ---

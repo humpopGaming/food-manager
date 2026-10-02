@@ -28,6 +28,8 @@ Run on the Android emulator (`FoodManager_API35` AVD):
 ./deploy/deploy-flutter.ps1 -ApiBaseUrl <url>  # build + install + launch only; -ApiBaseUrl is required (no default). Phone: the dev API below. Emulator: run.ps1 passes https://10.0.2.2:5001
 ```
 
+Feature Factory (spec 021, `.claude/skills/feature-factory/`, config `.claude/feature-factory.yml`): `/feature-factory <issue>` takes a GitHub "Feature idea" issue through research, spec, test-first code, the **full** `integration_test/` suite on the emulator against the branch's API run locally, reviews and a fix loop to a PR; after you merge, it reruns the full suite against the Deploy to Dev build and gives you the Promote to Prod command (it never runs it). `/feature-factory status` shows every feature in flight; `/feature-factory unlock` frees the emulator lock. Its helper CLI is `ff/` (`dart test` there).
+
 **Dev and prod are always separate — never point dev work at production.** No debug/dev build, script, test, or "quick fix" may target the prod API (`imdefmjo6a…`), its data, or its accounts — not even to "just check" whether a bug is server-side. Reading/inspecting prod is fine; pointing a dev build or dev tooling at it is not, and it is never an acceptable fix for a dev-environment problem. When a dev build can't reach a server, fix the dev setup (the dev API is `https://1x1afs3tg3.execute-api.eu-west-1.amazonaws.com`, deployed by the "Deploy to Dev" workflow) and make sure the failure is visible in dev logs; do not suggest `-ApiBaseUrl <prod>`. Note `10.0.2.2` only exists inside the emulator, so a phone build with no `API_BASE_URL` fails every server call (share/invite, Alexa link, sync) with a misleading "check your connection".
 
 ## Release process
@@ -56,7 +58,7 @@ Secrets the pipeline uses: `ANDROID_KEYSTORE_BASE64`/`ANDROID_KEY_ALIAS`/`ANDROI
 
 (The same items appear in `RELEASE-CHECKLIST.md` §1; keep the two in step.)
 
-1. `dotnet test FoodManager.slnx` and `flutter test` must pass.
+1. `dotnet test FoodManager.slnx` and `flutter test` must pass. If the change touches `.claude/skills/feature-factory/ff/`, `dart test` there must pass too.
 2. If the change touches the categorisation pipeline, the Alexa/voice path, sync, or the Alexa connect flow, the relevant `integration_test/` suites MUST be run on the `FoodManager_API35` emulator (and, for the connect flow, verified against the real Alexa app on a connected device).
 3. If you CANNOT run the emulator / device suites in your environment, do NOT call the work PR-ready — state explicitly, in both your summary to the user and the PR description, exactly which suites were not run and why, so a human runs them before merge.
 4. CI does not run the emulator suites — a green Tests run is NOT sufficient.
@@ -90,7 +92,7 @@ When starting a new feature, follow the existing `specs/00N-feature-name/` patte
 
 ## Workflow: one spec per branch
 
-- **One spec per branch/worktree, never mixed.** Each `specs/00N-feature-name/` gets its own git worktree and branch (via `/new-feature` or `gauntlet-dev`), isolated from any other spec's in-flight work. Don't pick up work for a different spec on a branch that already has another spec's changes in progress — finish or park the current one (commit/push what's done, or explicitly agree with the user to switch) before starting another.
+- **One spec per branch/worktree, never mixed.** Each `specs/00N-feature-name/` gets its own git worktree and branch (via `/new-feature`, or created by Feature Factory for its own runs), isolated from any other spec's in-flight work. Don't pick up work for a different spec on a branch that already has another spec's changes in progress — finish or park the current one (commit/push what's done, or explicitly agree with the user to switch) before starting another.
 - **Commit logical units as you go, don't batch into one giant end-of-task commit.** Each meaningful, self-contained chunk of work (a task from `tasks.md`, a fix, a red-green-refactor cycle) gets its own commit with a message describing that chunk.
 - **Push after each commit, automatically, no need to ask first.** This is standing authorization for routine `git push` on the current feature branch as part of this workflow — it does not extend to force-push, pushing to `main` directly, or anything else destructive, which still need explicit confirmation per the usual safety rules.
 
