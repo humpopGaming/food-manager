@@ -110,9 +110,17 @@ class FixLoop {
       round: j['round'] ?? 0, findings: [...(j['findings'] as List? ?? const []).map((f) => Finding.fromJson(f))]);
 }
 
-/// `feature`: an idea from the issue form. `fix`: the run that fixes a failed
-/// post-merge dev run (research R18); it starts at the code stage.
-enum RunKind { feature, fix }
+/// `feature`: an idea from the issue form, starts at the research stage.
+/// `fix`: the run that fixes a failed post-merge dev run (research R18); it
+/// starts at the code stage and is exempt from being held by its own
+/// main-regression issue (see `run_io.dart#heldBy`, `next.dart#decideNext`).
+/// `bug`: an ordinary bug report, triaged by the `bug-triage` skill and
+/// approved by the maintainer swapping a label (`labels.dart#bugApprovedLabel`)
+/// instead of going through Gates 1/2 — it also starts at the code stage
+/// (no spec needed, the triage comment already has the root cause) but,
+/// unlike `fix`, IS held like a normal feature when main has a known
+/// regression, since it isn't the run fixing that regression.
+enum RunKind { feature, fix, bug }
 
 class SuiteResult {
   final String suite;

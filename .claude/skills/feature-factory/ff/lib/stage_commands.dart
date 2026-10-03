@@ -208,8 +208,8 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
         final x = io(ctx);
         final n = intIssue(args);
         final run = x.requireRun(n);
-        if (run.kind == RunKind.fix) {
-          return CliResult.ok({'available': false, 'reason': 'a fix run has no feature suite to capture'});
+        if (run.kind != RunKind.feature) {
+          return CliResult.ok({'available': false, 'reason': 'a ${run.kind.name} run has no feature suite to capture'});
         }
         await _requireDeviceLock(x, n);
         if ((await localApiOf(x)).status()?.issue != n) {

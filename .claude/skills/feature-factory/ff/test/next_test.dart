@@ -131,6 +131,16 @@ void main() {
       expect(next(r: r, pr: PullRequest(58, 'OPEN', null), mainRegression: red).action, 'wait-merge');
     });
 
+    test('an approved bug run is held like an ordinary feature — it is not the regression fix', () {
+      final r = FeatureRun(issue: 91, slug: 's', specDir: 'd', branch: '024-s', worktree: 'w',
+          kind: RunKind.bug, stage: Stage.pr)
+        ..forceState(RunState.waitingMerge)
+        ..prNumber = 59;
+      final a = next(r: r, pr: PullRequest(59, 'OPEN', null), mainRegression: red);
+      expect(a.action, 'held');
+      expect(a.reason, contains('#77'));
+    });
+
     test('a merged PR still goes on to the dev check (merging anyway is the maintainer\'s call)', () {
       final r = run(Stage.pr, RunState.waitingMerge)..prNumber = 57;
       expect(next(r: r, pr: PullRequest(57, 'MERGED', 'abc'), mainRegression: red).action, 'release');

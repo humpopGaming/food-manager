@@ -78,10 +78,15 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
       );
       return CliResult.ok(r.toJson());
     }, configure: (p) => p.addFlag('write', negatable: false)),
-    'begin': Command('Stage 1 start (or, with --fix, a main-regression fix run): worktree, branch, spec folder, state',
-        (ctx, args) async {
+    'begin': Command(
+        'Stage 1 start (or, with --fix, a main-regression fix run; or, with --bug, an '
+        'approved bug-triage run): worktree, branch, spec folder, state', (ctx, args) async {
       final x = io(ctx);
       final issue = await x.gh.issue(intIssue(args));
+      final fix = args['fix'] as bool;
+      final bug = args['bug'] as bool;
+      if (fix && bug) throw UsageError('--fix and --bug are mutually exclusive');
+      final kind = fix ? RunKind.fix : (bug ? RunKind.bug : RunKind.feature);
       final BeginResult r;
       try {
         r = await beginRun(
@@ -91,14 +96,16 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
           issue: issue,
           repoUrl: (await x.repo()).url,
           clock: ctx.clock,
-          fix: args['fix'] as bool,
+          kind: kind,
         );
       } on ArgumentError catch (e) {
         throw UsageError('${e.message}');
       }
       if (r.created) await x.persist(r.run);
       return CliResult.ok({...r.toJson(), 'kind': r.run.kind.name, 'stage': r.run.stage.name});
-    }, configure: (p) => p.addFlag('fix', negatable: false)),
+    }, configure: (p) => p
+      ..addFlag('fix', negatable: false)
+      ..addFlag('bug', negatable: false)),
     'next': Command('Decide what to do now; records a gate /go or /revise before returning', (ctx, args) async {
       final n = intIssue(args);
       final loaded = FactoryConfig.load(ctx.repoRoot);

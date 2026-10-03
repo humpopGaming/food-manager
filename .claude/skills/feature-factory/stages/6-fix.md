@@ -55,10 +55,11 @@ Start with the newest `{specDir}/findings/round-<r>.raw.json` (`r` = `fixLoop.ro
 
 1. Agent, `model: {config.models.final_review}`:
    > Review the whole PR for issue #{issue}: `git diff origin/main...HEAD` in `{worktree}`,
-   > against `{specDir}/spec.md` (does it do what the spec says, all acceptance scenarios
-   > covered by tests?), the constitution, and `CLAUDE.md`. Use the `review` skill in
-   > report-only mode. Return only a JSON array of findings as in `5-review.md`, with
-   > source `final-review`.
+   > against `{specDir}/spec.md` if it exists (does it do what the spec says, all acceptance
+   > scenarios covered by tests?) — for a `fix`/`bug` run with no `spec.md`, against
+   > `{specDir}/fix.md` instead (does it fix what fix.md describes, with a regression test?)
+   > — the constitution, and `CLAUDE.md`. Use the `review` skill in report-only mode. Return
+   > only a JSON array of findings as in `5-review.md`, with source `final-review`.
 2. If it reports anything and the cap allows another round: `{FF} round --issue {issue}`,
    write `round-<r>.raw.json`, and go to the loop's step 1 for one more pass.
 3. When clean (or capped without failing tests): `{FF} stage-done --issue {issue} --stage fix`.
@@ -68,7 +69,9 @@ Start with the newest `{specDir}/findings/round-<r>.raw.json` (`r` = `fixLoop.ro
 1. `{FF} main-health --issue {issue}`. If `mainRegression` is set and this run's kind is not
    `fix`, the summary starts with the HELD note from the template.
 2. Fill `templates/gate3-summary.md` (main checkout) from `PIPELINE.md`, the stage 4 summary,
-   the findings files and `spec.md`. Write it to a temp file.
+   the findings files and `spec.md` — for a `fix`/`bug` run with no `spec.md`, section 1
+   ("What changed") summarizes `fix.md`'s root cause and the commit instead of user stories.
+   Write it to a temp file.
 3. `{FF} open-pr --issue {issue} --title "<issue title>" --body-file <temp file>` → `pr`.
    It refuses (exit 2) unless the full device suite passed at HEAD.
 4. `{FF} stage-done --issue {issue} --stage pr --pr <pr>`

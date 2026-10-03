@@ -41,15 +41,25 @@ or slow network, and the error-reporting rules in `CLAUDE.md`.
    summary lists them. Do not use this to avoid writing a hard test.
 7. Run the unit tests yourself before finishing (`{config.tests.unit}`). They must pass.
 
-## If kind is `fix`
+## If kind is `fix` or `bug`
 
-`main` fails the full device suite on dev and every feature is held until this is fixed.
-1. Read `{specDir}/fix.md`: the failing suites and their output are the red tests.
-2. Use the `investigate` skill to find the root cause from the code and the failure output,
-   not from guesses. Fix the cause. Do not weaken, skip or delete a test to make it pass.
+`fix`: `main` fails the full device suite on dev and every feature is held until this is
+fixed. `bug`: an ordinary bug report the maintainer approved for a direct fix (no spec stage
+— the triage comment already has the root cause).
+1. Read `{specDir}/fix.md`: for `fix`, the failing suites and their output are the red tests;
+   for `bug`, the issue body plus the `bug-triage` skill's findings comment (repro, root
+   cause file/line, expected behaviour).
+2. Use the `investigate` skill to confirm the root cause from the code (and, for `fix`, the
+   failure output) — not from guesses, and not by trusting the triage findings blindly if the
+   code says otherwise. Fix the cause. Do not weaken, skip or delete a test to make it pass.
    For a flaky test, fix the flakiness (waits, isolation, timing). If the test itself is
-   wrong, correct it and say why in the commit message.
-3. Add a regression test that would have caught it if none of the failing suites does.
+   wrong, correct it and say why in the commit message. If the triage in `fix.md` turns out
+   to be wrong once you dig in, block rather than silently fixing something else
+   (`{FF} block --issue {issue} --code triage-wrong --reason "<what the triage got wrong>"
+   --next "<what the maintainer should decide>"`).
+3. Add a regression test that would have caught it if none of the failing suites does — for
+   `bug`, a widget/unit test reproducing the bug (red), then the fix (green), following the
+   same conventions as a feature's device suite where the bug is only reproducible on-device.
 4. Commit (`fix({issue}): <what was wrong>`), push `{branch}`.
 
 ## Finish — run exactly these, in order

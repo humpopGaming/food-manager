@@ -391,6 +391,31 @@ void main() {
     expect(gh.issues[77]!.labels, contains(mainRegressionLabel), reason: 'stage labels never remove it');
   });
 
+  test('begin --bug starts an approved bug run, and refuses one that is not approved', () async {
+    gh.issues[91] = Issue(91, 'Account icon button does nothing', 'Tapping it does nothing.',
+        {'bug', bugApprovedLabel}, true, 'tony', []);
+    proc
+      ..on('git ls-tree --name-only origin/main specs/', const ProcResult(0, 'specs/022-per-store-lists\n'))
+      ..on('git ls-remote --heads origin', const ProcResult(0, ''))
+      ..onRespond('git worktree add', (_, args) {
+        Directory(args[4]).createSync(recursive: true);
+        return const ProcResult(0);
+      });
+    final r = await ff(['begin', '--issue', '91', '--bug']);
+    expect(r.exitCode, 0, reason: r.output);
+    expect(r.json['kind'], 'bug');
+    expect(r.json['stage'], 'code');
+
+    gh.issues[92] = Issue(92, 'Unapproved bug', 'body', {'bug', bugTriagedLabel}, true, 'tony', []);
+    final blocked = await ff(['begin', '--issue', '92', '--bug']);
+    expect(blocked.exitCode, 1);
+  });
+
+  test('begin refuses --fix and --bug together', () async {
+    final r = await ff(['begin', '--issue', '42', '--fix', '--bug']);
+    expect(r.exitCode, 1);
+  });
+
   test('status lists features, ideas, main health and the device lock', () async {
     gh.addIssue(50, 'Dark mode');
     await deviceReady();
