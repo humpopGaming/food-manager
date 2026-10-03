@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | review |
+| **Stage** | fix — round 1 of 3 |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 42` resumes it |
@@ -200,3 +200,15 @@ Full device suite (pre-merge): pass — 4 suites, 4.4 min
 ### 2026-10-03 09:41 UTC — verify · step
 
 Corrected re-run: all 4 integration_test suites now pass (4.4 min) after fixing two real ff bugs found live (Windows startDetached double-quoting, missing dev/debug google-services.json copy into the worktree) — see process.dart and the issue's pipeline log
+
+### 2026-10-03 09:41 UTC — review · started
+
+Fix round 1 of 3
+
+### 2026-10-03 09:43 UTC — review · step
+
+Round 1: 0 code-quality, 3 ux, 7 security, 0 tests
+
+### 2026-10-03 09:43 UTC — review · done
+
+review complete
