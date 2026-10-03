@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 /// Result of an external command. [exitCode] is authoritative.
@@ -30,8 +31,13 @@ class SystemProcessRunner implements ProcessRunner {
   @override
   Future<ProcResult> run(String cmd, List<String> args, {String? cwd, Map<String, String>? environment}) async {
     try {
+      // `gh`/`git` always write UTF-8; Process.run defaults to the system codepage on
+      // Windows (cp1252/850), which mangles em dashes etc. in every issue/comment body
+      // ff reads (found live: a bug-triage comment round-tripped "—" as "â€”"). Force
+      // UTF-8 on both streams regardless of platform.
       final r = await Process.run(cmd, args,
-          workingDirectory: cwd, environment: environment, runInShell: Platform.isWindows);
+          workingDirectory: cwd, environment: environment, runInShell: Platform.isWindows,
+          stdoutEncoding: utf8, stderrEncoding: utf8);
       return ProcResult(r.exitCode, '${r.stdout}', '${r.stderr}');
     } on ProcessException catch (e) {
       // Tool not on PATH: report as a failed command, not a crash.

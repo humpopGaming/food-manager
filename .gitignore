@@ -3,6 +3,12 @@ bin/
 obj/
 out/
 publish/
+# This blanket bin/ rule is meant for .NET build output, but also matched the ff
+# helper CLI's own source entry point (found live, 2026-10-03: `ff`'s bin/ff.dart
+# never actually existed in any commit, so `dart run .../ff/bin/ff.dart` — exactly
+# what feature-factory's own SKILL.md documents calling — had never once worked).
+!.claude/skills/feature-factory/ff/bin/
+!.claude/skills/feature-factory/ff/bin/*.dart
 
 # ── .NET ──────────────────────────────────────────────────────────────────────
 *.user
