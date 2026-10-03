@@ -48,12 +48,26 @@ class SystemProcessRunner implements ProcessRunner {
   @override
   Future<int> startDetached(String shellCommand, {required String cwd, required String logFile}) async {
     File(logFile).parent.createSync(recursive: true);
+    if (Platform.isWindows) {
+      // `cmd /c "<shellCommand> >> "<logFile>" 2>&1"` corrupts the command line: Dart's own
+      // argv-escaping wraps the whole `redirected` string in quotes because it contains
+      // spaces, colliding with the quotes already embedded around `logFile`, so cmd.exe
+      // mis-parses it (found live: the log file was never created at all, and `dotnet run`
+      // started with its output going nowhere — see process_test.dart). A one-line batch
+      // script sidesteps Dart's argv quoting entirely: `cmd /c <scriptPath>` is a single
+      // clean token.
+      final script = File('${File(logFile).parent.path}/${_uniqueName()}.cmd')
+        ..writeAsStringSync('@echo off\r\n$shellCommand >> "$logFile" 2>&1\r\n');
+      final p = await Process.start('cmd', ['/c', script.path],
+          workingDirectory: cwd, mode: ProcessStartMode.detached);
+      return p.pid;
+    }
     final redirected = '$shellCommand >> "$logFile" 2>&1';
-    final p = Platform.isWindows
-        ? await Process.start('cmd', ['/c', redirected], workingDirectory: cwd, mode: ProcessStartMode.detached)
-        : await Process.start('sh', ['-c', redirected], workingDirectory: cwd, mode: ProcessStartMode.detached);
+    final p = await Process.start('sh', ['-c', redirected], workingDirectory: cwd, mode: ProcessStartMode.detached);
     return p.pid;
   }
+
+  String _uniqueName() => 'ff-detached-${DateTime.now().microsecondsSinceEpoch}';
 
   @override
   Future<bool> kill(int pid) async {
