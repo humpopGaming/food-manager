@@ -1,0 +1,25 @@
+name: Feature idea
+description: An idea for Feature Factory to research, spec and build
+labels: ["factory:idea"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: "Who has it, and when?"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+    validations:
+      required: true
+  - type: textarea
+    id: good
+    attributes:
+      label: What good looks like
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
