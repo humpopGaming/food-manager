@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 1 of 3 |
-| **State** | RUNNING |
+| **Stage** | pr |
+| **State** | WAITING for you to merge |
 | **Why** | — |
-| **Next** | `/feature-factory 42` resumes it |
+| **Next** | Review and merge PR #50, then run `/feature-factory 42` |
 | **Device-test lock** | not held |
-| **Links** | [issue #42](https://github.com/humpopGaming/food-manager/issues/42) |
+| **Links** | [issue #42](https://github.com/humpopGaming/food-manager/issues/42) · [PR #50](https://github.com/humpopGaming/food-manager/pull/50) |
 
 ## Gate decisions
 
@@ -17,7 +17,19 @@ None yet.
 
 ## Fix loop
 
-No findings yet.
+| Finding | Source | Triage | Rounds |
+|---|---|---|---|
+| No specs/023-account-icon-button-in-my-lists-header/evidence/ directory exists, so this bug-kind pipeline run has no screenshot evidence for the account button fix; review was code-only. | ux | false-positive | 1 |
+| The new account button relies only on Icon.semanticLabel for its accessible name and has no tooltip, unlike the adjacent _contextMenuButton which uses PopupMenuButton's tooltip: 'Context menu' — an inconsistent and weaker accessibility-naming mechanism for a same-row icon-only control, with no on-screen long-press affordance text. | ux | fix-now | 1 |
+| Tapping the person icon now opens the generic SettingsPage (same destination as the context menu's 'Settings' item) rather than any account/profile screen, so the icon's affordance (account) doesn't match its actual destination — acceptable as a stated stop-gap per the code comment, but potentially confusing to users expecting account-specific content. | ux | out-of-scope | 1 |
+| dart analyze --fatal-infos exits 1 (41 infos); none are on lines this diff added and the changed code itself introduces no security issue, but the gate fails as configured. | security | out-of-scope | 1 |
+| lists_home_page.dart:754 uses the deprecated ReorderableListView 'onReorder' (pre-existing, in the file this diff modifies; not part of the changed hunk). | security | out-of-scope | 1 |
+| 19 widgetbook files (lib/design/**/*.widgetbook.dart and lib/widgetbook_main.dart:9) import package 'widgetbook', which is not a declared dependency in pubspec.yaml (pre-existing). | security | out-of-scope | 1 |
+| lib/widgetbook_main.dart:98 uses the deprecated DeviceFrameAddon (pre-existing). | security | out-of-scope | 1 |
+| test/services/seed_dictionary_test.dart:140 passes a function literal to forEach (pre-existing). | security | out-of-scope | 1 |
+| Vendored third_party/onnxruntime example code calls print() 13 times and passes function literals to forEach 5 times; pre-existing and not in the shipped app path. | security | out-of-scope | 1 |
+| third_party/onnxruntime/lib/src/util/list_shape_extension.dart lines 8 and 141 have unescaped angle brackets in doc comments (pre-existing). | security | out-of-scope | 1 |
+| The round-1 tooltip fix leaves Icon(semanticLabel: 'Account') in place alongside the new Tooltip(message: 'Account'), producing two overlapping semantics nodes with the same label on one button. | ux | fix-now | 2 |
 
 ## Timeline
 
@@ -212,3 +224,47 @@ Round 1: 0 code-quality, 3 ux, 7 security, 0 tests
 ### 2026-10-03 09:43 UTC — review · done
 
 review complete
+
+### 2026-10-03 09:47 UTC — fix · started
+
+Fix round 2 of 3
+
+### 2026-10-03 09:55 UTC — fix · step
+
+Full device suite (pre-merge): pass — 4 suites, 3.7 min
+
+### 2026-10-03 09:55 UTC — fix · step
+
+Round 2 re-verify: flutter test pass (643/643, after confirming one apparent failure was pre-existing cross-file flakiness, filed as issue #49, not caused by this diff), all 4 integration_test suites pass at 413e6f7 (3.7 min)
+
+### 2026-10-03 10:23 UTC — fix · started
+
+Fix round 3 of 3
+
+### 2026-10-03 10:31 UTC — fix · step
+
+Full device suite (pre-merge): pass — 4 suites, 7.1 min
+
+### 2026-10-03 10:31 UTC — fix · step
+
+Round 3 re-verify: flutter test 643/643 clean, all 4 integration_test suites pass at f56ae63 (7.1 min)
+
+### 2026-10-03 10:33 UTC — fix · done
+
+fix complete
+
+### 2026-10-03 10:34 UTC — pr · blocked
+
+the full device suite has not passed at 2ba3231 (the last run was pass at f56ae63)
+
+### 2026-10-03 10:35 UTC — pr · unblocked
+
+Block cleared
+
+### 2026-10-03 10:40 UTC — pr · step
+
+Full device suite (pre-merge): pass — 4 suites, 5.2 min
+
+### 2026-10-03 10:41 UTC — pr · done
+
+pr complete

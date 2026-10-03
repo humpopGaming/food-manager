@@ -6,21 +6,176 @@
   "branch": "023-account-icon-button-in-my-lists-header",
   "worktree": "C:/repos/food-manager.worktrees/023-account-icon-button-in-my-lists-header",
   "kind": "bug",
-  "stage": "fix",
-  "state": "running",
+  "stage": "pr",
+  "state": "waiting-merge",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 1,
-    "findings": []
+    "round": 3,
+    "findings": [
+      {
+        "fingerprint": "7d68035718dc1116",
+        "source": "ux",
+        "severity": "low",
+        "summary": "No specs/023-account-icon-button-in-my-lists-header/evidence/ directory exists, so this bug-kind pipeline run has no screenshot evidence for the account button fix; review was code-only.",
+        "file": null,
+        "triage": "false-positive",
+        "triageReason": "Bug-kind runs have no evidence stage requirement; the fix's behaviour (tap routes to Settings) is covered by the new widget regression test and the static rendering is unchanged, so screenshots would add nothing.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-435ead51d0f67b42",
+        "source": "ux",
+        "severity": "medium",
+        "summary": "The new account button relies only on Icon.semanticLabel for its accessible name and has no tooltip, unlike the adjacent _contextMenuButton which uses PopupMenuButton's tooltip: 'Context menu' — an inconsistent and weaker accessibility-naming mechanism for a same-row icon-only control, with no on-screen long-press affordance text.",
+        "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart",
+        "triage": "fix-now",
+        "triageReason": "New code in this diff: give _accountButton a Tooltip('Account') (consistent with _contextMenuButton's tooltip) so it has a proper accessible name and long-press label.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "420cddd5d0af32d9",
+        "source": "ux",
+        "severity": "low",
+        "summary": "Tapping the person icon now opens the generic SettingsPage (same destination as the context menu's 'Settings' item) rather than any account/profile screen, so the icon's affordance (account) doesn't match its actual destination — acceptable as a stated stop-gap per the code comment, but potentially confusing to users expecting account-specific content.",
+        "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart",
+        "triage": "out-of-scope",
+        "triageReason": "Settings destination is the triage-recommended stop-gap for this bug; avatar / dedicated account screen is a follow-up feature.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/48"
+      },
+      {
+        "fingerprint": "-6e6d6030130afa3",
+        "source": "security",
+        "severity": "low",
+        "summary": "dart analyze --fatal-infos exits 1 (41 infos); none are on lines this diff added and the changed code itself introduces no security issue, but the gate fails as configured.",
+        "file": "src/FoodManager.Flutter",
+        "triage": "out-of-scope",
+        "triageReason": "Pre-existing (verified: not in this diff's changed hunks; CI runs analyze with --no-fatal-infos by design); bundled into one analyzer-cleanup issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "6706f10790e193c8",
+        "source": "security",
+        "severity": "low",
+        "summary": "lists_home_page.dart:754 uses the deprecated ReorderableListView 'onReorder' (pre-existing, in the file this diff modifies; not part of the changed hunk).",
+        "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart",
+        "triage": "out-of-scope",
+        "triageReason": "Pre-existing (verified: not in this diff's changed hunks; CI runs analyze with --no-fatal-infos by design); bundled into one analyzer-cleanup issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "37fbbe9d2539fbc6",
+        "source": "security",
+        "severity": "low",
+        "summary": "19 widgetbook files (lib/design/**/*.widgetbook.dart and lib/widgetbook_main.dart:9) import package 'widgetbook', which is not a declared dependency in pubspec.yaml (pre-existing).",
+        "file": "src/FoodManager.Flutter/lib/design",
+        "triage": "out-of-scope",
+        "triageReason": "Pre-existing (verified: not in this diff's changed hunks; CI runs analyze with --no-fatal-infos by design); bundled into one analyzer-cleanup issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "-13ff7171f5238e13",
+        "source": "security",
+        "severity": "low",
+        "summary": "lib/widgetbook_main.dart:98 uses the deprecated DeviceFrameAddon (pre-existing).",
+        "file": "src/FoodManager.Flutter/lib/widgetbook_main.dart",
+        "triage": "out-of-scope",
+        "triageReason": "Pre-existing (verified: not in this diff's changed hunks; CI runs analyze with --no-fatal-infos by design); bundled into one analyzer-cleanup issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "-1a173450bdfa50c0",
+        "source": "security",
+        "severity": "low",
+        "summary": "test/services/seed_dictionary_test.dart:140 passes a function literal to forEach (pre-existing).",
+        "file": "src/FoodManager.Flutter/test/services/seed_dictionary_test.dart",
+        "triage": "out-of-scope",
+        "triageReason": "Pre-existing (verified: not in this diff's changed hunks; CI runs analyze with --no-fatal-infos by design); bundled into one analyzer-cleanup issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "-783952031bdb2f06",
+        "source": "security",
+        "severity": "low",
+        "summary": "Vendored third_party/onnxruntime example code calls print() 13 times and passes function literals to forEach 5 times; pre-existing and not in the shipped app path.",
+        "file": "src/FoodManager.Flutter/third_party/onnxruntime/example/lib",
+        "triage": "out-of-scope",
+        "triageReason": "Pre-existing (verified: not in this diff's changed hunks; CI runs analyze with --no-fatal-infos by design); bundled into one analyzer-cleanup issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "434614ac9733ef0b",
+        "source": "security",
+        "severity": "low",
+        "summary": "third_party/onnxruntime/lib/src/util/list_shape_extension.dart lines 8 and 141 have unescaped angle brackets in doc comments (pre-existing).",
+        "file": "src/FoodManager.Flutter/third_party/onnxruntime/lib/src/util/list_shape_extension.dart",
+        "triage": "out-of-scope",
+        "triageReason": "Pre-existing (verified: not in this diff's changed hunks; CI runs analyze with --no-fatal-infos by design); bundled into one analyzer-cleanup issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "6f9ec216170204ba",
+        "source": "ux",
+        "severity": "low",
+        "summary": "The round-1 tooltip fix leaves Icon(semanticLabel: 'Account') in place alongside the new Tooltip(message: 'Account'), producing two overlapping semantics nodes with the same label on one button.",
+        "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart",
+        "triage": "fix-now",
+        "triageReason": "New code from this diff, cheap and unambiguous fix: drop the redundant Icon.semanticLabel now that Tooltip provides the accessible name, matching the sibling _contextMenuButton pattern exactly (its icon has no semanticLabel, only the tooltip).",
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      }
+    ]
   },
   "statusCommentId": 5967539905,
-  "prNumber": null,
+  "prNumber": 50,
   "backendChanged": false,
   "infraChanged": false,
   "regression": {
     "target": "pre-merge",
-    "sha": "a02667228700d85e34b223a1ca7a780452b8deca",
+    "sha": "2ba3231039480fe121c24066d940bb7a52257a18",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -33,29 +188,29 @@
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
         "passed": true,
-        "durationMs": 106459,
+        "durationMs": 125429,
         "failure": null
       },
       {
         "suite": "integration_test/categorization_accuracy_test.dart",
         "passed": true,
-        "durationMs": 56170,
+        "durationMs": 63914,
         "failure": null
       },
       {
         "suite": "integration_test/embedder_parity_test.dart",
         "passed": true,
-        "durationMs": 40585,
+        "durationMs": 45237,
         "failure": null
       },
       {
         "suite": "integration_test/shopping_list_crud_test.dart",
         "passed": true,
-        "durationMs": 60492,
+        "durationMs": 76007,
         "failure": null
       }
     ],
-    "startedAt": "2026-10-03T09:36:34.135920Z"
+    "startedAt": "2026-10-03T10:35:43.067271Z"
   },
   "devRun": null,
   "timeline": [
@@ -155,6 +310,83 @@
       "stage": "review",
       "kind": "done",
       "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T09:47:42.011390Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T09:55:09.736446Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 3.7 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T09:55:27.484834Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Round 2 re-verify: flutter test pass (643/643, after confirming one apparent failure was pre-existing cross-file flakiness, filed as issue #49, not caused by this diff), all 4 integration_test suites pass at 413e6f7 (3.7 min)",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T10:23:16.609832Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T10:31:10.377613Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 7.1 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T10:31:32.152249Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Round 3 re-verify: flutter test 643/643 clean, all 4 integration_test suites pass at f56ae63 (7.1 min)",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T10:33:58.208Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T10:34:48.440743Z",
+      "stage": "pr",
+      "kind": "blocked",
+      "text": "the full device suite has not passed at 2ba3231 (the last run was pass at f56ae63)",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T10:35:06.921774Z",
+      "stage": "pr",
+      "kind": "unblocked",
+      "text": "Block cleared",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T10:40:53.854142Z",
+      "stage": "pr",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 5.2 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T10:41:25.832249Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
       "details": null
     }
   ]
