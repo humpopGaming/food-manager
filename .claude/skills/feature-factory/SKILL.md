@@ -90,7 +90,7 @@ current stage or earlier; for an earlier stage, first `FF event --issue N --stag
 | spec | `stages/2-spec.md` | grilling: **this session**; drafting: `spec` | this session, then one subagent |
 | code | `stages/3-code.md` | `code` | one subagent |
 | verify | `stages/4-verify.md` | `tests` | one subagent |
-| review | `stages/5-review.md` | `review_code`, `review_ux`, `security` | **this session** launches three subagents at once |
+| review | `stages/5-review.md` | `review_code`, `review_ux`, `security` | **this session** launches them at once — three subagents for a `feature` run, two (`review_ux` skipped) for `fix`/`bug` |
 | fix, pr | `stages/6-fix.md` | `triage`, `fixer`, `tests`, `final_review` | **this session** launches each step's subagent |
 | release | `stages/7-release.md` | `release` | one subagent, then this session |
 

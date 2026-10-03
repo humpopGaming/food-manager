@@ -126,8 +126,10 @@ void main() {
     expect(File('${repo.path}/.github/ISSUE_TEMPLATE/feature-idea.yml').readAsStringSync(),
         'name: Feature idea\n');
     expect(p.called('gh label create factory:idea'), isFalse);
-    expect(p.lines.where((l) => l.startsWith('gh label create')), hasLength(8));
+    expect(p.lines.where((l) => l.startsWith('gh label create')), hasLength(10));
     expect(p.called('gh label create factory:main-regression'), isTrue);
+    expect(p.called('gh label create factory:bug-triaged'), isTrue);
+    expect(p.called('gh label create factory:bug-approved'), isTrue);
     expect(r.files, containsAll([configPath, '.github/ISSUE_TEMPLATE/feature-idea.yml']));
   });
 

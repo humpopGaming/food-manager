@@ -6,6 +6,17 @@ const blockedLabel = 'factory:blocked';
 /// (research R18); stage moves never touch it.
 const mainRegressionLabel = 'factory:main-regression';
 
+/// Pre-run labels for a `RunKind.bug` issue (bug-triage skill / design.md
+/// "fix pipeline"). Neither is touched by `ff` stage moves: `bug-triage`
+/// applies `bugTriagedLabel` after posting its findings comment; the
+/// maintainer swaps it for `bugApprovedLabel` by hand (the Gate-1-equivalent
+/// decision, made via label instead of a `/go` comment) once they're happy
+/// with the triage. `ff begin --bug` requires `bugApprovedLabel` and, once
+/// the run exists, hands labeling back to the normal `stageLabel`/`labelsFor`
+/// machinery below (`factory:in-build` etc.), same as a feature run.
+const bugTriagedLabel = 'factory:bug-triaged';
+const bugApprovedLabel = 'factory:bug-approved';
+
 class LabelDiff {
   final List<String> add;
   final List<String> remove;
@@ -72,4 +83,6 @@ const factoryLabels = [
   FactoryLabel('factory:blocked', 'd93f0b', 'Stopped — see the Pipeline status comment'),
   FactoryLabel('factory:dropped', 'cccccc', 'Dropped by the maintainer'),
   FactoryLabel(mainRegressionLabel, 'b60205', 'main fails the regression suite on dev — features held at Gate 3'),
+  FactoryLabel(bugTriagedLabel, 'd4c5f9', 'Bug investigated, findings posted — waiting for the maintainer to approve'),
+  FactoryLabel(bugApprovedLabel, '0e8a16', 'Maintainer approved the triage — ready for ff begin --bug'),
 ];

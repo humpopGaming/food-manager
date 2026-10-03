@@ -12,10 +12,11 @@ FeatureRun at(Stage s, RunState st, {bool codeStarted = false}) {
 }
 
 void main() {
-  test('nine labels with colours, including main-regression', () {
-    expect(factoryLabels, hasLength(9));
+  test('eleven labels with colours, including main-regression and the bug-triage pair', () {
+    expect(factoryLabels, hasLength(11));
     expect(factoryLabels.every((l) => l.name.startsWith('factory:') && l.color.length == 6), isTrue);
     expect(factoryLabels.map((l) => l.name), contains(mainRegressionLabel));
+    expect(factoryLabels.map((l) => l.name), containsAll([bugTriagedLabel, bugApprovedLabel]));
   });
 
   test('stage moves never add or remove factory:main-regression', () {

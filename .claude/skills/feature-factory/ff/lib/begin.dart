@@ -84,11 +84,48 @@ tests: make them pass without weakening them. A flaky test is fixed, not skipped
 ${issue.body.trim()}
 ''';
 
+/// Marker the `bug-triage` skill puts on the first line of its findings
+/// comment (contracts/github-surface.md's marked-comment convention, scoped
+/// to this skill rather than `feature-factory:*`).
+const bugTriageMarker = '<!-- bug-triage:findings -->';
+
+/// The most recent comment carrying [bugTriageMarker], or null if `bug-triage`
+/// was never run (shouldn't happen for an issue that reached [bugApprovedLabel],
+/// but `beginRun` degrades to the bare issue body rather than crash).
+IssueComment? _latestTriageComment(Issue issue) {
+  final matches = issue.comments.where((c) => c.body.trimLeft().startsWith(bugTriageMarker));
+  return matches.isEmpty ? null : matches.last;
+}
+
+String _bugBrief(Issue issue) {
+  final triage = _latestTriageComment(issue);
+  return '''
+# Bug: ${issue.title}
+
+Issue #${issue.number}, approved by the maintainer for a direct fix — no spec stage, because
+the triage comment below already has the confirmed repro and root cause (file/line). Fix that
+cause with a test-first regression test; do not weaken, skip or delete a test to make it pass.
+If the triage turns out to be wrong once you dig in, say so in a block (`ff block`), don't
+silently fix something else instead.
+
+## Issue body
+
+${issue.body.trim()}
+
+## Triage findings
+${triage == null ? '(no bug-triage comment found — work from the issue body above only)' : triage.body.trim()}
+''';
+}
+
 /// Stage 1 start: allocate `0NN`, create branch + worktree + spec folder,
 /// write the initial state and log. Re-running returns the existing run.
 ///
-/// With [fix], the run is the fix for a `factory:main-regression` issue
-/// (research R18): it starts at the code stage with `fix.md` as its brief.
+/// [kind] `fix`: the run that fixes a `factory:main-regression` issue
+/// (research R18) — requires [mainRegressionLabel], brief is `fix.md` built
+/// from the dev run's failure report. [kind] `bug`: an ordinary bug report
+/// approved by the maintainer — requires [bugApprovedLabel], brief is also
+/// `fix.md` but built from the issue body plus the `bug-triage` comment.
+/// Both start at the code stage, skipping research and spec entirely.
 Future<BeginResult> beginRun({
   required String repoRoot,
   required FactoryConfig config,
@@ -96,10 +133,15 @@ Future<BeginResult> beginRun({
   required Issue issue,
   required String repoUrl,
   required Clock clock,
-  bool fix = false,
+  RunKind kind = RunKind.feature,
 }) async {
-  if (fix && !issue.labels.contains(mainRegressionLabel)) {
+  if (kind == RunKind.fix && !issue.labels.contains(mainRegressionLabel)) {
     throw ArgumentError('issue #${issue.number} is not labelled $mainRegressionLabel, so it is not a fix run');
+  }
+  if (kind == RunKind.bug && !issue.labels.contains(bugApprovedLabel)) {
+    throw ArgumentError('issue #${issue.number} is not labelled $bugApprovedLabel, so it is not an approved bug '
+        'run — run the bug-triage skill first, then have the maintainer swap $bugTriagedLabel for '
+        '$bugApprovedLabel once they approve the findings');
   }
   final existing = findRun(repoRoot, config, issue.number);
   if (existing != null) return BeginResult(existing, false);
@@ -110,20 +152,26 @@ Future<BeginResult> beginRun({
   final worktree = '${worktreesRoot(repoRoot, config)}/$name';
   await git.addWorktree(worktree, name, from: 'origin/main');
 
-  final stage = fix ? Stage.code : Stage.research;
+  final stage = kind == RunKind.feature ? Stage.research : Stage.code;
+  final startedLabel = switch (kind) {
+    RunKind.feature => 'Feature Factory',
+    RunKind.fix => 'Fix run',
+    RunKind.bug => 'Bug-fix run',
+  };
   final run = FeatureRun(
     issue: issue.number,
     slug: slugify(issue.title),
     specDir: 'specs/$name',
     branch: name,
     worktree: worktree,
-    kind: fix ? RunKind.fix : RunKind.feature,
+    kind: kind,
     stage: stage,
   )..addEvent(Event(at: clock.now(), stage: stage, kind: 'started',
-      text: '${fix ? 'Fix run' : 'Feature Factory'} started on issue #${issue.number}: ${issue.title}'));
+      text: '$startedLabel started on issue #${issue.number}: ${issue.title}'));
   final dir = specDirOf(run);
   RunStateStore.save(dir, run);
-  if (fix) File('$dir/fix.md').writeAsStringSync(_fixBrief(issue));
+  if (kind == RunKind.fix) File('$dir/fix.md').writeAsStringSync(_fixBrief(issue));
+  if (kind == RunKind.bug) File('$dir/fix.md').writeAsStringSync(_bugBrief(issue));
   File('$dir/PIPELINE.md').writeAsStringSync(renderPipelineMd(run, PipelineView(title: issue.title, repoUrl: repoUrl)));
   return BeginResult(run, true);
 }

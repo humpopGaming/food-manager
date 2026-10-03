@@ -1,13 +1,19 @@
-# Stage 5 — Reviews (this session launches three reviewers in parallel)
+# Stage 5 — Reviews (this session launches the reviewers in parallel)
 
 Issue #{issue} "{title}", worktree `{worktree}`, branch `{branch}`, feature folder
-`{specDir}`. Subagents cannot start subagents, so **you** run this stage.
+`{specDir}`. Subagents cannot start subagents, so **you** run this stage. Run kind: **{kind}**.
 
 1. `{FF} round --issue {issue}` → note `round` (the first time, 1).
 2. `{FF} changed --issue {issue}` → `base` (the merge-base with `origin/main`).
-3. Launch these three Agents **in one message**, so they run at the same time. Each one
-   only reports, never edits files, never asks questions, and returns **only** a JSON
-   array of findings:
+3. Launch these Agents **in one message**, so they run at the same time — Code quality and
+   Security always; UX **only when `{kind}` is `feature`** (a `bug`/`fix` run has no spec/
+   user-facing-design scope of its own to hold against `{config.app.design_doc}` — a bug fix
+   that happens to touch `lib/` UI code is still fully covered by Code quality's constitution/
+   CLAUDE.md check and, for any real visual regression, the device suite's own screenshots if
+   a scenario needs them; adding a dedicated UX pass to every one-line bug fix was found to be
+   unnecessary overhead in practice — see the session that added this exception, 2026-10-03).
+   Each Agent only reports, never edits files, never asks questions, and returns **only** a
+   JSON array of findings:
    `[{"source": "<code-quality|ux|security>", "severity": "<high|medium|low>", "summary": "<one sentence>", "file": "<path or null>", "rule": "<rule or check name, or null>"}]`
    (`[]` if there is nothing to report).
 
@@ -20,7 +26,8 @@ Issue #{issue} "{title}", worktree `{worktree}`, branch `{branch}`, feature fold
      > `CONTEXT.md` if present), and the spec's acceptance scenarios. Look for real bugs:
      > null handling, async races, leaks, unhandled errors, missing tests for behaviour.
      > Do not report style nits a formatter would fix. Source: `code-quality`.
-   - **UX and accessibility** — `model: {config.models.review_ux}`:
+   - **UX and accessibility** (skip entirely for a `bug`/`fix` run — go straight to Security)
+     — `model: {config.models.review_ux}`:
      > Review the user-facing change for issue #{issue} in `{worktree}`: the diff
      > `git diff {base}...HEAD` under `{config.app.flutter_dir}/lib`, and the evidence in
      > `{specDir}/evidence/` (PNG screenshots at 1×/2× text, light/dark, and `.a11y.xml`
@@ -42,6 +49,6 @@ Issue #{issue} "{title}", worktree `{worktree}`, branch `{branch}`, feature fold
    `{"source": "tests", "severity": "high", "summary": "<suite or command> fails: <first failing assertion>", "file": "<suite path>", "rule": null}`.
    Any failing test is fix-now, even if this change did not cause it.
 5. Write all findings, unchanged, to `{specDir}/findings/round-<round>.raw.json`.
-6. `{FF} event --issue {issue} --stage review --kind step --text "Round <round>: <n> code-quality, <n> ux, <n> security, <n> tests"`
+6. `{FF} event --issue {issue} --stage review --kind step --text "Round <round>: <n> code-quality, <n> security, <n> tests"` — insert `<n> ux,` back in (after code-quality) only when `{kind}` is `feature` and UX actually ran.
 7. `{FF} stage-done --issue {issue} --stage review`
 8. `{FF} commit-log --issue {issue} -m "docs({issue}): review round <round> findings"`

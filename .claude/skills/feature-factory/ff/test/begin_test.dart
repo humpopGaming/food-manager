@@ -4,6 +4,7 @@ import 'package:ff/begin.dart';
 import 'package:ff/config.dart';
 import 'package:ff/git.dart';
 import 'package:ff/github.dart';
+import 'package:ff/labels.dart';
 import 'package:ff/process.dart';
 import 'package:ff/run_state.dart';
 import 'package:test/test.dart';
@@ -27,14 +28,14 @@ FakeProcessRunner gitFake() => FakeProcessRunner()
     return const ProcResult(0);
   });
 
-Future<BeginResult> go(FakeProcessRunner p, Issue i, {bool fix = false}) => beginRun(
+Future<BeginResult> go(FakeProcessRunner p, Issue i, {RunKind kind = RunKind.feature}) => beginRun(
       repoRoot: repo,
       config: FactoryConfig.parse(fullConfigYaml.replaceFirst('../food-manager.worktrees', '../app.worktrees')).config!,
       git: Git(p, repo),
       issue: i,
       repoUrl: 'https://github.com/o/r',
       clock: FakeClock(),
-      fix: fix,
+      kind: kind,
     );
 
 void main() {
@@ -67,7 +68,7 @@ void main() {
     final i = Issue(77, 'Regression on main: dev build 142 fails the device suites',
         '### `integration_test/sync_test.dart`\n\n```text\nExpected: 3\n```', {'factory:main-regression'}, true,
         'tony', []);
-    final r = await go(p, i, fix: true);
+    final r = await go(p, i, kind: RunKind.fix);
     final run = r.run;
     expect(run.kind, RunKind.fix);
     expect(run.stage, Stage.code);
@@ -81,7 +82,38 @@ void main() {
   });
 
   test('--fix refuses an issue that is not a main-regression issue', () async {
-    expect(() => go(gitFake(), issue(42, 'Per-store lists'), fix: true), throwsA(isA<ArgumentError>()));
+    expect(() => go(gitFake(), issue(42, 'Per-store lists'), kind: RunKind.fix), throwsA(isA<ArgumentError>()));
+  });
+
+  test('--bug: an approved bug run starts at code, brief has the issue body and the triage comment', () async {
+    final p = gitFake();
+    final triageComment = IssueComment(5, 'https://github.com/o/r/issues/42#issuecomment-5', 'claude',
+        '$bugTriageMarker\n### Root cause\n`lib/pages/lists_home_page.dart:584` — plain `Container`, no `onTap`.',
+        DateTime.utc(2026, 10, 3));
+    final i = Issue(42, 'Account icon button in My Lists header does nothing', 'Tapping it does nothing.',
+        {'bug', bugApprovedLabel}, true, 'tony', [triageComment]);
+    final r = await go(p, i, kind: RunKind.bug);
+    final run = r.run;
+    expect(run.kind, RunKind.bug);
+    expect(run.stage, Stage.code);
+    expect(p.called('git worktree add -b ${run.branch}'), isTrue);
+    final fixMd = File('${run.worktree}/${run.specDir}/fix.md').readAsStringSync();
+    expect(fixMd, contains('Tapping it does nothing.'));
+    expect(fixMd, contains('lib/pages/lists_home_page.dart:584'));
+    expect(fixMd, contains('#42'));
+  });
+
+  test('--bug refuses an issue not labelled factory:bug-approved', () async {
+    expect(() => go(gitFake(), issue(42, 'Per-store lists'), kind: RunKind.bug), throwsA(isA<ArgumentError>()));
+  });
+
+  test('--bug with no triage comment falls back to the issue body alone, not a crash', () async {
+    final p = gitFake();
+    final i = Issue(42, 'Per-store lists', 'the body', {bugApprovedLabel}, true, 'tony', []);
+    final fixMd = File('${(await go(p, i, kind: RunKind.bug)).run.worktree}/specs/022-per-store-lists/fix.md')
+        .readAsStringSync();
+    expect(fixMd, contains('the body'));
+    expect(fixMd, contains('no bug-triage comment found'));
   });
 
   test('creates worktree, branch, spec folder, state and log', () async {
