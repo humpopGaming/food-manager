@@ -27,4 +27,24 @@ void main() {
 
     expect(settingsOpened, isTrue, reason: 'tapping the account icon should route to Settings via onOpenSettings');
   });
+
+  testWidgets('account icon has an "Account" tooltip, matching the context menu button convention', (tester) async {
+    final AppServices services = AppServices();
+
+    await pumpWithRealIO(
+      tester,
+      MaterialApp(
+        home: ListsHomePage(
+          services: services,
+          onOpenSettings: () {},
+        ),
+      ),
+    );
+
+    expect(
+      find.byTooltip('Account'),
+      findsOneWidget,
+      reason: 'the account button should have a Tooltip, like the adjacent context menu button',
+    );
+  });
 }

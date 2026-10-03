@@ -603,12 +603,15 @@ class ListsHomePageState extends State<ListsHomePage> {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: _openSettings,
-          child: Center(
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
-              child: Icon(Icons.person, size: 18, color: colors.onPrimary, semanticLabel: 'Account'),
+          child: Tooltip(
+            message: 'Account',
+            child: Center(
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+                child: Icon(Icons.person, size: 18, color: colors.onPrimary, semanticLabel: 'Account'),
+              ),
             ),
           ),
         ),
