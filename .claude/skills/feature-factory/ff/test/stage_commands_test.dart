@@ -305,6 +305,25 @@ void main() {
     });
   });
 
+  test('next moves a merged PR from stage pr to stage release, enabling dev-run', () async {
+    save(state()
+      ..stage = Stage.pr
+      ..prNumber = 57
+      ..forceState(RunState.waitingMerge));
+    gh.prs[57] = PullRequest(57, 'MERGED', 'm1');
+
+    final n = await ff(['next', '--issue', '42']);
+    expect(n.exitCode, 0, reason: n.output);
+    expect(n.json['action'], 'release');
+    expect(state().stage, Stage.release, reason: 'next must persist the pr->release transition, not just advise it');
+    expect(state().state, RunState.running);
+
+    // Would previously fail with "dev-run is for a merged feature at the release stage".
+    gh.runs['deploy-to-dev.yml'] = [devRun(42, 'm1')];
+    final r = await ff(['dev-run', '--issue', '42']);
+    expect(r.exitCode, 0, reason: r.output);
+  });
+
   group('dev-run and release-check', () {
     setUp(() {
       save(state()

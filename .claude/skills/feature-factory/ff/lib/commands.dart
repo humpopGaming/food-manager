@@ -349,6 +349,21 @@ Future<Map<String, Object?>> runNext(RunIO io, int n) async {
   }
   // The status comment must say "held", not "merge it", while main is red.
   if (action.action == 'held' && run != null) await io.persist(run);
+  // decideNext's 'release' action is advisory only (NextAction.stage is just a JSON field,
+  // like every other action) — nothing else ever actually moves `run.stage` from `pr` to
+  // `release` once the PR merges. Found live 2026-10-03: `dev-run` refused every call with
+  // "dev-run is for a merged feature at the release stage" because `run.stage` was still
+  // `pr`, even though the PR had been merged for hours. The dedicated test fixtures for
+  // `dev-run`/`release-check` hand-set `run.stage = Stage.release` directly, which is why
+  // this gap was never exercised. `waitingMerge -> running` is an allowed transition
+  // (run_state.dart's `_allowed` map), same as the gate-driven one above.
+  if (action.action == 'release' && run != null && run.stage != Stage.release) {
+    run
+      ..transition(RunState.running)
+      ..addEvent(io.event(run.stage, 'step', 'PR #${run.prNumber} merged — entering release'))
+      ..stage = Stage.release;
+    await io.persist(run);
+  }
 
   final resume = <String, Object?>{};
   if (run != null && action.action == 'run-stage') {
