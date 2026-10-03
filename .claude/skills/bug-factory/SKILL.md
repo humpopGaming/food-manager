@@ -1,6 +1,6 @@
 ---
 name: bug-factory
-description: Takes a bug issue the maintainer approved (label factory:bug-approved, set after /bug-triage) through the exact same code→verify→review→fix→pr→release pipeline feature-factory uses for features — test-first fix, the full emulator regression suite, three review subagents, a fix loop, a PR, then (after you merge) a dev-build re-test and the Promote to Prod command. No spec stage — the triage comment already has the root cause. Use when the user types /bug-factory <issue>, "fix bug N", "run the bug factory on issue N", or "bug factory status".
+description: Takes a bug issue the maintainer approved (label factory:bug-approved, set after /bug-triage) through the exact same code→verify→review→fix→pr→release pipeline feature-factory uses for features — test-first fix, the full emulator regression suite, code-quality and security review (UX review is skipped — no spec/design scope for a bug fix), a fix loop, a PR, then (after you merge) a dev-build re-test and the Promote to Prod command. No spec stage — the triage comment already has the root cause. Use when the user types /bug-factory <issue>, "fix bug N", "run the bug factory on issue N", or "bug factory status".
 ---
 
 # Bug Factory
@@ -9,7 +9,8 @@ Fix half of the bug pipeline — the companion to `bug-triage` (which produces t
 `factory:bug-approved` label and the triage comment this skill's `fix.md` is built from).
 **This skill does not reimplement anything** — from the code stage onward it is the exact
 same engine as `feature-factory`: same `ff` CLI, same `PIPELINE.md`, same stage prompts, same
-hard rules, same reviewers, same PR template. Read
+hard rules, same PR template, and the same two of three reviewers (`stages/5-review.md`
+itself skips UX for a `bug`/`fix` run — see that file's step 3 for why). Read
 `.claude/skills/feature-factory/SKILL.md` first; everything in its "Running a stage" table,
 "Status line" section and "Hard rules" applies here verbatim for stages `code` through
 `release`. This file only covers what's different: how a bug run *starts*.
