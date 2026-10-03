@@ -22,7 +22,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.bySemanticsLabel('Account'));
+    await tester.tap(find.byTooltip('Account'));
     await settleRealIO(tester);
 
     expect(settingsOpened, isTrue, reason: 'tapping the account icon should route to Settings via onOpenSettings');
@@ -45,6 +45,19 @@ void main() {
       find.byTooltip('Account'),
       findsOneWidget,
       reason: 'the account button should have a Tooltip, like the adjacent context menu button',
+    );
+
+    // The Tooltip is the sole source of the "Account" accessible name — the wrapped
+    // Icon must not carry its own semanticLabel too, which would otherwise announce
+    // "Account" twice (once from the Icon's own semantics node, once from the
+    // Tooltip's), matching how `_contextMenuButton`'s icon has no semanticLabel.
+    final Icon icon = tester.widget<Icon>(
+      find.descendant(of: find.byTooltip('Account'), matching: find.byIcon(Icons.person)),
+    );
+    expect(
+      icon.semanticLabel,
+      isNull,
+      reason: 'the icon should not duplicate the Tooltip\'s "Account" accessible name',
     );
   });
 }

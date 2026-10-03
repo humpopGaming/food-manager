@@ -610,7 +610,7 @@ class ListsHomePageState extends State<ListsHomePage> {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
-                child: Icon(Icons.person, size: 18, color: colors.onPrimary, semanticLabel: 'Account'),
+                child: Icon(Icons.person, size: 18, color: colors.onPrimary),
               ),
             ),
           ),
