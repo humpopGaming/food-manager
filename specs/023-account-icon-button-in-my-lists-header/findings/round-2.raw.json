@@ -1,0 +1,3 @@
+[
+  {"source": "ux", "severity": "low", "summary": "The round-1 tooltip fix leaves Icon(semanticLabel: 'Account') in place alongside the new Tooltip(message: 'Account'), producing two overlapping semantics nodes with the same label on one button — screen readers may announce 'Account' twice, unlike the sibling _contextMenuButton which relies solely on PopupMenuButton's tooltip property with no separate semanticLabel on its icon.", "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart", "rule": "WCAG 2.1 AA 4.1.2 Name, Role, Value (redundant/duplicate accessible name)"}
+]
