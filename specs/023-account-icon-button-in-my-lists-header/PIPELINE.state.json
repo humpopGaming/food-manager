@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "issue": 42,
+  "slug": "account-icon-button-in-my-lists-header",
+  "specDir": "specs/023-account-icon-button-in-my-lists-header",
+  "branch": "023-account-icon-button-in-my-lists-header",
+  "worktree": "C:/repos/food-manager.worktrees/023-account-icon-button-in-my-lists-header",
+  "kind": "bug",
+  "stage": "verify",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 5967539905,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-03T09:10:10.792781Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #42: Account icon button in My Lists header does nothing",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T09:15:46.515129Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "regression test added: test/pages/lists_home_page_account_button_test.dart; commit 6852143",
+      "details": null
+    },
+    {
+      "at": "2026-10-03T09:15:50.607928Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    }
+  ]
+}
