@@ -5,8 +5,10 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    // Firebase config is per flavor, both gitignored (maintainer-supplied):
-    //   src/dev/google-services.json  -> food-manager-dev,  package com.humpopgaming.foodmanager.dev
+    // Firebase config is per flavor, both gitignored (maintainer-supplied), both registered
+    // under the SAME package (see "flavorDimensions" below for why there is no applicationId
+    // split):
+    //   src/dev/google-services.json  -> food-manager-dev,  package com.humpopgaming.foodmanager
     //   src/prod/google-services.json -> food-manager-prod, package com.humpopgaming.foodmanager
     // CI writes them from the GOOGLE_SERVICES_JSON_DEV_BASE64 / GOOGLE_SERVICES_JSON_BASE64 secrets.
     // There is deliberately no android/app/google-services.json: it would be the fallback for
@@ -69,12 +71,18 @@ android {
         }
     }
 
-    // dev and prod are separate Play listings, so both can be installed side by side.
+    // dev and prod share ONE applicationId/Play listing (changed 2026-10-03): Play's closed-
+    // testing requirement for a new developer account (testers opted in continuously for 14
+    // days before production access) is tracked per package, so a separate `.dev` package
+    // could never contribute to it — see git history on this file for the incident. The two
+    // flavors still differ in app name, Firebase project and baked-in API_BASE_URL; they just
+    // no longer differ in applicationId. Cost: dev and prod can no longer be installed side by
+    // side on one device — installing one replaces the other (same upload-signing key, so no
+    // uninstall needed first).
     flavorDimensions += "env"
     productFlavors {
         create("dev") {
             dimension = "env"
-            applicationIdSuffix = ".dev"
             manifestPlaceholders["appLabel"] = "Food Manager DEV"
         }
         create("prod") {
