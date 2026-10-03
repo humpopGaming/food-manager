@@ -581,13 +581,37 @@ class ListsHomePageState extends State<ListsHomePage> {
           _offlineIndicator(colors),
           _contextMenuButton(colors),
           const SizedBox(width: 8),
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
-            child: Icon(Icons.person, size: 18, color: colors.onPrimary),
-          ),
+          _accountButton(colors),
         ],
+      ),
+    );
+  }
+
+  /// Account icon (issue #42 — was a plain `Container`, non-interactive by
+  /// construction). Until a dedicated account/profile screen exists, routes
+  /// to the same Settings destination as `_contextMenuButton`'s "Settings"
+  /// entry, via `_openSettings()` (which prefers `widget.onOpenSettings` —
+  /// see `RootShellPage._openSettingsTab` — falling back to pushing
+  /// `SettingsPage` directly).
+  Widget _accountButton(FmColorScheme colors) {
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: _openSettings,
+          child: Center(
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+              child: Icon(Icons.person, size: 18, color: colors.onPrimary, semanticLabel: 'Account'),
+            ),
+          ),
+        ),
       ),
     );
   }
