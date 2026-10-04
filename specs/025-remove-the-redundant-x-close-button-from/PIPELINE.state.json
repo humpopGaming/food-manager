@@ -6,19 +6,57 @@
   "branch": "025-remove-the-redundant-x-close-button-from",
   "worktree": "C:/repos/food-manager.worktrees/025-remove-the-redundant-x-close-button-from",
   "kind": "bug",
-  "stage": "verify",
+  "stage": "fix",
   "state": "running",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 0,
+    "round": 1,
     "findings": []
   },
   "statusCommentId": 5981697952,
   "prNumber": null,
-  "backendChanged": null,
-  "infraChanged": null,
-  "regression": null,
+  "backendChanged": false,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "90abe9dccf6ee3800724709aa2a9ccf7b6d2acb6",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/shopping_list_crud_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 165073,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 70410,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 47232,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 84871,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-10-04T15:46:19.596010Z"
+  },
   "devRun": null,
   "timeline": [
     {
@@ -40,6 +78,48 @@
       "stage": "code",
       "kind": "done",
       "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:52:27.285232Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 6.1 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:52:52.351690Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "unit 642 pass, 4/4 device suites pass",
+      "details": "Unit: flutter test (src/FoodManager.Flutter) - 642 passed, 0 failed.\nCoverage: not configured.\nDevice regression (pre-merge, emulator-5554, local API): pass, 6.1 min.\n- alexa_voice_list_option_test: pass\n- categorization_accuracy_test: pass\n- embedder_parity_test: pass\n- shopping_list_crud_test: pass\nFailures: none. Evidence: not available (bug run has no feature suite). No agent-checks.md.\n"
+    },
+    {
+      "at": "2026-10-04T15:52:56.730587Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:53:08.768713Z",
+      "stage": "review",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:55:30.673404Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 1 code-quality, 7 security, 0 tests",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:55:35.078865Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
       "details": null
     }
   ]
