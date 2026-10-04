@@ -61,6 +61,26 @@ void main() {
         contains(startsWith('app.flutter_dir: src/FoodManager.Flutter has no pubspec.yaml')));
   });
 
+  test('a missing device.local_files entry is caught before any run starts', () async {
+    final yaml = fullConfigYaml.replaceFirst(
+        'required_when_changed:', 'local_files:\n    - android/app/src/dev/google-services.json\n'
+            '  required_when_changed:');
+    final c = FactoryConfig.parse(yaml).config!;
+    final r = await Doctor(repo.path, c, healthy(), whichCmd: 'which').run();
+    expect(r.problems.map((e) => e.toString()),
+        contains(startsWith('device.local_files: android/app/src/dev/google-services.json does not exist')));
+  });
+
+  test('device.local_files present in the checkout is not a problem', () async {
+    touch('android/app/src/dev/google-services.json', '{}');
+    final yaml = fullConfigYaml.replaceFirst(
+        'required_when_changed:', 'local_files:\n    - android/app/src/dev/google-services.json\n'
+            '  required_when_changed:');
+    final c = FactoryConfig.parse(yaml).config!;
+    final r = await Doctor(repo.path, c, healthy(), whichCmd: 'which').run();
+    expect(r.problems, isEmpty);
+  });
+
   test('gh not signed in', () async {
     final p = healthy()..on('gh auth status', const ProcResult(1));
     expect(await problems(p), contains('gh: not signed in — run gh auth login'));
