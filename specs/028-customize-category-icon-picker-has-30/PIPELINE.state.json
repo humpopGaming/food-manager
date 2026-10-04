@@ -6,7 +6,7 @@
   "branch": "028-customize-category-icon-picker-has-30",
   "worktree": "C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30",
   "kind": "bug",
-  "stage": "code",
+  "stage": "verify",
   "state": "running",
   "blocked": null,
   "gates": [],
@@ -26,6 +26,20 @@
       "stage": "code",
       "kind": "started",
       "text": "Bug-fix run started on issue #44: Customize Category icon picker has 30 icons — cap display at 12 without deleting the rest",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:51:33.044191Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Picker capped to first 12 of _iconCatalog (full catalog kept); group chips derived from the 12; saved non-picker icons preserved; tests added, 661 pass, analyze clean",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:51:37.643402Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
       "details": null
     }
   ]
