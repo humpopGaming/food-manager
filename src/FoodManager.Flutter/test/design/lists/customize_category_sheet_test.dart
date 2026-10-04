@@ -181,6 +181,30 @@ void main() {
       expect(pickerIcons, findsNWidgets(3));
     });
 
+    testWidgets('every example term in the search hint matches at least one picker icon', (tester) async {
+      await _open(tester);
+
+      final String? hint = tester
+          .widget<TextField>(find.byKey(const Key('fm-customize-category-icon-search')))
+          .decoration
+          ?.hintText;
+      final RegExpMatch? m = RegExp(r'e\.g\.\s*([^)]*)\)').firstMatch(hint ?? '');
+      expect(m, isNotNull, reason: 'hint should list example terms: $hint');
+      final List<String> terms = m!
+          .group(1)!
+          .split(',')
+          .map((String t) => t.replaceAll('...', '').trim())
+          .where((String t) => t.isNotEmpty)
+          .toList();
+      expect(terms, isNotEmpty);
+
+      for (final String term in terms) {
+        await tester.enterText(find.byKey(const Key('fm-customize-category-icon-search')), term);
+        await tester.pump();
+        expect(pickerIcons, findsWidgets, reason: 'hint example "$term" matches no picker icon');
+      }
+    });
+
     testWidgets('search for a group whose icons are all outside the 12 shows "No icons match."', (tester) async {
       await _open(tester);
 

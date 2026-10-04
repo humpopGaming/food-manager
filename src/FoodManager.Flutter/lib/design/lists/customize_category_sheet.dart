@@ -75,6 +75,9 @@ class _IconOption {
 /// looked up in the catalog) and keeps it on save unless another is picked.
 const int fmCustomizeCategoryPickerIconCount = 12;
 
+// Ground truth: `customize-category-wrapped.txt` lines 433-556 (the 30 emoji,
+// in this order). The order matters: it decides which 12 the picker shows.
+//
 // INTENTIONALLY DORMANT: only the first [fmCustomizeCategoryPickerIconCount]
 // (12) entries below are offered by the picker; the remaining 18 are kept on
 // purpose (maintainer decision, issue #44: don't delete, picker shows the
@@ -440,7 +443,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   decoration: InputDecoration(
                     isCollapsed: true,
                     border: InputBorder.none,
-                    hintText: 'Search icons (e.g. dairy, produce, snacks...)',
+                    hintText: 'Search icons (e.g. dairy, produce, bakery...)',
                     hintStyle: TextStyle(color: colors.outline, fontSize: 13),
                   ),
                 ),

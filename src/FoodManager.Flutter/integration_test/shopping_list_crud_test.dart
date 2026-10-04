@@ -162,10 +162,10 @@ void main() {
     expect(find.text('Throwaway List'), findsOneWidget);
 
     await _doubleTap(tester, find.text('Throwaway List'), confirm: find.text('Delete List'));
-    // Retry the 'Delete List' tap until the 'Delete Forever' dialog actually appears (a tap can
+    // Retry the 'Delete List' tap until the 'Delete Forever' confirm zone (fm-edit-list-delete-zone, inline in the edit-list sheet) actually appears (a tap can
     // be swallowed on a loaded device), then confirm only once it is present.
     for (int attempt = 1; find.text('Delete Forever').evaluate().isEmpty; attempt++) {
-      if (attempt > 3) throw TestFailure("'Delete List' never produced the 'Delete Forever' dialog");
+      if (attempt > 3) throw TestFailure("'Delete List' never produced the 'Delete Forever' confirm zone");
       await tester.ensureVisible(find.text('Delete List'));
       await tester.tap(find.text('Delete List'));
       await tester.pumpAndSettle();
