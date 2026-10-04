@@ -1124,12 +1124,18 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// "Sprout Shopping Logo" / "SPROUT MARKET" placeholder branding (see
   /// tasks.md T-SL-13) — the eyebrow reads "FOOD MANAGER".
   ///
-  /// Nav-model decision (2026-09-15, STITCH-HANDOVER.md §2.1): the title is
-  /// the literal static string "My Lists", matching Stitch exactly, not this
-  /// list's own name — this page no longer has a back arrow (see
-  /// `automaticallyImplyLeading: false` above); the "My Lists" bottom-nav tab
-  /// is how a user returns to Lists Home instead. The logo is
-  /// `FmAppMark` (the launcher icon), shared with every branded header.
+  /// The title shows the active list's own name (`widget.list.name`) so a
+  /// user with more than one list can tell which one is open — this page no
+  /// longer has a back arrow (see `automaticallyImplyLeading: false` above);
+  /// the "My Lists" bottom-nav tab is how a user returns to Lists Home
+  /// instead. The logo is `FmAppMark` (the launcher icon), shared with every
+  /// branded header.
+  ///
+  /// Previously this was the literal static string "My Lists" (a nav-model
+  /// decision from 2026-09-15, STITCH-HANDOVER.md §2.1, matching Stitch
+  /// exactly) — that made sense when this page only ever showed one implicit
+  /// list, but multi-list support (list badges, letter colours) made it
+  /// stale: every list showed the same generic title. Fixed as bug #55.
   Widget _brandedTitle(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1151,7 +1157,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                 ),
               ),
               Text(
-                'My Lists',
+                widget.list.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

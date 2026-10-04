@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "issue": 55,
+  "slug": "shopping-list-screen-s-top-bar-shows-app",
+  "specDir": "specs/024-shopping-list-screen-s-top-bar-shows-app",
+  "branch": "024-shopping-list-screen-s-top-bar-shows-app",
+  "worktree": "C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app",
+  "kind": "bug",
+  "stage": "code",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 5978509342,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-04T09:27:12.134514Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #55: Shopping list screen's top bar shows app branding instead of the active list's name",
+      "details": null
+    }
+  ]
+}

@@ -19,10 +19,9 @@ void main() {
     // can't use pumpAndSettle here).
     await tester.pump(const Duration(milliseconds: 400));
 
-    // ShoppingListPage's app bar title is the static "My Lists" string,
-    // regardless of which list was opened (STITCH-HANDOVER.md §2.1) — its
-    // presence here just proves the tap opened the page at all.
-    expect(find.widgetWithText(AppBar, 'My Lists'), findsOneWidget);
+    // ShoppingListPage's app bar title shows the opened list's own name
+    // (bug #55) — its presence here proves the tap opened the right page.
+    expect(find.widgetWithText(AppBar, 'My List'), findsOneWidget);
 
     // Tear down the whole tree so every page's dispose() runs (in
     // particular ShoppingListPage's periodic auto-delete-sweep Timer) before
