@@ -72,8 +72,8 @@ class FmListBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color background = (fmListSwatchById(color) ?? fmDefaultListSwatch).color;
-    final Color letters = fmListSwatchById(textColor)?.color ?? fmAutoTextColorOn(background);
-    final Color? outline = fmListSwatchById(outlineColor)?.color;
+    final Color letters = fmListAccentSwatchById(textColor)?.color ?? fmAutoTextColorOn(background);
+    final Color? outline = fmListAccentSwatchById(outlineColor)?.color;
     final String initials = listInitials(name);
     final TextStyle style = TextStyle(
       fontFamily: FmTypography.bodyFontFamily,

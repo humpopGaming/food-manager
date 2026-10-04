@@ -111,14 +111,20 @@ void main() {
       expect(find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.text('L')), findsOneWidget);
     });
 
-    testWidgets('offers the 6 swatches for background, plus Auto for text and None for outline', (tester) async {
+    testWidgets('offers 6 background swatches; letters/outline add White and Black; plus Auto and None', (tester) async {
       await _open(tester);
 
       for (final FmListSwatch swatch in fmListSwatches) {
         expect(find.byKey(Key('fm-edit-list-swatch-${swatch.id}')), findsOneWidget);
+      }
+      for (final FmListSwatch swatch in fmListAccentSwatches) {
         expect(find.byKey(Key('fm-edit-list-text-${swatch.id}')), findsOneWidget);
         expect(find.byKey(Key('fm-edit-list-outline-${swatch.id}')), findsOneWidget);
       }
+      expect(find.byKey(const Key('fm-edit-list-swatch-white')), findsNothing);
+      expect(find.byKey(const Key('fm-edit-list-swatch-black')), findsNothing);
+      expect(find.byKey(const Key('fm-edit-list-text-white')), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-list-outline-black')), findsOneWidget);
       expect(find.byKey(const Key('fm-edit-list-text-auto')), findsOneWidget);
       expect(find.byKey(const Key('fm-edit-list-outline-none')), findsOneWidget);
     });
@@ -162,6 +168,54 @@ void main() {
       expect(saved?.color, 'sky-blue');
       expect(saved?.textColor, 'citrus-amber');
       expect(saved?.outlineColor, 'coral');
+    });
+
+    testWidgets('a removed background id (dusty-teal) falls back to the default without crashing', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, currentColor: 'dusty-teal', onSave: (FmEditListResult r) => saved = r);
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.color, fmDefaultListSwatch.id);
+    });
+
+    testWidgets('saved white/black text and outline ids are kept', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, currentTextColor: 'white', currentOutlineColor: 'black', onSave: (FmEditListResult r) => saved = r);
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.textColor, 'white');
+      expect(saved?.outlineColor, 'black');
+    });
+
+    testWidgets('a saved white/black background falls back to the default selection', (tester) async {
+      for (final String id in <String>['white', 'black']) {
+        FmEditListResult? saved;
+        await _open(tester, currentColor: id, onSave: (FmEditListResult r) => saved = r);
+
+        await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+        await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+        await tester.pumpAndSettle();
+
+        expect(saved?.color, fmDefaultListSwatch.id);
+      }
+    });
+
+    testWidgets('a saved dusty-teal text/outline colour resolves to Auto/None', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, currentTextColor: 'dusty-teal', currentOutlineColor: 'dusty-teal', onSave: (FmEditListResult r) => saved = r);
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.textColor, isNull);
+      expect(saved?.outlineColor, isNull);
     });
 
     testWidgets('Auto and None clear previously saved text and outline colours', (tester) async {
@@ -336,7 +390,7 @@ void main() {
       await _open(tester, currentName: 'Weekly Essentials', onSave: (FmEditListResult r) => saved = r);
 
       await tester.enterText(find.byKey(const Key('fm-edit-list-name-field')), '  Weekly Shop  ');
-      await tester.tap(find.byKey(const Key('fm-edit-list-swatch-dusty-teal')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-swatch-lavender-berry')));
       await tester.pump();
       await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
       await tester.tap(find.byKey(const Key('fm-edit-list-save')));
@@ -344,7 +398,7 @@ void main() {
 
       expect(find.byKey(const Key('fm-edit-list-sheet')), findsNothing);
       expect(saved?.name, 'Weekly Shop');
-      expect(saved?.color, 'dusty-teal');
+      expect(saved?.color, 'lavender-berry');
     });
   });
 }

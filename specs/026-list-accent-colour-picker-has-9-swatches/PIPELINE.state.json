@@ -1,0 +1,323 @@
+{
+  "schema": 1,
+  "issue": 43,
+  "slug": "list-accent-colour-picker-has-9-swatches",
+  "specDir": "specs/026-list-accent-colour-picker-has-9-swatches",
+  "branch": "026-list-accent-colour-picker-has-9-swatches",
+  "worktree": "C:/repos/food-manager.worktrees/026-list-accent-colour-picker-has-9-swatches",
+  "kind": "bug",
+  "stage": "pr",
+  "state": "waiting-merge",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 3,
+    "findings": [
+      {
+        "fingerprint": "-2fed49abd74afebf",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "The text-colour and outline-colour pickers in edit_list_sheet.dart iterate the same fmListSwatches list, so removing White and Black also removes the only white and black letter/outline choices; lists that saved textColor/outlineColor white/black silently lose that styling.",
+        "file": "src/FoodManager.Flutter/lib/design/tokens/list_swatches.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-6400c0a330929de9",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Removed ids (dusty-teal, white, black) fall back silently; only the 'white' badge case is tested, nothing covers a removed id in EditListSheet's initial selection or 'dusty-teal'.",
+        "file": "src/FoodManager.Flutter/test/design/lists/edit_list_sheet_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "3f6cd05a629126c7",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Light-background border branches (edit_list_sheet luminance>0.85, list_badge white-edge handling) may now be reachable only by Yellow; check they are not dead, and restore the ground-truth provenance note in the fmListSwatches comment.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/edit_list_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-4c08151007339272",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "A list saved with background 'white'/'black' renders that colour but the 6-swatch Background row has no matching swatch, so nothing is selected and Save silently preserves an un-pickable colour; resolve the background against fmListSwatches only (fallback to default).",
+        "file": "src/FoodManager.Flutter/lib/design/lists/edit_list_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-50a3aee487f5e69f",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "fmListSwatchById resolves against the wider palette so background and Letters/Outline lookups share one function with different valid sets; use separate lookups per palette (background: 6 with default fallback; accent: 6+White+Black).",
+        "file": "src/FoodManager.Flutter/lib/design/tokens/list_swatches.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "4263581510fc703e",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The white-background edge test was replaced; keep coverage of light-colour edge behaviour (Yellow background, white letter) in list_badge_test.",
+        "file": "src/FoodManager.Flutter/test/design/lists/list_badge_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-75fa1795d940855f",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "No test covers the edit sheet opened with a saved white/black background (falls back to default selection) or Dusty Teal as saved text/outline colour.",
+        "file": "src/FoodManager.Flutter/test/design/lists/edit_list_sheet_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "1826852b40ba2405",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "The hairline-edge branch in FmListBadge (luminance > 0.85) is now unreachable for backgrounds (White dropped; Yellow ~0.84) and untested; remove the dead branch + fmListBadgeEdge or add a reaching test.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/list_badge.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          3
+        ],
+        "followUp": "leftover at fix-loop cap; noted in PR description"
+      },
+      {
+        "fingerprint": "-5b58feffe0e81e95",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "Lists saved with a dusty-teal/white/black background now silently render as Forest Green; sign-off should be recorded in the PR description.",
+        "file": "src/FoodManager.Flutter/lib/design/tokens/list_swatches.dart",
+        "triage": "false-positive",
+        "triageReason": "Maintainer explicitly accepted silent fallback in issue #43/#45 comments ('as long as you keep the defined colour... any others fine', 'yes' to fallback); recorded in PR description.",
+        "sameAs": null,
+        "seenInRounds": [
+          3
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "7eb96f9195d43f1b",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "6-cap applies only to the Background row; Letters/Outline offer 8 swatches; PR description should say so.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/edit_list_sheet.dart",
+        "triage": "false-positive",
+        "triageReason": "Intentional per round-1 decision; stated in PR description.",
+        "sameAs": null,
+        "seenInRounds": [
+          3
+        ],
+        "followUp": null
+      }
+    ]
+  },
+  "statusCommentId": 5983133929,
+  "prNumber": 63,
+  "backendChanged": false,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "3917c483b946c0afb7f350badb4fabdc75c722ce",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/shopping_list_crud_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 95677,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 59362,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 97407,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 114898,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-10-04T19:20:25.295061Z"
+  },
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-04T18:37:06.820721Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #43: List accent-colour picker has 9 swatches — cap at 6, keep blue + orange",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:40:34.072626Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "fmListSwatches capped at 6 (dropped Dusty Teal/White/Black); tests updated, flutter test + analyze green",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:40:38.546763Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:52:02.111694Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 6.0 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:52:39.106Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "All tests passed (644 unit, 4 integration suites on device)",
+      "details": "# Verify Stage Summary — Issue 43: List accent-colour picker cap at 6\n\n## Unit Tests: PASSED\n- Command: `flutter test` in src/FoodManager.Flutter\n- Result: All 644 tests passed in 01:28\n- Status: PASS\n\n## Coverage: COMPLETED\n- Command: `flutter test --coverage`\n- lcov.info generated successfully\n- Status: PASS\n\n## Device Run Summary\n\n### Emulator & Local API: OK\n- Emulator: FoodManager_API35 (serial: emulator-5554) booted successfully\n- Local API: https://10.0.2.2:5001 started (not reused)\n- Total device runtime: ~10 minutes\n\n### Regression Tests: ALL PASSED\nAll 4 integration test suites passed successfully (6.0 minutes):\n1. integration_test/alexa_voice_list_option_test.dart — PASS\n2. integration_test/categorization_accuracy_test.dart — PASS\n3. integration_test/embedder_parity_test.dart — PASS\n4. integration_test/shopping_list_crud_test.dart — PASS\n\n### Evidence: Not applicable\nBug run (no feature suite to capture).\n\n### Agent-checked scenarios: None\nNo agent-checks.md file found.\n\n## Overall Result: READY FOR REVIEW\nAll tests passed. No failures detected. The change (capping accent-colour picker swatches from 9 to 6, keeping blue + orange) is verified and ready for code review.\n"
+    },
+    {
+      "at": "2026-10-04T18:52:47.552558Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:53:03.497462Z",
+      "stage": "review",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:54:36.886676Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 3 code-quality, 0 security, 0 tests",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:54:41.711994Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:58:53.074147Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T19:09:07.677033Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 5.0 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T19:09:44.338987Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "All tests passed: 648 unit tests, 4 integration suites, 88.8% coverage",
+      "details": "# Verify Stage Summary — Issue #43\n\n## Unit Tests\n- flutter test: PASSED (648 tests) in src/FoodManager.Flutter\n\n## Coverage\n- Line coverage: 88.8% (6812/7669 lines)\n\n## Integration Tests (pre-merge)\n| Suite | Result | Time |\n|-------|--------|------|\n| alexa_voice_list_option_test.dart | PASS | 5.0 min total |\n| categorization_accuracy_test.dart | PASS | |\n| embedder_parity_test.dart | PASS | |\n| shopping_list_crud_test.dart | PASS | |\n\nAll suites passed. No failures.\n\n## Evidence\n- Status: Not available (bug run has no feature suite to capture)\n\n## Agent-Checked Scenarios\n- None defined (no agent-checks.md found)\n\n## Result\n✓ All unit tests passed\n✓ Coverage acceptable (88.8%)\n✓ All integration test suites passed on pre-merge target\n✓ No failures\n✓ Ready to proceed to review stage\n"
+    },
+    {
+      "at": "2026-10-04T19:14:52.746590Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T19:26:32.803327Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 6.1 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T19:27:10.826576Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "All verifications passed: unit tests, coverage 100%, all 4 regression suites passed",
+      "details": "# Verify Stage Summary - Issue 43\n\n## Unit Tests\n- **flutter test**: PASS (652 tests)\n\n## Coverage\n- **Line Coverage**: 100.0% (23/23 lines covered)\n\n## Device Run\nAll regression test suites passed successfully (total time: 6.1 minutes)\n\n### Regression Suite Results\n| Suite | Result | Time |\n|-------|--------|------|\n| integration_test/alexa_voice_list_option_test.dart | PASS | included in total |\n| integration_test/categorization_accuracy_test.dart | PASS | included in total |\n| integration_test/embedder_parity_test.dart | PASS | included in total |\n| integration_test/shopping_list_crud_test.dart | PASS | included in total |\n\n### Summary\nAll tests passed. No failures detected.\n\n- Evidence: Not available (bug run type)\n- Agent-checked scenarios: None (no agent-checks.md found)\n- Infrastructure changes: None required\n\n## Verdict\nPASS - All verifications passed. Ready for next stage.\n"
+    },
+    {
+      "at": "2026-10-04T19:27:44.174913Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T19:28:14.778100Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
+      "details": null
+    }
+  ]
+}

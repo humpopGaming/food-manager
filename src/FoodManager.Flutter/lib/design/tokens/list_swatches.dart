@@ -21,10 +21,11 @@ class FmListSwatch {
 
 String _slug(String label) => label.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
 
-/// Ground truth: `edit-list-sheet-wrapped.txt` lines 250-262, in order;
-/// Sky Blue retuned to #182254 and Citrus Amber to #E37505, Yellow inserted,
-/// White/Black appended — all 2026-10-02, to cover common supermarket brand
-/// colours for the letter-badge feature (`list_badge.dart`).
+/// The background picker's swatches. Ground truth: `edit-list-sheet-wrapped.txt`
+/// lines 250-262, in order; capped at 6 (issue #43), keeping a blue (Sky Blue)
+/// and an orange (Citrus Amber). Sky Blue was retuned to #182254, Citrus Amber
+/// to #E37505 and Yellow inserted on 2026-10-02. Dusty Teal was dropped; a list
+/// still saved with that id silently falls back to [fmDefaultListSwatch].
 final List<FmListSwatch> fmListSwatches = <FmListSwatch>[
   FmListSwatch(id: _slug('Forest Green'), label: 'Forest Green', color: const Color(0xFF3A7D44)),
   FmListSwatch(id: _slug('Coral'), label: 'Coral', color: const Color(0xFFE06D53)),
@@ -33,19 +34,34 @@ final List<FmListSwatch> fmListSwatches = <FmListSwatch>[
   FmListSwatch(id: _slug('Yellow'), label: 'Yellow', color: const Color(0xFFFFF000)),
   FmListSwatch(id: _slug('Sky Blue'), label: 'Sky Blue', color: const Color(0xFF182254)),
   FmListSwatch(id: _slug('Lavender Berry'), label: 'Lavender Berry', color: const Color(0xFF826BB0)),
-  FmListSwatch(id: _slug('Dusty Teal'), label: 'Dusty Teal', color: const Color(0xFF3D8C83)),
-  // White and Black added 2026-10-02 for supermarket-style letter badges.
+];
+
+final List<FmListSwatch> _extraAccentSwatches = <FmListSwatch>[
+  // White and Black added 2026-10-02 for supermarket-style letter badges; kept
+  // for the Letters/Outline rows only (background picker stays at 6, issue #43).
   FmListSwatch(id: _slug('White'), label: 'White', color: const Color(0xFFFFFFFF)),
   FmListSwatch(id: _slug('Black'), label: 'Black', color: const Color(0xFF000000)),
 ];
 
+/// Palette for the Letters and Outline rows: the background swatches plus
+/// White and Black.
+final List<FmListSwatch> fmListAccentSwatches = <FmListSwatch>[...fmListSwatches, ..._extraAccentSwatches];
+
 FmListSwatch get fmDefaultListSwatch => fmListSwatches.first;
 
-FmListSwatch? fmListSwatchById(String? id) {
+/// Resolves a list background id against the 6 background swatches only;
+/// null (including White/Black, Dusty Teal) means callers fall back to
+/// [fmDefaultListSwatch].
+FmListSwatch? fmListSwatchById(String? id) => _byId(fmListSwatches, id);
+
+/// Resolves a Letters/Outline id against [fmListAccentSwatches] (6 + White +
+/// Black); null means Auto / None.
+FmListSwatch? fmListAccentSwatchById(String? id) => _byId(fmListAccentSwatches, id);
+
+FmListSwatch? _byId(List<FmListSwatch> swatches, String? id) {
   if (id == null) return null;
-  for (final FmListSwatch swatch in fmListSwatches) {
+  for (final FmListSwatch swatch in swatches) {
     if (swatch.id == id) return swatch;
   }
   return null;
 }
-
