@@ -24,11 +24,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// only `TextField` on Lists Home, the add-item field is keyed
 /// `fm-add-item-bar-name`, and the list Delete flow lives in the edit-list
 /// sheet ("Delete List" → "Delete Forever").
-Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
-  await tester.tap(finder);
-  await tester.pump(const Duration(milliseconds: 100));
-  await tester.tap(finder);
-  await tester.pumpAndSettle();
+/// Double-taps [finder] and retries the two-tap sequence until [confirm] appears. A single
+/// attempt occasionally misses Flutter's real-time double-tap recognition window on a loaded
+/// device (the on-device embedder running inference, the list's sync-polling timer competing
+/// for the UI thread) — found live 2026-10-04 (issue #54): under `ff regression`'s full suite
+/// sequence this failed the "edit → delete" scenario 2/2 times with `ensureVisible` throwing on
+/// a sheet that never opened, but passed standalone with nothing else loading the device.
+Future<void> _doubleTap(WidgetTester tester, Finder finder, {required Finder confirm, int maxAttempts = 3}) async {
+  for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+    await tester.tap(finder);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+    if (confirm.evaluate().isNotEmpty) return;
+    if (attempt == maxAttempts) {
+      throw TestFailure('Double-tap on $finder never produced $confirm after $maxAttempts attempts');
+    }
+    // Let whatever background work caused this attempt to miss (categorisation, a sync tick)
+    // finish before retrying, so the retry isn't just racing the same transient load again.
+    await tester.pump(const Duration(milliseconds: 500));
+  }
 }
 
 /// Waits (in real time) for [finder] to match. The list page loads its data
@@ -118,9 +133,8 @@ void main() {
     await _addItem(tester, 'bread');
     expect(find.text('Bread', findRichText: true), findsOneWidget);
 
-    // Double-tapping the item name opens the edit sheet. A slow two-tap
-    // sequence misses the double-tap window and silently does nothing.
-    await _doubleTap(tester, find.text('Bread', findRichText: true));
+    // Double-tapping the item name opens the edit sheet.
+    await _doubleTap(tester, find.text('Bread', findRichText: true), confirm: find.text('Edit Item'));
     expect(find.text('Edit Item'), findsOneWidget);
 
     // Scope to the sheet: the add-item bar's TextField sits behind it.
@@ -132,7 +146,7 @@ void main() {
     expect(find.text('wholemeal bread', findRichText: true), findsOneWidget);
 
     // Delete Item from the edit sheet removes it outright.
-    await _doubleTap(tester, find.text('wholemeal bread', findRichText: true));
+    await _doubleTap(tester, find.text('wholemeal bread', findRichText: true), confirm: find.text('Delete Item'));
     await tester.ensureVisible(find.text('Delete Item'));
     await tester.tap(find.text('Delete Item'));
     await _waitForGone(tester, find.text('wholemeal bread', findRichText: true));
@@ -147,7 +161,7 @@ void main() {
     await _addList(tester, 'Throwaway List');
     expect(find.text('Throwaway List'), findsOneWidget);
 
-    await _doubleTap(tester, find.text('Throwaway List'));
+    await _doubleTap(tester, find.text('Throwaway List'), confirm: find.text('Delete List'));
     await tester.ensureVisible(find.text('Delete List'));
     await tester.tap(find.text('Delete List'));
     await tester.pumpAndSettle();
