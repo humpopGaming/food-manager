@@ -11,7 +11,7 @@ Future<void> _open(
   ValueChanged<FmCustomizeCategoryResult>? onSave,
   VoidCallback? onDelete,
 }) async {
-  // The sheet's full body (name field, 6-swatch grid, search+chips, 30-icon
+  // The sheet's full body (name field, 6-swatch grid, search+chips, 12-icon
   // grid) doesn't fit the default 800x600 test surface — taps below the
   // fold fail hit-testing without scrolling first. Matches
   // `category_management_page_test.dart`'s own precedent for the same
@@ -130,21 +130,116 @@ void main() {
   });
 
   group('FmCustomizeCategorySheet — icon picker', () {
-    testWidgets('search filters the icon grid', (tester) async {
+    // Issue #44: the picker offers only the first 12 icons of the catalog.
+    final Finder pickerIcons = find.byWidgetPredicate((Widget w) {
+      final Key? k = w.key;
+      if (k is! ValueKey<String>) return false;
+      return k.value.startsWith('fm-customize-category-icon-') &&
+          !k.value.endsWith('-grid') &&
+          !k.value.endsWith('-search');
+    });
+
+    testWidgets('offers exactly 12 icons, none of the other 18 catalog icons', (tester) async {
       await _open(tester);
 
-      // Icons beyond the first ~2 rows aren't built until scrolled into
-      // the grid's own internal cache range — 🥩 (row 2) already is, no
-      // scroll needed for this pre-search assertion.
+      expect(pickerIcons, findsNWidgets(12));
+      expect(fmCustomizeCategoryPickerIconCount, 12);
+      expect(find.byKey(const Key('fm-customize-category-icon-🥫')), findsOneWidget);
       expect(find.byKey(const Key('fm-customize-category-icon-🥩')), findsOneWidget);
+      // 13th+ catalog entries are kept in code but not selectable.
+      expect(find.byKey(const Key('fm-customize-category-icon-🐟')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-icon-🍫')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-icon-☕')), findsNothing);
+    });
+
+    testWidgets('group chips only list groups that have an icon among the 12', (tester) async {
+      await _open(tester);
+
+      expect(fmCustomizeCategoryIconGroups, <String>[
+        'Pantry & Spices',
+        'Produce & Fruit',
+        'Bakery & Grains',
+        'Dairy',
+        'Meat & Seafood',
+      ]);
+      expect(find.byKey(const Key('fm-customize-category-chip-Beverages')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-chip-Household')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-chip-Frozen')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-chip-Snacks')), findsNothing);
+    });
+
+    testWidgets('search filters the icon grid among the 12', (tester) async {
+      await _open(tester);
+
+      expect(find.byKey(const Key('fm-customize-category-icon-🥩')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('fm-customize-category-icon-search')), 'bakery');
+      await tester.pump();
+
+      expect(find.byKey(const Key('fm-customize-category-icon-🍞')), findsOneWidget);
+      expect(find.byKey(const Key('fm-customize-category-icon-🥩')), findsNothing);
+      expect(pickerIcons, findsNWidgets(3));
+    });
+
+    testWidgets('every example term in the search hint matches at least one picker icon', (tester) async {
+      await _open(tester);
+
+      final String? hint = tester
+          .widget<TextField>(find.byKey(const Key('fm-customize-category-icon-search')))
+          .decoration
+          ?.hintText;
+      final RegExpMatch? m = RegExp(r'e\.g\.\s*([^)]*)\)').firstMatch(hint ?? '');
+      expect(m, isNotNull, reason: 'hint should list example terms: $hint');
+      final List<String> terms = m!
+          .group(1)!
+          .split(',')
+          .map((String t) => t.replaceAll('...', '').trim())
+          .where((String t) => t.isNotEmpty)
+          .toList();
+      expect(terms, isNotEmpty);
+
+      for (final String term in terms) {
+        await tester.enterText(find.byKey(const Key('fm-customize-category-icon-search')), term);
+        await tester.pump();
+        expect(pickerIcons, findsWidgets, reason: 'hint example "$term" matches no picker icon');
+      }
+    });
+
+    testWidgets('search for a group whose icons are all outside the 12 shows "No icons match."', (tester) async {
+      await _open(tester);
 
       await tester.enterText(find.byKey(const Key('fm-customize-category-icon-search')), 'beverages');
       await tester.pump();
 
-      // Filtering to the small "Beverages" group (4 icons) brings ☕ back
-      // within the grid's initial build range without needing a scroll.
-      expect(find.byKey(const Key('fm-customize-category-icon-☕')), findsOneWidget);
-      expect(find.byKey(const Key('fm-customize-category-icon-🥩')), findsNothing);
+      expect(pickerIcons, findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-icon-☕')), findsNothing);
+      expect(find.text('No icons match.'), findsOneWidget);
+    });
+
+    testWidgets('a category saved with an icon outside the 12 keeps it on save unless another is picked',
+        (tester) async {
+      FmCustomizeCategoryResult? saved;
+      await _open(tester, currentIcon: '🍫', onSave: (FmCustomizeCategoryResult r) => saved = r);
+
+      // Not selectable in the picker, but the sheet doesn't crash and the
+      // saved icon is preserved.
+      expect(find.byKey(const Key('fm-customize-category-icon-🍫')), findsNothing);
+      expect(pickerIcons, findsNWidgets(12));
+      await tester.tap(find.byKey(const Key('fm-customize-category-save')));
+      await tester.pumpAndSettle();
+      expect(saved?.icon, '🍫');
+    });
+
+    testWidgets('a category saved with an icon outside the 12 can switch to a picker icon', (tester) async {
+      FmCustomizeCategoryResult? saved;
+      await _open(tester, currentIcon: '🍫', onSave: (FmCustomizeCategoryResult r) => saved = r);
+
+      await tester.tap(find.byKey(const Key('fm-customize-category-icon-🥑')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('fm-customize-category-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.icon, '🥑');
     });
 
     testWidgets('a category chip filters the icon grid', (tester) async {
@@ -184,21 +279,21 @@ void main() {
       FmCustomizeCategoryResult? saved;
       await _open(tester, onSave: (FmCustomizeCategoryResult r) => saved = r);
 
-      // 🍫 sits in the grid's last row — scroll it into view before tapping.
-      final Finder chocolateIcon = find.byKey(const Key('fm-customize-category-icon-🍫'));
+      // 🥩 is the picker's last icon — scroll it into view before tapping.
+      final Finder meatIcon = find.byKey(const Key('fm-customize-category-icon-🥩'));
       await tester.dragUntilVisible(
-        chocolateIcon,
+        meatIcon,
         find.byKey(const Key('fm-customize-category-icon-grid')),
         const Offset(0, -50),
       );
-      await tester.ensureVisible(chocolateIcon);
+      await tester.ensureVisible(meatIcon);
       await tester.pumpAndSettle();
-      await tester.tap(chocolateIcon);
+      await tester.tap(meatIcon);
       await tester.pump();
       await tester.tap(find.byKey(const Key('fm-customize-category-save')));
       await tester.pumpAndSettle();
 
-      expect(saved?.icon, '🍫');
+      expect(saved?.icon, '🥩');
     });
   });
 

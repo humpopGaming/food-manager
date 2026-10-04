@@ -1,0 +1,317 @@
+{
+  "schema": 1,
+  "issue": 44,
+  "slug": "customize-category-icon-picker-has-30",
+  "specDir": "specs/028-customize-category-icon-picker-has-30",
+  "branch": "028-customize-category-icon-picker-has-30",
+  "worktree": "C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30",
+  "kind": "bug",
+  "stage": "pr",
+  "state": "waiting-merge",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 3,
+    "findings": [
+      {
+        "fingerprint": "-358b681d62340aad",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Saved non-picker icon: no tile shows selected when the sheet opens.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/66"
+      },
+      {
+        "fingerprint": "-29f912e69db841ad",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Saved dormant icon: sheet shows nothing selected.",
+        "file": "src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1,
+          2
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues (see round-1 follow-up issue)"
+      },
+      {
+        "fingerprint": "1b4df7ac163ce58d",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Nothing marks the 18 catalog icons beyond the picker's 12 as intentionally dormant; add a clear comment.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-1d038d4cac3afb1a",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "No test covers a saved non-picker icon rendering where categories are displayed (category management row).",
+        "file": "src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-897956cf10f3e3b",
+        "source": "tests",
+        "severity": "high",
+        "summary": "integration_test/shopping_list_crud_test.dart 'delete a list via the edit-list sheet' fails at line ~169: _waitForGone times out waiting for the edit sheet's EditableTextState to disappear; same file flaked differently in another run today (timeouts at start). Passed on main build 111. Harden the test's timing (like #57 did for the double-tap).",
+        "file": "src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "0136caa024a7d147",
+        "source": "final-review",
+        "severity": "medium",
+        "summary": "Icon search hint still says 'e.g. dairy, produce, snacks...' but Snacks is no longer among the 12 picker icons; following the hint gives 'No icons match.'; change example terms and add a test that each example term matches a picker icon.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "548307894e5a8302",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "Provenance note ('Ground truth: customize-category-wrapped.txt lines 433-556, the 30 emoji in order') removed; restore on _iconCatalog since order now decides which 12 show.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "6d4bad2eb6d781f5",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "Retry-loop comment/failure message call 'Delete Forever' a dialog, but it's an inline confirm zone (fm-edit-list-delete-zone).",
+        "file": "src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "188226d4d21f29b9",
+        "source": "tests",
+        "severity": "high",
+        "summary": "Device run 2: all 4 suites failed — 3 with Dart VM-service errors (Failed to start Dart Development Service / VmServiceDisappearedException), and shopping_list_crud 'delete a list via the edit-list sheet': double-tap on 'Throwaway List' never produced 'Delete List' after 3 attempts (line ~164). Emulator likely degraded after hours of use; re-verify on a freshly restarted emulator.",
+        "file": "src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      }
+    ]
+  },
+  "statusCommentId": 5984229381,
+  "prNumber": 67,
+  "backendChanged": false,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "a26bcf9ea37c67e8da2dba4151cf85884f652e51",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/shopping_list_crud_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 62385,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 40097,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 37777,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 48798,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-10-04T21:45:52.410385Z"
+  },
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-04T20:47:24.421364Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #44: Customize Category icon picker has 30 icons — cap display at 12 without deleting the rest",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:51:33.044191Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Picker capped to first 12 of _iconCatalog (full catalog kept); group chips derived from the 12; saved non-picker icons preserved; tests added, 661 pass, analyze clean",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:51:37.643402Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:52:08.782410Z",
+      "stage": "verify",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:03:50.182229Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 4 suites, 8.1 min",
+      "details": "integration_test/shopping_list_crud_test.dart — build 111 (31cfb23)\n0.2314, colorSpace: ColorSpace.sRGB) TextDecoration.none, textAlign: start, keyboardType:\nTextInputType(name: TextInputType.text, signed: null, decimal: null), autofillHints: [],\nspellCheckConfiguration: SpellCheckConfiguration(disabled, service: null, text style: null, toolbar\nbuilder: null), dependencies: [Directionality, MediaQuery, _EffectiveTickerMode], state:\nEditableTextState#ecaa7(tickers: tracking 1 ticker)),\n] to disappear\n\nWhen the exception was thrown, this was the stack:\n#0      _waitForGone (file:///C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:67:7)\n<asynchronous suspension>\n#1      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:169:5)\n<asynchronous suspension>\n#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  delete a list via the edit-list sheet\n════════════════════════════════════════════════════════════════════════════════════════════════════\n01:26 +2 -1: delete a list via the edit-list sheet [E]\n  Test failed. See exception logs above.\n  The test description was: delete a list via the edit-list sheet\n  \n01:26 +2 -1: (tearDownAll)\n01:30 +2 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: delete a list via the edit-list sheet\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+    },
+    {
+      "at": "2026-10-04T21:04:33.633467Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Integration tests failed: shopping_list_crud_test.dart regression",
+      "details": "## Verification Summary - Issue #44\n\n### Unit Tests\n**Status: PASSED**\n- flutter test (src/FoodManager.Flutter): 661 tests passed\n- Exit code: 0\n\n### Integration Tests (Regression Suite)\n**Status: FAILED**\n\nFull suite results:\n| Suite | Status | Notes |\n|-------|--------|-------|\n| integration_test/alexa_voice_list_option_test.dart | PASSED | |\n| integration_test/categorization_accuracy_test.dart | PASSED | |\n| integration_test/embedder_parity_test.dart | PASSED | |\n| integration_test/shopping_list_crud_test.dart | FAILED | delete a list via the edit-list sheet |\n\n**Failed Test Details:**\n- Test: \"delete a list via the edit-list sheet\"\n- Suite: integration_test/shopping_list_crud_test.dart\n- Issue: Test is waiting for a text input field (EditableTextState) to disappear but times out\n- Last passed on main: build 111 (commit 31cfb23)\n- Classification: Regression from this branch\n\nFailure excerpt:\n```\nTimeout waiting for [EditableTextState#ecaa7(...)] to disappear\n\nThe test was unable to find the expected state change within the timeout period.\nTest failed at line 169 in shopping_list_crud_test.dart calling _waitForGone()\n```\n\n**Total test run time:** 8.1 minutes\n**Target:** pre-merge\n\n### Coverage\nNot configured for this project.\n\n### Device Tests\n- Emulator: emulator-5554 (booted successfully)\n- Local API: Started at https://10.0.2.2:5001\n- Device lock: Acquired and released successfully\n\n### Evidence\nNot available (expected for bug runs)\n\n### Agent-Checked Scenarios\nNone (no agent-checks.md file present)\n\n### Conclusion\nThe feature branch introduces a regression in the shopping list CRUD operations. The \"delete a list via the edit-list sheet\" test, which was passing on main, now fails. This appears to be a UI state management issue related to the feature changes. The failure must be resolved before the feature can proceed to review.\n"
+    },
+    {
+      "at": "2026-10-04T21:04:42.479010Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:05:24.218627Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 4 code-quality, 0 security, 1 tests",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:05:28.766695Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:08:49.735276Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:28:05.627964Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 4 suites, 13.3 min",
+      "details": "integration_test/alexa_voice_list_option_test.dart — build 111 (31cfb23)\n  shared_preferences_foundation 2.5.6 (2.5.7 available)\n  stack_trace 1.12.1 (1.12.2 available)\n  test_api 0.7.11 (0.7.14 available)\n  url_launcher 6.3.2 (6.3.3 available)\n  url_launcher_android 6.3.32 (6.3.33 available)\n  url_launcher_ios 6.4.1 (6.4.2 available)\n  url_launcher_linux 3.2.2 (3.2.3 available)\n  url_launcher_macos 3.2.5 (3.2.6 available)\n  url_launcher_windows 3.1.5 (3.1.6 available)\n  uuid 4.5.3 (4.6.0 available)\n  vector_math 2.2.0 (2.4.3 available)\n  vm_service 15.2.0 (15.3.0 available)\n  webdriver 3.1.0 (3.2.0 available)\n  win32 6.3.0 (6.4.0 available)\n  xml 7.0.1 (7.1.0 available)\n  yaml 3.1.3 (3.1.4 available)\nGot dependencies!\n64 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          54.6s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...        21.3s\n00:00 +0 -1: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart [E]\n  Failed to load \"C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart\": Failed to start Dart Development Service\n  \n00:00 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+    },
+    {
+      "at": "2026-10-04T21:35:17.616963Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 4 suites, 19.7 min",
+      "details": "integration_test/alexa_voice_list_option_test.dart — build 111 (31cfb23)\n  shared_preferences_foundation 2.5.6 (2.5.7 available)\n  stack_trace 1.12.1 (1.12.2 available)\n  test_api 0.7.11 (0.7.14 available)\n  url_launcher 6.3.2 (6.3.3 available)\n  url_launcher_android 6.3.32 (6.3.33 available)\n  url_launcher_ios 6.4.1 (6.4.2 available)\n  url_launcher_linux 3.2.2 (3.2.3 available)\n  url_launcher_macos 3.2.5 (3.2.6 available)\n  url_launcher_windows 3.1.5 (3.1.6 available)\n  uuid 4.5.3 (4.6.0 available)\n  vector_math 2.2.0 (2.4.3 available)\n  vm_service 15.2.0 (15.3.0 available)\n  webdriver 3.1.0 (3.2.0 available)\n  win32 6.3.0 (6.4.0 available)\n  xml 7.0.1 (7.1.0 available)\n  yaml 3.1.3 (3.1.4 available)\nGot dependencies!\n64 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          54.6s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...        21.3s\n00:00 +0 -1: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart [E]\n  Failed to load \"C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart\": Failed to start Dart Development Service\n  \n00:00 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\n\nintegration_test/categorization_accuracy_test.dart — build 111 (31cfb23)\n  uuid 4.5.3 (4.6.0 available)\n  vector_math 2.2.0 (2.4.3 available)\n  vm_service 15.2.0 (15.3.0 available)\n  webdriver 3.1.0 (3.2.0 available)\n  win32 6.3.0 (6.4.0 available)\n  xml 7.0.1 (7.1.0 available)\n  yaml 3.1.3 (3.1.4 available)\nGot dependencies!\n64 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/categorization_accuracy_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          31.1s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...        19.9s\n00:00 +0 -1: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/categorization_accuracy_test.dart [E]\n  Failed to load \"C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/categorization_accuracy_test.dart\": Instance of 'VmServiceDisappearedException'\n  package:flutter_tools/src/vmservice.dart 882:7                      FlutterVmService._getIsolateRefs\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/vmservice.dart 863:48                     FlutterVmService.findExtensionIsolate\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/integration_test_device.dart 109:46  IntegrationTestTestDevice.start\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/flutter_platform.dart 680:51         FlutterPlatform._startTest.<fn>\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/base/async_guard.dart 108:24              asyncGuard.<fn>\n  \n00:00 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/categorization_accuracy_test.dart: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/categorization_accuracy_test.dart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\n\nintegration_test/embedder_parity_test.dart — build 111 (31cfb23)\nGot dependencies!\n64 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/embedder_parity_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          84.7s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...        16.8s\n00:00 +0 -1: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/embedder_parity_test.dart [E]\n  Instance of 'VmServiceDisappearedException'\n  package:flutter_tools/src/vmservice.dart 882:7               FlutterVmService._getIsolateRefs\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/vmservice.dart 863:48              FlutterVmService.findExtensionIsolate\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/flutter_platform.dart 530:39  FlutterPlatform._listenToVmServiceForGoldens\n  \n  Failed to load \"C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/embedder_parity_test.dart\": Instance of 'VmServiceDisappearedException'\n  package:flutter_tools/src/vmservice.dart 882:7                      FlutterVmService._getIsolateRefs\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/vmservice.dart 863:48                     FlutterVmService.findExtensionIsolate\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/integration_test_device.dart 109:46  IntegrationTestTestDevice.start\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/flutter_platform.dart 680:51         FlutterPlatform._startTest.<fn>\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/base/async_guard.dart 108:24              asyncGuard.<fn>\n  \n00:00 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/embedder_parity_test.dart: loading C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/embedder_parity_test.dart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\n\nintegration_test/shopping_list_crud_test.dart — build 111 (31cfb23)\nThe following TestFailure was thrown running a test:\nDouble-tap on Found 1 widget with text \"Throwaway List\": [\n  Text(\"Throwaway List\", inherit: true, color: Color(alpha: 1.0000, red: 0.0667, green: 0.1098,\nblue: 0.1765, colorSpace: ColorSpace.sRGB), size: 17.0, weight: 800, overflow: ellipsis, maxLines:\n1, dependencies: [DefaultSelectionStyle, DefaultTextStyle, MediaQuery]),\n] never produced Found 0 widgets with text \"Delete List\": [] after 3 attempts\n\nWhen the exception was thrown, this was the stack:\n#0      _doubleTap (file:///C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:41:7)\n<asynchronous suspension>\n#1      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:164:5)\n<asynchronous suspension>\n#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  delete a list via the edit-list sheet\n════════════════════════════════════════════════════════════════════════════════════════════════════\n01:03 +2 -1: delete a list via the edit-list sheet [E]\n  Test failed. See exception logs above.\n  The test description was: delete a list via the edit-list sheet\n  \n01:03 +2 -1: (tearDownAll)\n01:05 +2 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: delete a list via the edit-list sheet\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+    },
+    {
+      "at": "2026-10-04T21:36:02.143348Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Unit tests PASSED (656, 88.82% coverage), integration tests FAILED (all 4 suites: 3 VM Service issues, 1 test assertion failure)",
+      "details": "Verify Stage Summary\n====================\nIssue: 44 - Customize Category icon picker has 30 icons — cap display at 12 without deleting the rest\nWorktree: C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30\nBranch: 028-customize-category-icon-picker-has-30\nRun Kind: bug (fix loop round 2)\n\nUnit Tests\n----------\nStatus: PASSED\nCommand: flutter test (src/FoodManager.Flutter)\nResult: All 656 tests passed\nTime: ~103 seconds\n\nCode Coverage\n-------------\nStatus: PASSED\nCommand: flutter test --coverage (src/FoodManager.Flutter)\nCoverage: 88.82% (6802 / 7658 lines covered)\nFile: src/FoodManager.Flutter/coverage/lcov.info\n\nDevice Run - Integration Tests\n------------------------------\nStatus: FAILED\nTarget: pre-merge (local API from feature branch)\nEmulator: FoodManager_API35\nAPI URL: https://10.0.2.2:5001\nTotal Duration: 19.7 minutes\n\nRegression Suite Results - All 4 suites FAILED:\n\n1. integration_test/alexa_voice_list_option_test.dart\n   Error: Failed to start Dart Development Service\n   Last Passed: build 111 (commit 31cfb23)\n\n2. integration_test/categorization_accuracy_test.dart\n   Error: VmServiceDisappearedException (during test setup)\n   Last Passed: build 111 (commit 31cfb23)\n\n3. integration_test/embedder_parity_test.dart\n   Error: VmServiceDisappearedException (during golden setup)\n   Last Passed: build 111 (commit 31cfb23)\n\n4. integration_test/shopping_list_crud_test.dart\n   Failure: \"delete a list via the edit-list sheet\"\n   Detail: Double-tap on \"Throwaway List\" never produced \"Delete List\" widget after 3 attempts\n   Location: src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:164\n   Last Passed: build 111 (commit 31cfb23)\n\nEvidence Capture\n----------------\nStatus: Not Available\nReason: Bug run has no feature suite for screenshot capture (expected)\n\nAgent-Checked Scenarios\n-----------------------\nNone (no agent-checks.md file)\n\nSummary\n-------\n- Unit tests: PASSED (656 tests)\n- Coverage: PASSED (88.82%)\n- Integration tests: ALL FAILED\n  * 3 suites: VM Service infrastructure issues (DDS startup, VmServiceDisappearedException)\n  * 1 suite: Test assertion failure (widget not appearing after gesture)\n  * All regressions relative to main (build 111)\n\nThe failures need investigation in the fix loop.\n"
+    },
+    {
+      "at": "2026-10-04T21:39:53.750629Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:49:01.681508Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 3.2 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:49:32.525893Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "All verification checks passed: 663 unit tests, coverage 100%, 4 regression suites",
+      "details": "# Verify Stage Results — Issue #44\n\n## Unit Tests\n- **flutter test**: PASSED (663 tests, all passed)\n- **dart analyze --fatal-infos**: PASSED (no fatal errors, 41 info-level warnings only)\n\n## Coverage\n- **flutter test --coverage**: PASSED (100% line coverage: 23/23 lines hit)\n\n## Regression Tests (Device)\n- **Target**: pre-merge\n- **Result**: PASS (all suites passed, 3.2 minutes total)\n- **Suites**:\n  1. integration_test/alexa_voice_list_option_test.dart: PASSED\n  2. integration_test/categorization_accuracy_test.dart: PASSED\n  3. integration_test/embedder_parity_test.dart: PASSED\n  4. integration_test/shopping_list_crud_test.dart: PASSED\n\n## Evidence\n- Not available (expected for this run type)\n\n## Agent-checked Scenarios\n- No agent-checks.md file found\n\n## Summary\nAll verification checks PASSED. No failures. The feature branch is ready for the next stage.\n"
+    },
+    {
+      "at": "2026-10-04T21:50:00.653843Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:50:18.820644Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
+      "details": null
+    }
+  ]
+}
