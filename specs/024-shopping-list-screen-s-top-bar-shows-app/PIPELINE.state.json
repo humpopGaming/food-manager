@@ -6,21 +6,162 @@
   "branch": "024-shopping-list-screen-s-top-bar-shows-app",
   "worktree": "C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app",
   "kind": "bug",
-  "stage": "fix",
-  "state": "running",
+  "stage": "pr",
+  "state": "waiting-merge",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 1,
-    "findings": []
+    "round": 3,
+    "findings": [
+      {
+        "fingerprint": "-6677923a057c78fa",
+        "source": "security",
+        "severity": "low",
+        "summary": "`dart analyze --fatal-infos` exits 1 with 41 info-level issues, but none are in files this diff touches. They are not security problems and the branch did not introduce them; listed here only because the gate fails.",
+        "file": null,
+        "triage": "false-positive",
+        "triageReason": "Pre-existing info-level lints in files this diff does not touch; not introduced by this change and not a security issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "35b3966c58c5bc48",
+        "source": "security",
+        "severity": "low",
+        "summary": "19 widgetbook files under lib/design/**/*.widgetbook.dart and lib/widgetbook_main.dart import 'widgetbook', but pubspec.yaml does not list it as a dependency (not in this diff).",
+        "file": "src/FoodManager.Flutter/lib/widgetbook_main.dart",
+        "triage": "false-positive",
+        "triageReason": "Pre-existing dependency lint in widgetbook files unrelated to this diff; not a security issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "6b8124816ebd06d9",
+        "source": "security",
+        "severity": "low",
+        "summary": "lists_home_page.dart:757 uses the deprecated 'onReorder' callback; Flutter now wants 'onReorderItem' (not in this diff).",
+        "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart",
+        "triage": "false-positive",
+        "triageReason": "Pre-existing deprecation in code this diff does not touch; not a security issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "4ed7035d71cad01f",
+        "source": "security",
+        "severity": "low",
+        "summary": "widgetbook_main.dart:98 uses the deprecated 'DeviceFrameAddon'; widgetbook now wants 'ViewportAddon' (not in this diff).",
+        "file": "src/FoodManager.Flutter/lib/widgetbook_main.dart",
+        "triage": "false-positive",
+        "triageReason": "Pre-existing widgetbook deprecation unrelated to this diff; not a security issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "0c1e81e5c149cf09",
+        "source": "security",
+        "severity": "low",
+        "summary": "seed_dictionary_test.dart:140 passes a function literal to forEach (not in this diff).",
+        "file": "src/FoodManager.Flutter/test/services/seed_dictionary_test.dart",
+        "triage": "false-positive",
+        "triageReason": "Pre-existing style lint in a test file this diff does not touch; not a security issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "6b09215122e8b47e",
+        "source": "security",
+        "severity": "low",
+        "summary": "Vendored third_party/onnxruntime example and util code has about 18 lint infos: print calls in example/lib/main.dart and vad_iterator.dart, forEach literals, and angle brackets read as HTML in doc comments of list_shape_extension.dart (not in this diff).",
+        "file": "src/FoodManager.Flutter/third_party/onnxruntime",
+        "triage": "false-positive",
+        "triageReason": "Pre-existing lints in vendored third-party code unrelated to this diff; not a security issue.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "4160cbbe0e0885fd",
+        "source": "tests",
+        "severity": "high",
+        "summary": "integration_test/alexa_voice_list_option_test.dart fails: build error — 'File google-services.json is missing. The Google Services Plugin cannot function without it.' (android/app/src/dev/google-services.json, gitignored, not supplied in this environment; lastPassedOnMain build 106)",
+        "file": "integration_test/alexa_voice_list_option_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-6dbf6d33fea6baf4",
+        "source": "tests",
+        "severity": "high",
+        "summary": "integration_test/categorization_accuracy_test.dart fails: same google-services.json build error as above (lastPassedOnMain build 106)",
+        "file": "integration_test/categorization_accuracy_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "63106edb3babf6f6",
+        "source": "tests",
+        "severity": "high",
+        "summary": "integration_test/embedder_parity_test.dart fails: same google-services.json build error as above (lastPassedOnMain build 106)",
+        "file": "integration_test/embedder_parity_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-5ac8f168bbda83df",
+        "source": "tests",
+        "severity": "high",
+        "summary": "integration_test/shopping_list_crud_test.dart fails: same google-services.json build error as above (lastPassedOnMain build 106)",
+        "file": "integration_test/shopping_list_crud_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      }
+    ]
   },
   "statusCommentId": 5978509342,
-  "prNumber": null,
+  "prNumber": 58,
   "backendChanged": false,
   "infraChanged": false,
   "regression": {
     "target": "pre-merge",
-    "sha": "7909217d0cb553d3df33ff1d9b8fa4a3e4ba1e20",
+    "sha": "5f878ba7bae5601ebb526599f952773eafb24ea4",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -32,30 +173,30 @@
     "results": [
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
-        "passed": false,
-        "durationMs": 31813,
-        "failure": "  ===== asynchronous gap ===========================\n  package:flutter_tools/src/android/gradle.dart 236:5                AndroidGradleBuilder.buildApk\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/android/android_device.dart 570:7        AndroidDevice.startApp\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/integration_test_device.dart 57:39  IntegrationTestTestDevice.start\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/flutter_platform.dart 680:51        FlutterPlatform._startTest.<fn>\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/base/async_guard.dart 108:24             asyncGuard.<fn>\n  \n00:00 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart: loading C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/alexa_voice_list_option_test.dart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\n\nFAILURE: Build failed with an exception.\n\n* What went wrong:\nExecution failed for task ':app:processDevDebugGoogleServices'.\n> File google-services.json is missing. \n  The Google Services Plugin cannot function without it. \n  Searched locations: C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\dev\\debug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\debug\\dev\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\dev\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\debug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\devDebug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\google-services.json\n\n* Try:\n> Run with --stacktrace option to get the stack trace.\n> Run with --info or --debug option to get more log output.\n> Run with --scan to generate a Build Scan (Powered by Develocity).\n> Get more help at https://help.gradle.org.\n\nBUILD FAILED in 27s"
+        "passed": true,
+        "durationMs": 84057,
+        "failure": null
       },
       {
         "suite": "integration_test/categorization_accuracy_test.dart",
-        "passed": false,
-        "durationMs": 22533,
-        "failure": "  ===== asynchronous gap ===========================\n  package:flutter_tools/src/android/gradle.dart 236:5                AndroidGradleBuilder.buildApk\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/android/android_device.dart 570:7        AndroidDevice.startApp\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/integration_test_device.dart 57:39  IntegrationTestTestDevice.start\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/flutter_platform.dart 680:51        FlutterPlatform._startTest.<fn>\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/base/async_guard.dart 108:24             asyncGuard.<fn>\n  \n00:00 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/categorization_accuracy_test.dart: loading C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/categorization_accuracy_test.dart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\n\nFAILURE: Build failed with an exception.\n\n* What went wrong:\nExecution failed for task ':app:processDevDebugGoogleServices'.\n> File google-services.json is missing. \n  The Google Services Plugin cannot function without it. \n  Searched locations: C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\dev\\debug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\debug\\dev\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\dev\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\debug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\devDebug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\google-services.json\n\n* Try:\n> Run with --stacktrace option to get the stack trace.\n> Run with --info or --debug option to get more log output.\n> Run with --scan to generate a Build Scan (Powered by Develocity).\n> Get more help at https://help.gradle.org.\n\nBUILD FAILED in 19s"
+        "passed": true,
+        "durationMs": 51861,
+        "failure": null
       },
       {
         "suite": "integration_test/embedder_parity_test.dart",
-        "passed": false,
-        "durationMs": 20135,
-        "failure": "  ===== asynchronous gap ===========================\n  package:flutter_tools/src/android/gradle.dart 236:5                AndroidGradleBuilder.buildApk\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/android/android_device.dart 570:7        AndroidDevice.startApp\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/integration_test_device.dart 57:39  IntegrationTestTestDevice.start\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/flutter_platform.dart 680:51        FlutterPlatform._startTest.<fn>\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/base/async_guard.dart 108:24             asyncGuard.<fn>\n  \n00:00 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/embedder_parity_test.dart: loading C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/embedder_parity_test.dart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\n\nFAILURE: Build failed with an exception.\n\n* What went wrong:\nExecution failed for task ':app:processDevDebugGoogleServices'.\n> File google-services.json is missing. \n  The Google Services Plugin cannot function without it. \n  Searched locations: C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\dev\\debug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\debug\\dev\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\dev\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\debug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\devDebug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\google-services.json\n\n* Try:\n> Run with --stacktrace option to get the stack trace.\n> Run with --info or --debug option to get more log output.\n> Run with --scan to generate a Build Scan (Powered by Develocity).\n> Get more help at https://help.gradle.org.\n\nBUILD FAILED in 17s"
+        "passed": true,
+        "durationMs": 51791,
+        "failure": null
       },
       {
         "suite": "integration_test/shopping_list_crud_test.dart",
-        "passed": false,
-        "durationMs": 20579,
-        "failure": "  ===== asynchronous gap ===========================\n  package:flutter_tools/src/android/gradle.dart 236:5                AndroidGradleBuilder.buildApk\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/android/android_device.dart 570:7        AndroidDevice.startApp\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/integration_test_device.dart 57:39  IntegrationTestTestDevice.start\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/test/flutter_platform.dart 680:51        FlutterPlatform._startTest.<fn>\n  ===== asynchronous gap ===========================\n  package:flutter_tools/src/base/async_guard.dart 108:24             asyncGuard.<fn>\n  \n00:00 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: loading C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\n\nFAILURE: Build failed with an exception.\n\n* What went wrong:\nExecution failed for task ':app:processDevDebugGoogleServices'.\n> File google-services.json is missing. \n  The Google Services Plugin cannot function without it. \n  Searched locations: C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\dev\\debug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\debug\\dev\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\dev\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\debug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\src\\devDebug\\google-services.json, C:\\repos\\food-manager.worktrees\\024-shopping-list-screen-s-top-bar-shows-app\\src\\FoodManager.Flutter\\android\\app\\google-services.json\n\n* Try:\n> Run with --stacktrace option to get the stack trace.\n> Run with --info or --debug option to get more log output.\n> Run with --scan to generate a Build Scan (Powered by Develocity).\n> Get more help at https://help.gradle.org.\n\nBUILD FAILED in 17s"
+        "passed": true,
+        "durationMs": 78761,
+        "failure": null
       }
     ],
-    "startedAt": "2026-10-04T09:41:51.198159Z"
+    "startedAt": "2026-10-04T12:31:14.915592Z"
   },
   "devRun": null,
   "timeline": [
@@ -120,6 +261,97 @@
       "stage": "review",
       "kind": "done",
       "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T09:49:39.129602Z",
+      "stage": "fix",
+      "kind": "blocked",
+      "text": "4 integration suites fail at build time because android/app/src/dev/google-services.json is missing in this environment (gitignored, maintainer-supplied Firebase config, unrelated to this branch diff)",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T11:07:23.208678Z",
+      "stage": "fix",
+      "kind": "unblocked",
+      "text": "Block cleared",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T11:08:05.077945Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T11:18:35.357612Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 4 suites, 6.7 min",
+      "details": "integration_test/shopping_list_crud_test.dart — build 106 (4659435)\nembedder model+vocab loaded OK\n══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════\nThe following StateError was thrown running a test:\nBad state: No element\n\nWhen the exception was thrown, this was the stack:\n#0      Iterable.single (dart:core/iterable.dart:694:25)\n#1      WidgetController.element (package:flutter_test/src/controller.dart:888:30)\n#2      WidgetController.ensureVisible (package:flutter_test/src/controller.dart:2389:32)\n#3      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:136:18)\n<asynchronous suspension>\n#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  edit an item via double-tap, strike it through, then delete it\n════════════════════════════════════════════════════════════════════════════════════════════════════\n00:42 +1 -1: edit an item via double-tap, strike it through, then delete it [E]\n  Test failed. See exception logs above.\n  The test description was: edit an item via double-tap, strike it through, then delete it\n  \n00:42 +1 -1: delete a list via the edit-list sheet\n00:49 +2 -1: (tearDownAll)\n00:52 +2 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: edit an item via double-tap, strike it through, then delete it\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+    },
+    {
+      "at": "2026-10-04T11:19:34.019032Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "3 of 4 integration suites fixed; shopping_list_crud_test shows different failure (widget visibility, not Firebase config)",
+      "details": "# Verify Round 2 Summary\n\n**Date:** 2026-10-04\n\n## Unit Tests\n\nCommand: `flutter test` in `src/FoodManager.Flutter`\n\n**Result: PASSED** ✓\n\nAll tests passed (exit code 0).\n\n## Device/Emulator Tests\n\n### Device Status\n- Device: `emulator-5554` (FoodManager_API35)\n- Local API: https://10.0.2.2:5001\n- Status: Available and ready\n\n### Regression Test Results\n\nTotal runtime: 6.7 minutes\n\n| Suite | Status | Notes |\n|-------|--------|-------|\n| alexa_voice_list_option_test.dart | **PASSED** ✓ | Fixed by google-services.json presence |\n| categorization_accuracy_test.dart | **PASSED** ✓ | Fixed by google-services.json presence |\n| embedder_parity_test.dart | **PASSED** ✓ | Fixed by google-services.json presence |\n| shopping_list_crud_test.dart | **FAILED** ✗ | Different failure from round 1 |\n\n### Failure Details\n\n**shopping_list_crud_test.dart**\n\nTest: \"edit an item via double-tap, strike it through, then delete it\"\n\nError:\n```\nThe following StateError was thrown running a test:\nBad state: No element\n\nWhen the exception was thrown, this was the stack:\n#0      Iterable.single (dart:core/iterable.dart:694:25)\n#1      WidgetController.element (package:flutter_test/src/controller.dart:888:30)\n#2      WidgetController.ensureVisible (package:flutter_test/src/controller.dart:2389:32)\n#3      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:136:18)\n```\n\n**Analysis:**\n- Round 1 failure was `FileSystemException: Cannot read file` due to missing `google-services.json`\n- Round 2 shows a different error: widget visibility issue in the test framework\n- Last passed on main: build 106 (commit 4659435)\n- Current commit: 1212c78\n- This is NOT the Firebase config issue; it's a test fixture or widget state problem\n\n## Evidence\n\nNot available (bug fix has no feature suite to capture).\n\n## Agent Checks\n\nNo agent-checks.md file present (expected for this bug fix - no emulator-only scenarios required).\n\n## Cleanup\n\n- Local API: Stopped ✓\n- Device lock: Released ✓\n\n## Summary\n\n**Progress:** Significant improvement in round 2.\n\n- **Unit tests:** All passing\n- **3 of 4 integration suites:** Now working (alexa_voice_list_option, categorization_accuracy, embedder_parity)\n- **shopping_list_crud_test:** Failing with a different error (widget visibility, not Firebase config)\n\nThe three previously-failing suites related to the Firebase config issue are now fixed. The shopping_list_crud_test failure appears to be a test fixture or state issue unrelated to the original bug fix, and requires further investigation beyond this verify round.\n"
+    },
+    {
+      "at": "2026-10-04T11:23:01.596694Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 4 suites, 6.7 min",
+      "details": "integration_test/shopping_list_crud_test.dart — build 106 (4659435)\nembedder model+vocab loaded OK\n══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════\nThe following StateError was thrown running a test:\nBad state: No element\n\nWhen the exception was thrown, this was the stack:\n#0      Iterable.single (dart:core/iterable.dart:694:25)\n#1      WidgetController.element (package:flutter_test/src/controller.dart:888:30)\n#2      WidgetController.ensureVisible (package:flutter_test/src/controller.dart:2389:32)\n#3      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:136:18)\n<asynchronous suspension>\n#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  edit an item via double-tap, strike it through, then delete it\n════════════════════════════════════════════════════════════════════════════════════════════════════\n00:42 +1 -1: edit an item via double-tap, strike it through, then delete it [E]\n  Test failed. See exception logs above.\n  The test description was: edit an item via double-tap, strike it through, then delete it\n  \n00:42 +1 -1: delete a list via the edit-list sheet\n00:49 +2 -1: (tearDownAll)\n00:52 +2 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: edit an item via double-tap, strike it through, then delete it\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+    },
+    {
+      "at": "2026-10-04T11:23:30.089067Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 4 suites, 6.7 min",
+      "details": "integration_test/shopping_list_crud_test.dart — build 106 (4659435)\nembedder model+vocab loaded OK\n══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════\nThe following StateError was thrown running a test:\nBad state: No element\n\nWhen the exception was thrown, this was the stack:\n#0      Iterable.single (dart:core/iterable.dart:694:25)\n#1      WidgetController.element (package:flutter_test/src/controller.dart:888:30)\n#2      WidgetController.ensureVisible (package:flutter_test/src/controller.dart:2389:32)\n#3      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:136:18)\n<asynchronous suspension>\n#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  edit an item via double-tap, strike it through, then delete it\n════════════════════════════════════════════════════════════════════════════════════════════════════\n00:42 +1 -1: edit an item via double-tap, strike it through, then delete it [E]\n  Test failed. See exception logs above.\n  The test description was: edit an item via double-tap, strike it through, then delete it\n  \n00:42 +1 -1: delete a list via the edit-list sheet\n00:49 +2 -1: (tearDownAll)\n00:52 +2 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/024-shopping-list-screen-s-top-bar-shows-app/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: edit an item via double-tap, strike it through, then delete it\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+    },
+    {
+      "at": "2026-10-04T11:24:48.534233Z",
+      "stage": "fix",
+      "kind": "blocked",
+      "text": "shopping_list_crud_test.dart edit scenario fails 2/2 under ff regression (StateError No element in ensureVisible) but passed 1/1 standalone with no local API running; pre-existing flake unrelated to this diff, reproduced in detail on issue 54",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T12:29:34.942839Z",
+      "stage": "fix",
+      "kind": "unblocked",
+      "text": "Block cleared",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T12:30:33.771811Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T12:35:41.504864Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 4.4 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T12:37:44.367418Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T12:39:03.364767Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
       "details": null
     }
   ]
