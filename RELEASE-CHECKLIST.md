@@ -41,10 +41,13 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
     2026-10-04) — the very first upload to a brand-new closed track may still need to go through
     the console by hand the same way Internal did originally (unconfirmed — the next Deploy to
     Dev run will show whether the API upload just works now that the track exists)
-  - [ ] **Still open:** Google Cloud (OAuth, project `578183123245`) — confirm whether the
-    existing Android OAuth client for `com.humpopgaming.foodmanager` (prod, release SHA-1)
-    needs a second entry for your **debug** keystore's SHA-1 so local dev-flavor builds can
-    sign in with Google (previously tracked for the now-gone `.dev` package; not yet re-checked
+  - [x] Google Cloud (OAuth, project `578183123245`) — **verified 2026-10-04 empirically, not
+    by inspecting config:** installed a fresh `flutter build apk --flavor dev --debug` on the
+    `FoodManager_API35` emulator (nothing previously installed under this package). Settings
+    showed "Signed in as humpop.gaming@gmail.com — Google Account connected" immediately, no
+    error; `logcat` had no sign-in/auth errors. A missing or mismatched debug-keystore OAuth
+    registration fails loudly (`DEVELOPER_ERROR`, code 10) — none occurred, so no Google Cloud
+    change is needed for local dev-flavor sign-in
     against the shared package)
 - [ ] ~~1. Firebase `food-manager-dev`: add an Android app `com.humpopgaming.foodmanager.dev`~~
 - [ ] ~~2. Google Cloud (OAuth): add an Android OAuth client for `com.humpopgaming.foodmanager.dev`~~
