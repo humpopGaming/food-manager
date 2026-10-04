@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 2 of 3 |
-| **State** | RUNNING |
+| **Stage** | pr |
+| **State** | WAITING for you to merge |
 | **Why** | — |
-| **Next** | `/feature-factory 43` resumes it |
+| **Next** | Review and merge PR #63, then run `/feature-factory 43` |
 | **Device-test lock** | not held |
-| **Links** | [issue #43](https://github.com/humpopGaming/food-manager/issues/43) |
+| **Links** | [issue #43](https://github.com/humpopGaming/food-manager/issues/43) · [PR #63](https://github.com/humpopGaming/food-manager/pull/63) |
 
 ## Gate decisions
 
@@ -22,6 +22,13 @@ None yet.
 | The text-colour and outline-colour pickers in edit_list_sheet.dart iterate the same fmListSwatches list, so removing White and Black also removes the only white and black letter/outline choices; lists that saved textColor/outlineColor white/black silently lose that styling. | code-quality | fix-now | 1 |
 | Removed ids (dusty-teal, white, black) fall back silently; only the 'white' badge case is tested, nothing covers a removed id in EditListSheet's initial selection or 'dusty-teal'. | code-quality | fix-now | 1 |
 | Light-background border branches (edit_list_sheet luminance>0.85, list_badge white-edge handling) may now be reachable only by Yellow; check they are not dead, and restore the ground-truth provenance note in the fmListSwatches comment. | code-quality | fix-now | 1 |
+| A list saved with background 'white'/'black' renders that colour but the 6-swatch Background row has no matching swatch, so nothing is selected and Save silently preserves an un-pickable colour; resolve the background against fmListSwatches only (fallback to default). | code-quality | fix-now | 2 |
+| fmListSwatchById resolves against the wider palette so background and Letters/Outline lookups share one function with different valid sets; use separate lookups per palette (background: 6 with default fallback; accent: 6+White+Black). | code-quality | fix-now | 2 |
+| The white-background edge test was replaced; keep coverage of light-colour edge behaviour (Yellow background, white letter) in list_badge_test. | code-quality | fix-now | 2 |
+| No test covers the edit sheet opened with a saved white/black background (falls back to default selection) or Dusty Teal as saved text/outline colour. | code-quality | fix-now | 2 |
+| The hairline-edge branch in FmListBadge (luminance > 0.85) is now unreachable for backgrounds (White dropped; Yellow ~0.84) and untested; remove the dead branch + fmListBadgeEdge or add a reaching test. | final-review | out-of-scope | 3 |
+| Lists saved with a dusty-teal/white/black background now silently render as Forest Green; sign-off should be recorded in the PR description. | final-review | false-positive | 3 |
+| 6-cap applies only to the Background row; Letters/Outline offer 8 swatches; PR description should say so. | final-review | false-positive | 3 |
 
 ## Timeline
 
@@ -144,3 +151,55 @@ All suites passed. No failures.
 ✓ Ready to proceed to review stage
 
 ```
+
+### 2026-10-04 19:14 UTC — fix · started
+
+Fix round 3 of 3
+
+### 2026-10-04 19:26 UTC — fix · step
+
+Full device suite (pre-merge): pass — 4 suites, 6.1 min
+
+### 2026-10-04 19:27 UTC — verify · step
+
+All verifications passed: unit tests, coverage 100%, all 4 regression suites passed
+
+```text
+# Verify Stage Summary - Issue 43
+
+## Unit Tests
+- **flutter test**: PASS (652 tests)
+
+## Coverage
+- **Line Coverage**: 100.0% (23/23 lines covered)
+
+## Device Run
+All regression test suites passed successfully (total time: 6.1 minutes)
+
+### Regression Suite Results
+| Suite | Result | Time |
+|-------|--------|------|
+| integration_test/alexa_voice_list_option_test.dart | PASS | included in total |
+| integration_test/categorization_accuracy_test.dart | PASS | included in total |
+| integration_test/embedder_parity_test.dart | PASS | included in total |
+| integration_test/shopping_list_crud_test.dart | PASS | included in total |
+
+### Summary
+All tests passed. No failures detected.
+
+- Evidence: Not available (bug run type)
+- Agent-checked scenarios: None (no agent-checks.md found)
+- Infrastructure changes: None required
+
+## Verdict
+PASS - All verifications passed. Ready for next stage.
+
+```
+
+### 2026-10-04 19:27 UTC — fix · done
+
+fix complete
+
+### 2026-10-04 19:28 UTC — pr · done
+
+pr complete
