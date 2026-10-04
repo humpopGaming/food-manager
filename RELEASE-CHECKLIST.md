@@ -27,8 +27,9 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
     `com.humpopgaming.foodmanager` (not just the `.dev` one) — downloaded its
     `google-services.json` to `src/FoodManager.Flutter/android/app/src/dev/` locally (it
     contains both package's `client` entries; the Google Services plugin picks the one
-    matching the actual build). **Still open:** `gh secret set GOOGLE_SERVICES_JSON_DEV_BASE64`
-    with this new file's base64 — CI's copy is still the old `.dev`-only one until this runs
+    matching the actual build). `gh secret set GOOGLE_SERVICES_JSON_DEV_BASE64` run with this
+    file's base64 (maintainer, 2026-10-04) — confirmed working: the "Pick dev settings" step on
+    Deploy to Dev run 37185172136 passed cleanly
   - [x] Play Console: no new app needed — the existing "Food manager" listing
     (`com.humpopgaming.foodmanager`, already sitting in Internal testing) is now also where dev
     builds go. Created the **Closed testing - Alpha** track (API track id `alpha`) 2026-10-03
@@ -39,11 +40,11 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
     continuously for 14 days, before production access can be applied for. **The 14-day clock
     only starts once real testers are opted in and using the app — Google approving the review
     does not start it.** Inviting testers can likely be done while still in review; confirm.
-  - [ ] **Still open:** `deploy-stage.yml` now uploads dev builds to BOTH `internal` and `alpha`
-    (comma-separated `tracks`, one upload call, confirmed against the action's own source
-    2026-10-04) — the very first upload to a brand-new closed track may still need to go through
-    the console by hand the same way Internal did originally (unconfirmed — the next Deploy to
-    Dev run will show whether the API upload just works now that the track exists)
+  - [x] `deploy-stage.yml` uploads dev builds to BOTH `internal` and `alpha` (comma-separated
+    `tracks`, one upload call). **Confirmed 2026-10-04:** PR #52 merged, Deploy to Dev run
+    37185172136 built 106 and uploaded it to "Play internal + closed testing (alpha)"
+    successfully — the brand-new closed track accepted its first API upload with no manual
+    console step needed, unlike Internal testing's original bootstrap requirement.
   - [x] Google Cloud (OAuth, project `578183123245`) — **verified 2026-10-04 empirically, not
     by inspecting config:** installed a fresh `flutter build apk --flavor dev --debug` on the
     `FoodManager_API35` emulator (nothing previously installed under this package). Settings
