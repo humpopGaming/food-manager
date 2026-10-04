@@ -37,9 +37,9 @@ void main() {
       await settleRealIO(tester);
       await tester.pump(const Duration(milliseconds: 400));
 
-      // Now viewing the list's own contents — its app bar is the static "My
-      // Lists" title (§2.1) — with the bottom nav bar still visible.
-      expect(find.widgetWithText(AppBar, 'My Lists'), findsOneWidget);
+      // Now viewing the list's own contents — its app bar shows the list's
+      // own name (bug #55) — with the bottom nav bar still visible.
+      expect(find.widgetWithText(AppBar, 'My List'), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
 
       await tester.tap(
