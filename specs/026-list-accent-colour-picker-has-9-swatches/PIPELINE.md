@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | code |
+| **Stage** | verify |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 43` resumes it |
@@ -24,3 +24,11 @@ No findings yet.
 ### 2026-10-04 18:37 UTC — code · started
 
 Bug-fix run started on issue #43: List accent-colour picker has 9 swatches — cap at 6, keep blue + orange
+
+### 2026-10-04 18:40 UTC — code · step
+
+fmListSwatches capped at 6 (dropped Dusty Teal/White/Black); tests updated, flutter test + analyze green
+
+### 2026-10-04 18:40 UTC — code · done
+
+code complete

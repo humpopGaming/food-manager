@@ -6,7 +6,7 @@
   "branch": "026-list-accent-colour-picker-has-9-swatches",
   "worktree": "C:/repos/food-manager.worktrees/026-list-accent-colour-picker-has-9-swatches",
   "kind": "bug",
-  "stage": "code",
+  "stage": "verify",
   "state": "running",
   "blocked": null,
   "gates": [],
@@ -26,6 +26,20 @@
       "stage": "code",
       "kind": "started",
       "text": "Bug-fix run started on issue #43: List accent-colour picker has 9 swatches — cap at 6, keep blue + orange",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:40:34.072626Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "fmListSwatches capped at 6 (dropped Dusty Teal/White/Black); tests updated, flutter test + analyze green",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T18:40:38.546763Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
       "details": null
     }
   ]
