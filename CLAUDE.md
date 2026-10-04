@@ -20,7 +20,7 @@ dotnet test tests/FoodManager.Api.Tests                          # one project
 dotnet test tests/FoodManager.Api.Tests --filter "FullyQualifiedName~SomeTestClass"  # one class
 ```
 
-Flutter app (`src/FoodManager.Flutter`) is a standard Flutter project with two build flavors: `dev` (package `com.humpopgaming.foodmanager.dev`, shows as "Food Manager DEV", food-manager-dev Firebase) and `prod` (release-only). Locally always use the dev flavor: `flutter run --flavor dev`, `flutter test --flavor dev integration_test/<suite>.dart`. Plain `flutter test` (unit/widget tests) needs no flavor. Firebase config lives in `android/app/src/dev|prod/google-services.json` (gitignored). `./deploy/test-all.ps1` runs every automated test.
+Flutter app (`src/FoodManager.Flutter`) is a standard Flutter project with two build flavors: `dev` (shows as "Food Manager DEV", food-manager-dev Firebase) and `prod` (release-only). **Both share one package, `com.humpopgaming.foodmanager`, and one Play Store listing** (changed 2026-10-03 — see `build.gradle.kts`'s `productFlavors` comment): Play's closed-testing requirement for a new developer account (testers opted in continuously for 14 days before production access) is tracked per package, so a separate `.dev` package could never count toward it. Cost: dev and prod can no longer be installed side by side on one device — installing one replaces the other (same upload-signing key). Locally always use the dev flavor: `flutter run --flavor dev`, `flutter test --flavor dev integration_test/<suite>.dart`. Plain `flutter test` (unit/widget tests) needs no flavor. Firebase config lives in `android/app/src/dev|prod/google-services.json` (gitignored) — both now registered under the same package in their respective Firebase projects, so the same plugin picks the matching `client` entry at build time. `./deploy/test-all.ps1` runs every automated test.
 
 Run on the Android emulator (`FoodManager_API35` AVD):
 ```powershell
@@ -39,8 +39,8 @@ Bug pipeline (spec 022, two skills sharing Feature Factory's engine, not duplica
 The API and the app always move together: one commit, one build number, dev first, then prod.
 
 1. **Merge a PR to `main`.** The **Tests** workflow ran on the PR (.NET tests, `flutter analyze`, `flutter test`). There is no branch protection on this plan, so a red PR can still merge — step 2 re-runs the tests and stops there if they fail.
-2. **Deploy to Dev runs automatically.** Tests → API to dev AWS → smoke test → "Food Manager DEV" uploaded to its Play internal testing track. Build number = 100 + the run number. Docs-only changes (`*.md`, `specs/`, `docs/`) don't trigger it.
-3. **Test on your phone.** Update Food Manager DEV from Play; Settings shows "Version … (Build N)". Run the `integration_test/` emulator suites against that commit.
+2. **Deploy to Dev runs automatically.** Tests → API to dev AWS → smoke test → "Food Manager DEV" build uploaded to the single Play listing's **Closed testing (alpha)** track — not Internal testing, since only a closed track's opted-in testers count toward the 12-tester/14-day production-access clock. Build number = 100 + the run number. Docs-only changes (`*.md`, `specs/`, `docs/`) don't trigger it.
+3. **Test on your phone.** Update Food Manager DEV from Play (you must be an opted-in tester on the closed track); Settings shows "Version … (Build N)". Run the `integration_test/` emulator suites against that commit.
 4. **Run Promote to Prod** (Actions tab) with build N, ticking that the emulator suites passed. It refuses unless dev is running exactly build N, then deploys that commit's API to prod, uploads the prod app to the prod listing's internal track, and creates GitHub Release `v<version>+<N>`.
 5. **Publish to users:** run **Play Store: Update Listing or Publish to Production** (or promote in the Play Console).
 

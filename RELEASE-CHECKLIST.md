@@ -17,10 +17,47 @@ The Deploy to Dev → Promote to Prod pipeline (see CLAUDE.md "Release process")
 maintainer-only steps. Do 1–2 before merging, or every local dev build and the first Deploy to
 Dev fail (with a clear "No matching client" / "secret is not set" error, not silently).
 
-- [ ] 1. Firebase `food-manager-dev`: add an Android app `com.humpopgaming.foodmanager.dev` (keep the existing one). Download its `google-services.json` to `src/FoodManager.Flutter/android/app/src/dev/` (your local copies were moved from `src/debug|release/` to `src/dev|prod/` already), then `gh secret set GOOGLE_SERVICES_JSON_DEV_BASE64` with its base64
-- [ ] 2. Google Cloud (OAuth, project `578183123245`): add an Android OAuth client for `com.humpopgaming.foodmanager.dev` with your debug keystore's SHA-1, or Google sign-in fails in local dev builds
-- [ ] 3. Play Console: create the app "Food Manager DEV" (`com.humpopgaming.foodmanager.dev`), give the Play service account access to it, add yourself as an internal tester. Play only accepts the very first upload through the console: take the `app-dev-aab` artifact from the first Deploy to Dev run (its Play upload step fails until then) and upload it to internal testing by hand
-- [ ] 4. After step 3: add the dev listing's **Play app signing** SHA-1 (Play Console → Setup → App signing) to Firebase `food-manager-dev` and as a second Android OAuth client, or Google sign-in fails in the Play-installed dev app
+- [x] **0a. Single-package change, 2026-10-03** (superseded the original steps 1–3 below, kept
+  struck through for history): dev and prod now share ONE package, `com.humpopgaming.foodmanager`,
+  and ONE Play listing — see `CLAUDE.md`'s dev/prod paragraph and `build.gradle.kts`'s
+  `productFlavors` comment for why (Play's closed-testing production-access requirement is
+  tracked per package; a separate `.dev` package could never count toward it). Cost: dev and
+  prod can no longer be installed side by side on one device.
+  - [x] Firebase `food-manager-dev` already had an Android app registered for
+    `com.humpopgaming.foodmanager` (not just the `.dev` one) — downloaded its
+    `google-services.json` to `src/FoodManager.Flutter/android/app/src/dev/` locally (it
+    contains both package's `client` entries; the Google Services plugin picks the one
+    matching the actual build). **Still open:** `gh secret set GOOGLE_SERVICES_JSON_DEV_BASE64`
+    with this new file's base64 — CI's copy is still the old `.dev`-only one until this runs
+  - [x] Play Console: no new app needed — the existing "Food manager" listing
+    (`com.humpopgaming.foodmanager`, already sitting in Internal testing) is now also where dev
+    builds go. Created the **Closed testing - Alpha** track (API track id `alpha`) 2026-10-03
+  - [x] Set country (United Kingdom) on the Alpha track and published a release to it for
+    Google review, 2026-10-04 — **in review, awaiting Google's decision.**
+  - [ ] **Still open, blocked on the review above:** add at least 12 testers to the Alpha track
+    (Play Console → Test and release → Closed testing → the Alpha track → Testers), opted in
+    continuously for 14 days, before production access can be applied for. **The 14-day clock
+    only starts once real testers are opted in and using the app — Google approving the review
+    does not start it.** Inviting testers can likely be done while still in review; confirm.
+  - [ ] **Still open:** `deploy-stage.yml` now uploads dev builds to BOTH `internal` and `alpha`
+    (comma-separated `tracks`, one upload call, confirmed against the action's own source
+    2026-10-04) — the very first upload to a brand-new closed track may still need to go through
+    the console by hand the same way Internal did originally (unconfirmed — the next Deploy to
+    Dev run will show whether the API upload just works now that the track exists)
+  - [x] Google Cloud (OAuth, project `578183123245`) — **verified 2026-10-04 empirically, not
+    by inspecting config:** installed a fresh `flutter build apk --flavor dev --debug` on the
+    `FoodManager_API35` emulator (nothing previously installed under this package). Settings
+    showed "Signed in as humpop.gaming@gmail.com — Google Account connected" immediately, no
+    error; `logcat` had no sign-in/auth errors. A missing or mismatched debug-keystore OAuth
+    registration fails loudly (`DEVELOPER_ERROR`, code 10) — none occurred, so no Google Cloud
+    change is needed for local dev-flavor sign-in
+    against the shared package)
+- [ ] ~~1. Firebase `food-manager-dev`: add an Android app `com.humpopgaming.foodmanager.dev`~~
+- [ ] ~~2. Google Cloud (OAuth): add an Android OAuth client for `com.humpopgaming.foodmanager.dev`~~
+- [ ] ~~3. Play Console: create the app "Food Manager DEV" (`com.humpopgaming.foodmanager.dev`)~~
+- [ ] 4. After 0a's testers step: add the Play listing's **Play app signing** SHA-1 (Play Console
+  → Setup → App signing) to Firebase `food-manager-dev` and as an Android OAuth client, or
+  Google sign-in fails in the Play-installed dev app
 - [ ] 5. `terraform apply` the `infra/iam.tf` deploy-role trust change in dev and prod (only `api-<env>`/`alexa-<env>` environment jobs and `main` runs may assume the role). Until applied, the old wide trust still works, so this is not blocking — but it's the actual fix
 - [ ] 6. Tidy-up, optional: delete the `API_BASE_URL` repo variable and the `android-app-internal` environment (neither is used any more)
 - [ ] 7. First real run end to end: merge → Deploy to Dev green → dev app installed from Play shows the new build → Promote to Prod green → prod internal track has the same build number → smoke test ran strictly (no `/health` fallback exists any more)
@@ -28,7 +65,7 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
 - [x] Manual sync repro on the emulator (2026-10-02, local API): opening a shared list pulled in an item added via the household items endpoint within 8 s; an item added while the list sat open appeared after 19 s with no user action
 - [ ] On a device, during the Play closed-testing stage: share a list from inside its open page, then add an item from elsewhere and confirm it appears within ~30 s (the bug fixed 2026-10-01; covered by a widget test, not yet seen on a device)
 - [x] **Bug found in the 2026-10-01 emulator test, fixed on `ci/release-pipeline`:** sharing a list from inside its open page never started syncing it. `ShoppingListPage` passed its pre-share `widget.list` (householdId null) to `syncListWithServer`, so every 30s tick and pull-to-refresh skipped the list until it was reopened, and items added by Alexa or another device didn't appear. The sync now reads the list fresh from storage each tick. Regression test in `shopping_list_page_syncs_from_server_test.dart`
-- [ ] **Bug found 2026-10-01, not fixed:** tapping the profile icon on Lists Home does nothing; signing in works from Settings
+- [x] **Bug found 2026-10-01, fixed 2026-10-03:** tapping the profile icon on Lists Home did nothing. Fixed via the `bug-factory` pipeline (issue #42, PR #50, merged): the icon now opens Settings, same destination as the list's context-menu "Settings" entry. Regression test: `test/pages/lists_home_page_account_button_test.dart`
 - [ ] **Bug found 2026-10-01, not fixed (server):** two requests arriving together for a first-time Google account race in `SqliteUserAccountRepository.GetOrCreateByGoogleSubjectAsync` (`UNIQUE constraint failed: UserAccount.GoogleSubject`), and `UserAccountsController` reports it as 401 "Invalid or expired googleIdToken", which the client then logs as an error (`alexa.refresh_status`). Check whether the DynamoDB repository has the same race
 - [ ] Not wired yet: the dev listing isn't in the daily Report Deployment Status (`PLAY_PACKAGE` is prod only); the integration_test/ emulator suites are still manual (Promote to Prod asks you to confirm them)
 
