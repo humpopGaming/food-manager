@@ -53,9 +53,19 @@ Future<String> _serial(RunIO x, FeatureRun run) async {
 
 /// Blocks unless the full device suite passed at the worktree's HEAD (FR-016).
 Future<void> requireRegressionPass(RunIO x, FeatureRun run) async {
-  final head = await Git(x.ctx.proc, run.worktree).head();
+  final git = Git(x.ctx.proc, run.worktree);
+  final head = await git.head();
   final reg = run.regression;
-  if (reg != null && reg.target == 'pre-merge' && reg.sha == head && reg.result == 'pass') return;
+  if (reg != null && reg.target == 'pre-merge' && reg.result == 'pass') {
+    if (reg.sha == head) return;
+    // The run's own bookkeeping (findings, PIPELINE.md, commit-log) commits after the
+    // suite ran, so HEAD always moves on. Commits that only touch files the dev workflow
+    // ignores (docs, specs/) cannot change what the device suite exercises: still a pass.
+    if (await git.isAncestor(reg.sha, head) &&
+        docsOnly(await git.changedFilesBetween(reg.sha, head), x.config.devIgnoredPaths)) {
+      return;
+    }
+  }
   final last = reg == null ? 'it has not been run' : 'the last run was ${reg.result} at ${_short(reg.sha)}';
   throw FfBlocked(await blockRun(x, run, 'tests-failing',
       'the full device suite has not passed at ${_short(head)} ($last)',
