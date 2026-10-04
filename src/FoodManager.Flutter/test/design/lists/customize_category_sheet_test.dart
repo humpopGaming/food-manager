@@ -256,15 +256,15 @@ void main() {
       await _open(tester, onSave: (FmCustomizeCategoryResult r) => saved = r);
 
       // 🥩 is the picker's last icon — scroll it into view before tapping.
-      final Finder chocolateIcon = find.byKey(const Key('fm-customize-category-icon-🥩'));
+      final Finder meatIcon = find.byKey(const Key('fm-customize-category-icon-🥩'));
       await tester.dragUntilVisible(
-        chocolateIcon,
+        meatIcon,
         find.byKey(const Key('fm-customize-category-icon-grid')),
         const Offset(0, -50),
       );
-      await tester.ensureVisible(chocolateIcon);
+      await tester.ensureVisible(meatIcon);
       await tester.pumpAndSettle();
-      await tester.tap(chocolateIcon);
+      await tester.tap(meatIcon);
       await tester.pump();
       await tester.tap(find.byKey(const Key('fm-customize-category-save')));
       await tester.pumpAndSettle();

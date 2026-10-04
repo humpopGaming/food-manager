@@ -162,10 +162,19 @@ void main() {
     expect(find.text('Throwaway List'), findsOneWidget);
 
     await _doubleTap(tester, find.text('Throwaway List'), confirm: find.text('Delete List'));
-    await tester.ensureVisible(find.text('Delete List'));
-    await tester.tap(find.text('Delete List'));
-    await tester.pumpAndSettle();
+    // Retry the 'Delete List' tap until the 'Delete Forever' dialog actually appears (a tap can
+    // be swallowed on a loaded device), then confirm only once it is present.
+    for (int attempt = 1; find.text('Delete Forever').evaluate().isEmpty; attempt++) {
+      if (attempt > 3) throw TestFailure("'Delete List' never produced the 'Delete Forever' dialog");
+      await tester.ensureVisible(find.text('Delete List'));
+      await tester.tap(find.text('Delete List'));
+      await tester.pumpAndSettle();
+      if (find.text('Delete Forever').evaluate().isEmpty) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    }
     await tester.tap(find.text('Delete Forever'));
+    await tester.pumpAndSettle();
     await _waitForGone(tester, find.text('Throwaway List'));
 
     expect(find.text('Throwaway List'), findsNothing);

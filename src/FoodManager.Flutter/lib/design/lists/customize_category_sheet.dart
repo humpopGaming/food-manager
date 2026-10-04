@@ -75,6 +75,10 @@ class _IconOption {
 /// looked up in the catalog) and keeps it on save unless another is picked.
 const int fmCustomizeCategoryPickerIconCount = 12;
 
+// INTENTIONALLY DORMANT: only the first [fmCustomizeCategoryPickerIconCount]
+// (12) entries below are offered by the picker; the remaining 18 are kept on
+// purpose (maintainer decision, issue #44: don't delete, picker shows the
+// first 12) so they can be re-offered later. Do not remove them as dead code.
 const List<_IconOption> _iconCatalog = <_IconOption>[
   _IconOption('🥫', 'Pantry & Spices'),
   _IconOption('🥬', 'Produce & Fruit'),
