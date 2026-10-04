@@ -37,6 +37,21 @@ void main() {
             'double-quoting bug this test was added to catch)');
   }, timeout: const Timeout(Duration(seconds: 15)));
 
+  test('adb resolves without the caller exporting the Android SDK to PATH, when it is installed locally', () async {
+    if (androidSdkDirs().isEmpty) {
+      markTestSkipped('no Android SDK found via ANDROID_HOME/ANDROID_SDK_ROOT/%LOCALAPPDATA%\\Android\\Sdk '
+          'on this machine — nothing to verify here');
+      return;
+    }
+    // Deliberately not exporting the SDK to this test process's own PATH first — the point
+    // is that `SystemProcessRunner` adds it to the *subprocess*'s PATH itself (found live
+    // 2026-10-04: every ff invocation needed a manual PATH export each session before this).
+    final r = await const SystemProcessRunner().run('adb', ['version']);
+    expect(r.ok, isTrue,
+        reason: 'ff should auto-add the SDK\'s platform-tools dir to the subprocess PATH even when '
+            'this test process\'s own PATH does not have it');
+  });
+
   test('kill stops a real process', () async {
     final proc = const SystemProcessRunner();
     final logFile = '${root.path}/sleep.log';

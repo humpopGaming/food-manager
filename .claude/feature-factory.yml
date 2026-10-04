@@ -27,6 +27,14 @@ device:
   # Every suite runs on every device run. These are the areas CLAUDE.md's Definition of
   # done item 2 names (categorisation, Alexa/voice path, sync, Alexa connect flow); a change
   # here is called out in the Gate 3 summary.
+  # Gitignored, maintainer-supplied files a device build needs that `git worktree add`
+  # never copies (they're untracked) — `ff begin` copies these from this checkout into
+  # every new run's worktree so a fresh worktree doesn't fail the device suites on a
+  # missing file that already exists on this machine (found 2026-10-04, bug-factory
+  # dry run on issue #55: the file was present here but missing in the new worktree).
+  local_files:
+    - src/FoodManager.Flutter/android/app/src/dev/google-services.json
+    - src/FoodManager.Flutter/android/app/src/prod/google-services.json
   required_when_changed:
     - src/FoodManager.Flutter/lib/services/ai_categorization_service.dart
     - src/FoodManager.Flutter/lib/services/category_matcher.dart

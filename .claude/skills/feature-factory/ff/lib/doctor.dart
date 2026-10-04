@@ -10,8 +10,12 @@ const issueFormPath = '.github/ISSUE_TEMPLATE/feature-idea.yml';
 const _installHints = {
   'flutter': 'install Flutter: https://docs.flutter.dev/get-started/install',
   'dart': 'install Flutter (it ships dart)',
-  'adb': r'add the Android SDK platform-tools folder to PATH (e.g. %LOCALAPPDATA%\Android\Sdk\platform-tools)',
-  'emulator': r'add the Android SDK emulator folder to PATH (e.g. %LOCALAPPDATA%\Android\Sdk\emulator)',
+  // ff auto-adds the Android SDK's platform-tools/emulator folders to every subprocess's
+  // PATH (see process.dart's androidSdkDirs/_withAndroidSdkPath) from ANDROID_HOME/
+  // ANDROID_SDK_ROOT or the Windows default install path — this only fires when the SDK
+  // genuinely isn't installed there either, so the fix is installing it, not editing PATH.
+  'adb': r'install the Android SDK (expected under ANDROID_HOME, or %LOCALAPPDATA%\Android\Sdk on Windows)',
+  'emulator': r'install the Android SDK (expected under ANDROID_HOME, or %LOCALAPPDATA%\Android\Sdk on Windows)',
   'gitleaks': 'winget install gitleaks',
   'firecrawl': 'npx -y firecrawl-cli init, then check with firecrawl --status',
   'gh': 'winget install GitHub.cli',
@@ -71,8 +75,22 @@ class Doctor {
     if (!_exists(issueFormPath)) {
       out.add(const Problem('issue form', '$issueFormPath missing', 'run /feature-factory setup'));
     }
+    out.addAll(_localFiles());
     return out;
   }
+
+  /// `device.local_files` (gitignored, maintainer-supplied inputs a device build
+  /// needs, e.g. `google-services.json`) caught here rather than mid-pipeline: this
+  /// runs before any worktree is created, so a genuinely missing file blocks with a
+  /// clear fix instead of surfacing three stages later as an unexplained device-suite
+  /// build failure (found 2026-10-04 — see feature-factory.yml's comment on this key).
+  List<Problem> _localFiles() => [
+        for (final rel in config.deviceLocalFiles)
+          if (!_exists(rel))
+            Problem('device.local_files', '$rel does not exist',
+                'place the maintainer-supplied file at $rel in this checkout — it is gitignored, '
+                    'so it is never created by cloning or pulling'),
+      ];
 
   List<Problem> _workflows() => [
         for (final (key, wf) in [
