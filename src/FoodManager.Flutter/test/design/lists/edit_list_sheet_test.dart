@@ -111,14 +111,20 @@ void main() {
       expect(find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.text('L')), findsOneWidget);
     });
 
-    testWidgets('offers the 6 swatches for background, plus Auto for text and None for outline', (tester) async {
+    testWidgets('offers 6 background swatches; letters/outline add White and Black; plus Auto and None', (tester) async {
       await _open(tester);
 
       for (final FmListSwatch swatch in fmListSwatches) {
         expect(find.byKey(Key('fm-edit-list-swatch-${swatch.id}')), findsOneWidget);
+      }
+      for (final FmListSwatch swatch in fmListAccentSwatches) {
         expect(find.byKey(Key('fm-edit-list-text-${swatch.id}')), findsOneWidget);
         expect(find.byKey(Key('fm-edit-list-outline-${swatch.id}')), findsOneWidget);
       }
+      expect(find.byKey(const Key('fm-edit-list-swatch-white')), findsNothing);
+      expect(find.byKey(const Key('fm-edit-list-swatch-black')), findsNothing);
+      expect(find.byKey(const Key('fm-edit-list-text-white')), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-list-outline-black')), findsOneWidget);
       expect(find.byKey(const Key('fm-edit-list-text-auto')), findsOneWidget);
       expect(find.byKey(const Key('fm-edit-list-outline-none')), findsOneWidget);
     });
@@ -162,6 +168,29 @@ void main() {
       expect(saved?.color, 'sky-blue');
       expect(saved?.textColor, 'citrus-amber');
       expect(saved?.outlineColor, 'coral');
+    });
+
+    testWidgets('a removed background id (dusty-teal) falls back to the default without crashing', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, currentColor: 'dusty-teal', onSave: (FmEditListResult r) => saved = r);
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.color, fmDefaultListSwatch.id);
+    });
+
+    testWidgets('saved white/black text and outline ids are kept', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, currentTextColor: 'white', currentOutlineColor: 'black', onSave: (FmEditListResult r) => saved = r);
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.textColor, 'white');
+      expect(saved?.outlineColor, 'black');
     });
 
     testWidgets('Auto and None clear previously saved text and outline colours', (tester) async {

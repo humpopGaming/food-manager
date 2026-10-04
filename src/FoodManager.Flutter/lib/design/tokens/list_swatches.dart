@@ -21,10 +21,11 @@ class FmListSwatch {
 
 String _slug(String label) => label.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
 
-/// Capped at 6 (issue #43), keeping a blue (Sky Blue) and an orange (Citrus
-/// Amber). Sky Blue was retuned to #182254, Citrus Amber to #E37505 and Yellow
-/// inserted on 2026-10-02. Dusty Teal, White and Black were dropped; a list
-/// still saved with a dropped id silently falls back to [fmDefaultListSwatch].
+/// The background picker's swatches. Ground truth: `edit-list-sheet-wrapped.txt`
+/// lines 250-262, in order; capped at 6 (issue #43), keeping a blue (Sky Blue)
+/// and an orange (Citrus Amber). Sky Blue was retuned to #182254, Citrus Amber
+/// to #E37505 and Yellow inserted on 2026-10-02. Dusty Teal was dropped; a list
+/// still saved with that id silently falls back to [fmDefaultListSwatch].
 final List<FmListSwatch> fmListSwatches = <FmListSwatch>[
   FmListSwatch(id: _slug('Forest Green'), label: 'Forest Green', color: const Color(0xFF3A7D44)),
   FmListSwatch(id: _slug('Coral'), label: 'Coral', color: const Color(0xFFE06D53)),
@@ -35,11 +36,23 @@ final List<FmListSwatch> fmListSwatches = <FmListSwatch>[
   FmListSwatch(id: _slug('Lavender Berry'), label: 'Lavender Berry', color: const Color(0xFF826BB0)),
 ];
 
+final List<FmListSwatch> _extraAccentSwatches = <FmListSwatch>[
+  // White and Black added 2026-10-02 for supermarket-style letter badges; kept
+  // for the Letters/Outline rows only (background picker stays at 6, issue #43).
+  FmListSwatch(id: _slug('White'), label: 'White', color: const Color(0xFFFFFFFF)),
+  FmListSwatch(id: _slug('Black'), label: 'Black', color: const Color(0xFF000000)),
+];
+
+/// Palette for the Letters and Outline rows: the background swatches plus
+/// White and Black.
+final List<FmListSwatch> fmListAccentSwatches = <FmListSwatch>[...fmListSwatches, ..._extraAccentSwatches];
+
 FmListSwatch get fmDefaultListSwatch => fmListSwatches.first;
 
 FmListSwatch? fmListSwatchById(String? id) {
   if (id == null) return null;
-  for (final FmListSwatch swatch in fmListSwatches) {
+  // Resolves against the wider palette so lists saved with white/black still render.
+  for (final FmListSwatch swatch in fmListAccentSwatches) {
     if (swatch.id == id) return swatch;
   }
   return null;

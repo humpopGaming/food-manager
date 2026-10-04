@@ -377,6 +377,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
           colors,
           label: 'Background',
           keyPrefix: 'fm-edit-list-swatch',
+          swatches: fmListSwatches,
           selectedId: _selectedSwatchId,
           onSelect: (String? id) => setState(() => _selectedSwatchId = id!),
         ),
@@ -385,6 +386,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
           colors,
           label: 'Letters',
           keyPrefix: 'fm-edit-list-text',
+          swatches: fmListAccentSwatches,
           selectedId: _selectedTextColor,
           noneKey: 'auto',
           noneLabel: 'Auto',
@@ -395,6 +397,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
           colors,
           label: 'Outline',
           keyPrefix: 'fm-edit-list-outline',
+          swatches: fmListAccentSwatches,
           selectedId: _selectedOutlineColor,
           noneKey: 'none',
           noneLabel: 'None',
@@ -404,12 +407,13 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
     );
   }
 
-  /// One labelled row of the 6 swatches. When [noneKey] is given, a leading
+  /// One labelled row of [swatches]. When [noneKey] is given, a leading
   /// text chip (Auto/None) selects null.
   Widget _swatchRow(
     FmColorScheme colors, {
     required String label,
     required String keyPrefix,
+    required List<FmListSwatch> swatches,
     required String? selectedId,
     required ValueChanged<String?> onSelect,
     String? noneKey,
@@ -444,7 +448,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                   child: Align(widthFactor: 1, child: Text(noneLabel!, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, fontWeight: FontWeight.w700, color: colors.onSurface))),
                 ),
               ),
-            for (final FmListSwatch swatch in fmListSwatches)
+            for (final FmListSwatch swatch in swatches)
               GestureDetector(
                 key: Key('$keyPrefix-${swatch.id}'),
                 onTap: () => onSelect(swatch.id),

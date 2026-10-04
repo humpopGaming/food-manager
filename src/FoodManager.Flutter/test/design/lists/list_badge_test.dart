@@ -21,9 +21,17 @@ void main() {
       expect(fmListSwatchById('citrus-amber')!.color.toARGB32(), 0xFFE37505);
       expect(fmListSwatchById('yellow')!.color.toARGB32(), 0xFFFFF000);
       expect(fmListSwatchById('sky-blue')!.color.toARGB32(), 0xFF182254);
-      expect(fmListSwatchById('white'), isNull);
-      expect(fmListSwatchById('black'), isNull);
       expect(fmListSwatchById('dusty-teal'), isNull);
+    });
+
+    test('the letter/outline palette is the 6 plus White and Black, still resolvable by id', () {
+      expect(fmListAccentSwatches.map((FmListSwatch s) => s.id), <String>[
+        ...fmListSwatches.map((FmListSwatch s) => s.id),
+        'white',
+        'black',
+      ]);
+      expect(fmListSwatchById('white')!.color.toARGB32(), 0xFFFFFFFF);
+      expect(fmListSwatchById('black')!.color.toARGB32(), 0xFF000000);
     });
 
     test('offers at most 6 swatches, keeping a blue and an orange (issue #43)', () {
@@ -104,8 +112,16 @@ void main() {
       expect(tester.widget<Text>(find.text('T')).style!.color, fmListBadgeDarkText);
     });
 
-    testWidgets('a list saved with a removed colour (white) falls back to the default', (tester) async {
-      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'white'));
+    testWidgets('a list saved with white/black keeps rendering them', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'white', textColor: 'black', outlineColor: 'black'));
+
+      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      expect(box.color, const Color(0xFFFFFFFF));
+      expect(tester.widget<Text>(find.text('T').last).style!.color, const Color(0xFF000000));
+    });
+
+    testWidgets('a list saved with a removed colour (dusty-teal) falls back to the default', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'dusty-teal'));
 
       final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
       expect(box.color, fmDefaultListSwatch.color);
