@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "issue": 44,
+  "slug": "customize-category-icon-picker-has-30",
+  "specDir": "specs/028-customize-category-icon-picker-has-30",
+  "branch": "028-customize-category-icon-picker-has-30",
+  "worktree": "C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30",
+  "kind": "bug",
+  "stage": "code",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 5984229381,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-04T20:47:24.421364Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #44: Customize Category icon picker has 30 icons — cap display at 12 without deleting the rest",
+      "details": null
+    }
+  ]
+}

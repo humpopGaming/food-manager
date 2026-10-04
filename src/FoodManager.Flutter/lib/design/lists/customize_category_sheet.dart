@@ -31,7 +31,8 @@
 // - The icon search bar / category filter chips: Stitch's own JS only wires
 //   swatch/icon *selection* (`live-preview-interactions` script), not actual
 //   filtering — the search placeholder claims "100+ icons" but the real
-//   markup only lists 30, grouped by HTML comments that don't line up 1:1
+//   markup only lists 30 (the picker now offers only the first 12 — issue
+//   #44, see `fmCustomizeCategoryPickerIconCount`), grouped by HTML comments that don't line up 1:1
 //   with the visible filter-chip labels either. Implemented real filtering
 //   here (search substring + chip match against each icon's own assigned
 //   group, `_iconCatalog`) since a non-functional search bar/chip row would
@@ -67,20 +68,12 @@ class _IconOption {
   final String group;
 }
 
-/// Ground truth: `customize-category-wrapped.txt` lines 433-556 (the 30
-/// emoji the real markup's icon grid lists, in order). `group` assignments
-/// are this round's own call — see file header.
-const List<String> fmCustomizeCategoryIconGroups = <String>[
-  'Produce & Fruit',
-  'Bakery & Grains',
-  'Meat & Seafood',
-  'Dairy',
-  'Pantry & Spices',
-  'Beverages',
-  'Household',
-  'Frozen',
-  'Snacks',
-];
+/// Issue #44: the picker offers only the first this-many icons of
+/// [_iconCatalog]. The rest stay in the catalog (not deleted) so they remain
+/// available in code; a category already saved with one of them keeps
+/// rendering it everywhere (icons are stored and drawn as plain emoji, never
+/// looked up in the catalog) and keeps it on save unless another is picked.
+const int fmCustomizeCategoryPickerIconCount = 12;
 
 const List<_IconOption> _iconCatalog = <_IconOption>[
   _IconOption('🥫', 'Pantry & Spices'),
@@ -115,6 +108,18 @@ const List<_IconOption> _iconCatalog = <_IconOption>[
   _IconOption('🌾', 'Bakery & Grains'),
 ];
 
+/// What the picker actually offers: the first
+/// [fmCustomizeCategoryPickerIconCount] catalog icons. Search and group
+/// filters reach only these.
+final List<_IconOption> _pickerIcons = _iconCatalog.take(fmCustomizeCategoryPickerIconCount).toList(growable: false);
+
+/// The picker's group chips: only groups with at least one icon among the
+/// picker's icons, in catalog order (no empty chips).
+final List<String> fmCustomizeCategoryIconGroups = _pickerIcons
+    .map((_IconOption o) => o.group)
+    .toSet()
+    .toList(growable: false);
+
 /// The Customize Category sheet (opened via double-tap on an unlocked
 /// `CategoryManagementPage` row): name field, background-color swatch grid,
 /// searchable/filterable icon grid, and Cancel / Save Category / Delete
@@ -133,7 +138,8 @@ class FmCustomizeCategorySheet extends StatefulWidget {
   final String currentName;
 
   /// Pre-selected icon — falls back to the catalog's first entry when null
-  /// (no persisted icon yet).
+  /// (no persisted icon yet). May be an icon outside the picker's 12; it is
+  /// kept as the selection (and saved) unless the user picks another.
   final String? currentIcon;
 
   /// Pre-selected swatch id — falls back to [fmDefaultCategorySwatch] when
@@ -177,7 +183,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
 
   List<_IconOption> get _filteredIcons {
     final String query = _searchController.text.trim().toLowerCase();
-    return _iconCatalog.where((_IconOption option) {
+    return _pickerIcons.where((_IconOption option) {
       final bool matchesGroup = _selectedGroup == null || option.group == _selectedGroup;
       final bool matchesSearch = query.isEmpty || option.group.toLowerCase().contains(query);
       return matchesGroup && matchesSearch;
