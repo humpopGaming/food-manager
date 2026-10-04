@@ -36,8 +36,9 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
     and release → Closed testing → the Alpha track → Testers) — needs at least 12, opted in
     continuously for 14 days, before production access can be applied for. Also set
     countries/regions for the track (currently unset)
-  - [ ] **Still open:** `deploy-stage.yml` now uploads dev builds to `tracks: alpha` instead of
-    `internal` — the very first upload to a brand-new closed track may still need to go through
+  - [ ] **Still open:** `deploy-stage.yml` now uploads dev builds to BOTH `internal` and `alpha`
+    (comma-separated `tracks`, one upload call, confirmed against the action's own source
+    2026-10-04) — the very first upload to a brand-new closed track may still need to go through
     the console by hand the same way Internal did originally (unconfirmed — the next Deploy to
     Dev run will show whether the API upload just works now that the track exists)
   - [ ] **Still open:** Google Cloud (OAuth, project `578183123245`) — confirm whether the
