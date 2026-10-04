@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 1 of 3 |
+| **Stage** | fix — round 2 of 3 |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 43` resumes it |
@@ -17,7 +17,11 @@ None yet.
 
 ## Fix loop
 
-No findings yet.
+| Finding | Source | Triage | Rounds |
+|---|---|---|---|
+| The text-colour and outline-colour pickers in edit_list_sheet.dart iterate the same fmListSwatches list, so removing White and Black also removes the only white and black letter/outline choices; lists that saved textColor/outlineColor white/black silently lose that styling. | code-quality | fix-now | 1 |
+| Removed ids (dusty-teal, white, black) fall back silently; only the 'white' badge case is tested, nothing covers a removed id in EditListSheet's initial selection or 'dusty-teal'. | code-quality | fix-now | 1 |
+| Light-background border branches (edit_list_sheet luminance>0.85, list_badge white-edge handling) may now be reachable only by Yellow; check they are not dead, and restore the ground-truth provenance note in the fmListSwatches comment. | code-quality | fix-now | 1 |
 
 ## Timeline
 
@@ -94,3 +98,49 @@ Round 1: 3 code-quality, 0 security, 0 tests
 ### 2026-10-04 18:54 UTC — review · done
 
 review complete
+
+### 2026-10-04 18:58 UTC — fix · started
+
+Fix round 2 of 3
+
+### 2026-10-04 19:09 UTC — fix · step
+
+Full device suite (pre-merge): pass — 4 suites, 5.0 min
+
+### 2026-10-04 19:09 UTC — verify · step
+
+All tests passed: 648 unit tests, 4 integration suites, 88.8% coverage
+
+```text
+# Verify Stage Summary — Issue #43
+
+## Unit Tests
+- flutter test: PASSED (648 tests) in src/FoodManager.Flutter
+
+## Coverage
+- Line coverage: 88.8% (6812/7669 lines)
+
+## Integration Tests (pre-merge)
+| Suite | Result | Time |
+|-------|--------|------|
+| alexa_voice_list_option_test.dart | PASS | 5.0 min total |
+| categorization_accuracy_test.dart | PASS | |
+| embedder_parity_test.dart | PASS | |
+| shopping_list_crud_test.dart | PASS | |
+
+All suites passed. No failures.
+
+## Evidence
+- Status: Not available (bug run has no feature suite to capture)
+
+## Agent-Checked Scenarios
+- None defined (no agent-checks.md found)
+
+## Result
+✓ All unit tests passed
+✓ Coverage acceptable (88.8%)
+✓ All integration test suites passed on pre-merge target
+✓ No failures
+✓ Ready to proceed to review stage
+
+```
