@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "issue": 46,
+  "slug": "remove-the-redundant-x-close-button-from",
+  "specDir": "specs/025-remove-the-redundant-x-close-button-from",
+  "branch": "025-remove-the-redundant-x-close-button-from",
+  "worktree": "C:/repos/food-manager.worktrees/025-remove-the-redundant-x-close-button-from",
+  "kind": "bug",
+  "stage": "verify",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 5981697952,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-04T15:40:18.738283Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #46: Remove the redundant 'X' close button from all bottom sheets/drawers",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:43:24.242921Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "1 fix done (4 sheet headers), regression tests updated in test/design/lists",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:43:28.754224Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    }
+  ]
+}
