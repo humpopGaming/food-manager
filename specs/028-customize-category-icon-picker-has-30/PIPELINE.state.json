@@ -6,19 +6,128 @@
   "branch": "028-customize-category-icon-picker-has-30",
   "worktree": "C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30",
   "kind": "bug",
-  "stage": "verify",
+  "stage": "fix",
   "state": "running",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 0,
-    "findings": []
+    "round": 1,
+    "findings": [
+      {
+        "fingerprint": "-358b681d62340aad",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Saved non-picker icon: no tile shows selected when the sheet opens.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/66"
+      },
+      {
+        "fingerprint": "-29f912e69db841ad",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Test variable chocolateIcon now points at the meat icon; stale name.",
+        "file": "src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "1b4df7ac163ce58d",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Nothing marks the 18 catalog icons beyond the picker's 12 as intentionally dormant; add a clear comment.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-1d038d4cac3afb1a",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "No test covers a saved non-picker icon rendering where categories are displayed (category management row).",
+        "file": "src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-897956cf10f3e3b",
+        "source": "tests",
+        "severity": "high",
+        "summary": "integration_test/shopping_list_crud_test.dart 'delete a list via the edit-list sheet' fails at line ~169: _waitForGone times out waiting for the edit sheet's EditableTextState to disappear; same file flaked differently in another run today (timeouts at start). Passed on main build 111. Harden the test's timing (like #57 did for the double-tap).",
+        "file": "src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      }
+    ]
   },
   "statusCommentId": 5984229381,
   "prNumber": null,
-  "backendChanged": null,
-  "infraChanged": null,
-  "regression": null,
+  "backendChanged": false,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "4d40958b4deec36b5a97dc135c3f0845fab554b8",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/shopping_list_crud_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 154850,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 94781,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 86799,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": false,
+        "durationMs": 152003,
+        "failure": "0.2314, colorSpace: ColorSpace.sRGB) TextDecoration.none, textAlign: start, keyboardType:\nTextInputType(name: TextInputType.text, signed: null, decimal: null), autofillHints: [],\nspellCheckConfiguration: SpellCheckConfiguration(disabled, service: null, text style: null, toolbar\nbuilder: null), dependencies: [Directionality, MediaQuery, _EffectiveTickerMode], state:\nEditableTextState#ecaa7(tickers: tracking 1 ticker)),\n] to disappear\n\nWhen the exception was thrown, this was the stack:\n#0      _waitForGone (file:///C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:67:7)\n<asynchronous suspension>\n#1      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:169:5)\n<asynchronous suspension>\n#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  delete a list via the edit-list sheet\n════════════════════════════════════════════════════════════════════════════════════════════════════\n01:26 +2 -1: delete a list via the edit-list sheet [E]\n  Test failed. See exception logs above.\n  The test description was: delete a list via the edit-list sheet\n  \n01:26 +2 -1: (tearDownAll)\n01:30 +2 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: delete a list via the edit-list sheet\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+      }
+    ],
+    "startedAt": "2026-10-04T20:55:41.595282Z"
+  },
   "devRun": null,
   "timeline": [
     {
@@ -40,6 +149,48 @@
       "stage": "code",
       "kind": "done",
       "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:52:08.782410Z",
+      "stage": "verify",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:03:50.182229Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 4 suites, 8.1 min",
+      "details": "integration_test/shopping_list_crud_test.dart — build 111 (31cfb23)\n0.2314, colorSpace: ColorSpace.sRGB) TextDecoration.none, textAlign: start, keyboardType:\nTextInputType(name: TextInputType.text, signed: null, decimal: null), autofillHints: [],\nspellCheckConfiguration: SpellCheckConfiguration(disabled, service: null, text style: null, toolbar\nbuilder: null), dependencies: [Directionality, MediaQuery, _EffectiveTickerMode], state:\nEditableTextState#ecaa7(tickers: tracking 1 ticker)),\n] to disappear\n\nWhen the exception was thrown, this was the stack:\n#0      _waitForGone (file:///C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:67:7)\n<asynchronous suspension>\n#1      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart:169:5)\n<asynchronous suspension>\n#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  delete a list via the edit-list sheet\n════════════════════════════════════════════════════════════════════════════════════════════════════\n01:26 +2 -1: delete a list via the edit-list sheet [E]\n  Test failed. See exception logs above.\n  The test description was: delete a list via the edit-list sheet\n  \n01:26 +2 -1: (tearDownAll)\n01:30 +2 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/028-customize-category-icon-picker-has-30/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: delete a list via the edit-list sheet\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+    },
+    {
+      "at": "2026-10-04T21:04:33.633467Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Integration tests failed: shopping_list_crud_test.dart regression",
+      "details": "## Verification Summary - Issue #44\n\n### Unit Tests\n**Status: PASSED**\n- flutter test (src/FoodManager.Flutter): 661 tests passed\n- Exit code: 0\n\n### Integration Tests (Regression Suite)\n**Status: FAILED**\n\nFull suite results:\n| Suite | Status | Notes |\n|-------|--------|-------|\n| integration_test/alexa_voice_list_option_test.dart | PASSED | |\n| integration_test/categorization_accuracy_test.dart | PASSED | |\n| integration_test/embedder_parity_test.dart | PASSED | |\n| integration_test/shopping_list_crud_test.dart | FAILED | delete a list via the edit-list sheet |\n\n**Failed Test Details:**\n- Test: \"delete a list via the edit-list sheet\"\n- Suite: integration_test/shopping_list_crud_test.dart\n- Issue: Test is waiting for a text input field (EditableTextState) to disappear but times out\n- Last passed on main: build 111 (commit 31cfb23)\n- Classification: Regression from this branch\n\nFailure excerpt:\n```\nTimeout waiting for [EditableTextState#ecaa7(...)] to disappear\n\nThe test was unable to find the expected state change within the timeout period.\nTest failed at line 169 in shopping_list_crud_test.dart calling _waitForGone()\n```\n\n**Total test run time:** 8.1 minutes\n**Target:** pre-merge\n\n### Coverage\nNot configured for this project.\n\n### Device Tests\n- Emulator: emulator-5554 (booted successfully)\n- Local API: Started at https://10.0.2.2:5001\n- Device lock: Acquired and released successfully\n\n### Evidence\nNot available (expected for bug runs)\n\n### Agent-Checked Scenarios\nNone (no agent-checks.md file present)\n\n### Conclusion\nThe feature branch introduces a regression in the shopping list CRUD operations. The \"delete a list via the edit-list sheet\" test, which was passing on main, now fails. This appears to be a UI state management issue related to the feature changes. The failure must be resolved before the feature can proceed to review.\n"
+    },
+    {
+      "at": "2026-10-04T21:04:42.479010Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:05:24.218627Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 4 code-quality, 0 security, 1 tests",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T21:05:28.766695Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
       "details": null
     }
   ]
