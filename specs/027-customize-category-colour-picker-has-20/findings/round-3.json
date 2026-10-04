@@ -1,0 +1,5 @@
+[
+{"source":"final-review","severity":"low","summary":"6 kept swatches include three near-identical pale greens; palette not recorded as maintainer-confirmed.","file":"src/FoodManager.Flutter/lib/design/tokens/category_swatches.dart","rule":null,"triage":"false-positive","triageReason":"Maintainer chose 'first 6, swap in blue if missing' in the issue #45 comment; recorded in the PR description."},
+{"source":"final-review","severity":"low","summary":"_colorSection still a horizontally scrolling 2-row GridView sized for 20 swatches.","file":"src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart","rule":null,"triage":"out-of-scope","followUp":"https://github.com/humpopGaming/food-manager/issues/64"},
+{"source":"final-review","severity":"low","summary":"Category.color doc comment doesn't mention the removed-id fallback to the default swatch.","file":"src/FoodManager.Flutter/lib/models/category.dart","rule":null,"triage":"out-of-scope","followUp":"https://github.com/humpopGaming/food-manager/issues/64"}
+]
