@@ -1,0 +1,4 @@
+[
+  {"source": "final-review", "severity": "low", "summary": "The regression tests only check that the removed keys (fm-*-close) are gone; a header X re-added under a different key would pass.", "file": "src/FoodManager.Flutter/test/design/lists/edit_item_sheet_test.dart", "rule": null, "triage": "false-positive", "triageReason": "Keys are the repo's convention for asserting widget presence; a generic no-Icons.close check would collide with the legitimate name-field clear buttons."},
+  {"source": "final-review", "severity": "low", "summary": "Header right padding was sized for the X and the Customize Category header Row now holds a single Expanded; purely cosmetic unevenness.", "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart", "rule": null, "triage": "false-positive", "triageReason": "Cosmetic only; the text is left-aligned in an Expanded so the extra right padding is invisible, and the emulator suites show no layout failure."}
+]

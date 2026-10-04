@@ -1,0 +1,302 @@
+{
+  "schema": 1,
+  "issue": 46,
+  "slug": "remove-the-redundant-x-close-button-from",
+  "specDir": "specs/025-remove-the-redundant-x-close-button-from",
+  "branch": "025-remove-the-redundant-x-close-button-from",
+  "worktree": "C:/repos/food-manager.worktrees/025-remove-the-redundant-x-close-button-from",
+  "kind": "bug",
+  "stage": "pr",
+  "state": "waiting-merge",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 2,
+    "findings": [
+      {
+        "fingerprint": "-4977aa77610d9078",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Share List sheet now has no visible dismiss control (no footer button) and relies solely on scrim tap, swipe or back, which is less discoverable and less accessible for TalkBack and switch users; this is as the issue requested, so confirm it is intended.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/share_list_sheet.dart",
+        "triage": "false-positive",
+        "triageReason": "Removing the header X (leaving swipe/scrim/back dismissal) is exactly what issue #46 asks for.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "21d1865f47a0de90",
+        "source": "security",
+        "severity": "low",
+        "summary": "dart analyze --fatal-infos fails because of 19 pre-existing depend_on_referenced_packages infos: 'widgetbook' is imported but is not a pubspec dependency (*.widgetbook.dart, lib/widgetbook_main.dart). Not caused by this branch.",
+        "file": "src/FoodManager.Flutter/lib/design/**/*.widgetbook.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "-e99cf8c7db0842e",
+        "source": "security",
+        "severity": "low",
+        "summary": "dart analyze (pre-existing): deprecated 'onReorder' still used.",
+        "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "-2e0265c5f268f6ec",
+        "source": "security",
+        "severity": "low",
+        "summary": "dart analyze (pre-existing): deprecated 'DeviceFrameAddon' still used.",
+        "file": "src/FoodManager.Flutter/lib/widgetbook_main.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "081dcae2a5a672ef",
+        "source": "security",
+        "severity": "low",
+        "summary": "dart analyze (pre-existing): function literal passed to forEach.",
+        "file": "src/FoodManager.Flutter/test/services/seed_dictionary_test.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "0-985a9592f02b21",
+        "source": "security",
+        "severity": "low",
+        "summary": "dart analyze (pre-existing, vendored): avoid_print / forEach literals in example main.",
+        "file": "src/FoodManager.Flutter/third_party/onnxruntime/example/lib/main.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "6b210b2f6f48568a",
+        "source": "security",
+        "severity": "low",
+        "summary": "dart analyze (pre-existing, vendored): avoid_print.",
+        "file": "src/FoodManager.Flutter/third_party/onnxruntime/example/lib/vad_iterator.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "-2767e0f3011f73d2",
+        "source": "security",
+        "severity": "low",
+        "summary": "dart analyze (pre-existing, vendored): unintended_html_in_doc_comment.",
+        "file": "src/FoodManager.Flutter/third_party/onnxruntime/lib/src/util/list_shape_extension.dart",
+        "triage": "out-of-scope",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "-6f0414c5e92629b0",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "The regression tests only check that the removed keys (fm-*-close) are gone; a header X re-added under a different key would pass.",
+        "file": "src/FoodManager.Flutter/test/design/lists/edit_item_sheet_test.dart",
+        "triage": "false-positive",
+        "triageReason": "Keys are the repo's convention for asserting widget presence; a generic no-Icons.close check would collide with the legitimate name-field clear buttons.",
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "48a89c20d0da0eb9",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "Header right padding was sized for the X and the Customize Category header Row now holds a single Expanded; purely cosmetic unevenness.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "false-positive",
+        "triageReason": "Cosmetic only; the text is left-aligned in an Expanded so the extra right padding is invisible, and the emulator suites show no layout failure.",
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      }
+    ]
+  },
+  "statusCommentId": 5981697952,
+  "prNumber": 61,
+  "backendChanged": false,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "90abe9dccf6ee3800724709aa2a9ccf7b6d2acb6",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/shopping_list_crud_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 165073,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 70410,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 47232,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 84871,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-10-04T15:46:19.596010Z"
+  },
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-04T15:40:18.738283Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #46: Remove the redundant 'X' close button from all bottom sheets/drawers",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:43:24.242921Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "1 fix done (4 sheet headers), regression tests updated in test/design/lists",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:43:28.754224Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:52:27.285232Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 6.1 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:52:52.351690Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "unit 642 pass, 4/4 device suites pass",
+      "details": "Unit: flutter test (src/FoodManager.Flutter) - 642 passed, 0 failed.\nCoverage: not configured.\nDevice regression (pre-merge, emulator-5554, local API): pass, 6.1 min.\n- alexa_voice_list_option_test: pass\n- categorization_accuracy_test: pass\n- embedder_parity_test: pass\n- shopping_list_crud_test: pass\nFailures: none. Evidence: not available (bug run has no feature suite). No agent-checks.md.\n"
+    },
+    {
+      "at": "2026-10-04T15:52:56.730587Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:53:08.768713Z",
+      "stage": "review",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:55:30.673404Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 1 code-quality, 7 security, 0 tests",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:55:35.078865Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:57:02.031555Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:57:16.723565Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:57:38.638802Z",
+      "stage": "pr",
+      "kind": "blocked",
+      "text": "the full device suite has not passed at 388580a (the last run was pass at 90abe9d)",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T16:00:07.406541Z",
+      "stage": "pr",
+      "kind": "unblocked",
+      "text": "Block cleared",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T16:00:27.364349Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
+      "details": null
+    }
+  ]
+}

@@ -296,23 +296,6 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
               ],
             ),
           ),
-          SizedBox(
-            width: 32,
-            height: 32,
-            child: Material(
-              // No permanent fill (bug found 2026-09-17: this rendered as a
-              // persistent light-grey circle behind the X, not just a
-              // tap-feedback ripple) — transparent until pressed.
-              color: Colors.transparent,
-              shape: const CircleBorder(),
-              child: InkWell(
-                key: const Key('fm-edit-list-close'),
-                customBorder: const CircleBorder(),
-                onTap: () => Navigator.of(context).maybePop(),
-                child: Icon(Icons.close, size: 18, color: colors.onSurfaceVariant),
-              ),
-            ),
-          ),
         ],
       ),
     );

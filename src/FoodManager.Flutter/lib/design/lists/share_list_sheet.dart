@@ -334,20 +334,6 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
               ],
             ),
           ),
-          SizedBox(
-            width: 32,
-            height: 32,
-            child: Material(
-              color: Colors.transparent,
-              shape: const CircleBorder(),
-              child: InkWell(
-                key: const Key('fm-share-list-close'),
-                customBorder: const CircleBorder(),
-                onTap: () => Navigator.of(context).maybePop(),
-                child: Icon(Icons.close, size: 20, color: colors.onSurfaceVariant),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -954,7 +940,7 @@ class _CollaboratorRow extends StatelessWidget {
 /// `share-list.html`'s own shell (`justify-end`, `rounded-t-3xl`,
 /// slide-in-from-bottom) — a standard modal bottom sheet, not the shared
 /// `FmBottomSheet`/`showFmBottomSheet` shell, since this sheet's header
-/// (icon badge + title + subtitle + close X, no "Done" row) doesn't fit
+/// (icon badge + title + subtitle, no "Done" row) doesn't fit
 /// that shell's fixed slot, the same reasoning the retired widget's own
 /// doc comment already established for this sheet specifically.
 Future<void> showFmShareListSheet(

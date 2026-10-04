@@ -74,12 +74,13 @@ void main() {
       expect(sheet.unit, 'L');
     });
 
-    testWidgets('shows the drag handle, header, and close button', (tester) async {
+    // Issue #46: no header X; dismissal is scrim tap / swipe / back.
+    testWidgets('shows the drag handle and header, and no close button', (tester) async {
       await _open(tester, name: 'Milk');
 
       expect(find.byKey(const Key('fm-edit-item-sheet')), findsOneWidget);
       expect(find.text('Edit Item'), findsOneWidget);
-      expect(find.byKey(const Key('fm-edit-item-close')), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-item-close')), findsNothing);
     });
 
     testWidgets('shows all four default unit chips plus a custom chip', (tester) async {
@@ -391,22 +392,6 @@ void main() {
         'Should not commit',
       );
       await tester.tapAt(const Offset(20, 20));
-      await tester.pumpAndSettle();
-
-      expect(doneCalled, isFalse);
-      expect(find.byKey(const Key('fm-edit-item-sheet')), findsNothing);
-    });
-
-    testWidgets('tapping the close button closes without calling onDone',
-        (tester) async {
-      var doneCalled = false;
-      await _open(
-        tester,
-        name: 'Milk',
-        onDone: (FmEditItemSheetResult r) => doneCalled = true,
-      );
-
-      await tester.tap(find.byKey(const Key('fm-edit-item-close')));
       await tester.pumpAndSettle();
 
       expect(doneCalled, isFalse);

@@ -295,20 +295,6 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
               ),
             ),
           ),
-          SizedBox(
-            width: 32,
-            height: 32,
-            child: Material(
-              color: colors.surfaceContainerLow,
-              shape: const CircleBorder(),
-              child: InkWell(
-                key: const Key('fm-customize-category-close'),
-                customBorder: const CircleBorder(),
-                onTap: () => Navigator.of(context).maybePop(),
-                child: Icon(Icons.close, size: 18, color: colors.onSurfaceVariant),
-              ),
-            ),
-          ),
         ],
       ),
     );
