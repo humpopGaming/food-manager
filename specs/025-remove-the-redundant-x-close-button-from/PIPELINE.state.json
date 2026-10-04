@@ -6,12 +6,12 @@
   "branch": "025-remove-the-redundant-x-close-button-from",
   "worktree": "C:/repos/food-manager.worktrees/025-remove-the-redundant-x-close-button-from",
   "kind": "bug",
-  "stage": "fix",
-  "state": "running",
+  "stage": "pr",
+  "state": "waiting-merge",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 1,
+    "round": 2,
     "findings": [
       {
         "fingerprint": "-4977aa77610d9078",
@@ -124,11 +124,39 @@
           1
         ],
         "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+      },
+      {
+        "fingerprint": "-6f0414c5e92629b0",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "The regression tests only check that the removed keys (fm-*-close) are gone; a header X re-added under a different key would pass.",
+        "file": "src/FoodManager.Flutter/test/design/lists/edit_item_sheet_test.dart",
+        "triage": "false-positive",
+        "triageReason": "Keys are the repo's convention for asserting widget presence; a generic no-Icons.close check would collide with the legitimate name-field clear buttons.",
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "48a89c20d0da0eb9",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "Header right padding was sized for the X and the Customize Category header Row now holds a single Expanded; purely cosmetic unevenness.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "false-positive",
+        "triageReason": "Cosmetic only; the text is left-aligned in an Expanded so the extra right padding is invisible, and the emulator suites show no layout failure.",
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
       }
     ]
   },
   "statusCommentId": 5981697952,
-  "prNumber": null,
+  "prNumber": 61,
   "backendChanged": false,
   "infraChanged": false,
   "regression": {
@@ -233,6 +261,41 @@
       "stage": "review",
       "kind": "done",
       "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:57:02.031555Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:57:16.723565Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T15:57:38.638802Z",
+      "stage": "pr",
+      "kind": "blocked",
+      "text": "the full device suite has not passed at 388580a (the last run was pass at 90abe9d)",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T16:00:07.406541Z",
+      "stage": "pr",
+      "kind": "unblocked",
+      "text": "Block cleared",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T16:00:27.364349Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
       "details": null
     }
   ]
