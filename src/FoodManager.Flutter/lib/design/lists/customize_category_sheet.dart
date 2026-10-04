@@ -158,7 +158,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
   late final TextEditingController _nameController = TextEditingController(text: widget.currentName);
   late final TextEditingController _searchController = TextEditingController();
   late String _selectedIcon = widget.currentIcon ?? _iconCatalog.first.emoji;
-  late String _selectedSwatchId = fmCategorySwatchById(widget.currentColor)?.id ?? fmDefaultCategorySwatch.id;
+  late String _selectedSwatchId = fmCategorySwatchOrDefault(widget.currentColor).id;
   String? _selectedGroup;
 
   @override

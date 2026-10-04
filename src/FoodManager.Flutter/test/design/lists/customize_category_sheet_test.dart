@@ -11,7 +11,7 @@ Future<void> _open(
   ValueChanged<FmCustomizeCategoryResult>? onSave,
   VoidCallback? onDelete,
 }) async {
-  // The sheet's full body (name field, 20-swatch grid, search+chips, 30-icon
+  // The sheet's full body (name field, 6-swatch grid, search+chips, 30-icon
   // grid) doesn't fit the default 800x600 test surface — taps below the
   // fold fail hit-testing without scrolling first. Matches
   // `category_management_page_test.dart`'s own precedent for the same
@@ -81,6 +81,33 @@ void main() {
   });
 
   group('FmCustomizeCategorySheet — color swatches', () {
+    // Issue #45: the picker is capped at 6, keeping blue and orange.
+    testWidgets('offers exactly 6 swatches, including Sky Blue and Warm Terracotta', (tester) async {
+      await _open(tester);
+
+      expect(fmCategorySwatches, hasLength(6));
+      expect(find.byKey(const Key('fm-customize-category-swatch-sky-blue')), findsOneWidget);
+      expect(find.byKey(const Key('fm-customize-category-swatch-warm-terracotta')), findsOneWidget);
+      expect(find.byKey(const Key('fm-customize-category-swatch-dijon-mustard')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-swatch-sunny-lemon')), findsNothing);
+      expect(find.byWidgetPredicate((Widget w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fm-customize-category-swatch-') && !(w.key! as ValueKey<String>).value.endsWith('-grid')), findsNWidgets(6));
+    });
+
+    testWidgets('a saved removed colour id starts on the default swatch, not on a missing one', (tester) async {
+      await _open(tester, currentColor: 'sunny-lemon');
+
+      final Finder selected = find.byKey(Key('fm-customize-category-swatch-${fmDefaultCategorySwatch.id}'));
+      expect(find.descendant(of: selected, matching: find.byIcon(Icons.check)), findsWidgets);
+      final Finder other = find.byKey(const Key('fm-customize-category-swatch-sky-blue'));
+      expect(find.descendant(of: other, matching: find.byIcon(Icons.check)), findsNothing);
+    });
+
+    test('a removed colour id resolves to the default swatch for display', () {
+      expect(fmCategorySwatchById('sunny-lemon'), isNull);
+      expect(fmCategorySwatchOrDefault('sunny-lemon'), same(fmDefaultCategorySwatch));
+      expect(fmCategorySwatchOrDefault('sky-blue').id, 'sky-blue');
+    });
+
     testWidgets('defaults to the first swatch, or the pre-selected one when given', (tester) async {
       await _open(tester, currentColor: 'sky-blue');
 
@@ -93,12 +120,12 @@ void main() {
       FmCustomizeCategoryResult? saved;
       await _open(tester, onSave: (FmCustomizeCategoryResult r) => saved = r);
 
-      await tester.tap(find.byKey(const Key('fm-customize-category-swatch-french-lavender')));
+      await tester.tap(find.byKey(const Key('fm-customize-category-swatch-warm-terracotta')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('fm-customize-category-save')));
       await tester.pumpAndSettle();
 
-      expect(saved?.color, 'french-lavender');
+      expect(saved?.color, 'warm-terracotta');
     });
   });
 

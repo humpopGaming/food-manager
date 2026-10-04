@@ -293,9 +293,10 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   /// §11/§12) when [category] has one, else the pre-existing decorative
   /// cycling fallback (see this file's header).
   Color _badgeColorForCategory(Category category, int index, FmColorScheme colors) {
-    final FmCategorySwatch? swatch = fmCategorySwatchById(category.color);
-    if (swatch != null) {
-      return swatch.background;
+    if (category.color != null) {
+      // A saved id no longer offered by the picker falls back to the default
+      // swatch, same as the Customize Category sheet's initial selection.
+      return fmCategorySwatchOrDefault(category.color).background;
     }
     return _badgeColorFor(index, colors);
   }

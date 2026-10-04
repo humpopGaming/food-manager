@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "issue": 45,
+  "slug": "customize-category-colour-picker-has-20",
+  "specDir": "specs/027-customize-category-colour-picker-has-20",
+  "branch": "027-customize-category-colour-picker-has-20",
+  "worktree": "C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20",
+  "kind": "bug",
+  "stage": "code",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 5983651676,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-04T19:37:26.362143Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #45: Customize Category colour picker has 20 swatches — cap at 6",
+      "details": null
+    }
+  ]
+}

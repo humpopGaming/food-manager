@@ -47,7 +47,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('fm-customize-category-name-field')), 'Fruit & Veg');
     await tester.tap(find.byKey(const Key('fm-customize-category-icon-🍎')));
-    await tester.tap(find.byKey(const Key('fm-customize-category-swatch-sunny-lemon')));
+    await tester.tap(find.byKey(const Key('fm-customize-category-swatch-amber-gold')));
     await tester.tap(find.byKey(const Key('fm-customize-category-save')));
     await tester.pumpAndSettle();
 
@@ -62,7 +62,7 @@ void main() {
           c.id == '00000000-0000-0000-0000-000000000000' &&
           c.name == 'Fruit & Veg' &&
           c.icon == '🍎' &&
-          c.color == 'sunny-lemon');
+          c.color == 'amber-gold');
     }) as bool;
     expect(persisted, isTrue);
   });
