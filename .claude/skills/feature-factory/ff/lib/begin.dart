@@ -117,6 +117,21 @@ ${triage == null ? '(no bug-triage comment found — work from the issue body ab
 ''';
 }
 
+/// Copies each of [relPaths] from [repoRoot] into [worktree] if present in
+/// the main checkout — silently skipped if a path isn't there either (that's
+/// a genuine missing-input case for `ff doctor`/`ff device` to catch, not
+/// this function's job). Source and destination are both outside git, so
+/// this never touches tracked history.
+void _copyLocalFiles(String repoRoot, String worktree, List<String> relPaths) {
+  for (final rel in relPaths) {
+    final src = File('$repoRoot/$rel');
+    if (!src.existsSync()) continue;
+    final dst = File('$worktree/$rel');
+    dst.parent.createSync(recursive: true);
+    src.copySync(dst.path);
+  }
+}
+
 /// Stage 1 start: allocate `0NN`, create branch + worktree + spec folder,
 /// write the initial state and log. Re-running returns the existing run.
 ///
@@ -151,6 +166,7 @@ Future<BeginResult> beginRun({
   final name = '${n.toString().padLeft(3, '0')}-${slugify(issue.title)}';
   final worktree = '${worktreesRoot(repoRoot, config)}/$name';
   await git.addWorktree(worktree, name, from: 'origin/main');
+  _copyLocalFiles(repoRoot, worktree, config.deviceLocalFiles);
 
   final stage = kind == RunKind.feature ? Stage.research : Stage.code;
   final startedLabel = switch (kind) {

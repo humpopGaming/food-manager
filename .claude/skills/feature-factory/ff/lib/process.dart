@@ -25,6 +25,36 @@ abstract class ProcessRunner {
   Future<bool> kill(int pid);
 }
 
+/// `adb`/`emulator` live under the Android SDK, which a fresh shell often
+/// doesn't have on PATH even when the SDK itself is installed (found
+/// 2026-10-04: every `ff` call needed its own manual PATH export). Rather
+/// than documenting a PATH-editing install step, every subprocess `ff`
+/// starts gets these directories appended to its own PATH automatically, so
+/// nothing needs installing beyond the SDK itself — `ANDROID_HOME`/
+/// `ANDROID_SDK_ROOT` if set, else the Windows default install location.
+List<String> androidSdkDirs() {
+  final home = Platform.environment['ANDROID_HOME'] ??
+      Platform.environment['ANDROID_SDK_ROOT'] ??
+      (Platform.environment['LOCALAPPDATA'] == null ? null : '${Platform.environment['LOCALAPPDATA']}/Android/Sdk');
+  if (home == null) return const [];
+  return [
+    for (final d in ['$home/platform-tools', '$home/emulator'])
+      if (Directory(d).existsSync()) d,
+  ];
+}
+
+Map<String, String> _withAndroidSdkPath(Map<String, String>? overrides) {
+  final extra = androidSdkDirs();
+  if (extra.isEmpty) return overrides ?? const {};
+  final base = {...Platform.environment, ...?overrides};
+  final pathKey = base.keys.firstWhere((k) => k.toUpperCase() == 'PATH', orElse: () => 'PATH');
+  final sep = Platform.isWindows ? ';' : ':';
+  final current = (base[pathKey] ?? '').split(sep).where((s) => s.isNotEmpty).toSet();
+  final missing = extra.where((d) => !current.contains(d));
+  if (missing.isEmpty) return overrides ?? const {};
+  return {...?overrides, pathKey: [base[pathKey] ?? '', ...missing].where((s) => s.isNotEmpty).join(sep)};
+}
+
 class SystemProcessRunner implements ProcessRunner {
   const SystemProcessRunner();
 
@@ -36,7 +66,7 @@ class SystemProcessRunner implements ProcessRunner {
       // ff reads (found live: a bug-triage comment round-tripped "—" as "â€”"). Force
       // UTF-8 on both streams regardless of platform.
       final r = await Process.run(cmd, args,
-          workingDirectory: cwd, environment: environment, runInShell: Platform.isWindows,
+          workingDirectory: cwd, environment: _withAndroidSdkPath(environment), runInShell: Platform.isWindows,
           stdoutEncoding: utf8, stderrEncoding: utf8);
       return ProcResult(r.exitCode, '${r.stdout}', '${r.stderr}');
     } on ProcessException catch (e) {
@@ -59,11 +89,12 @@ class SystemProcessRunner implements ProcessRunner {
       final script = File('${File(logFile).parent.path}/${_uniqueName()}.cmd')
         ..writeAsStringSync('@echo off\r\n$shellCommand >> "$logFile" 2>&1\r\n');
       final p = await Process.start('cmd', ['/c', script.path],
-          workingDirectory: cwd, mode: ProcessStartMode.detached);
+          workingDirectory: cwd, environment: _withAndroidSdkPath(null), mode: ProcessStartMode.detached);
       return p.pid;
     }
     final redirected = '$shellCommand >> "$logFile" 2>&1';
-    final p = await Process.start('sh', ['-c', redirected], workingDirectory: cwd, mode: ProcessStartMode.detached);
+    final p = await Process.start('sh', ['-c', redirected],
+        workingDirectory: cwd, environment: _withAndroidSdkPath(null), mode: ProcessStartMode.detached);
     return p.pid;
   }
 

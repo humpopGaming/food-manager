@@ -144,6 +144,32 @@ void main() {
     expect(p2.called('git worktree add'), isFalse);
   });
 
+  test('copies device.local_files from the main checkout into the new worktree', () async {
+    final yaml = fullConfigYaml
+        .replaceFirst('../food-manager.worktrees', '../app.worktrees')
+        .replaceFirst('required_when_changed:', 'local_files:\n    - android/app/src/dev/google-services.json\n'
+            '    - android/app/src/prod/google-services.json\n  required_when_changed:');
+    final config = FactoryConfig.parse(yaml).config!;
+    // Present in the main checkout (like a maintainer-supplied, gitignored Firebase config)...
+    final present = File('$repo/android/app/src/dev/google-services.json');
+    present.parent.createSync(recursive: true);
+    present.writeAsStringSync('{"real": "config"}');
+    // ...but prod's copy was never placed on this machine.
+    final r = await beginRun(
+      repoRoot: repo,
+      config: config,
+      git: Git(gitFake(), repo),
+      issue: issue(42, 'Per-store lists'),
+      repoUrl: 'https://github.com/o/r',
+      clock: FakeClock(),
+    );
+    final copied = File('${r.run.worktree}/android/app/src/dev/google-services.json');
+    expect(copied.existsSync(), isTrue, reason: 'worktree add never copies gitignored/untracked files on its own');
+    expect(copied.readAsStringSync(), '{"real": "config"}');
+    expect(File('${r.run.worktree}/android/app/src/prod/google-services.json').existsSync(), isFalse,
+        reason: 'nothing to copy when the main checkout does not have it either — not this function\'s job to invent one');
+  });
+
   test('findRun locates a run by issue across worktrees', () async {
     await go(gitFake(), issue(42, 'Per-store lists'));
     final config = FactoryConfig.parse(fullConfigYaml.replaceFirst('../food-manager.worktrees', '../app.worktrees')).config!;

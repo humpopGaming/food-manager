@@ -84,6 +84,7 @@ final _schema = <String, _K>{
     'suites': _str,
     'test_args': _optStr,
     'required_when_changed': _optList,
+    'local_files': _optList,
     'boot': _optStr,
     'boot_timeout_seconds': _optInt,
   }),
@@ -305,6 +306,12 @@ class FactoryConfig {
   String get avd => _sec('device')['avd'] as String;
   String get deviceSuites => _sec('device')['suites'] as String;
   List<String> get deviceRequiredWhenChanged => _strings(_sec('device')['required_when_changed']);
+  /// Gitignored, maintainer-supplied files a device build needs (e.g.
+  /// `google-services.json`) that `git worktree add` never copies because
+  /// they're untracked — `beginRun` copies these from the main checkout into
+  /// every new run's worktree so device suites don't fail on a missing file
+  /// that already exists on this machine.
+  List<String> get deviceLocalFiles => _strings(_sec('device')['local_files']);
   String? get deviceBoot => _sec('device')['boot'] as String?;
   List<String> get deviceTestArgs =>
       '${_sec('device')['test_args'] ?? ''}'.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
