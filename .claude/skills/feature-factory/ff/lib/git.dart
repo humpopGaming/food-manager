@@ -36,6 +36,10 @@ class Git {
 
   Future<List<String>> changedFiles(String base) async => _lines(await _git(['diff', '--name-only', base, 'HEAD']));
 
+  /// Files that differ between two commits (`from` → `to`).
+  Future<List<String>> changedFilesBetween(String from, String to) async =>
+      _lines(await _git(['diff', '--name-only', from, to]));
+
   Future<void> addWorktree(String path, String branch, {required String from}) =>
       _git(['worktree', 'add', '-b', branch, path, from]);
 

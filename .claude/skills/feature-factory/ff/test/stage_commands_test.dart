@@ -293,6 +293,31 @@ void main() {
       expect(gh.prBranches, hasLength(1));
     });
 
+    RegressionRun passedAt(String sha) => RegressionRun(target: 'pre-merge', sha: sha, url: 'u',
+        suites: ['a_test.dart'], startedAt: clock.now())
+      ..record(SuiteResult('a_test.dart', passed: true, durationMs: 1));
+
+    test('a pass at an older commit still counts when only specs/docs changed since', () async {
+      save(state()
+        ..stage = Stage.pr
+        ..regression = passedAt('old'));
+      proc.on('git diff --name-only old sha1',
+          const ProcResult(0, 'specs/022-x/PIPELINE.md\nspecs/022-x/findings/round-1.json\nREADME.md\n'));
+      final r = await ff(['stage-done', '--issue', '42', '--stage', 'pr', '--pr', '57']);
+      expect(r.exitCode, 0, reason: '${r.output}\n${proc.lines.join('\n')}');
+    });
+
+    test('a pass at an older commit does not count when code changed since', () async {
+      save(state()
+        ..stage = Stage.pr
+        ..regression = passedAt('old'));
+      proc.on('git diff --name-only old sha1',
+          const ProcResult(0, 'specs/022-x/PIPELINE.md\nsrc/FoodManager.Flutter/lib/main.dart\n'));
+      final r = await ff(['stage-done', '--issue', '42', '--stage', 'pr', '--pr', '57']);
+      expect(r.exitCode, 2);
+      expect(state().blocked!.code, 'tests-failing');
+    });
+
     test('a pass at an older commit does not count', () async {
       save(state()
         ..stage = Stage.pr
