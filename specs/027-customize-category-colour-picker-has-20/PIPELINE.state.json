@@ -6,7 +6,7 @@
   "branch": "027-customize-category-colour-picker-has-20",
   "worktree": "C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20",
   "kind": "bug",
-  "stage": "verify",
+  "stage": "fix",
   "state": "running",
   "blocked": null,
   "gates": [],
@@ -16,9 +16,47 @@
   },
   "statusCommentId": 5983651676,
   "prNumber": null,
-  "backendChanged": null,
-  "infraChanged": null,
-  "regression": null,
+  "backendChanged": false,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "788c51ab6e53763dc8857888422df2f430a4b439",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/shopping_list_crud_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 212157,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 112146,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 130022,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": false,
+        "durationMs": 141452,
+        "failure": "  url_launcher_macos 3.2.5 (3.2.6 available)\n  url_launcher_windows 3.1.5 (3.1.6 available)\n  uuid 4.5.3 (4.6.0 available)\n  vector_math 2.2.0 (2.4.3 available)\n  vm_service 15.2.0 (15.3.0 available)\n  webdriver 3.1.0 (3.2.0 available)\n  win32 6.3.0 (6.4.0 available)\n  xml 7.0.1 (7.1.0 available)\n  yaml 3.1.3 (3.1.4 available)\nGot dependencies!\n64 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          42.7s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...         8.4s\n00:00 +0: create a list, add an item, and see it categorised\nembedder model+vocab loaded OK\n01:00 +0: create a list, add an item, and see it categorised - did not complete [E]\n01:00 +0: edit an item via double-tap, strike it through, then delete it - did not complete [E]\n01:00 +0: delete a list via the edit-list sheet - did not complete [E]\n01:00 +0: (tearDownAll) - did not complete [E]\n01:00 +0: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: (tearDownAll) (did not complete)\n  C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: create a list, add an item, and see it categorised (did not complete)\n  C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: delete a list via the edit-list sheet (did not complete)\n  C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: edit an item via double-tap, strike it through, then delete it (did not complete)\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\nNo tests were found."
+      }
+    ],
+    "startedAt": "2026-10-04T19:50:42.340406Z"
+  },
   "devRun": null,
   "timeline": [
     {
@@ -40,6 +78,41 @@
       "stage": "code",
       "kind": "done",
       "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:00:52.164262Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 4 suites, 9.9 min",
+      "details": "integration_test/shopping_list_crud_test.dart — build 111 (31cfb23)\n  url_launcher_macos 3.2.5 (3.2.6 available)\n  url_launcher_windows 3.1.5 (3.1.6 available)\n  uuid 4.5.3 (4.6.0 available)\n  vector_math 2.2.0 (2.4.3 available)\n  vm_service 15.2.0 (15.3.0 available)\n  webdriver 3.1.0 (3.2.0 available)\n  win32 6.3.0 (6.4.0 available)\n  xml 7.0.1 (7.1.0 available)\n  yaml 3.1.3 (3.1.4 available)\nGot dependencies!\n64 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          42.7s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...         8.4s\n00:00 +0: create a list, add an item, and see it categorised\nembedder model+vocab loaded OK\n01:00 +0: create a list, add an item, and see it categorised - did not complete [E]\n01:00 +0: edit an item via double-tap, strike it through, then delete it - did not complete [E]\n01:00 +0: delete a list via the edit-list sheet - did not complete [E]\n01:00 +0: (tearDownAll) - did not complete [E]\n01:00 +0: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: (tearDownAll) (did not complete)\n  C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: create a list, add an item, and see it categorised (did not complete)\n  C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: delete a list via the edit-list sheet (did not complete)\n  C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20/src/FoodManager.Flutter/integration_test/shopping_list_crud_test.dart: edit an item via double-tap, strike it through, then delete it (did not complete)\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\nNo tests were found."
+    },
+    {
+      "at": "2026-10-04T20:01:40.945935Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Verify failed: shopping_list_crud_test.dart timeout (regression from main)",
+      "details": "Verify Stage Summary\nIssue #45: Customize Category colour picker has 20 swatches — cap at 6\n\n=== Unit Tests ===\nPASS: flutter test (src/FoodManager.Flutter)\n- 655 tests passed\n- Duration: ~3 minutes\n- Coverage: 100% (23/23 lines)\n\n=== Device Tests (Integration) ===\nStatus: FAILED\nTotal duration: 9.9 minutes\nDevice: emulator-5554\n\nSuite Results:\n✓ integration_test/alexa_voice_list_option_test.dart - PASSED\n✓ integration_test/categorization_accuracy_test.dart - PASSED\n✓ integration_test/embedder_parity_test.dart - PASSED\n✗ integration_test/shopping_list_crud_test.dart - FAILED\n\nFailed Suite Details:\n- Suite: integration_test/shopping_list_crud_test.dart\n- Failure: All test cases timed out (\"did not complete\")\n  * create a list, add an item, and see it categorised\n  * edit an item via double-tap, strike it through, then delete it\n  * delete a list via the edit-list sheet\n  * (tearDownAll)\n- Last passed on main: build 111 (commit 31cfb23)\n- Analysis: This is a regression from the main branch. The feature touches UI components (category color picker), which may have affected the shopping list interaction flow being tested.\n\n=== Evidence ===\nStatus: Not available (no feature suite screenshots captured for this issue type)\n\n=== Agent Checks ===\nStatus: No agent-checks.md found for this spec\n\n=== Next Steps ===\nThe shopping_list_crud_test.dart failure must be investigated and fixed before this PR can merge. The regression indicates a UI interaction issue, likely in the category picker or list UI that impacts navigation/tapping during the test flow.\n"
+    },
+    {
+      "at": "2026-10-04T20:01:50.534196Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:02:22.746924Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 3 code-quality, 0 security, 1 tests",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T20:02:28.406954Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
       "details": null
     }
   ]
