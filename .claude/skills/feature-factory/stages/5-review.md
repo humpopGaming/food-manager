@@ -40,7 +40,11 @@ Issue #{issue} "{title}", worktree `{worktree}`, branch `{branch}`, feature fold
      > Security review of `git diff {base}...HEAD` in `{worktree}` for issue #{issue}. Use
      > the `security-review` skill (and `cso` if available) in report-only mode. Also run
      > `{config.tests.analyze}` and `{config.tests.secret_scan}` (substitute `{base}`) and
-     > include every problem they report. Check for secrets, user data in logs or error
+     > include every problem they report **in files that `git diff --name-only {base}...HEAD`
+     > lists** — drop analyzer output for any other file: it is repo-wide pre-existing noise
+     > (e.g. the 41 infos tracked by issue #47) that this change did not cause, and reporting
+     > it makes every run pay a triage pass plus out-of-scope bookkeeping for nothing. Secret
+     > scan findings are never filtered. Check for secrets, user data in logs or error
      > reports, unauthenticated endpoints, and anything pointing at the prod API from dev
      > code. Source: `security`.
 
