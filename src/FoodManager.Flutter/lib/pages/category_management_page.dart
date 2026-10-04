@@ -59,7 +59,8 @@ import '../services/list_repository.dart';
 ///   customize flow of its own. Now that the Customize Category Sheet
 ///   (STITCH-HANDOVER.md §11/§12) can persist a real `Category.icon`/
 ///   `Category.color`, `_badgeColorForCategory` prefers that over the
-///   decorative cycle, and the icon glyph prefers `category.icon` over the
+///   decorative cycle (a saved id the picker no longer offers shows the
+///   default swatch rather than cycling), and the icon glyph prefers `category.icon` over the
 ///   name-keyword-derived `categoryIconFor` fallback.
 /// - The Add Category card's icon preview is *not* independently tappable
 ///   to cycle through an arbitrary emoji set the way Stitch's JS-driven
@@ -289,9 +290,11 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     _showSnack('Layout restored to default');
   }
 
-  /// The persisted swatch (Customize Category Sheet, STITCH-HANDOVER.md
-  /// §11/§12) when [category] has one, else the pre-existing decorative
-  /// cycling fallback (see this file's header).
+  /// A saved colour id (Customize Category Sheet, STITCH-HANDOVER.md
+  /// §11/§12) maps to its swatch, or to the default swatch when the id is no
+  /// longer offered by the picker (issue #45). Only a category with *no*
+  /// saved colour gets the decorative cycling fallback (see this file's
+  /// header).
   Color _badgeColorForCategory(Category category, int index, FmColorScheme colors) {
     if (category.color != null) {
       // A saved id no longer offered by the picker falls back to the default
