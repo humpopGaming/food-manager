@@ -193,6 +193,31 @@ void main() {
       expect(saved?.outlineColor, 'black');
     });
 
+    testWidgets('a saved white/black background falls back to the default selection', (tester) async {
+      for (final String id in <String>['white', 'black']) {
+        FmEditListResult? saved;
+        await _open(tester, currentColor: id, onSave: (FmEditListResult r) => saved = r);
+
+        await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+        await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+        await tester.pumpAndSettle();
+
+        expect(saved?.color, fmDefaultListSwatch.id);
+      }
+    });
+
+    testWidgets('a saved dusty-teal text/outline colour resolves to Auto/None', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, currentTextColor: 'dusty-teal', currentOutlineColor: 'dusty-teal', onSave: (FmEditListResult r) => saved = r);
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.textColor, isNull);
+      expect(saved?.outlineColor, isNull);
+    });
+
     testWidgets('Auto and None clear previously saved text and outline colours', (tester) async {
       FmEditListResult? saved;
       await _open(tester, currentTextColor: 'coral', currentOutlineColor: 'sky-blue', onSave: (FmEditListResult r) => saved = r);

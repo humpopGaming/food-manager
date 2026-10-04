@@ -49,12 +49,19 @@ final List<FmListSwatch> fmListAccentSwatches = <FmListSwatch>[...fmListSwatches
 
 FmListSwatch get fmDefaultListSwatch => fmListSwatches.first;
 
-FmListSwatch? fmListSwatchById(String? id) {
+/// Resolves a list background id against the 6 background swatches only;
+/// null (including White/Black, Dusty Teal) means callers fall back to
+/// [fmDefaultListSwatch].
+FmListSwatch? fmListSwatchById(String? id) => _byId(fmListSwatches, id);
+
+/// Resolves a Letters/Outline id against [fmListAccentSwatches] (6 + White +
+/// Black); null means Auto / None.
+FmListSwatch? fmListAccentSwatchById(String? id) => _byId(fmListAccentSwatches, id);
+
+FmListSwatch? _byId(List<FmListSwatch> swatches, String? id) {
   if (id == null) return null;
-  // Resolves against the wider palette so lists saved with white/black still render.
-  for (final FmListSwatch swatch in fmListAccentSwatches) {
+  for (final FmListSwatch swatch in swatches) {
     if (swatch.id == id) return swatch;
   }
   return null;
 }
-

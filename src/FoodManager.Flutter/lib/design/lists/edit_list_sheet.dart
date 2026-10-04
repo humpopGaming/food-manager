@@ -142,8 +142,8 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   late final TextEditingController _nameController = TextEditingController(text: widget.currentName);
   late final FocusNode _nameFocusNode = FocusNode();
   late String _selectedSwatchId = fmListSwatchById(widget.currentColor)?.id ?? fmDefaultListSwatch.id;
-  late String? _selectedTextColor = fmListSwatchById(widget.currentTextColor)?.id;
-  late String? _selectedOutlineColor = fmListSwatchById(widget.currentOutlineColor)?.id;
+  late String? _selectedTextColor = fmListAccentSwatchById(widget.currentTextColor)?.id;
+  late String? _selectedOutlineColor = fmListAccentSwatchById(widget.currentOutlineColor)?.id;
   bool _deleteZoneOpen = false;
 
   @override

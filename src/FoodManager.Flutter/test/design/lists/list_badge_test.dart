@@ -30,8 +30,12 @@ void main() {
         'white',
         'black',
       ]);
-      expect(fmListSwatchById('white')!.color.toARGB32(), 0xFFFFFFFF);
-      expect(fmListSwatchById('black')!.color.toARGB32(), 0xFF000000);
+      expect(fmListAccentSwatchById('white')!.color.toARGB32(), 0xFFFFFFFF);
+      expect(fmListAccentSwatchById('black')!.color.toARGB32(), 0xFF000000);
+      expect(fmListAccentSwatchById('dusty-teal'), isNull);
+      // The background lookup does not accept the accent-only colours.
+      expect(fmListSwatchById('white'), isNull);
+      expect(fmListSwatchById('black'), isNull);
     });
 
     test('offers at most 6 swatches, keeping a blue and an orange (issue #43)', () {
@@ -112,12 +116,23 @@ void main() {
       expect(tester.widget<Text>(find.text('T')).style!.color, fmListBadgeDarkText);
     });
 
-    testWidgets('a list saved with white/black keeps rendering them', (tester) async {
-      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'white', textColor: 'black', outlineColor: 'black'));
+    testWidgets('a list saved with white/black letters and outline keeps rendering them', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'yellow', textColor: 'black', outlineColor: 'white'));
+
+      expect(tester.widget<Text>(find.text('T').last).style!.color, const Color(0xFF000000));
+    });
+
+    testWidgets('a list saved with a white/black background falls back to the default', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'white'));
 
       final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
-      expect(box.color, const Color(0xFFFFFFFF));
-      expect(tester.widget<Text>(find.text('T').last).style!.color, const Color(0xFF000000));
+      expect(box.color, fmDefaultListSwatch.color);
+    });
+
+    testWidgets('a saved dusty-teal letter colour falls back to auto', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'yellow', textColor: 'dusty-teal'));
+
+      expect(tester.widget<Text>(find.text('T')).style!.color, fmListBadgeDarkText);
     });
 
     testWidgets('a list saved with a removed colour (dusty-teal) falls back to the default', (tester) async {
