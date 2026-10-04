@@ -1,0 +1,74 @@
+[
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "Share List sheet now has no visible dismiss control (no footer button) and relies solely on scrim tap, swipe or back, which is less discoverable and less accessible for TalkBack and switch users; this is as the issue requested, so confirm it is intended.",
+    "file": "src/FoodManager.Flutter/lib/design/lists/share_list_sheet.dart",
+    "rule": "accessibility",
+    "triage": "false-positive",
+    "triageReason": "Removing the header X (leaving swipe/scrim/back dismissal) is exactly what issue #46 asks for."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "dart analyze --fatal-infos fails because of 19 pre-existing depend_on_referenced_packages infos: 'widgetbook' is imported but is not a pubspec dependency (*.widgetbook.dart, lib/widgetbook_main.dart). Not caused by this branch.",
+    "file": "src/FoodManager.Flutter/lib/design/**/*.widgetbook.dart",
+    "rule": "depend_on_referenced_packages",
+    "triage": "out-of-scope",
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "dart analyze (pre-existing): deprecated 'onReorder' still used.",
+    "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart",
+    "rule": "deprecated_member_use",
+    "triage": "out-of-scope",
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "dart analyze (pre-existing): deprecated 'DeviceFrameAddon' still used.",
+    "file": "src/FoodManager.Flutter/lib/widgetbook_main.dart",
+    "rule": "deprecated_member_use",
+    "triage": "out-of-scope",
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "dart analyze (pre-existing): function literal passed to forEach.",
+    "file": "src/FoodManager.Flutter/test/services/seed_dictionary_test.dart",
+    "rule": "avoid_function_literals_in_foreach_calls",
+    "triage": "out-of-scope",
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "dart analyze (pre-existing, vendored): avoid_print / forEach literals in example main.",
+    "file": "src/FoodManager.Flutter/third_party/onnxruntime/example/lib/main.dart",
+    "rule": "avoid_print",
+    "triage": "out-of-scope",
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "dart analyze (pre-existing, vendored): avoid_print.",
+    "file": "src/FoodManager.Flutter/third_party/onnxruntime/example/lib/vad_iterator.dart",
+    "rule": "avoid_print",
+    "triage": "out-of-scope",
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "dart analyze (pre-existing, vendored): unintended_html_in_doc_comment.",
+    "file": "src/FoodManager.Flutter/third_party/onnxruntime/lib/src/util/list_shape_extension.dart",
+    "rule": "unintended_html_in_doc_comment",
+    "triage": "out-of-scope",
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/47"
+  }
+]

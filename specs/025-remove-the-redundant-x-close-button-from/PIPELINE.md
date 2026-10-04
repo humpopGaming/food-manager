@@ -17,7 +17,16 @@ None yet.
 
 ## Fix loop
 
-No findings yet.
+| Finding | Source | Triage | Rounds |
+|---|---|---|---|
+| Share List sheet now has no visible dismiss control (no footer button) and relies solely on scrim tap, swipe or back, which is less discoverable and less accessible for TalkBack and switch users; this is as the issue requested, so confirm it is intended. | code-quality | false-positive | 1 |
+| dart analyze --fatal-infos fails because of 19 pre-existing depend_on_referenced_packages infos: 'widgetbook' is imported but is not a pubspec dependency (*.widgetbook.dart, lib/widgetbook_main.dart). Not caused by this branch. | security | out-of-scope | 1 |
+| dart analyze (pre-existing): deprecated 'onReorder' still used. | security | out-of-scope | 1 |
+| dart analyze (pre-existing): deprecated 'DeviceFrameAddon' still used. | security | out-of-scope | 1 |
+| dart analyze (pre-existing): function literal passed to forEach. | security | out-of-scope | 1 |
+| dart analyze (pre-existing, vendored): avoid_print / forEach literals in example main. | security | out-of-scope | 1 |
+| dart analyze (pre-existing, vendored): avoid_print. | security | out-of-scope | 1 |
+| dart analyze (pre-existing, vendored): unintended_html_in_doc_comment. | security | out-of-scope | 1 |
 
 ## Timeline
 
