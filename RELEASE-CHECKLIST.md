@@ -32,10 +32,13 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
   - [x] Play Console: no new app needed — the existing "Food manager" listing
     (`com.humpopgaming.foodmanager`, already sitting in Internal testing) is now also where dev
     builds go. Created the **Closed testing - Alpha** track (API track id `alpha`) 2026-10-03
-  - [ ] **Still open:** add testers to the Closed testing - Alpha track (Play Console → Test
-    and release → Closed testing → the Alpha track → Testers) — needs at least 12, opted in
-    continuously for 14 days, before production access can be applied for. Also set
-    countries/regions for the track (currently unset)
+  - [x] Set country (United Kingdom) on the Alpha track and published a release to it for
+    Google review, 2026-10-04 — **in review, awaiting Google's decision.**
+  - [ ] **Still open, blocked on the review above:** add at least 12 testers to the Alpha track
+    (Play Console → Test and release → Closed testing → the Alpha track → Testers), opted in
+    continuously for 14 days, before production access can be applied for. **The 14-day clock
+    only starts once real testers are opted in and using the app — Google approving the review
+    does not start it.** Inviting testers can likely be done while still in review; confirm.
   - [ ] **Still open:** `deploy-stage.yml` now uploads dev builds to BOTH `internal` and `alpha`
     (comma-separated `tracks`, one upload call, confirmed against the action's own source
     2026-10-04) — the very first upload to a brand-new closed track may still need to go through
