@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "issue": 43,
+  "slug": "list-accent-colour-picker-has-9-swatches",
+  "specDir": "specs/026-list-accent-colour-picker-has-9-swatches",
+  "branch": "026-list-accent-colour-picker-has-9-swatches",
+  "worktree": "C:/repos/food-manager.worktrees/026-list-accent-colour-picker-has-9-swatches",
+  "kind": "bug",
+  "stage": "code",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 5983133929,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-04T18:37:06.820721Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #43: List accent-colour picker has 9 swatches — cap at 6, keep blue + orange",
+      "details": null
+    }
+  ]
+}

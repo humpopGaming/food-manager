@@ -336,7 +336,7 @@ void main() {
       await _open(tester, currentName: 'Weekly Essentials', onSave: (FmEditListResult r) => saved = r);
 
       await tester.enterText(find.byKey(const Key('fm-edit-list-name-field')), '  Weekly Shop  ');
-      await tester.tap(find.byKey(const Key('fm-edit-list-swatch-dusty-teal')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-swatch-lavender-berry')));
       await tester.pump();
       await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
       await tester.tap(find.byKey(const Key('fm-edit-list-save')));
@@ -344,7 +344,7 @@ void main() {
 
       expect(find.byKey(const Key('fm-edit-list-sheet')), findsNothing);
       expect(saved?.name, 'Weekly Shop');
-      expect(saved?.color, 'dusty-teal');
+      expect(saved?.color, 'lavender-berry');
     });
   });
 }

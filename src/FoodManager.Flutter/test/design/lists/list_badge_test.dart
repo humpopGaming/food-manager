@@ -9,7 +9,7 @@ Future<void> _pump(WidgetTester tester, Widget badge) {
 
 void main() {
   group('fmListSwatches', () {
-    test('has the 9 colours with the pinned exact hex values', () {
+    test('has the 6 colours (max 6, incl. blue and orange) with the pinned exact hex values', () {
       expect(fmListSwatches.map((FmListSwatch s) => s.id), <String>[
         'forest-green',
         'coral',
@@ -17,15 +17,18 @@ void main() {
         'yellow',
         'sky-blue',
         'lavender-berry',
-        'dusty-teal',
-        'white',
-        'black',
       ]);
       expect(fmListSwatchById('citrus-amber')!.color.toARGB32(), 0xFFE37505);
       expect(fmListSwatchById('yellow')!.color.toARGB32(), 0xFFFFF000);
       expect(fmListSwatchById('sky-blue')!.color.toARGB32(), 0xFF182254);
-      expect(fmListSwatchById('white')!.color.toARGB32(), 0xFFFFFFFF);
-      expect(fmListSwatchById('black')!.color.toARGB32(), 0xFF000000);
+      expect(fmListSwatchById('white'), isNull);
+      expect(fmListSwatchById('black'), isNull);
+      expect(fmListSwatchById('dusty-teal'), isNull);
+    });
+
+    test('offers at most 6 swatches, keeping a blue and an orange (issue #43)', () {
+      expect(fmListSwatches.length, lessThanOrEqualTo(6));
+      expect(fmListSwatches.map((FmListSwatch s) => s.id), containsAll(<String>['sky-blue', 'citrus-amber']));
     });
   });
 
@@ -95,12 +98,17 @@ void main() {
       expect(find.byKey(const Key('fm-list-badge-outline')), findsNothing);
     });
 
-    testWidgets('a white background gets an edge so it shows on white cards', (tester) async {
+    testWidgets('a light background gets dark letters', (tester) async {
+      await _pump(tester, const FmListBadge(name: 'Tesco', color: 'yellow'));
+
+      expect(tester.widget<Text>(find.text('T')).style!.color, fmListBadgeDarkText);
+    });
+
+    testWidgets('a list saved with a removed colour (white) falls back to the default', (tester) async {
       await _pump(tester, const FmListBadge(name: 'Tesco', color: 'white'));
 
       final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
-      expect(box.border, isNotNull);
-      expect(tester.widget<Text>(find.text('T')).style!.color, fmListBadgeDarkText);
+      expect(box.color, fmDefaultListSwatch.color);
     });
 
     testWidgets('uses the chosen text colour', (tester) async {
