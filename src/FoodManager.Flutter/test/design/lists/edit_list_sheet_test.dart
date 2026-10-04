@@ -61,15 +61,16 @@ Future<void> _open(
 
 void main() {
   group('FmEditListSheet — header', () {
-    testWidgets('shows the title and a close button that discards changes', (tester) async {
+    // Issue #46: no header X; dismissal is scrim tap / swipe / back.
+    testWidgets('shows the title, no close button, and a scrim tap discards changes', (tester) async {
       FmEditListResult? saved;
       await _open(tester, onSave: (FmEditListResult r) => saved = r);
 
       expect(find.text('Edit List Details'), findsOneWidget);
-      expect(find.byKey(const Key('fm-edit-list-close')), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-list-close')), findsNothing);
 
       await tester.enterText(find.byKey(const Key('fm-edit-list-name-field')), 'Ignored');
-      await tester.tap(find.byKey(const Key('fm-edit-list-close')));
+      await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('fm-edit-list-sheet')), findsNothing);

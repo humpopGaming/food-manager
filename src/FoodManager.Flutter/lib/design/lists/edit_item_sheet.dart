@@ -411,23 +411,6 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
               ],
             ),
           ),
-          SizedBox(
-            width: 36,
-            height: 36,
-            child: Material(
-              // No permanent fill — a plain X, ripple-only on tap (found
-              // 2026-09-18 QA, same fix already made on the Edit List
-              // sheet's own close button).
-              color: Colors.transparent,
-              shape: const CircleBorder(),
-              child: InkWell(
-                key: const Key('fm-edit-item-close'),
-                customBorder: const CircleBorder(),
-                onTap: () => Navigator.of(context).maybePop(),
-                child: Icon(Icons.close, size: 20, color: colors.onSurfaceVariant),
-              ),
-            ),
-          ),
         ],
       ),
     );

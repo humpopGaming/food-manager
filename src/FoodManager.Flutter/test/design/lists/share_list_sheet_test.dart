@@ -50,7 +50,8 @@ Future<void> _open(
 
 void main() {
   group('FmShareListSheet — header', () {
-    testWidgets('shows the list name as the subtitle and a close button', (tester) async {
+    // Issue #46: no header X; dismissal is scrim tap / swipe / back.
+    testWidgets('shows the list name as the subtitle and no close button', (tester) async {
       await _open(
         tester,
         generateInvite: (String name) async =>
@@ -59,9 +60,9 @@ void main() {
 
       expect(find.text('Share Shopping List'), findsOneWidget);
       expect(find.text('Weekly Essentials & Groceries'), findsOneWidget);
-      expect(find.byKey(const Key('fm-share-list-close')), findsOneWidget);
+      expect(find.byKey(const Key('fm-share-list-close')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('fm-share-list-close')));
+      await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('fm-share-list-sheet')), findsNothing);

@@ -48,15 +48,16 @@ Future<void> _open(
 
 void main() {
   group('FmCustomizeCategorySheet — header', () {
-    testWidgets('shows the title and a close button that discards changes', (tester) async {
+    // Issue #46: no header X; dismissal is scrim tap / swipe / back.
+    testWidgets('shows the title, no close button, and a scrim tap discards changes', (tester) async {
       FmCustomizeCategoryResult? saved;
       await _open(tester, onSave: (FmCustomizeCategoryResult r) => saved = r);
 
       expect(find.text('Customize Category'), findsOneWidget);
-      expect(find.byKey(const Key('fm-customize-category-close')), findsOneWidget);
+      expect(find.byKey(const Key('fm-customize-category-close')), findsNothing);
 
       await tester.enterText(find.byKey(const Key('fm-customize-category-name-field')), 'Ignored');
-      await tester.tap(find.byKey(const Key('fm-customize-category-close')));
+      await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('fm-customize-category-sheet')), findsNothing);
