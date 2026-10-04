@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | code |
+| **Stage** | verify |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 45` resumes it |
@@ -24,3 +24,11 @@ No findings yet.
 ### 2026-10-04 19:37 UTC — code · started
 
 Bug-fix run started on issue #45: Customize Category colour picker has 20 swatches — cap at 6
+
+### 2026-10-04 19:44 UTC — code · step
+
+Capped fmCategorySwatches at 6 (Sky Blue replaces Dijon Mustard); fmCategorySwatchOrDefault used by sheet and management page for consistent removed-id fallback; tests added/updated; flutter test green
+
+### 2026-10-04 19:44 UTC — code · done
+
+code complete

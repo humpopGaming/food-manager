@@ -6,7 +6,7 @@
   "branch": "027-customize-category-colour-picker-has-20",
   "worktree": "C:/repos/food-manager.worktrees/027-customize-category-colour-picker-has-20",
   "kind": "bug",
-  "stage": "code",
+  "stage": "verify",
   "state": "running",
   "blocked": null,
   "gates": [],
@@ -26,6 +26,20 @@
       "stage": "code",
       "kind": "started",
       "text": "Bug-fix run started on issue #45: Customize Category colour picker has 20 swatches — cap at 6",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T19:44:02.146396Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Capped fmCategorySwatches at 6 (Sky Blue replaces Dijon Mustard); fmCategorySwatchOrDefault used by sheet and management page for consistent removed-id fallback; tests added/updated; flutter test green",
+      "details": null
+    },
+    {
+      "at": "2026-10-04T19:44:07.354203Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
       "details": null
     }
   ]
