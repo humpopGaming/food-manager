@@ -37,7 +37,8 @@ mechanics this skill drives — `dart test` there before trusting a change to an
 
 | Form | Meaning |
 |---|---|
-| `<issue>` | Start (if approved) or resume the bug run for issue N |
+| *(none)* or `--batch` | Batch: every open `factory:bug-approved` issue no run owns yet, on one branch |
+| `<issue> [<issue> …]` | Start (if approved) or resume the bug run for issue N; extra numbers join it as a batch |
 | `<issue> --stage <name>` | Re-run one stage (`code`, `verify`, `review`, `fix`, `pr`, `release`) |
 | `<issue> --dry-run` | Print the GitHub/git writes `ff` would make; make none |
 | `status` | Delegates straight to `/feature-factory status` — one shared engine, one status view |
@@ -47,6 +48,34 @@ mechanics this skill drives — `dart test` there before trusting a change to an
 
 Same as `feature-factory`'s "Setup for this invocation" (`MAIN`, `SID`, `FF`, exit codes) —
 follow it verbatim, substituting nothing.
+
+## One session, one branch (batching)
+
+A session never opens a branch per bug. The run is keyed by the first bug; every further
+approved bug goes on the **same branch and worktree** (`ff` records them as the run's `batch`):
+
+- Start: `FF batch-queue` lists approved bugs no run owns. The first becomes the run (below);
+  the rest join with `FF batch-add --issue <first> --add <n>`. An explicit list (`62 64 66`)
+  skips the queue.
+- **Re-read the queue after each bug's fix commit** (`FF batch-queue`). A bug approved while
+  the session runs joins the same branch (`batch-add` works until the run leaves the code
+  stage). It still needs `factory:bug-approved` — never batch an unapproved issue.
+- **Bugs the session raises are triaged by the session that raised them.** When a stage files
+  a new bug (an out-of-scope finding; see `stages/6-fix.md`), that same agent runs the
+  `bug-triage` skill on it and asks the maintainer any questions directly. The maintainer
+  approves with the label; the queue then picks it up. A *consequence* of a fix (a layout
+  sized for removed content, stale docs/fallbacks, dead code, a test on the old shape) is
+  never a new bug: it is fixed in the same bug's work.
+- **Once per batch, not per bug:** the full emulator suite (`verify`), the reviewers over the
+  combined diff, one fix loop, one PR (`Fixes #N` for every bug, added by `ff open-pr`), one
+  post-merge dev check. Per bug: test-first fix, one commit.
+- A reviewer or test finding is fixed under the bug whose commits it touches. If one bug gets
+  stuck (`ff block`), say so and offer to open the PR without it so the others ship; the stuck
+  bug stays open with a comment.
+- Issues close on merge via `Fixes #N`. Deployment state is a label: `factory:merged` →
+  `factory:on-dev` (the dev suite passed) → `factory:released` (Promote to Prod applies it).
+- Dev-only and deploy hard rules above are unchanged: a batch is never merged into dev before
+  the full suite has passed on the branch.
 
 ## Starting a bug run (`<issue>`, first call)
 

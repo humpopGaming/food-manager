@@ -25,7 +25,11 @@ Issue #{issue} "{title}", worktree `{worktree}`, branch `{branch}`, feature fold
      > `CLAUDE.md` (no-network behaviour, error reporting, ubiquitous language in
      > `CONTEXT.md` if present), and the spec's acceptance scenarios. Look for real bugs:
      > null handling, async races, leaks, unhandled errors, missing tests for behaviour.
-     > Do not report style nits a formatter would fix. Source: `code-quality`.
+     > Do not report style nits a formatter would fix. Also ask what this change made
+     > obsolete or inconsistent: layouts or constants sized for content that was removed,
+     > comments/docs/fallbacks describing removed behaviour, branches made unreachable, tests
+     > or fixtures built on the old shape. Report each as a finding — they are consequences of
+     > the diff and get fixed in this PR. Source: `code-quality`.
    - **UX and accessibility** (skip entirely for a `bug`/`fix` run — go straight to Security)
      — `model: {config.models.review_ux}`:
      > Review the user-facing change for issue #{issue} in `{worktree}`: the diff

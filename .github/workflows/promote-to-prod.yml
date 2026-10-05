@@ -89,10 +89,15 @@ jobs:
     name: Create GitHub Release
     needs: [check, deploy]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # GitHub Release + tag
+      issues: write     # label the issues this release ships
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.check.outputs.commit }}
+          fetch-depth: 0   # the issue-labelling step needs history for merge-base
 
       - name: Work out release tag
         id: tag
@@ -113,3 +118,21 @@ jobs:
           target_commitish: ${{ needs.check.outputs.commit }}
           generate_release_notes: true
           files: app-prod-release.aab
+
+      # Issues close when their PR merges (`Fixes #N`); this label is how an issue shows it has
+      # now shipped. Covers every PR merged since the previous prod release, up to this commit.
+      - name: Label shipped issues factory:released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          set -euo pipefail
+          since=$(gh release list -R "$GITHUB_REPOSITORY" --limit 2 --exclude-drafts --json publishedAt --jq '.[1].publishedAt // empty' || true)
+          gh label create factory:released --color 0e8a16 --description "Shipped to prod by Promote to Prod" --force
+          query="is:merged base:main${since:+ merged:>$since}"
+          gh pr list -R "$GITHUB_REPOSITORY" --state merged --base main --limit 200 --search "$query"             --json mergeCommit,closingIssuesReferences             --jq '.[] | select(.mergeCommit != null) | .mergeCommit.oid as $sha | .closingIssuesReferences[].number | "\($sha) \(.)"' |
+          while read -r sha issue; do
+            # Only PRs whose merge is part of the commit being promoted.
+            git merge-base --is-ancestor "$sha" "$COMMIT" 2>/dev/null || continue
+            gh issue edit "$issue" -R "$GITHUB_REPOSITORY" --add-label factory:released --remove-label factory:on-dev || true
+          done
