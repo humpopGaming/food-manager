@@ -15,13 +15,20 @@ Start with the newest `{specDir}/findings/round-<r>.raw.json` (`r` = `fixLoop.ro
    > `{specDir}/findings/round-<r>.raw.json`. Earlier findings, with fingerprints:
    > `fixLoop.findings` in `{specDir}/PIPELINE.state.json`. For each raw finding decide
    > `triage`:
-   > - `fix-now` — a real problem in this change, or any failing test (source `tests` is
-   >   always fix-now, even if pre-existing — there is no point keeping a failing test);
-   > - `out-of-scope` — real, but not this feature's job. Set `followUp`: if it must be
+   > - `fix-now` — a real problem in the changed code, **or a consequence of the change**:
+   >   anything the change made wrong, stale, dead or oversized (a layout sized for removed
+   >   content, a doc/fallback describing removed behaviour, an unreachable branch, a test
+   >   built on the old shape). Also any failing test (source `tests` is always fix-now, even
+   >   if pre-existing — there is no point keeping a failing test). If the finding would
+   >   disappear were the change reverted, it is a consequence: fix-now, never an issue;
+   > - `out-of-scope` — real, and it would exist even with the change reverted (so it is
+   >   independent of the diff). Say in `triageReason` why it is independent. Set `followUp`: if it must be
    >   fixed before release, append one line to `{config.app.release_checklist}` and set
    >   `followUp` to that file's name; otherwise create an issue with
    >   `gh issue create --title "<summary>" --body "<details, found by Feature Factory #{issue}>"`
-   >   and set `followUp` to its URL;
+   >   and set `followUp` to its URL. A new bug issue then needs triage like any other: run
+   >   the `bug-triage` skill on it yourself (you hold the context), put any question for
+   >   the maintainer to them directly, and leave the approval label to them;
    > - `false-positive` — not a problem. Set `triageReason` to one sentence saying why.
    > If a raw finding is an earlier finding reworded, set `sameAs` to that fingerprint.
    > Write the raw findings plus your fields as a JSON array to
@@ -65,6 +72,9 @@ Start with the newest `{specDir}/findings/round-<r>.raw.json` (`r` = `fixLoop.ro
 3. When clean (or capped without failing tests): `{FF} stage-done --issue {issue} --stage fix`.
 
 ## PR
+
+For a batch, `{FF} open-pr` adds a `Fixes #N` line for every bug on the branch, so the merge
+closes them all. Do not add them by hand, and do not close issues yourself before the merge.
 
 1. `{FF} main-health --issue {issue}`. If `mainRegression` is set and this run's kind is not
    `fix`, the summary starts with the HELD note from the template.

@@ -6,6 +6,7 @@ import 'begin.dart';
 import 'cli.dart';
 import 'config.dart';
 import 'doctor.dart';
+import 'flaky.dart';
 import 'gates.dart';
 import 'git.dart';
 import 'github.dart';
@@ -106,6 +107,37 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
     }, configure: (p) => p
       ..addFlag('fix', negatable: false)
       ..addFlag('bug', negatable: false)),
+    'batch-queue': Command('List approved bugs no run owns yet (the batch queue)', (ctx, args) async {
+      final x = io(ctx);
+      final queue = await batchQueue(gh: x.gh, runs: allRuns(ctx.repoRoot, x.config));
+      return CliResult.ok({'queue': [for (final i in queue) {'issue': i.number, 'title': i.title}]});
+    }),
+    'batch-add': Command('Put another approved bug (--add N) on this bug run branch', (ctx, args) async {
+      final x = io(ctx);
+      final run = x.requireRun(intIssue(args));
+      final n = int.tryParse('${args['add'] ?? ''}') ?? (throw UsageError('--add <issue> is required'));
+      try {
+        addToBatch(run: run, issue: await x.gh.issue(n), runs: allRuns(ctx.repoRoot, x.config));
+      } on ArgumentError catch (e) {
+        throw UsageError('${e.message}');
+      }
+      run.addEvent(x.event(run.stage, 'step', 'Batched bug #$n onto this branch'));
+      await x.persist(run);
+      return CliResult.ok({'batch': run.allIssues});
+    }, configure: (p) => p.addOption('add')),
+    'flaky': Command('File (or add an occurrence to) the issue for a test that failed then passed on re-run',
+        (ctx, args) async {
+      final x = io(ctx);
+      final r = await reportFlaky(
+          gh: x.gh,
+          suite: reqArg(args, 'suite'),
+          test: reqArg(args, 'test'),
+          details: File(reqArg(args, 'details-file')).readAsStringSync());
+      return CliResult.ok(r.toJson());
+    }, configure: (p) => p
+      ..addOption('suite')
+      ..addOption('test')
+      ..addOption('details-file')),
     'next': Command('Decide what to do now; records a gate /go or /revise before returning', (ctx, args) async {
       final n = intIssue(args);
       final loaded = FactoryConfig.load(ctx.repoRoot);
@@ -165,7 +197,11 @@ Map<String, Command> buildCommands({GitHubFactory github = _defaultGitHub}) {
           run.stage = Stage.values[stage.index + 1];
       }
       await x.persist(run);
-      if (stage == Stage.release) await x.gh.closeIssue(run.issue);
+      if (stage == Stage.release) {
+        for (final n in run.allIssues) {
+          if ((await x.gh.issue(n)).open) await x.gh.closeIssue(n);
+        }
+      }
       return CliResult.ok({'stage': run.stage.name, 'state': run.state.json});
     }, configure: (p) => p
       ..addOption('stage')

@@ -52,7 +52,9 @@ fixed. `bug`: an ordinary bug report the maintainer approved for a direct fix (n
 2. Use the `investigate` skill to confirm the root cause from the code (and, for `fix`, the
    failure output) — not from guesses, and not by trusting the triage findings blindly if the
    code says otherwise. Fix the cause. Do not weaken, skip or delete a test to make it pass.
-   For a flaky test, fix the flakiness (waits, isolation, timing). If the test itself is
+   For a flaky test, fix the flakiness (waits, isolation, timing) when it is trivial and in
+   an area you touched; either way it already has (or gets) an issue via `{FF} flaky`, see
+   stage 4. If the test itself is
    wrong, correct it and say why in the commit message. If the triage in `fix.md` turns out
    to be wrong once you dig in, block rather than silently fixing something else
    (`{FF} block --issue {issue} --code triage-wrong --reason "<what the triage got wrong>"
@@ -61,6 +63,16 @@ fixed. `bug`: an ordinary bug report the maintainer approved for a direct fix (n
    `bug`, a widget/unit test reproducing the bug (red), then the fix (green), following the
    same conventions as a feature's device suite where the bug is only reproducible on-device.
 4. Commit (`fix({issue}): <what was wrong>`), push `{branch}`.
+5. **Consequences belong to this fix.** Before moving on, ask what the change made wrong,
+   stale, dead or oversized: a layout sized for content you removed, a doc comment or
+   fallback describing behaviour that is gone, a branch that can no longer be reached, a
+   test or fixture that assumed the old shape. Fix those in the same bug's work (their own
+   commit is fine) — they are not new bugs and must never be filed as issues.
+6. **Batch (kind `bug`).** The run's `batch` (see `{FF} status`) may hold more than one bug.
+   Work each in turn, one commit per bug, all on `{branch}`. After each bug run
+   `{FF} batch-queue`: any approved bug it lists joins this branch with
+   `{FF} batch-add --issue {issue} --add <n>` and is worked next. Do not start a new run or
+   branch for it.
 
 ## Finish — run exactly these, in order
 

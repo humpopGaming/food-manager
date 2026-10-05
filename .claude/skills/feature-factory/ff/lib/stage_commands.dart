@@ -20,6 +20,17 @@ import 'run_io.dart';
 import 'run_state.dart';
 import 'status.dart';
 
+/// Appends a `Fixes #N` line for every issue in [issues] the body does not already close, so the
+/// merge closes them all — the open issue was the bug-factory's "fixed but not closed" symptom.
+String withFixesLines(String body, List<int> issues) {
+  final missing = [
+    for (final n in issues)
+      if (!RegExp(r'(?:fixes|closes|resolves)\s+#' '$n' r'\b', caseSensitive: false).hasMatch(body)) n,
+  ];
+  if (missing.isEmpty) return body;
+  return '${body.trimRight()}\n\n${[for (final n in missing) 'Fixes #$n'].join('\n')}\n';
+}
+
 String _short(String sha) => sha.length > 7 ? sha.substring(0, 7) : sha;
 
 /// The feature's own device suite, relative to the Flutter dir (FR-017).
@@ -273,7 +284,7 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
         final x = io(ctx);
         final run = x.requireRun(intIssue(args));
         await requireRegressionPass(x, run);
-        final body = File(reqArg(args, 'body-file')).readAsStringSync();
+        final body = withFixesLines(File(reqArg(args, 'body-file')).readAsStringSync(), run.allIssues);
         final pr = await x.gh.ensurePr(branch: run.branch, title: reqArg(args, 'title'), body: body);
         run.prNumber = pr;
         await x.gh.upsertMarkedComment(pr, 'gate3', body);

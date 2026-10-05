@@ -27,6 +27,14 @@ otherwise stop and return the error.
       the same command again until it is not; each call stops after about 8 minutes so it
       fits the shell timeout, and finished suites are never re-run. Run it in the foreground
       with a 10-minute timeout.
+   4a. **Flaky tests.** If a suite or unit test fails, run that one again once. Passes on
+      re-run: it is intermittent. It does not fail the run, but record it:
+      `{FF} flaky --issue {issue} --suite <suite> --test "<test name>" --details-file <file>`
+      (the file holds the failure output and which run it happened in — no user data). That
+      files one `flaky-test` issue per test or adds an occurrence to the open one, so the
+      count shows the worst offenders. Fails again on re-run: a real failure, reported as
+      below. If it also fails on `main` it is pre-existing: still blocks, and still gets
+      `{FF} flaky`'s issue.
    5. `{FF} evidence --issue {issue}` (screenshots in four variants; "not available" is
       fine and is reported, never a reason to stop).
    6. If `{specDir}/agent-checks.md` exists: for each scenario listed, drive the emulator

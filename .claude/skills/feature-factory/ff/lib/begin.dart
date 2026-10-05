@@ -60,7 +60,7 @@ List<FeatureRun> allRuns(String repoRoot, FactoryConfig config) {
 }
 
 FeatureRun? findRun(String repoRoot, FactoryConfig config, int issue) =>
-    allRuns(repoRoot, config).where((r) => r.issue == issue).firstOrNull;
+    allRuns(repoRoot, config).where((r) => r.allIssues.contains(issue)).firstOrNull;
 
 String specDirOf(FeatureRun run) => '${run.worktree}/${run.specDir}';
 
@@ -190,4 +190,36 @@ Future<BeginResult> beginRun({
   if (kind == RunKind.bug) File('$dir/fix.md').writeAsStringSync(_bugBrief(issue));
   File('$dir/PIPELINE.md').writeAsStringSync(renderPipelineMd(run, PipelineView(title: issue.title, repoUrl: repoUrl)));
   return BeginResult(run, true);
+}
+
+/// Every issue number already owned by a run, as its own issue or batched onto another.
+Set<int> claimedIssues(List<FeatureRun> runs) => {for (final r in runs) ...r.allIssues};
+
+/// Approved bugs no run owns yet — the queue a batch session drains. Re-read after every bug
+/// so one approved mid-session joins the same branch.
+Future<List<IssueSummary>> batchQueue({required GitHub gh, required List<FeatureRun> runs}) async {
+  final claimed = claimedIssues(runs);
+  return [
+    for (final i in await gh.openIssues())
+      if (i.labels.contains(bugApprovedLabel) && !claimed.contains(i.number)) i,
+  ]..sort((a, b) => a.number.compareTo(b.number));
+}
+
+/// Puts another approved bug on [run]'s branch: one more commit-per-bug on the same
+/// worktree, one shared regression run and PR. Appends the bug's brief to `fix.md`.
+void addToBatch({required FeatureRun run, required Issue issue, required List<FeatureRun> runs}) {
+  if (run.kind != RunKind.bug) throw ArgumentError('only a bug run takes a batch (run #${run.issue} is ${run.kind.name})');
+  if (!issue.labels.contains(bugApprovedLabel)) {
+    throw ArgumentError('issue #${issue.number} is not labelled $bugApprovedLabel, so it cannot join the batch');
+  }
+  if (claimedIssues(runs).contains(issue.number)) {
+    throw ArgumentError('issue #${issue.number} already belongs to a run');
+  }
+  if (run.stage.index > Stage.code.index) {
+    throw ArgumentError('run #${run.issue} is past the code stage (${run.stage.name}); '
+        'start the new bug as its own run, or add it before verify');
+  }
+  run.batch.add(issue.number);
+  final fix = File('${specDirOf(run)}/fix.md');
+  fix.writeAsStringSync('\n---\n\n${_bugBrief(issue)}', mode: FileMode.append);
 }

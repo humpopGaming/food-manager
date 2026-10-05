@@ -50,8 +50,9 @@ Launch one Agent with this prompt, filled in:
   1. Fill the handoff (below) from the JSON and write it to a temp file.
   2. Post it on this issue: `{FF} comment --issue {issue} --kind handoff --body-file <temp file>`.
      If this run is a fix run, also say on it that the hold is lifted.
-  3. `{FF} stage-done --issue {issue} --stage release` (labels `factory:released`, closes
-     the issue; refuses unless the handoff is still ready).
+  3. `{FF} stage-done --issue {issue} --stage release` (labels `factory:on-dev` on every
+     issue of the run — `factory:released` is applied later by Promote to Prod — and closes
+     any still open — normally the PR's `Fixes #N` already did, on merge; refuses unless the handoff is still ready).
   4. **Cleanup**, then print the handoff text and the exact command, and stop.
 
 ### Handoff text

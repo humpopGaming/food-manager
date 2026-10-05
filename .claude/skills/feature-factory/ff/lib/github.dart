@@ -95,6 +95,7 @@ abstract class GitHub {
   Future<int> ensurePr({required String branch, required String title, required String body});
   Future<PullRequest> pr(int n);
   Future<void> closeIssue(int n);
+  Future<void> addComment(int n, String body);
   Future<void> createLabel(FactoryLabel label);
   Future<Set<String>> labelNames();
   Future<List<IssueSummary>> openIssues();
@@ -220,6 +221,20 @@ class GhCliGitHub implements GitHub {
   Future<PullRequest> pr(int n) async {
     final j = jsonDecode(await _gh(['pr', 'view', '$n', '--json', 'number,state,mergedAt,mergeCommit'])) as Map;
     return PullRequest(j['number'], j['state'], (j['mergeCommit'] as Map?)?['oid']);
+  }
+
+  @override
+  Future<void> addComment(int n, String body) async {
+    if (dryRun) {
+      plannedWrites.add('comment on #$n');
+      return;
+    }
+    final file = _bodyFile(body);
+    try {
+      await _gh(['issue', 'comment', '$n', '--body-file', file]);
+    } finally {
+      File(file).deleteSync();
+    }
   }
 
   @override
