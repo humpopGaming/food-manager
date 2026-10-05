@@ -10,19 +10,57 @@
     64,
     66
   ],
-  "stage": "verify",
+  "stage": "fix",
   "state": "running",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 0,
+    "round": 1,
     "findings": []
   },
   "statusCommentId": 5999639740,
   "prNumber": null,
-  "backendChanged": null,
-  "infraChanged": null,
-  "regression": null,
+  "backendChanged": false,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "4d27aa1af2490e3d4786c91cfaabbe0cc05ebac2",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/shopping_list_crud_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 320683,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 168162,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 102166,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 90189,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-10-05T17:42:47.046965Z"
+  },
   "devRun": null,
   "timeline": [
     {
@@ -58,6 +96,41 @@
       "stage": "code",
       "kind": "done",
       "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:27:00.667919Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 11.4 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:27:44.134521Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "All unit, coverage, and device regression tests passed (668 unit + 4 integration suites)",
+      "details": "## Verify Stage Summary — Issue #62\n\n**Status:** ALL TESTS PASSED\n\n### Unit Tests\n- flutter test (src/FoodManager.Flutter): PASSED\n  - All 668 tests passed in 1:25\n\n### Coverage\n- flutter test --coverage: PASSED\n  - Coverage report generated at src/FoodManager.Flutter/coverage/lcov.info\n\n### Device Tests (emulator: FoodManager_API35, API: local dev build)\nDevice lock acquired and released cleanly.\nLocal API started successfully and ran all regression suites.\n\n**Regression Test Results: PASS**\n- Total runtime: 11.4 minutes\n- All 4 integration test suites passed:\n  1. integration_test/alexa_voice_list_option_test.dart ✓\n  2. integration_test/categorization_accuracy_test.dart ✓\n  3. integration_test/embedder_parity_test.dart ✓\n  4. integration_test/shopping_list_crud_test.dart ✓\n\n### Evidence & Manual Checks\n- Evidence screenshots: not available (expected for bug run; no feature suite)\n- Agent-checks.md: not present (no manual checks required)\n\n### Conclusion\nIssue #62 batch (fixes #62, #64, #66):\n- All unit tests: ✓ PASSED\n- All coverage tests: ✓ PASSED\n- All device/emulator regression tests: ✓ PASSED\n- No failures, no flaky issues\n- Ready for review and merge\n"
+    },
+    {
+      "at": "2026-10-05T18:27:54.282147Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:28:17.623882Z",
+      "stage": "review",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:30:22.332273Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
       "details": null
     }
   ]
