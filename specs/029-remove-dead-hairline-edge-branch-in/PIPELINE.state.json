@@ -10,21 +10,135 @@
     64,
     66
   ],
-  "stage": "fix",
-  "state": "running",
+  "stage": "pr",
+  "state": "waiting-merge",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 1,
-    "findings": []
+    "round": 3,
+    "findings": [
+      {
+        "fingerprint": "233a91a5861e2e92",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The icon grid is still a fixed 208px tall with its own scroll view although the #44 cap means it holds only 12 icons (6 columns by 2 rows): the same 'sized for removed content' leftover #64 fixed for the swatch grid.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "out-of-scope",
+        "triageReason": "Real (12 icons fill about 120px of the 208px box), but the height: 208 grid is identical on main and untouched by this diff; it came from the earlier #44 cap, so it would remain with this change reverted.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/69"
+      },
+      {
+        "fingerprint": "-751178381eef0f96",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The new Current preview row has no Semantics: a screen reader reads the bare emoji and 'Current' separately and gives no selected state, which the border only shows visually.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": "Verified: _currentIconPreview (added by #66) is a plain Row of a bordered emoji Container and a 'Current' Text with no Semantics wrapper, so its selected state is border-only; wrap it in one merged Semantics node (selected: true, a label such as 'Current icon <emoji>').",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "65747a67f9d1889b",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The luminance guard test only covers fmListSwatches; the remaining 0.85 check in edit_list_sheet.dart:464 (accent rows, which include White) has no comment explaining why it must stay.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/edit_list_sheet.dart",
+        "triage": "false-positive",
+        "triageReason": "The edit_list_sheet swatch-row check is untouched, still correct (it outlines the White accent swatch) and not stale after removing the badge's own edge, and an inline luminance-to-outline ternary needs no extra comment.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "7bffdc9d186a98d4",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The new swatch-grid test checks tile containment in the Wrap rect, which would also pass if tiles overflowed vertically within an unconstrained Wrap; it only asserts no Scrollable, not that the section's height is unconstrained or that tiles do not overlap.",
+        "file": "src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart",
+        "triage": "false-positive",
+        "triageReason": "An unconstrained Wrap grows to fit its runs, so tiles cannot overflow it; a reintroduced fixed height (the actual bug) would push later-row tiles outside the Wrap rect and fail the containment assertion, a scroll view fails the Scrollable check, and Wrap's spacing makes overlap impossible; this repeats round 1's 'geometry-only test' concern, already judged a false positive.",
+        "sameAs": null,
+        "seenInRounds": [
+          1,
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "00aa953fcb0417c2",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The diff includes unrelated formatter-only reflows (icon groups declaration, test hint/predicate lines, Delete Category testWidgets header) that add noise to the bug-fix PR.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": "The repo enforces no dart format (no formatter config, CI runs only flutter analyze, and many existing lines exceed any page width), so reflowing untouched lines is diff noise introduced by this change: revert the fmCustomizeCategoryIconGroups declaration, the search-hint lookup, the swatch-count predicate and the Delete Category testWidgets header to their main form.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-3259a2517f58bcf3",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The Current icon preview row is not tappable and disappears permanently once another picker icon is chosen, so a user who taps a picker icon cannot get back to the originally saved out-of-picker icon without cancelling the sheet; acceptable per the brief but not documented.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "false-positive",
+        "triageReason": "This is exactly the approved #66 behaviour (fix.md: 'tapping another icon replaces the selection and the tile may disappear', presented as the recommended separate preview row), and it is documented: the _currentIconPreview doc comment says 'gone once another icon is picked' and the currentIcon field doc says the saved icon is kept 'unless the user picks another'.",
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-29542173676c66e0",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "The #66 test 'no Current preview when the saved icon is one of the 12 or there is none' only exercises currentIcon '🥑'; the 'or there is none' (null currentIcon) case its name claims is never opened or asserted.",
+        "file": "src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart",
+        "triage": "fix-now",
+        "triageReason": "Verified at test line 274: the test added by #66 opens only `_open(tester, currentIcon: '🥑')` and never opens the sheet with no saved icon, so its name claims a case it does not exercise. Add a second `_open(tester)` (null currentIcon) with the same findsNothing assertion, or split it into its own test.",
+        "sameAs": null,
+        "seenInRounds": [
+          3
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-6e11a35ada6a6a1b",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "_currentIconPreview (added in 0eff595) is hand-indented in a non-dart-format shape (8-space Semantics args, trailing '));'), inconsistent with the rest of the file, even though the branch has a separate commit (2b9c0e2) that exists only to restore the file's formatting.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": "Verified at lines 552-584: inside `return Semantics(` the arguments are indented 8 spaces instead of 6, and the call closes with `));` instead of the file's trailing-comma `),` + `);` layout. The method is new in this branch, so this would go away if the change were reverted. Re-indent only this method to match the file's style.",
+        "sameAs": null,
+        "seenInRounds": [
+          3
+        ],
+        "followUp": null
+      }
+    ]
   },
   "statusCommentId": 5999639740,
-  "prNumber": null,
+  "prNumber": 70,
   "backendChanged": false,
   "infraChanged": false,
   "regression": {
     "target": "pre-merge",
-    "sha": "4d27aa1af2490e3d4786c91cfaabbe0cc05ebac2",
+    "sha": "2b9c0e23834b030371408e6fc55013a33950baba",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -37,29 +151,29 @@
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
         "passed": true,
-        "durationMs": 320683,
+        "durationMs": 93288,
         "failure": null
       },
       {
         "suite": "integration_test/categorization_accuracy_test.dart",
         "passed": true,
-        "durationMs": 168162,
+        "durationMs": 63018,
         "failure": null
       },
       {
         "suite": "integration_test/embedder_parity_test.dart",
         "passed": true,
-        "durationMs": 102166,
+        "durationMs": 45249,
         "failure": null
       },
       {
         "suite": "integration_test/shopping_list_crud_test.dart",
         "passed": true,
-        "durationMs": 90189,
+        "durationMs": 72896,
         "failure": null
       }
     ],
-    "startedAt": "2026-10-05T17:42:47.046965Z"
+    "startedAt": "2026-10-05T18:38:27.644452Z"
   },
   "devRun": null,
   "timeline": [
@@ -131,6 +245,55 @@
       "stage": "review",
       "kind": "done",
       "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:30:36.914856Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 5 code-quality, 0 security, 0 tests",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:35:56.911072Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:43:02.308387Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 4 suites, 4.6 min",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:43:43.046224Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "All tests passed: 669 unit tests, 4 integration suites (4.6 min)",
+      "details": "VERIFY STAGE SUMMARY\nIssue #62: Remove dead hairline-edge branch in FmListBadge (luminance > 0.85)\n\nUNIT TESTS\nCommand: flutter test (src/FoodManager.Flutter)\nResult: PASSED (669 tests)\nTime: 1:06\n\nCOVERAGE\nNo coverage configured\n\nDEVICE RUN\nEmulator: emulator-5554 (booted successfully)\nLocal API: Started and running\n\nREGRESSION TEST RESULTS\nTarget: pre-merge\nTotal suites: 4\nAll passed: YES\nTime: 4.6 minutes\n\nSuite Results:\n  1. integration_test/alexa_voice_list_option_test.dart - PASSED\n  2. integration_test/categorization_accuracy_test.dart - PASSED\n  3. integration_test/embedder_parity_test.dart - PASSED\n  4. integration_test/shopping_list_crud_test.dart - PASSED\n\nEVIDENCE\nNot available (bug run, no feature suite)\n\nAGENT-CHECKED SCENARIOS\nNone (no agent-checks.md present)\n\nSUMMARY\nAll tests passed. No failures, no flaky tests detected. The branch is ready for the next stage.\n"
+    },
+    {
+      "at": "2026-10-05T18:46:43.329770Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:47:43.140004Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T18:48:23.953662Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
       "details": null
     }
   ]
