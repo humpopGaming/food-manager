@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "issue": 62,
+  "slug": "remove-dead-hairline-edge-branch-in",
+  "specDir": "specs/029-remove-dead-hairline-edge-branch-in",
+  "branch": "029-remove-dead-hairline-edge-branch-in",
+  "worktree": "c:/repos/food-manager.worktrees/029-remove-dead-hairline-edge-branch-in",
+  "kind": "bug",
+  "batch": [
+    64,
+    66
+  ],
+  "stage": "verify",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 5999639740,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-05T17:29:03.697534Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #62: Remove dead hairline-edge branch in FmListBadge (luminance > 0.85) now White background is gone",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T17:29:14.506103Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Batched bug #64 onto this branch",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T17:29:26.539183Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Batched bug #66 onto this branch",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T17:38:05.379017Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "3 bugs done (#62, #64, #66), no feature suite (bug run)",
+      "details": null
+    },
+    {
+      "at": "2026-10-05T17:38:15.288839Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    }
+  ]
+}
