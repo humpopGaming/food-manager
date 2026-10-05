@@ -90,7 +90,12 @@ void main() {
       expect(find.byKey(const Key('fm-customize-category-swatch-warm-terracotta')), findsOneWidget);
       expect(find.byKey(const Key('fm-customize-category-swatch-dijon-mustard')), findsNothing);
       expect(find.byKey(const Key('fm-customize-category-swatch-sunny-lemon')), findsNothing);
-      expect(find.byWidgetPredicate((Widget w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fm-customize-category-swatch-') && !(w.key! as ValueKey<String>).value.endsWith('-grid')), findsNWidgets(6));
+      expect(
+          find.byWidgetPredicate((Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('fm-customize-category-swatch-') &&
+              !(w.key! as ValueKey<String>).value.endsWith('-grid')),
+          findsNWidgets(6));
     });
 
     testWidgets('a saved removed colour id starts on the default swatch, not on a missing one', (tester) async {
@@ -100,6 +105,20 @@ void main() {
       expect(find.descendant(of: selected, matching: find.byIcon(Icons.check)), findsWidgets);
       final Finder other = find.byKey(const Key('fm-customize-category-swatch-sky-blue'));
       expect(find.descendant(of: other, matching: find.byIcon(Icons.check)), findsNothing);
+    });
+
+    testWidgets('lays the 6 swatches out without a scroll view, all visible inside the section', (tester) async {
+      await _open(tester);
+
+      final Finder grid = find.byKey(const Key('fm-customize-category-swatch-grid'));
+      expect(grid, findsOneWidget);
+      expect(find.descendant(of: grid, matching: find.byType(Scrollable)), findsNothing);
+      final Rect gridRect = tester.getRect(grid);
+      for (final FmCategorySwatch swatch in fmCategorySwatches) {
+        final Rect tile = tester.getRect(find.byKey(Key('fm-customize-category-swatch-${swatch.id}')));
+        expect(gridRect.contains(tile.topLeft) && gridRect.contains(tile.bottomRight - const Offset(1, 1)), isTrue,
+            reason: swatch.id);
+      }
     });
 
     test('a removed colour id resolves to the default swatch for display', () {
@@ -184,10 +203,8 @@ void main() {
     testWidgets('every example term in the search hint matches at least one picker icon', (tester) async {
       await _open(tester);
 
-      final String? hint = tester
-          .widget<TextField>(find.byKey(const Key('fm-customize-category-icon-search')))
-          .decoration
-          ?.hintText;
+      final String? hint =
+          tester.widget<TextField>(find.byKey(const Key('fm-customize-category-icon-search'))).decoration?.hintText;
       final RegExpMatch? m = RegExp(r'e\.g\.\s*([^)]*)\)').firstMatch(hint ?? '');
       expect(m, isNotNull, reason: 'hint should list example terms: $hint');
       final List<String> terms = m!
@@ -355,8 +372,7 @@ void main() {
       expect(saved, isNull);
     });
 
-    testWidgets('Delete Category, confirmed, closes the sheet and invokes onDelete, not onSave',
-        (tester) async {
+    testWidgets('Delete Category, confirmed, closes the sheet and invokes onDelete, not onSave', (tester) async {
       FmCustomizeCategoryResult? saved;
       bool deleted = false;
       await _open(

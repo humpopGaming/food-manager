@@ -122,10 +122,8 @@ final List<_IconOption> _pickerIcons = _iconCatalog.take(fmCustomizeCategoryPick
 
 /// The picker's group chips: only groups with at least one icon among the
 /// picker's icons, in catalog order (no empty chips).
-final List<String> fmCustomizeCategoryIconGroups = _pickerIcons
-    .map((_IconOption o) => o.group)
-    .toSet()
-    .toList(growable: false);
+final List<String> fmCustomizeCategoryIconGroups =
+    _pickerIcons.map((_IconOption o) => o.group).toSet().toList(growable: false);
 
 /// The Customize Category sheet (opened via double-tap on an unlocked
 /// `CategoryManagementPage` row): name field, background-color swatch grid,
@@ -374,23 +372,15 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
       children: <Widget>[
         _sectionLabel(colors, 'BACKGROUND COLOR'),
         const SizedBox(height: 8),
-        SizedBox(
+        // 6 fixed-size tiles wrap onto as many rows as the width needs — no
+        // scrolling and no fixed height.
+        Wrap(
           key: const Key('fm-customize-category-swatch-grid'),
-          width: double.infinity,
-          height: 92,
-          child: GridView.builder(
-            scrollDirection: Axis.horizontal,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1,
-            ),
-            itemCount: fmCategorySwatches.length,
-            itemBuilder: (BuildContext context, int index) {
-              final FmCategorySwatch swatch = fmCategorySwatches[index];
-              final bool selected = swatch.id == _selectedSwatchId;
-              return GestureDetector(
+          spacing: 10,
+          runSpacing: 10,
+          children: <Widget>[
+            for (final FmCategorySwatch swatch in fmCategorySwatches)
+              GestureDetector(
                 key: Key('fm-customize-category-swatch-${swatch.id}'),
                 onTap: () {
                   // Same light tier as any other quick, frequent option
@@ -405,13 +395,13 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   decoration: BoxDecoration(
                     color: swatch.background,
                     borderRadius: BorderRadius.circular(12),
-                    border: selected ? Border.all(color: colors.primaryContainer, width: 2) : null,
+                    border:
+                        swatch.id == _selectedSwatchId ? Border.all(color: colors.primaryContainer, width: 2) : null,
                   ),
-                  child: selected ? Icon(Icons.check, size: 16, color: swatch.checkColor) : null,
+                  child: swatch.id == _selectedSwatchId ? Icon(Icons.check, size: 16, color: swatch.checkColor) : null,
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
       ],
     );
