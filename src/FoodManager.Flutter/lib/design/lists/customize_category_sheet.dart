@@ -122,8 +122,10 @@ final List<_IconOption> _pickerIcons = _iconCatalog.take(fmCustomizeCategoryPick
 
 /// The picker's group chips: only groups with at least one icon among the
 /// picker's icons, in catalog order (no empty chips).
-final List<String> fmCustomizeCategoryIconGroups =
-    _pickerIcons.map((_IconOption o) => o.group).toSet().toList(growable: false);
+final List<String> fmCustomizeCategoryIconGroups = _pickerIcons
+    .map((_IconOption o) => o.group)
+    .toSet()
+    .toList(growable: false);
 
 /// The Customize Category sheet (opened via double-tap on an unlocked
 /// `CategoryManagementPage` row): name field, background-color swatch grid,

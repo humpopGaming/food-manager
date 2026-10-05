@@ -90,12 +90,7 @@ void main() {
       expect(find.byKey(const Key('fm-customize-category-swatch-warm-terracotta')), findsOneWidget);
       expect(find.byKey(const Key('fm-customize-category-swatch-dijon-mustard')), findsNothing);
       expect(find.byKey(const Key('fm-customize-category-swatch-sunny-lemon')), findsNothing);
-      expect(
-          find.byWidgetPredicate((Widget w) =>
-              w.key is ValueKey<String> &&
-              (w.key! as ValueKey<String>).value.startsWith('fm-customize-category-swatch-') &&
-              !(w.key! as ValueKey<String>).value.endsWith('-grid')),
-          findsNWidgets(6));
+      expect(find.byWidgetPredicate((Widget w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fm-customize-category-swatch-') && !(w.key! as ValueKey<String>).value.endsWith('-grid')), findsNWidgets(6));
     });
 
     testWidgets('a saved removed colour id starts on the default swatch, not on a missing one', (tester) async {
@@ -203,8 +198,10 @@ void main() {
     testWidgets('every example term in the search hint matches at least one picker icon', (tester) async {
       await _open(tester);
 
-      final String? hint =
-          tester.widget<TextField>(find.byKey(const Key('fm-customize-category-icon-search'))).decoration?.hintText;
+      final String? hint = tester
+          .widget<TextField>(find.byKey(const Key('fm-customize-category-icon-search')))
+          .decoration
+          ?.hintText;
       final RegExpMatch? m = RegExp(r'e\.g\.\s*([^)]*)\)').firstMatch(hint ?? '');
       expect(m, isNotNull, reason: 'hint should list example terms: $hint');
       final List<String> terms = m!
@@ -411,7 +408,8 @@ void main() {
       expect(saved, isNull);
     });
 
-    testWidgets('Delete Category, confirmed, closes the sheet and invokes onDelete, not onSave', (tester) async {
+    testWidgets('Delete Category, confirmed, closes the sheet and invokes onDelete, not onSave',
+        (tester) async {
       FmCustomizeCategoryResult? saved;
       bool deleted = false;
       await _open(
