@@ -247,6 +247,34 @@ void main() {
       expect(saved?.icon, '🍫');
     });
 
+    testWidgets('a category saved with an icon outside the 12 shows it as a selected Current preview', (tester) async {
+      await _open(tester, currentIcon: '🍫');
+
+      final Finder current = find.byKey(const Key('fm-customize-category-current-icon'));
+      expect(current, findsOneWidget);
+      expect(find.descendant(of: current, matching: find.text('🍫')), findsOneWidget);
+      expect(find.descendant(of: current, matching: find.text('Current')), findsOneWidget);
+      // Still not a 13th tile in the 12-icon grid.
+      expect(pickerIcons, findsNWidgets(12));
+
+      // Picking a picker icon replaces the selection, so the preview goes away.
+      await tester.tap(find.byKey(const Key('fm-customize-category-icon-🥑')));
+      await tester.pump();
+      expect(current, findsNothing);
+    });
+
+    testWidgets('no Current preview when the saved icon is one of the 12 or there is none', (tester) async {
+      await _open(tester, currentIcon: '🥑');
+      expect(find.byKey(const Key('fm-customize-category-current-icon')), findsNothing);
+    });
+
+    testWidgets('the Current preview stays visible while a search filters the grid', (tester) async {
+      await _open(tester, currentIcon: '🍫');
+      await tester.enterText(find.byKey(const Key('fm-customize-category-icon-search')), 'zzzz');
+      await tester.pump();
+      expect(find.byKey(const Key('fm-customize-category-current-icon')), findsOneWidget);
+    });
+
     testWidgets('a category saved with an icon outside the 12 can switch to a picker icon', (tester) async {
       FmCustomizeCategoryResult? saved;
       await _open(tester, currentIcon: '🍫', onSave: (FmCustomizeCategoryResult r) => saved = r);

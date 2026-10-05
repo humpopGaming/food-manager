@@ -144,7 +144,8 @@ class FmCustomizeCategorySheet extends StatefulWidget {
 
   /// Pre-selected icon — falls back to the catalog's first entry when null
   /// (no persisted icon yet). May be an icon outside the picker's 12; it is
-  /// kept as the selection (and saved) unless the user picks another.
+  /// kept as the selection (and saved) unless the user picks another, and is
+  /// shown as a selected "Current" preview above the grid.
   final String? currentIcon;
 
   /// Pre-selected swatch id — falls back to [fmDefaultCategorySwatch] when
@@ -413,6 +414,10 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
       children: <Widget>[
         _sectionLabel(colors, 'ICON'),
         const SizedBox(height: 8),
+        if (!_pickerIcons.any((_IconOption o) => o.emoji == _selectedIcon)) ...<Widget>[
+          _currentIconPreview(colors),
+          const SizedBox(height: 8),
+        ],
         Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -532,6 +537,39 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                 },
               );
             },
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The saved icon when it isn't one of the 12 picker icons (the picker was
+  /// capped; the saved icon is kept on Save). A separate row rather than a 13th
+  /// grid tile so the fixed-height grid never scrolls; always shown regardless of
+  /// the search/group filter, and gone once another icon is picked.
+  Widget _currentIconPreview(FmColorScheme colors) {
+    return Row(
+      key: const Key('fm-customize-category-current-icon'),
+      children: <Widget>[
+        Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.primaryContainer, width: 2),
+          ),
+          child: Text(_selectedIcon, style: const TextStyle(fontSize: 18)),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          'Current',
+          style: TextStyle(
+            fontFamily: FmTypography.bodyFontFamily,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: colors.onSurfaceVariant,
           ),
         ),
       ],
