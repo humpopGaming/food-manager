@@ -398,7 +398,7 @@ void main() {
       final done = await ff(['stage-done', '--issue', '42', '--stage', 'release']);
       expect(done.exitCode, 0, reason: done.output);
       expect(gh.issues[42]!.open, isFalse);
-      expect(gh.issues[42]!.labels, contains('factory:released'));
+      expect(gh.issues[42]!.labels, contains('factory:on-dev'));
     });
 
     test('stage-done release is refused before the handoff is ready', () async {

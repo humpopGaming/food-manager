@@ -38,8 +38,8 @@ void main() {
       'code started': (at(Stage.code, RunState.running, codeStarted: true), 'factory:in-build'),
       'review': (at(Stage.review, RunState.running, codeStarted: true), 'factory:in-build'),
       'pr open, waiting merge': (at(Stage.pr, RunState.waitingMerge), 'factory:ready-to-merge'),
-      'release running': (at(Stage.release, RunState.running), 'factory:ready-to-merge'),
-      'released': (at(Stage.release, RunState.released), 'factory:released'),
+      'release running': (at(Stage.release, RunState.running), 'factory:merged'),
+      'released (passed on dev)': (at(Stage.release, RunState.released), 'factory:on-dev'),
       'dropped': (at(Stage.spec, RunState.dropped), 'factory:dropped'),
     };
     cases.forEach((name, c) {

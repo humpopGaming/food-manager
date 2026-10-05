@@ -17,6 +17,17 @@ const mainRegressionLabel = 'factory:main-regression';
 const bugTriagedLabel = 'factory:bug-triaged';
 const bugApprovedLabel = 'factory:bug-approved';
 
+/// Deployment state of a merged change. The issue itself closes on merge (the PR's
+/// `Fixes #N`); these labels say how far the fix has travelled: `mergedLabel` as soon as the
+/// PR merges, `onDevLabel` once the full device suite passed on the dev build, and
+/// `releasedLabel` once Promote to Prod shipped it (set by that workflow, never by `ff`).
+const mergedLabel = 'factory:merged';
+const onDevLabel = 'factory:on-dev';
+const releasedLabel = 'factory:released';
+
+/// An intermittently failing test, one issue per test (`ff flaky`).
+const flakyTestLabel = 'flaky-test';
+
 class LabelDiff {
   final List<String> add;
   final List<String> remove;
@@ -30,7 +41,7 @@ class LabelDiff {
 String stageLabel(FeatureRun run) {
   switch (run.state) {
     case RunState.released:
-      return 'factory:released';
+      return onDevLabel;
     case RunState.dropped:
       return 'factory:dropped';
     default:
@@ -51,14 +62,16 @@ String stageLabel(FeatureRun run) {
     case Stage.pr:
       return run.state == RunState.waitingMerge ? 'factory:ready-to-merge' : 'factory:in-build';
     case Stage.release:
-      return 'factory:ready-to-merge';
+      return mergedLabel;
   }
 }
 
 /// Minimal label changes to bring [current] in line with [run].
 LabelDiff labelsFor(FeatureRun run, Set<String> current) {
   final want = {stageLabel(run), if (run.state == RunState.blocked) blockedLabel};
-  final have = current.where((l) => l.startsWith('factory:') && l != mainRegressionLabel).toSet();
+  final have = current
+      .where((l) => l.startsWith('factory:') && l != mainRegressionLabel && l != releasedLabel)
+      .toSet();
   return LabelDiff(
     [for (final l in want) if (!have.contains(l)) l],
     [for (final l in have) if (!want.contains(l)) l],

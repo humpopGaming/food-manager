@@ -214,6 +214,11 @@ class FeatureRun {
   final String branch;
   final String worktree;
   final RunKind kind;
+
+  /// Further approved bugs fixed on this same branch (a `bug` run only): the run is keyed by
+  /// [issue], the first bug, and every bug in [batch] is fixed on [branch], shares one
+  /// regression run and one PR, and is closed by that PR's `Fixes #N` lines.
+  final List<int> batch;
   Stage stage;
   RunState _state;
   Blocked? _blocked;
@@ -234,6 +239,7 @@ class FeatureRun {
     required this.branch,
     required this.worktree,
     this.kind = RunKind.feature,
+    List<int>? batch,
     this.stage = Stage.research,
     RunState state = RunState.running,
     Blocked? blocked,
@@ -246,11 +252,15 @@ class FeatureRun {
     this.regression,
     this.devRun,
     List<Event>? timeline,
-  })  : _state = state,
+  })  : batch = batch ?? [],
+        _state = state,
         _blocked = blocked,
         gates = gates ?? [],
         fixLoop = fixLoop ?? FixLoop(),
         _timeline = timeline ?? [];
+
+  /// The run's own issue plus every bug batched onto it.
+  List<int> get allIssues => [issue, ...batch];
 
   RunState get state => _state;
   Blocked? get blocked => _blocked;
@@ -282,6 +292,7 @@ class FeatureRun {
         'branch': branch,
         'worktree': worktree,
         'kind': kind.name,
+        'batch': batch,
         'stage': stage.name,
         'state': _state.json,
         'blocked': _blocked?.toJson(),
@@ -303,6 +314,7 @@ class FeatureRun {
         branch: j['branch'],
         worktree: j['worktree'],
         kind: j['kind'] == null ? RunKind.feature : RunKind.values.byName(j['kind']),
+        batch: [...(j['batch'] as List? ?? const []).cast<int>()],
         stage: Stage.values.byName(j['stage']),
         state: RunState.parse(j['state']),
         blocked: j['blocked'] == null ? null : Blocked.fromJson(j['blocked']),

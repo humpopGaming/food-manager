@@ -83,6 +83,9 @@ class RunIO {
       RunStateStore.save(dir, run);
     }
     await gh.setLabels(run.issue, labelsFor(run, issue.labels));
+    for (final n in run.batch) {
+      await gh.setLabels(n, labelsFor(run, (await gh.issue(n)).labels));
+    }
   }
 
   Event event(Stage stage, String kind, String text, {String? details}) =>

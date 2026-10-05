@@ -88,6 +88,12 @@ class FakeGitHub implements GitHub {
   }
 
   @override
+  Future<void> addComment(int n, String body) async {
+    writes.add('comment:#$n');
+    comment(n, body, at: DateTime.utc(2020));
+  }
+
+  @override
   Future<void> createLabel(FactoryLabel label) async => labels.add(label.name);
 
   @override
