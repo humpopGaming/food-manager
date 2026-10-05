@@ -548,32 +548,37 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
   /// grid tile so the fixed-height grid never scrolls; always shown regardless of
   /// the search/group filter, and gone once another icon is picked.
   Widget _currentIconPreview(FmColorScheme colors) {
-    return Row(
-      key: const Key('fm-customize-category-current-icon'),
-      children: <Widget>[
-        Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.primaryContainer, width: 2),
-          ),
-          child: Text(_selectedIcon, style: const TextStyle(fontSize: 18)),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          'Current',
-          style: TextStyle(
-            fontFamily: FmTypography.bodyFontFamily,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
+    return Semantics(
+        key: const Key('fm-customize-category-current-icon'),
+        container: true,
+        selected: true,
+        label: 'Current icon $_selectedIcon',
+        excludeSemantics: true,
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.primaryContainer, width: 2),
+              ),
+              child: Text(_selectedIcon, style: const TextStyle(fontSize: 18)),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Current',
+              style: TextStyle(
+                fontFamily: FmTypography.bodyFontFamily,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ));
   }
 
   Widget _footer(FmColorScheme colors) {

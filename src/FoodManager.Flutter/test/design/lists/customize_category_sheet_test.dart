@@ -263,6 +263,17 @@ void main() {
       expect(current, findsNothing);
     });
 
+    testWidgets('the Current preview is one merged selected Semantics node labelled with the icon', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await _open(tester, currentIcon: '🍫');
+
+      expect(
+        tester.getSemantics(find.byKey(const Key('fm-customize-category-current-icon'))),
+        matchesSemantics(label: 'Current icon 🍫', hasSelectedState: true, isSelected: true),
+      );
+      handle.dispose();
+    });
+
     testWidgets('no Current preview when the saved icon is one of the 12 or there is none', (tester) async {
       await _open(tester, currentIcon: '🥑');
       expect(find.byKey(const Key('fm-customize-category-current-icon')), findsNothing);
