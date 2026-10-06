@@ -102,6 +102,20 @@ void main() {
       expect(find.descendant(of: other, matching: find.byIcon(Icons.check)), findsNothing);
     });
 
+    testWidgets('lays the 6 swatches out without a scroll view, all visible inside the section', (tester) async {
+      await _open(tester);
+
+      final Finder grid = find.byKey(const Key('fm-customize-category-swatch-grid'));
+      expect(grid, findsOneWidget);
+      expect(find.descendant(of: grid, matching: find.byType(Scrollable)), findsNothing);
+      final Rect gridRect = tester.getRect(grid);
+      for (final FmCategorySwatch swatch in fmCategorySwatches) {
+        final Rect tile = tester.getRect(find.byKey(Key('fm-customize-category-swatch-${swatch.id}')));
+        expect(gridRect.contains(tile.topLeft) && gridRect.contains(tile.bottomRight - const Offset(1, 1)), isTrue,
+            reason: swatch.id);
+      }
+    });
+
     test('a removed colour id resolves to the default swatch for display', () {
       expect(fmCategorySwatchById('sunny-lemon'), isNull);
       expect(fmCategorySwatchOrDefault('sunny-lemon'), same(fmDefaultCategorySwatch));
@@ -228,6 +242,45 @@ void main() {
       await tester.tap(find.byKey(const Key('fm-customize-category-save')));
       await tester.pumpAndSettle();
       expect(saved?.icon, '🍫');
+    });
+
+    testWidgets('a category saved with an icon outside the 12 shows it as a selected Current preview', (tester) async {
+      await _open(tester, currentIcon: '🍫');
+
+      final Finder current = find.byKey(const Key('fm-customize-category-current-icon'));
+      expect(current, findsOneWidget);
+      expect(find.descendant(of: current, matching: find.text('🍫')), findsOneWidget);
+      expect(find.descendant(of: current, matching: find.text('Current')), findsOneWidget);
+      // Still not a 13th tile in the 12-icon grid.
+      expect(pickerIcons, findsNWidgets(12));
+
+      // Picking a picker icon replaces the selection, so the preview goes away.
+      await tester.tap(find.byKey(const Key('fm-customize-category-icon-🥑')));
+      await tester.pump();
+      expect(current, findsNothing);
+    });
+
+    testWidgets('the Current preview is one merged selected Semantics node labelled with the icon', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await _open(tester, currentIcon: '🍫');
+
+      expect(
+        tester.getSemantics(find.byKey(const Key('fm-customize-category-current-icon'))),
+        matchesSemantics(label: 'Current icon 🍫', hasSelectedState: true, isSelected: true),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('no Current preview when the saved icon is one of the 12 or there is none', (tester) async {
+      await _open(tester, currentIcon: '🥑');
+      expect(find.byKey(const Key('fm-customize-category-current-icon')), findsNothing);
+    });
+
+    testWidgets('the Current preview stays visible while a search filters the grid', (tester) async {
+      await _open(tester, currentIcon: '🍫');
+      await tester.enterText(find.byKey(const Key('fm-customize-category-icon-search')), 'zzzz');
+      await tester.pump();
+      expect(find.byKey(const Key('fm-customize-category-current-icon')), findsOneWidget);
     });
 
     testWidgets('a category saved with an icon outside the 12 can switch to a picker icon', (tester) async {

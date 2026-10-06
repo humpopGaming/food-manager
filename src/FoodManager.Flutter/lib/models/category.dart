@@ -38,6 +38,13 @@ class Category {
 
   /// User-chosen background swatch id (`fmCategorySwatches`), null falls
   /// back to display-only decorative defaults.
+  ///
+  /// A saved id that is no longer offered (the picker was cut to 6 swatches)
+  /// is not an error: it renders as `fmDefaultCategorySwatch` via
+  /// `fmCategorySwatchOrDefault`. The stored value is left untouched until
+  /// the user opens Customize Category and saves, which seeds the sheet's
+  /// selection from that default and so rewrites the id to
+  /// `fmDefaultCategorySwatch`.
   String? color;
 
   Map<String, dynamic> toJson() => <String, dynamic>{

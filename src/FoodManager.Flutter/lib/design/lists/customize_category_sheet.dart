@@ -146,7 +146,8 @@ class FmCustomizeCategorySheet extends StatefulWidget {
 
   /// Pre-selected icon — falls back to the catalog's first entry when null
   /// (no persisted icon yet). May be an icon outside the picker's 12; it is
-  /// kept as the selection (and saved) unless the user picks another.
+  /// kept as the selection (and saved) unless the user picks another, and is
+  /// shown as a selected "Current" preview above the grid.
   final String? currentIcon;
 
   /// Pre-selected swatch id — falls back to [fmDefaultCategorySwatch] when
@@ -374,23 +375,15 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
       children: <Widget>[
         _sectionLabel(colors, 'BACKGROUND COLOR'),
         const SizedBox(height: 8),
-        SizedBox(
+        // 6 fixed-size tiles wrap onto as many rows as the width needs — no
+        // scrolling and no fixed height.
+        Wrap(
           key: const Key('fm-customize-category-swatch-grid'),
-          width: double.infinity,
-          height: 92,
-          child: GridView.builder(
-            scrollDirection: Axis.horizontal,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1,
-            ),
-            itemCount: fmCategorySwatches.length,
-            itemBuilder: (BuildContext context, int index) {
-              final FmCategorySwatch swatch = fmCategorySwatches[index];
-              final bool selected = swatch.id == _selectedSwatchId;
-              return GestureDetector(
+          spacing: 10,
+          runSpacing: 10,
+          children: <Widget>[
+            for (final FmCategorySwatch swatch in fmCategorySwatches)
+              GestureDetector(
                 key: Key('fm-customize-category-swatch-${swatch.id}'),
                 onTap: () {
                   // Same light tier as any other quick, frequent option
@@ -405,13 +398,13 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   decoration: BoxDecoration(
                     color: swatch.background,
                     borderRadius: BorderRadius.circular(12),
-                    border: selected ? Border.all(color: colors.primaryContainer, width: 2) : null,
+                    border:
+                        swatch.id == _selectedSwatchId ? Border.all(color: colors.primaryContainer, width: 2) : null,
                   ),
-                  child: selected ? Icon(Icons.check, size: 16, color: swatch.checkColor) : null,
+                  child: swatch.id == _selectedSwatchId ? Icon(Icons.check, size: 16, color: swatch.checkColor) : null,
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
       ],
     );
@@ -423,6 +416,10 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
       children: <Widget>[
         _sectionLabel(colors, 'ICON'),
         const SizedBox(height: 8),
+        if (!_pickerIcons.any((_IconOption o) => o.emoji == _selectedIcon)) ...<Widget>[
+          _currentIconPreview(colors),
+          const SizedBox(height: 8),
+        ],
         Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -546,6 +543,44 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
         ),
       ],
     );
+  }
+
+  /// The saved icon when it isn't one of the 12 picker icons (the picker was
+  /// capped; the saved icon is kept on Save). A separate row rather than a 13th
+  /// grid tile so the fixed-height grid never scrolls; always shown regardless of
+  /// the search/group filter, and gone once another icon is picked.
+  Widget _currentIconPreview(FmColorScheme colors) {
+    return Semantics(
+        key: const Key('fm-customize-category-current-icon'),
+        container: true,
+        selected: true,
+        label: 'Current icon $_selectedIcon',
+        excludeSemantics: true,
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.primaryContainer, width: 2),
+              ),
+              child: Text(_selectedIcon, style: const TextStyle(fontSize: 18)),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Current',
+              style: TextStyle(
+                fontFamily: FmTypography.bodyFontFamily,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ));
   }
 
   Widget _footer(FmColorScheme colors) {

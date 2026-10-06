@@ -1,0 +1,24 @@
+[
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "The Current icon preview row is not tappable and disappears permanently once another picker icon is chosen, so a user who taps a picker icon cannot get back to the originally saved out-of-picker icon without cancelling the sheet; acceptable per the brief but not documented.",
+    "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+    "rule": "bug #66 brief",
+    "triage": "false-positive",
+    "triageReason": "This is exactly the approved #66 behaviour (fix.md: 'tapping another icon replaces the selection and the tile may disappear', presented as the recommended separate preview row), and it is documented: the _currentIconPreview doc comment says 'gone once another icon is picked' and the currentIcon field doc says the saved icon is kept 'unless the user picks another'.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "The new swatch-grid test checks tile containment in the Wrap rect, which would also pass if tiles overflowed vertically within an unconstrained Wrap; it only asserts no Scrollable, not that the section's height is unconstrained or that tiles do not overlap.",
+    "file": "src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart",
+    "rule": "test quality",
+    "triage": "false-positive",
+    "triageReason": "An unconstrained Wrap grows to fit its runs, so tiles cannot overflow it; a reintroduced fixed height (the actual bug) would push later-row tiles outside the Wrap rect and fail the containment assertion, a scroll view fails the Scrollable check, and Wrap's spacing makes overlap impossible; this repeats round 1's 'geometry-only test' concern, already judged a false positive.",
+    "sameAs": "7bffdc9d186a98d4",
+    "followUp": null
+  }
+]

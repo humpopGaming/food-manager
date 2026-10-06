@@ -24,6 +24,14 @@ void main() {
       expect(fmListSwatchById('dusty-teal'), isNull);
     });
 
+    test('every background swatch is dark enough to stand out on a white card (luminance <= 0.85)', () {
+      // FmListBadge draws no edge around its tile; a lighter swatch would vanish
+      // on a white card, so adding one must come with a hairline border.
+      for (final FmListSwatch s in fmListSwatches) {
+        expect(s.color.computeLuminance(), lessThanOrEqualTo(0.85), reason: s.id);
+      }
+    });
+
     test('the letter/outline palette is the 6 plus White and Black, still resolvable by id', () {
       expect(fmListAccentSwatches.map((FmListSwatch s) => s.id), <String>[
         ...fmListSwatches.map((FmListSwatch s) => s.id),

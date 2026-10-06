@@ -1,0 +1,4 @@
+[
+  {"source":"final-review","severity":"low","summary":"The #66 test 'no Current preview when the saved icon is one of the 12 or there is none' only exercises currentIcon '🥑'; the 'or there is none' (null currentIcon) case its name claims is never opened or asserted.","file":"src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart","rule":"bug #66 brief: regression test coverage matches its stated scope"},
+  {"source":"final-review","severity":"low","summary":"_currentIconPreview (added in 0eff595) is hand-indented in a non-dart-format shape (8-space Semantics args, trailing '));'), inconsistent with the rest of the file, even though the branch has a separate commit (2b9c0e2) that exists only to restore the file's formatting.","file":"src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart","rule":"consistency / no stray formatting churn"}
+]

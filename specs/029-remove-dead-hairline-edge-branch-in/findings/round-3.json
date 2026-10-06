@@ -1,0 +1,24 @@
+[
+  {
+    "source": "final-review",
+    "severity": "low",
+    "summary": "The #66 test 'no Current preview when the saved icon is one of the 12 or there is none' only exercises currentIcon '🥑'; the 'or there is none' (null currentIcon) case its name claims is never opened or asserted.",
+    "file": "src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart",
+    "rule": "bug #66 brief: regression test coverage matches its stated scope",
+    "triage": "fix-now",
+    "triageReason": "Verified at test line 274: the test added by #66 opens only `_open(tester, currentIcon: '🥑')` and never opens the sheet with no saved icon, so its name claims a case it does not exercise. Add a second `_open(tester)` (null currentIcon) with the same findsNothing assertion, or split it into its own test.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "final-review",
+    "severity": "low",
+    "summary": "_currentIconPreview (added in 0eff595) is hand-indented in a non-dart-format shape (8-space Semantics args, trailing '));'), inconsistent with the rest of the file, even though the branch has a separate commit (2b9c0e2) that exists only to restore the file's formatting.",
+    "file": "src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart",
+    "rule": "consistency / no stray formatting churn",
+    "triage": "fix-now",
+    "triageReason": "Verified at lines 552-584: inside `return Semantics(` the arguments are indented 8 spaces instead of 6, and the call closes with `));` instead of the file's trailing-comma `),` + `);` layout. The method is new in this branch, so this would go away if the change were reverted. Re-indent only this method to match the file's style.",
+    "sameAs": null,
+    "followUp": null
+  }
+]

@@ -1,0 +1,4 @@
+[
+  {"source":"code-quality","severity":"low","summary":"The Current icon preview row is not tappable and disappears permanently once another picker icon is chosen, so a user who taps a picker icon cannot get back to the originally saved out-of-picker icon without cancelling the sheet; acceptable per the brief but not documented.","file":"src/FoodManager.Flutter/lib/design/lists/customize_category_sheet.dart","rule":"bug #66 brief"},
+  {"source":"code-quality","severity":"low","summary":"The new swatch-grid test checks tile containment in the Wrap rect, which would also pass if tiles overflowed vertically within an unconstrained Wrap; it only asserts no Scrollable, not that the section's height is unconstrained or that tiles do not overlap.","file":"src/FoodManager.Flutter/test/design/lists/customize_category_sheet_test.dart","rule":"test quality"}
+]
