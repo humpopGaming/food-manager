@@ -9,10 +9,21 @@ import 'package:food_manager/services/analytics_service.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/household_repository.dart';
+import 'package:food_manager/services/session_token_store.dart';
 import 'package:food_manager/services/settings_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../test_support.dart';
+
+class _MemSecure implements SecureKeyValueStore {
+  final Map<String, String> v = <String, String>{};
+  @override
+  Future<String?> read(String k) async => v[k];
+  @override
+  Future<void> write(String k, String value) async => v[k] = value;
+  @override
+  Future<void> delete(String k) async => v.remove(k);
+}
 
 class _FakeGoogleAuthClient implements GoogleAuthClient {
   _FakeGoogleAuthClient({GoogleAccount? initialAccount}) : _current = initialAccount;
@@ -330,6 +341,7 @@ void main() {
       googleSignInService: GoogleSignInService(
           client: _FakeGoogleAuthClient(initialAccount: const GoogleAccount(email: 'alice@example.com', name: 'Alice'))),
       householdRepositoryOverride: household,
+      sessionTokenStore: SessionTokenStore(store: _MemSecure()),
       analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
     );
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));

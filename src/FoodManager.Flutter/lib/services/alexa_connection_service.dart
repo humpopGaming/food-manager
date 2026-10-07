@@ -36,6 +36,16 @@ enum ConnectFlowState {
   failed,
 }
 
+/// What [AlexaConnectionService.signOut] achieved. The device is always signed out locally.
+enum SignOutResult {
+  /// The server was told (or there was nothing to tell it).
+  complete,
+
+  /// The server could not be told — offline, or it rejected the credential. Any requested Alexa
+  /// disconnect is still pending server-side.
+  serverNotNotified,
+}
+
 /// An immutable snapshot of the connect journey. Value equality so the notifier does not wake
 /// listeners for a no-op transition.
 @immutable
@@ -235,6 +245,54 @@ class AlexaConnectionService {
       signedIn: false,
     );
     unawaited(_persistStatus());
+  }
+
+  /// Signs this device out. The local half **always** completes — the server is told on a
+  /// best-effort basis — because a restored/expired credential the server rejects must never trap a
+  /// user in a signed-in state they can't leave. Returns [SignOutResult.serverNotNotified] when the
+  /// server call was skipped or failed (so a requested Alexa disconnect has *not* happened).
+  /// Rethrows only 409 (account still linked to Alexa on a bare sign-out) so the caller can offer
+  /// "Disconnect Alexa & sign out" instead.
+  Future<SignOutResult> signOut({required bool disconnectAlexa, required AnalyticsEntryPoint from}) async {
+    String idToken = '';
+    try {
+      idToken = await _idTokenOrEmpty();
+    } catch (_) {
+      /* no usable Google identity — fall through to the session token / local-only path */
+    }
+    final bool hasCredential = idToken.isNotEmpty || (await _store.readSessionToken()) != null;
+
+    SignOutResult result = SignOutResult.complete;
+    if (hasCredential) {
+      try {
+        await _household.signOut(
+            disconnectAlexa: disconnectAlexa, googleIdToken: idToken.isEmpty ? null : idToken);
+        if (disconnectAlexa) await _analytics.disconnected(from);
+      } catch (error, stack) {
+        if (error is HouseholdRequestException && error.statusCode == 409) rethrow;
+        final bool connectivity = error is SocketException || error is TimeoutException || error is HandshakeException;
+        final bool rejected = error is HouseholdRequestException && (error.statusCode == 401 || error.statusCode == 403);
+        if (!connectivity && !rejected) _onError?.call(error, stack, 'alexa.sign_out');
+        result = SignOutResult.serverNotNotified;
+      }
+    } else if (disconnectAlexa) {
+      result = SignOutResult.serverNotNotified;
+    }
+
+    try {
+      await _googleSignIn?.signOut();
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'alexa.google_sign_out');
+    }
+    // markSignedOut (not refresh): refresh() would hit /users/me with no credential and 401. Done
+    // before touching secure storage so the UI never depends on it.
+    markSignedOut();
+    try {
+      await _store.clearSessionToken();
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'alexa.clear_session_token');
+    }
+    return result;
   }
 
   Future<void> _persistStatus() async {
