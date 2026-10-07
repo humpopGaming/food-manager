@@ -10,6 +10,7 @@ import 'pages/analytics_disclosure.dart';
 import 'pages/root_shell_page.dart';
 import 'services/app_services.dart';
 import 'services/list_migration.dart';
+import 'services/settings_service.dart' show kDarkModeEnabled;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -146,7 +147,7 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
           // to `FmAppTheme` doesn't change how they render.
           theme: FmAppTheme.light(),
           darkTheme: FmAppTheme.dark(),
-          themeMode: themeMode,
+          themeMode: kDarkModeEnabled ? themeMode : ThemeMode.light,
           navigatorKey: _navigatorKey,
           navigatorObservers: <NavigatorObserver>[
             if (analyticsObserver != null) analyticsObserver,

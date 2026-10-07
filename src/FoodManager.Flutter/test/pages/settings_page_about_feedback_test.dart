@@ -81,10 +81,18 @@ void main() {
     await tester.pumpAndSettle();
 
     final double feedbackY = tester.getTopLeft(find.byKey(const Key('settings-send-feedback'))).dy;
-    // Appearance is the first card today; the feedback row must sit above it (and so above Account).
+    // The feedback row must sit above every other card (Account first).
     expect(find.text('Send feedback'), findsOneWidget);
-    expect(feedbackY, lessThan(tester.getTopLeft(find.text('Dark mode')).dy));
     expect(feedbackY, lessThan(tester.getTopLeft(find.text('Sign in with Google')).dy));
+  });
+
+  testWidgets('dark mode is hidden for the initial launch: no Appearance card', (tester) async {
+    expect(kDarkModeEnabled, isFalse);
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices(), feedbackService: _feedback(opens: true))));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dark mode'), findsNothing);
+    expect(find.text('Appearance'), findsNothing);
   });
 
   testWidgets('tapping Send feedback opens the mail app via the feedback service', (tester) async {

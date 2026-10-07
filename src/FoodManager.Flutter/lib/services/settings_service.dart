@@ -62,6 +62,12 @@ extension ListItemSizeSpecValue on ListItemSize {
 /// (spec 018 FR-009).
 enum OnboardingMilestoneKey { firstLaunch, firstList, firstItem, fifthItem }
 
+/// Dark mode is built but hidden for the initial launch: while false the app is
+/// always light (`MaterialApp.themeMode` ignores any stored preference, even a
+/// previously saved "dark") and the Settings "Appearance" card is not shown.
+/// Flip to true to bring the toggle and the system-following default back.
+const bool kDarkModeEnabled = false;
+
 /// App settings persisted via [SharedPreferences], mirroring the key names
 /// used by `AppSettingsService` (MAUI `Preferences`) in the original app.
 class SettingsService {
