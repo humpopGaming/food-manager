@@ -40,6 +40,10 @@ or slow network, and the error-reporting rules in `CLAUDE.md`.
    the scenario and why. Stage 4 checks those by driving the emulator, and the Gate 3
    summary lists them. Do not use this to avoid writing a hard test.
 7. Run the unit tests yourself before finishing (`{config.tests.unit}`). They must pass.
+8. **Bump the version name** in `{config.app.flutter_dir}/pubspec.yaml` by one patch
+   (`0.1.015` → `0.1.016`; leave the `+N` alone) in its own commit
+   (`chore({issue}): bump version to <new>`), once per PR. The Tests workflow fails the PR
+   without it. Patch-only until first public release (see `CLAUDE.md`, Release process).
 
 ## If kind is `fix` or `bug`
 

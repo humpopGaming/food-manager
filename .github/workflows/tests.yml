@@ -13,6 +13,33 @@ on:
   workflow_call: {}
 
 jobs:
+  version-bump:
+    name: Version name bumped
+    # Every app/API/pipeline PR increments pubspec.yaml's version name by one patch
+    # (CLAUDE.md, Release process). Docs-only PRs are exempt. PR-only: the deploy re-run
+    # has no base to compare against.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the version name changed
+        run: |
+          base="origin/${{ github.base_ref }}"
+          if ! git diff --name-only "$base...HEAD" | grep -qvE '(\.md$|^specs/|^docs/)'; then
+            echo "Docs-only change: no version bump needed."
+            exit 0
+          fi
+          get() { git show "$1:src/FoodManager.Flutter/pubspec.yaml" | sed -n 's/^version: *\([^+]*\).*/\1/p'; }
+          old=$(get "$base"); new=$(get HEAD)
+          echo "base=$old head=$new"
+          if [ "$old" = "$new" ]; then
+            echo "::error file=src/FoodManager.Flutter/pubspec.yaml::Version name is still $old. Bump the patch (e.g. 0.1.015 -> 0.1.016) in pubspec.yaml; leave the +N part alone."
+            exit 1
+          fi
+
   api-tests:
     name: API tests (.NET)
     runs-on: ubuntu-latest
