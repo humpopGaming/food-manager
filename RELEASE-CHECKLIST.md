@@ -34,12 +34,16 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
     (`com.humpopgaming.foodmanager`, already sitting in Internal testing) is now also where dev
     builds go. Created the **Closed testing - Alpha** track (API track id `alpha`) 2026-10-03
   - [x] Set country (United Kingdom) on the Alpha track and published a release to it for
-    Google review, 2026-10-04 — **in review, awaiting Google's decision.**
-  - [ ] **Still open, blocked on the review above:** add at least 12 testers to the Alpha track
+    Google review, 2026-10-04 — **review approved; verified in the Play Console 2026-10-06:**
+    build 116 (0.1.014) is "Available to testers on Google Play", full rollout, 1 country
+    (UK). Internal testing has the same build.
+  - [ ] **Still open:** add at least 12 testers to the Alpha track
     (Play Console → Test and release → Closed testing → the Alpha track → Testers), opted in
     continuously for 14 days, before production access can be applied for. **The 14-day clock
     only starts once real testers are opted in and using the app — Google approving the review
-    does not start it.** Inviting testers can likely be done while still in review; confirm.
+    does not start it.** As of 2026-10-06 the track has one email list ("Food manager testers
+    list") with **4 users**; whether any have opted in is not yet confirmed (Dashboard shows
+    1 installed audience).
   - [x] `deploy-stage.yml` uploads dev builds to BOTH `internal` and `alpha` (comma-separated
     `tracks`, one upload call). **Confirmed 2026-10-04:** PR #52 merged, Deploy to Dev run
     37185172136 built 106 and uploaded it to "Play internal + closed testing (alpha)"
@@ -195,12 +199,14 @@ UX and accessibility
 
 ## 4. Play Console (browser, maintainer-run) — unverified since 2026-09-07
 
+- [x] **Android developer verification — checked 2026-10-06, nothing outstanding.** A Play Console notice (Sep 8) said apps must be registered by Sep 30, 2026. Play Console → left menu "Android developer verification" → Package names tab shows `com.humpopgaming.foodmanager` as **Registered** (4 signing keys, last updated Aug 8, 2026); the Identity tab shows the legal name and address from the developer account. Re-check if a new package name or signing key is ever added (e.g. a separate dev package would need registering)
 - [ ] Main store listing from `deploy/store-listing/` (descriptions, icon, feature graphic, 2+ phone screenshots)
 - [ ] **New app icon (2026-10-02, branch `feat/new-app-icon`) is in the repo but not live anywhere outside the app.** After merge: (1) run **Play Store: Update Listing** with "Push store listing text + images" so the prod listing gets the new `icon.png` + `featureGraphic.png` from `android/fastlane/metadata/android/en-GB/images/`; set the same icon on the "Food Manager DEV" listing in the Play Console by hand if wanted (the workflow targets the prod listing); (2) upload `src/FoodManager.Alexa/skill-package/assets/images/en-GB_smallIconUri.png` (108) and `en-GB_largeIconUri.png` (512) in the Alexa Developer Console (Distribution → Skill Preview) for both the dev and prod skills. `deploy-skill.ps1` / Deploy Alexa Skill only carry the already-hosted icons forward and cannot upload new ones (see `specs/017-alexa-voice-path/diagnosis.md`). Live skills need re-certification for an icon change; (3) the Google OAuth consent screen app logo (Google Cloud Console), if one was set, still shows the old icon
 - [ ] Phone screenshots in `android/fastlane/metadata/android/en-GB/images/phoneScreenshots/` and `deploy/store-listing/` date from 2026-09-08 and show the pre-redesign dark UI with no brand mark. Retake them from the current build before the store listing push above
 - [x] **Bug found and fixed 2026-09-22: Privacy policy declaration (App content → Policy and programs → App content → Privacy policy) still pointed at the decommissioned Azure URL** (`https://app-foodmanager-prod-42pt3vaj7pm3u.azurewebsites.net/privacy-policy.html`, last edited Aug 1 2026) — DNS no longer resolves since the Azure decommission (spec 013), which Play Console flagged as a policy issue ("Privacy policy page returns a DNS name not found error"). Updated to the live AWS URL (`https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com/privacy-policy.html`, confirmed HTTP 200) and saved. **Still "reviewing changes" as of 2026-09-22 — confirm the policy issue clears once Play re-checks it.**
 - [x] Data safety CSV re-imported into Play Console 2026-09-22 (Step 2 "Data collection and security" spot-checked field-by-field against `deploy/store-listing/data_safety_export.csv` and matches: collects data, encrypted in transit, OAuth-only account creation, delete-account URL). Status shows "Ready to send for review" as of Sep 22, 2026. **Not yet actually submitted for review** — Steps 3–4 (the full per-data-type breakdown) and Step 5 (Preview) were not exhaustively checked, only the two fields the 2026-09-21 correction specifically touched (Diagnostics, Device or other IDs)
-- [ ] App content: content rating, target audience (not for children), ads (none), app access, government app (no) — none of these reviewed this session
+- [x] **Data safety deletion answers checked 2026-10-06 (read-only; nothing saved).** Play Console → Data safety → Step 2: account creation = OAuth only; Delete account URL = `https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com/data-deletion.html`, which returns 200 on prod and describes the in-app path (Settings → Food Manager → Delete account) plus the e-mail fallback. Prod has the delete endpoint too: unauthenticated `DELETE /users/me` → **401** (route exists; it was 405 on dev before the feature shipped). So the answers are already consistent with the app; no resubmission needed for that. The optional "delete some data without deleting the account" question is unanswered, which is acceptable (it is marked Optional). Still not checked: steps 3–4 (per-data-type answers). **Still open:** on-device tap-through of Delete account against prod/dev (spec 020 T012)
+- [x] App content: **all declarations complete, verified in the Play Console 2026-10-06** (Monitor and improve → Policy and programs → App content: "Need attention" is empty, 10 actioned declarations): Privacy policy (Sep 22), Data safety (Sep 22), Health apps, Advertising ID, Financial features, Government apps, Target audience and content, Content ratings, Ads, Sign in details (all Aug 4). Only completeness was checked, not each answer's content. Still worth a read of the answers for Health apps, Target audience, Content ratings and Sign in details (app access instructions for reviewers) before the production submission
 - [ ] Promote the internal draft to production (console, or change `release-flutter.yml` `tracks`/`status` and re-tag). First production submission goes through Google review
 
 ## 5. Post-release
