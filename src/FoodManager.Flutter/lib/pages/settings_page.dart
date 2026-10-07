@@ -385,8 +385,10 @@ class _SettingsPageState extends State<SettingsPage> {
                       children: <Widget>[
                         _feedbackCard(colors),
                         const SizedBox(height: 14),
-                        _appearanceCard(colors),
-                        const SizedBox(height: 14),
+                        if (kDarkModeEnabled) ...<Widget>[
+                          _appearanceCard(colors),
+                          const SizedBox(height: 14),
+                        ],
                         _accountCard(colors),
                         const SizedBox(height: 14),
                         _sharedListsCard(colors),
