@@ -11,7 +11,7 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $flutterProject = Join-Path $repoRoot "src\FoodManager.Flutter"
 $apk = "$flutterProject\build\app\outputs\flutter-apk\app-dev-debug.apk"
-$packageId = "com.humpopgaming.foodmanager.dev"
+$packageId = "com.humpopgaming.foodmanager"
 
 # Build
 Write-Host "Building app..." -ForegroundColor Cyan
@@ -30,4 +30,4 @@ if ($LASTEXITCODE -ne 0) { Write-Error "Install failed."; exit 1 }
 Write-Host "Launching app..." -ForegroundColor Cyan
 & $adb shell monkey -p $packageId 1
 
-Write-Host "Done - app should be open on the emulator." -ForegroundColor Green
+Write-Host "Done - app should be open on the connected device." -ForegroundColor Green
