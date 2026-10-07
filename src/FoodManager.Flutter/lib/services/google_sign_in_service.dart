@@ -2,6 +2,7 @@ import 'package:google_sign_in/google_sign_in.dart' as gsi;
 
 import '../models/google_account.dart';
 import 'api_config.dart';
+import 'session_token_store.dart';
 
 /// Seam between [GoogleSignInService] and the real `google_sign_in` plugin,
 /// so tests can inject a fake instead of driving real platform channels
@@ -73,18 +74,51 @@ class _RealGoogleAuthClient implements GoogleAuthClient {
 /// Thin wrapper the rest of the app depends on for Google sign-in (spec 007,
 /// FR-001). Sits in `lib/services` per constitution Principle II — pages
 /// bind only.
+///
+/// Google's silent sign-in succeeds for any account on the device that ever granted this app
+/// consent — including on a brand-new install. So the app only trusts it once *this install* has
+/// seen an explicit [signIn]: that is recorded in [markerStore] (Keystore-backed, so it is not
+/// restored by Android Auto Backup). Without a marker, [restoreSession] and [idToken] return null
+/// and never touch the plugin. [markerStore] defaults to the real Keystore only when no [client]
+/// is injected; tests that inject a client opt in by passing a store.
 class GoogleSignInService {
-  GoogleSignInService({GoogleAuthClient? client}) : _client = client ?? _RealGoogleAuthClient();
+  GoogleSignInService({GoogleAuthClient? client, SecureKeyValueStore? markerStore})
+      : _client = client ?? _RealGoogleAuthClient(),
+        _marker = markerStore ?? (client == null ? platformSecureStore : null);
+
+  static const String _markerKey = 'google_explicit_sign_in';
 
   final GoogleAuthClient _client;
+  final SecureKeyValueStore? _marker;
 
   GoogleAccount? get currentAccount => _client.currentAccount;
 
-  Future<GoogleAccount?> signIn() => _client.signIn();
+  Future<GoogleAccount?> signIn() async {
+    final GoogleAccount? account = await _client.signIn();
+    if (account != null) await _marker?.write(_markerKey, '1');
+    return account;
+  }
 
-  Future<void> signOut() => _client.signOut();
+  Future<void> signOut() async {
+    try {
+      await _client.signOut();
+    } finally {
+      await _marker?.delete(_markerKey);
+    }
+  }
 
-  Future<String?> idToken() => _client.idToken();
+  Future<String?> idToken() async => await _hasExplicitSignIn() ? _client.idToken() : null;
 
-  Future<GoogleAccount?> restoreSession() => _client.restoreSession();
+  Future<GoogleAccount?> restoreSession() async =>
+      await _hasExplicitSignIn() ? _client.restoreSession() : null;
+
+  Future<bool> _hasExplicitSignIn() async {
+    final SecureKeyValueStore? marker = _marker;
+    if (marker == null) return true;
+    try {
+      return await marker.read(_markerKey) != null;
+    } catch (_) {
+      return false; // unreadable secure storage: treat as signed out rather than guess
+    }
+  }
 }

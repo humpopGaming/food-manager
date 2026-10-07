@@ -7,7 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../design/design.dart';
 import '../models/google_account.dart';
 import '../models/shopping_list.dart';
-import '../services/alexa_connection_service.dart' show friendlyAlexaError;
+import '../services/alexa_connection_service.dart' show SignOutResult, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/feedback_service.dart';
@@ -167,16 +167,18 @@ class _SettingsPageState extends State<SettingsPage> {
     // reversible and low-stakes compared to deleting a list
     // (MOTION-HAPTICS-SOUND-AUDIT.md §8).
     HapticFeedback.selectionClick();
-    final String? idToken = await widget.services.googleSignInService.idToken();
-    await widget.services.householdRepository.signOut(disconnectAlexa: disconnectAlexa, googleIdToken: idToken);
-    if (disconnectAlexa) {
-      await widget.services.analyticsService.disconnected(AnalyticsEntryPoint.settings);
+    final result = await widget.services.alexaConnectionService
+        .signOut(disconnectAlexa: disconnectAlexa, from: AnalyticsEntryPoint.settings);
+    if (!mounted) return;
+    setState(() => _googleAccount = null);
+    // The device is signed out either way; say so plainly when the server couldn't be told, since
+    // a requested Alexa disconnect then hasn't happened yet.
+    if (disconnectAlexa && result == SignOutResult.serverNotNotified) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text("Signed out on this device, but Alexa couldn't be disconnected. "
+            'Sign in again and disconnect Alexa when you have a connection.'),
+      ));
     }
-    await widget.services.googleSignInService.signOut();
-    // markSignedOut (not refresh): refresh() would hit /users/me with no token, 401, and leave the
-    // stale connected status marked stale — every Alexa-aware view would keep showing "connected" (F3).
-    widget.services.alexaConnectionService.markSignedOut();
-    if (mounted) setState(() => _googleAccount = null);
   }
 
   // Connected from Settings → there is no originating list, so the flow always ends needing one
@@ -529,7 +531,10 @@ class _SettingsPageState extends State<SettingsPage> {
   /// honest-substitution pattern as the Share List Sheet's collaborator rows (STITCH-HANDOVER.md §6).
   Widget _accountCard(FmColorScheme colors) {
     final bool signedIn = (_alexa?.signedIn ?? false) || _googleAccount != null;
-    final String? email = _alexa?.email ?? _googleAccount?.email;
+    // A signed-out status carries an empty email; fall through to the Google account, and never
+    // index into an empty string (a frame can build between the status flip and our setState).
+    final String? statusEmail = (_alexa?.email.isNotEmpty ?? false) ? _alexa!.email : null;
+    final String email = statusEmail ?? _googleAccount?.email ?? '';
     return _card(colors, children: <Widget>[
       Text('ACCOUNT',
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0, color: colors.primary)),
@@ -544,7 +549,7 @@ class _SettingsPageState extends State<SettingsPage> {
               alignment: Alignment.center,
               decoration: BoxDecoration(color: colors.surfaceContainerHigh, shape: BoxShape.circle),
               child: Text(
-                (email ?? '?').substring(0, 1).toUpperCase(),
+                (email.isEmpty ? '?' : email.substring(0, 1)).toUpperCase(),
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.primary),
               ),
             ),
@@ -554,7 +559,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text('Signed in as', style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
-                  Text(email ?? '',
+                  Text(email,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),

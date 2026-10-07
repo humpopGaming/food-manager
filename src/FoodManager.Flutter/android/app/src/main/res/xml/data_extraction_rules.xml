@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android Auto Backup / device-transfer rules (Android 12+; the app's minSdk is 32).
+
+  Lists, categories, corrections, the outbox and this device's id (household.json) are deliberately
+  still backed up, so a reinstall or new phone keeps the user's lists. Everything that records "who is
+  signed in / is Alexa connected" is excluded: a restore must never make a fresh install look signed in
+  (the session token itself lives in the Keystore, which is not restored, so a restored "connected"
+  cache would be a lie the server then rejects).
+
+  Paths: the Flutter documents directory is `<data dir>/app_flutter`, i.e. domain "root".
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="app_flutter/voice_link_status.json" />
+        <exclude domain="root" path="app_flutter/membership_cache.json" />
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="app_flutter/voice_link_status.json" />
+        <exclude domain="root" path="app_flutter/membership_cache.json" />
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    </device-transfer>
+</data-extraction-rules>

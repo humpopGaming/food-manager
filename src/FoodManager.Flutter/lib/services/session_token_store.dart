@@ -25,6 +25,10 @@ class _RealSecureKeyValueStore implements SecureKeyValueStore {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
+/// The real Keystore-backed store. Keystore keys are not part of Android Auto Backup, so anything
+/// held here is *not* carried onto a freshly installed / restored app.
+const SecureKeyValueStore platformSecureStore = _RealSecureKeyValueStore();
+
 /// Which entry point started an Alexa connect / manage action — a list drawer or Settings.
 enum ConnectEntryPoint { list, settings }
 
