@@ -1,3 +1,5 @@
+import 'dart:io' show SocketException;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -151,6 +153,37 @@ void main() {
 
       expect(attempts, 2);
       expect(find.text('33333'), findsOneWidget);
+    });
+
+    testWidgets('a connectivity failure tells the user to check their connection', (tester) async {
+      await _open(
+        tester,
+        generateInvite: (String name) async => throw const SocketException('Failed host lookup'),
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Alex');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Check your connection'), findsOneWidget);
+    });
+
+    testWidgets('a failure that is not connectivity does not blame the connection', (tester) async {
+      // Found 2026-10-08: the server refused a share (HTTP 4xx) and the sheet told the user to check
+      // a connection that was fine.
+      await _open(
+        tester,
+        generateInvite: (String name) async => throw StateError('HTTP 403'),
+      );
+
+      await tester.enterText(find.byKey(const Key('fm-share-list-name-field')), 'Alex');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fm-share-list-generate')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Could not generate'), findsOneWidget);
+      expect(find.textContaining('Check your connection'), findsNothing);
     });
 
     testWidgets('Regenerate re-runs generateInvite for a fresh code', (tester) async {

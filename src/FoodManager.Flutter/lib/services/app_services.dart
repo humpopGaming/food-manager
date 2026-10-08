@@ -95,6 +95,7 @@ class AppServices {
       householdRepository: householdRepository,
       listRepository: listRepository,
       categoryRepository: categoryRepository,
+      onHouseholdLost: (String householdId) => unawaited(householdSyncService.discardPendingFor(householdId)),
     );
     this.alexaConnectionService = alexaConnectionService ??
         AlexaConnectionService(

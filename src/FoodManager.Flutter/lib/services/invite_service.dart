@@ -51,6 +51,7 @@ class InviteService {
     required CategoryRepository categoryRepository,
     String baseUrl = apiBaseUrl,
     this.onHouseholdEstablished,
+    this.onHouseholdLost,
   })  : _householdRepository = householdRepository,
         _listRepository = listRepository,
         _categoryRepository = categoryRepository,
@@ -66,13 +67,37 @@ class InviteService {
   /// another household's invite.
   final void Function(String householdId)? onHouseholdEstablished;
 
+  /// Called with the old `householdId` when [generateInvite] finds the server has no such
+  /// household and detaches the list from it, so the caller can drop sync records still queued
+  /// for the dead household.
+  final void Function(String householdId)? onHouseholdLost;
+
   /// Generates a fresh invite for the list identified by [listId], labeled
   /// [inviteeLabel] for whoever redeems it (always required, FR-029). On the
   /// first call for that list (no household yet), also sends the list's
   /// current `name` plus a snapshot of its current items/categories so the
   /// server can seed the new household — the name/snapshot are omitted on
   /// subsequent calls, when the household already exists.
+  ///
+  /// If the list points at a household the server has no record of (it answers 404 "Household
+  /// not found." — e.g. the household was created against another environment or has since
+  /// been lost), that link can never work again. The list keeps its items, loses the dead link,
+  /// and is shared afresh as a first share, seeding a new household from its own items.
   Future<InviteResult> generateInvite(String listId, String inviteeLabel) async {
+    try {
+      return await _generateInvite(listId, inviteeLabel);
+    } on InviteRequestException catch (e) {
+      final String? staleHouseholdId = (await _listRepository.getById(listId)).householdId;
+      if (staleHouseholdId == null || !e.isHouseholdNotFound) {
+        rethrow;
+      }
+      await _listRepository.setHouseholdId(listId, null, null);
+      onHouseholdLost?.call(staleHouseholdId);
+      return _generateInvite(listId, inviteeLabel);
+    }
+  }
+
+  Future<InviteResult> _generateInvite(String listId, String inviteeLabel) async {
     final HouseholdInfo info = await _householdRepository.read();
     final ShoppingList list = await _listRepository.getById(listId);
     final Map<String, dynamic> body = <String, dynamic>{'deviceId': info.deviceId, 'inviteeLabel': inviteeLabel};
@@ -243,4 +268,22 @@ class InviteRequestException implements Exception {
   InviteRequestException({required this.statusCode, required this.body});
   final int statusCode;
   final String body;
+
+  /// True only for the server's own "Household not found." problem response — not for any 404,
+  /// since API Gateway also answers 404 for a wrong base URL or an older server, which says
+  /// nothing about the household.
+  bool get isHouseholdNotFound {
+    if (statusCode != 404) return false;
+    try {
+      final Object? decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic> && decoded['title'] == 'Household not found.';
+    } on FormatException {
+      return false;
+    }
+  }
+
+  // Status only, never the body: error reports must not carry server-supplied text, and the
+  // default "Instance of 'InviteRequestException'" hid why a share failed (found 2026-10-08).
+  @override
+  String toString() => 'InviteRequestException(statusCode: $statusCode)';
 }

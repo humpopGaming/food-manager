@@ -156,6 +156,134 @@ void main() {
     await server.close(force: true);
   });
 
+  // A list can still point at a household the server has no record of (found 2026-10-08 on a
+  // phone: the list said "Shared" but its household was not on the dev server, so every share
+  // failed with a misleading "check your connection"). The server answers 404 "Household not
+  // found."; the app must keep the list's items, drop the dead link and share the list afresh.
+  test('generateInvite() on a list whose household the server does not know re-shares it afresh', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    await listRepository.setHouseholdId(list.id, 'dead-household', 'some-device');
+
+    final List<Map<String, dynamic>> received = <Map<String, dynamic>>[];
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      received.add(body);
+      request.response.headers.contentType = ContentType.json;
+      if (body['householdId'] == 'dead-household') {
+        request.response.statusCode = 404;
+        request.response.write(jsonEncode(<String, dynamic>{'title': 'Household not found.', 'status': 404}));
+      } else {
+        request.response.statusCode = 201;
+        request.response.write(jsonEncode(<String, dynamic>{
+          'householdId': 'fresh-household',
+          'inviteCode': '24680',
+          'expiresAt': DateTime.now().toUtc().add(const Duration(hours: 1)).toIso8601String(),
+        }));
+      }
+      await request.response.close();
+    });
+
+    final List<String> lost = <String>[];
+    final InviteService service = InviteService(
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      categoryRepository: categoryRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      onHouseholdLost: lost.add,
+    );
+
+    final InviteResult result = await withRealHttp(() => service.generateInvite(list.id, 'Kylie'));
+
+    expect(result.inviteCode, '24680');
+    expect(received, hasLength(2));
+    expect(received[0]['householdId'], 'dead-household');
+    // The retry is a first share: no householdId, and the list's own items/categories go up.
+    expect(received[1].containsKey('householdId'), isFalse);
+    expect(received[1]['name'], list.name);
+    expect(received[1]['items'], isA<List<dynamic>>());
+    expect(lost, <String>['dead-household']);
+
+    final ShoppingList updated = await listRepository.getById(list.id);
+    expect(updated.householdId, 'fresh-household');
+    expect(updated.items.length, list.items.length);
+
+    await server.close(force: true);
+  });
+
+  test('generateInvite() does not drop the link for a 404 that is not "Household not found."', () async {
+    // e.g. API Gateway's own {"message":"Not Found"} for a wrong base URL or an older server:
+    // that says nothing about the household, so the shared link must be left alone.
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    await listRepository.setHouseholdId(list.id, 'live-household', 'some-device');
+
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 404;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{'message': 'Not Found'}));
+      await request.response.close();
+    });
+
+    final List<String> lost = <String>[];
+    final InviteService service = InviteService(
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      categoryRepository: categoryRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      onHouseholdLost: lost.add,
+    );
+
+    await expectLater(
+      withRealHttp(() => service.generateInvite(list.id, 'Kylie')),
+      throwsA(isA<InviteRequestException>().having((InviteRequestException e) => e.statusCode, 'statusCode', 404)),
+    );
+    expect(lost, isEmpty);
+    expect((await listRepository.getById(list.id)).householdId, 'live-household');
+
+    await server.close(force: true);
+  });
+
+  test('generateInvite() does not drop the link when the server says the device is not the owner (403)', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    await listRepository.setHouseholdId(list.id, 'someone-elses', 'some-device');
+
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 403;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{'title': "Only the list's owner can generate an invite."}));
+      await request.response.close();
+    });
+
+    final InviteService service = InviteService(
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      categoryRepository: categoryRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await expectLater(
+      withRealHttp(() => service.generateInvite(list.id, 'Kylie')),
+      throwsA(isA<InviteRequestException>()),
+    );
+    expect((await listRepository.getById(list.id)).householdId, 'someone-elses');
+
+    await server.close(force: true);
+  });
+
+  test('InviteRequestException names the HTTP status (so error reports show why a share failed)', () {
+    final InviteRequestException error = InviteRequestException(statusCode: 403, body: '{"title":"secret body"}');
+
+    expect(error.toString(), contains('403'));
+    expect(error.toString(), isNot(contains('secret body')));
+  });
+
   // ── redeemInvite() ───────────────────────────────────────────────────────
 
   test('redeemInvite() success appends a new list, alongside existing ones, without touching them', () async {

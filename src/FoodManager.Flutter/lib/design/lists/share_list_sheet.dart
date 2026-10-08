@@ -42,6 +42,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -131,6 +132,9 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
   FmShareInviteResult? _result;
   bool _loading = false;
   bool _failed = false;
+  // Only a connectivity failure (no route / timed out) should tell the user to check their
+  // connection; a server refusal (HTTP 4xx) with a working connection must not (found 2026-10-08).
+  bool _failedOffline = false;
   bool _copied = false;
   Timer? _copiedResetTimer;
   Timer? _expiryTicker;
@@ -178,6 +182,7 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
     setState(() {
       _loading = true;
       _failed = false;
+      _failedOffline = false;
     });
     try {
       final FmShareInviteResult result = await widget.generateInvite(name);
@@ -193,10 +198,11 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
       // A first share establishes the household this list's membership now
       // lives under — reload the preview so it reflects that immediately.
       unawaited(_loadCollaborators());
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _failed = true;
+        _failedOffline = error is SocketException || error is TimeoutException;
         _loading = false;
       });
     }
@@ -449,7 +455,9 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
         if (_failed) ...<Widget>[
           const SizedBox(height: 8),
           Text(
-            'Could not generate an invite. Check your connection and try again.',
+            _failedOffline
+                ? 'Could not generate an invite. Check your connection and try again.'
+                : 'Could not generate an invite right now. Please try again in a moment.',
             textAlign: TextAlign.center,
             style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.red),
           ),
