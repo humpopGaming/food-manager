@@ -90,6 +90,8 @@ public class HouseholdsControllerTests
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
         };
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
+            .ReturnsAsync(new Household { Id = householdId, Name = "My List", OwnerDeviceId = deviceId });
         _mockMemberships.Setup(m => m.ExistsAsync(householdId, deviceId)).ReturnsAsync(true);
         _mockInvites.Setup(i => i.GenerateAsync(householdId, "Sam's tablet", null)).ReturnsAsync(invite);
 
@@ -110,10 +112,33 @@ public class HouseholdsControllerTests
     }
 
     [Fact]
-    public async Task GenerateInvite_HouseholdIdProvidedButDeviceNotMember_ReturnsBadRequest()
+    public async Task GenerateInvite_HouseholdIdProvidedButHouseholdDoesNotExist_ReturnsNotFound()
+    {
+        // A list that still points at a household the server has no record of (deleted, or created
+        // against another environment) must get a distinct 404 so the client can tell "this link is
+        // dead" from "you are not allowed" and re-share the list instead of showing a connection error.
+        var deviceId = Guid.NewGuid().ToString();
+        var householdId = Guid.NewGuid();
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId)).ReturnsAsync((Household?)null);
+        _mockMemberships.Setup(m => m.ExistsAsync(householdId, deviceId)).ReturnsAsync(false);
+
+        var request = new GenerateInviteRequest { DeviceId = deviceId, HouseholdId = householdId, InviteeLabel = "label" };
+
+        var result = await _controller.GenerateInvite(request);
+
+        var problem = Assert.IsAssignableFrom<ObjectResult>(result);
+        Assert.Equal(404, problem.StatusCode);
+        Assert.Equal("Household not found.", Assert.IsType<ProblemDetails>(problem.Value).Title);
+        _mockInvites.Verify(i => i.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), null), Times.Never);
+    }
+
+    [Fact]
+    public async Task GenerateInvite_HouseholdExistsOwnedByDeviceButNoMembership_ReturnsBadRequest()
     {
         var deviceId = Guid.NewGuid().ToString();
         var householdId = Guid.NewGuid();
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
+            .ReturnsAsync(new Household { Id = householdId, Name = "My List", OwnerDeviceId = deviceId });
         _mockMemberships.Setup(m => m.ExistsAsync(householdId, deviceId)).ReturnsAsync(false);
 
         var request = new GenerateInviteRequest { DeviceId = deviceId, HouseholdId = householdId, InviteeLabel = "label" };
