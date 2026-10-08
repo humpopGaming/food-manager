@@ -94,6 +94,7 @@ class _RootShellPageState extends State<RootShellPage> {
             services: widget.services,
             list: _selectedList!,
             onDeleted: _onListDeleted,
+            onListGone: _returnToListsHome,
             onOpenSettings: _openSettingsTab,
           );
 

@@ -78,6 +78,7 @@ class ShoppingListPage extends StatefulWidget {
     required this.services,
     required this.list,
     this.onDeleted,
+    this.onListGone,
     this.onOpenSettings,
     super.key,
   });
@@ -91,6 +92,13 @@ class ShoppingListPage extends StatefulWidget {
   /// When null, falls back to the original `Navigator.of(context).pop(list)`
   /// so pages/tests that still push this directly are unaffected.
   final ValueChanged<ShoppingList>? onDeleted;
+
+  /// Invoked when this device can no longer have this list (removed from it by its owner, or the
+  /// shared copy no longer exists), so the user is taken back to Lists Home. Set by
+  /// [RootShellPage], where this page is tab content and there is no route to pop. When null,
+  /// falls back to popping the `Navigator` back to its first route (pages/tests that push this
+  /// directly).
+  final VoidCallback? onListGone;
 
   /// Set by [RootShellPage] to switch to the Settings tab (keeping the
   /// bottom nav bar visible) instead of pushing [SettingsPage] onto the app
@@ -235,8 +243,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     switch (result) {
       case ReconcileResult.accessRevoked:
         // This device is no longer a member (spec 016, FR-006) — leave
-        // Navigator with nothing further to show for it.
-        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+        // the list with nothing further to show for it.
+        _leaveGoneList();
         return;
       case ReconcileResult.sharedListGone:
         // The shared copy no longer exists and this device only joined the list, so there is
@@ -245,7 +253,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('The shared list "${widget.list.name}" no longer exists, so it has been removed from this phone.'),
         ));
-        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+        _leaveGoneList();
         return;
       case ReconcileResult.unlinked:
         // The shared copy no longer exists; this device owns the list, so it stays, as a personal
@@ -263,6 +271,19 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         break;
     }
     await _load();
+  }
+
+  /// Leaves a list this device can no longer have. In the app this page is tab content inside
+  /// [RootShellPage] (not a route), so the shell is told via [ShoppingListPage.onListGone]; a
+  /// page pushed directly pops back to the first route instead. Popping alone did nothing in the
+  /// real app: the list vanished from storage while the user stayed looking at it.
+  void _leaveGoneList() {
+    final VoidCallback? onListGone = widget.onListGone;
+    if (onListGone != null) {
+      onListGone();
+      return;
+    }
+    Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
   }
 
   Future<void> _load() async {

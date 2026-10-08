@@ -255,4 +255,105 @@ void main() {
 
     await tester.runAsync(() => server.close(force: true));
   });
+
+  // In the real app the page is tab content inside RootShellPage, not a route, so leaving a list
+  // that is gone goes through `onListGone` (the shell returns to Lists Home); popping the
+  // Navigator, as the tests above exercise for a directly pushed page, does nothing there.
+  Future<HttpServer> openWithOnListGone(
+    WidgetTester tester, {
+    required int status,
+    required String body,
+    required String? ownerDeviceId,
+    required String listName,
+    required void Function() onGone,
+  }) async {
+    late final HttpServer server;
+    late final AppServices services;
+    late ShoppingList list;
+    await tester.runAsync(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((HttpRequest request) async {
+        await request.drain<void>();
+        request.response.statusCode = status;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(body);
+        await request.response.close();
+      });
+      final HouseholdRepository householdRepository = HouseholdRepository();
+      final String deviceId = (await householdRepository.read()).deviceId;
+      services = AppServices(
+        householdRepositoryOverride: householdRepository,
+        householdSyncServiceOverride: HouseholdSyncService(
+          outboxRepository: OutboxRepository(),
+          householdRepository: householdRepository,
+          listRepository: ListRepository(),
+          baseUrl: 'http://127.0.0.1:${server.port}',
+        ),
+      );
+      list = await services.listRepository.create(listName);
+      await services.listRepository.setHouseholdId(list.id, 'gone-household', ownerDeviceId ?? deviceId);
+      list = await services.listRepository.getById(list.id);
+    });
+    await _withRealHttp(() async {
+      await pumpWithRealIO(
+        tester,
+        MaterialApp(home: ShoppingListPage(services: services, list: list, onListGone: onGone)),
+      );
+      await settleRealIO(tester);
+    });
+    return server;
+  }
+
+  testWidgets('a joined list whose shared copy is gone is left through onListGone, with a message', (tester) async {
+    int gone = 0;
+    final server = await openWithOnListGone(
+      tester,
+      status: 404,
+      body: '{"title":"Household not found.","status":404}',
+      ownerDeviceId: 'someone-elses-device',
+      listName: 'Their list',
+      onGone: () => gone++,
+    );
+
+    expect(gone, 1);
+    expect(find.text('The shared list "Their list" no longer exists, so it has been removed from this phone.'),
+        findsOneWidget);
+
+    await tester.runAsync(() => server.close(force: true));
+  });
+
+  testWidgets('being removed from a shared list (403) is left through onListGone, silently', (tester) async {
+    int gone = 0;
+    final server = await openWithOnListGone(
+      tester,
+      status: 403,
+      body: '',
+      ownerDeviceId: 'someone-elses-device',
+      listName: 'Removed list',
+      onGone: () => gone++,
+    );
+
+    expect(gone, 1);
+    expect(find.byType(SnackBar), findsNothing, reason: 'the membership removal stays silent (spec 016 FR-006)');
+
+    await tester.runAsync(() => server.close(force: true));
+  });
+
+  testWidgets('an owned list whose shared copy is gone is kept, so onListGone is not called', (tester) async {
+    int gone = 0;
+    final server = await openWithOnListGone(
+      tester,
+      status: 404,
+      body: '{"title":"Household not found.","status":404}',
+      ownerDeviceId: null,
+      listName: 'Weekly shop',
+      onGone: () => gone++,
+    );
+
+    expect(gone, 0);
+    expect(find.text('The shared copy of "Weekly shop" no longer exists, so it is now a personal list on this phone.'),
+        findsOneWidget);
+
+    await tester.runAsync(() => server.close(force: true));
+  });
 }
