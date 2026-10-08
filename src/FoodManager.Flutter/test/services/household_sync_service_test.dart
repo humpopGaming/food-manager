@@ -447,13 +447,162 @@ void main() {
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
-    final bool accessRevoked =
+    final ReconcileResult result =
         await withRealHttp(() => service.reconcile('house-removed', shoppingListRepository));
 
-    expect(accessRevoked, isTrue);
+    expect(result, ReconcileResult.accessRevoked);
     final List<ShoppingList> remaining = await listRepository.getAllOrdered();
     expect(remaining.any((ShoppingList l) => l.id == shared.id), isFalse);
 
     await server.close(force: true);
   });
+
+  // ── The server has no such household ("Household not found.", 404) ──────────
+  //
+  // Found 2026-10-08: a list can still point at a household the server never had or has since
+  // lost (carried over from another environment on an update, a restored older backup, or the
+  // owner deleting the list). The list stayed "Shared" forever, its sync failing quietly and its
+  // queued changes retried forever. Only the server's own "Household not found." reply counts.
+
+  Future<HttpServer> serveStatus(int status, String body) async {
+    final HttpServer server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      await request.drain<void>();
+      request.response.statusCode = status;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(body);
+      await request.response.close();
+    });
+    return server;
+  }
+
+  const String householdNotFoundBody = '{"title":"Household not found.","status":404}';
+
+  test('reconcile() on "Household not found." unlinks a list this device owns, keeping its items', () async {
+    final OutboxRepository outboxRepository = OutboxRepository();
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final String deviceId = (await householdRepository.read()).deviceId;
+    final ListRepository listRepository = ListRepository();
+    final ShoppingList list = await listRepository.create('Weekly shop');
+    await listRepository.setHouseholdId(list.id, 'dead-household', deviceId);
+    final ShoppingListRepository shoppingListRepository =
+        ShoppingListRepository(listId: list.id, listRepository: listRepository);
+    final ShoppingItem kept = await shoppingListRepository.add(ShoppingItem(
+      id: 'ignored',
+      name: 'Kept Item',
+      categoryId: '00000000-0001-0001-0001-000000000000',
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    ));
+
+    final HttpServer server = await serveStatus(404, householdNotFoundBody);
+    final HouseholdSyncService service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+    // A change queued for the dead household while it was still believed to exist.
+    await withRealHttp(() => service.enqueueAdd('dead-household', kept));
+    expect(await outboxRepository.list(), isNotEmpty);
+
+    final ReconcileResult result = await withRealHttp(() => service.reconcile('dead-household', shoppingListRepository));
+
+    expect(result, ReconcileResult.unlinked);
+    final ShoppingList after = await listRepository.getById(list.id);
+    expect(after.householdId, isNull);
+    expect(after.ownerDeviceId, isNull);
+    expect((await shoppingListRepository.getAll()).map((ShoppingItem i) => i.id), <String>[kept.id]);
+    expect(await outboxRepository.list(), isEmpty, reason: 'queued changes for the dead household are dropped');
+
+    await server.close(force: true);
+  });
+
+  test('reconcile() on "Household not found." removes a list this device only joined', () async {
+    final OutboxRepository outboxRepository = OutboxRepository();
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    await householdRepository.read();
+    final ListRepository listRepository = ListRepository();
+    final ShoppingList list = await listRepository.create('Their list');
+    await listRepository.setHouseholdId(list.id, 'dead-household', 'someone-elses-device');
+    final ShoppingListRepository shoppingListRepository =
+        ShoppingListRepository(listId: list.id, listRepository: listRepository);
+
+    final HttpServer server = await serveStatus(404, householdNotFoundBody);
+    final HouseholdSyncService service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    final ReconcileResult result = await withRealHttp(() => service.reconcile('dead-household', shoppingListRepository));
+
+    expect(result, ReconcileResult.sharedListGone);
+    expect((await listRepository.getAllOrdered()).any((ShoppingList l) => l.id == list.id), isFalse);
+
+    await server.close(force: true);
+  });
+
+  test('reconcile() with no recorded owner keeps the list (unlinks) rather than deleting it', () async {
+    // A list with a household but no owner on record cannot be shown to be someone else's, so the
+    // safe reading is "keep the user's data".
+    final OutboxRepository outboxRepository = OutboxRepository();
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    await householdRepository.read();
+    final ListRepository listRepository = ListRepository();
+    final ShoppingList list = await listRepository.create('Old list');
+    await listRepository.setHouseholdId(list.id, 'dead-household', null);
+    final ShoppingListRepository shoppingListRepository =
+        ShoppingListRepository(listId: list.id, listRepository: listRepository);
+
+    final HttpServer server = await serveStatus(404, householdNotFoundBody);
+    final HouseholdSyncService service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    final ReconcileResult result = await withRealHttp(() => service.reconcile('dead-household', shoppingListRepository));
+
+    expect(result, ReconcileResult.unlinked);
+    expect((await listRepository.getById(list.id)).householdId, isNull);
+
+    await server.close(force: true);
+  });
+
+  for (final ({int status, String body, String why}) c in <({int status, String body, String why})>[
+    (status: 404, body: '{"message":"Not Found"}', why: "API Gateway's own 404 (wrong address or older server)"),
+    (status: 404, body: '', why: 'an empty 404'),
+    (status: 404, body: 'not json', why: 'a 404 that is not a problem response'),
+    (status: 500, body: '{"title":"Household not found."}', why: 'a server error, whatever it says'),
+  ]) {
+    test('reconcile() leaves a shared list alone on ${c.why}', () async {
+      final OutboxRepository outboxRepository = OutboxRepository();
+      final HouseholdRepository householdRepository = HouseholdRepository();
+      final String deviceId = (await householdRepository.read()).deviceId;
+      final ListRepository listRepository = ListRepository();
+      final ShoppingList list = await listRepository.create('Shared list');
+      await listRepository.setHouseholdId(list.id, 'live-household', deviceId);
+      final ShoppingListRepository shoppingListRepository =
+          ShoppingListRepository(listId: list.id, listRepository: listRepository);
+
+      final HttpServer server = await serveStatus(c.status, c.body);
+      final HouseholdSyncService service = HouseholdSyncService(
+        outboxRepository: outboxRepository,
+        householdRepository: householdRepository,
+        listRepository: listRepository,
+        baseUrl: 'http://127.0.0.1:${server.port}',
+      );
+
+      final ReconcileResult result =
+          await withRealHttp(() => service.reconcile('live-household', shoppingListRepository));
+
+      expect(result, ReconcileResult.none);
+      expect((await listRepository.getById(list.id)).householdId, 'live-household');
+
+      await server.close(force: true);
+    });
+  }
 }

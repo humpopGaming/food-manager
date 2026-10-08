@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import '../models/household_info.dart';
 import '../models/outbox_record.dart';
 import '../models/shopping_item.dart';
+import '../models/shopping_list.dart';
 import 'api_config.dart';
+import 'api_problem.dart';
 import 'error_reporting_service.dart' show ErrorReporter;
 import 'household_repository.dart';
 import 'list_repository.dart';
@@ -180,18 +182,44 @@ class HouseholdSyncService {
   /// "nice to have, not a hard dependency" posture as polling itself — EXCEPT
   /// a `403` (this device is no longer a member — e.g. the owner removed it,
   /// spec 016 FR-006), which is distinguished from a mere network hiccup: the
-  /// local list is dropped immediately. Returns `true` when that happened, so
-  /// the caller can also fire whatever "list gone" UI hook (e.g. popping an
-  /// open `ShoppingListPage`) applies.
-  Future<bool> reconcile(String householdId, ShoppingListRepository repository) async {
+  /// local list is dropped immediately — and EXCEPT the server's own "Household
+  /// not found." (404): the shared copy no longer exists (carried over from
+  /// another server on an update, restored from an older backup, or deleted by
+  /// its owner), which no amount of retrying can fix, so the link is dealt with
+  /// at once (see [ReconcileResult.unlinked] / [ReconcileResult.sharedListGone]).
+  /// The returned [ReconcileResult] tells the caller what happened, so it can
+  /// fire whatever UI hook applies (e.g. popping an open `ShoppingListPage`).
+  Future<ReconcileResult> reconcile(String householdId, ShoppingListRepository repository) async {
     final _FetchItemsResult result = await _fetchItems(householdId);
     if (result.items != null) {
       await repository.saveAll(result.items!);
     } else if (result.accessRevoked) {
       await _listRepository.applyRemoteDelete(householdId);
-      return true;
+      return ReconcileResult.accessRevoked;
+    } else if (result.householdGone) {
+      return _handleHouseholdGone(householdId);
     }
-    return false;
+    return ReconcileResult.none;
+  }
+
+  /// The server has no record of [householdId]. Whatever was queued for it can never be
+  /// delivered, so it is dropped. A list this device only joined has nothing left to show and is
+  /// removed; a list this device owns (or whose owner is not on record, which cannot be shown to
+  /// be someone else's) is the user's own data and is kept as a personal list.
+  Future<ReconcileResult> _handleHouseholdGone(String householdId) async {
+    final String deviceId = (await _householdRepository.read()).deviceId;
+    final List<ShoppingList> lists = await _listRepository.getAllOrdered();
+    final ShoppingList? list = lists.where((ShoppingList l) => l.householdId == householdId).firstOrNull;
+    await discardPendingFor(householdId);
+    if (list == null) return ReconcileResult.none;
+
+    final bool onlyJoined = list.ownerDeviceId != null && list.ownerDeviceId != deviceId;
+    if (onlyJoined) {
+      await _listRepository.applyRemoteDelete(householdId);
+      return ReconcileResult.sharedListGone;
+    }
+    await _listRepository.setHouseholdId(list.id, null, null);
+    return ReconcileResult.unlinked;
   }
 
   Future<_FetchItemsResult> _fetchItems(String householdId) async {
@@ -207,11 +235,15 @@ class HouseholdSyncService {
       final HttpClientRequest request = await httpClient.getUrl(uri).timeout(const Duration(seconds: 10));
       final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        await response.drain<void>();
+        final String errorBody = await utf8.decoder.bind(response).join();
         if (response.statusCode >= 500) {
           _onError?.call(StateError('HTTP ${response.statusCode} from fetch items'), StackTrace.current, 'household_sync.fetch_items');
         }
-        return _FetchItemsResult(items: null, accessRevoked: response.statusCode == 403);
+        return _FetchItemsResult(
+          items: null,
+          accessRevoked: response.statusCode == 403,
+          householdGone: isHouseholdNotFoundResponse(response.statusCode, errorBody),
+        );
       }
       final String body = await utf8.decoder.bind(response).join();
       final List<dynamic> decoded = jsonDecode(body) as List<dynamic>;
@@ -299,8 +331,27 @@ class HouseholdSyncService {
   }
 }
 
+/// What [HouseholdSyncService.reconcile] did, so the page showing the list can react.
+enum ReconcileResult {
+  /// Nothing to report: the items were refreshed, or a failure that stays silent.
+  none,
+
+  /// `403` — this device is no longer a member; the list was dropped, silently (spec 016 FR-006).
+  accessRevoked,
+
+  /// The server has no such shared copy and this device only joined the list: it was removed.
+  sharedListGone,
+
+  /// The server has no such shared copy and this device owns the list: it is now a personal
+  /// list on this phone, items kept.
+  unlinked,
+}
+
 class _FetchItemsResult {
-  const _FetchItemsResult({required this.items, required this.accessRevoked});
+  const _FetchItemsResult({required this.items, required this.accessRevoked, this.householdGone = false});
   final List<ShoppingItem>? items;
   final bool accessRevoked;
+
+  /// The server's own "Household not found." reply — see [isHouseholdNotFoundResponse].
+  final bool householdGone;
 }

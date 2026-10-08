@@ -16,6 +16,7 @@ import '../services/analytics_service.dart'
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
 import '../services/household_repository.dart';
+import '../services/household_sync_service.dart' show ReconcileResult;
 import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart';
 import '../services/membership_service.dart';
@@ -103,7 +104,9 @@ class ShoppingListPage extends StatefulWidget {
 
 class _ShoppingListPageState extends State<ShoppingListPage>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final ShoppingListRepository _shoppingListRepository =
+  // Not final: rebuilt when the list stops being shared (see `_syncWithServer`), because the
+  // repository's sync hooks are wired once, from the household the list had at the time.
+  late ShoppingListRepository _shoppingListRepository =
       widget.services.shoppingListRepositoryFor(widget.list);
 
   List<ShoppingItem> _allItems = <ShoppingItem>[];
@@ -222,18 +225,42 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       return;
     }
     if (householdId == null) return;
-    final bool accessRevoked;
+    final ReconcileResult result;
     try {
-      accessRevoked = await widget.services.syncListWithServer(householdId, _shoppingListRepository);
+      result = await widget.services.syncListWithServer(householdId, _shoppingListRepository);
     } catch (_) {
       return;
     }
     if (!mounted) return;
-    if (accessRevoked) {
-      // This device is no longer a member (spec 016, FR-006) — leave
-      // Navigator with nothing further to show for it.
-      Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
-      return;
+    switch (result) {
+      case ReconcileResult.accessRevoked:
+        // This device is no longer a member (spec 016, FR-006) — leave
+        // Navigator with nothing further to show for it.
+        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+        return;
+      case ReconcileResult.sharedListGone:
+        // The shared copy no longer exists and this device only joined the list, so there is
+        // nothing left to keep. Unlike the silent membership removal above, say why it went.
+        // The messenger belongs to the app, so the message outlives this page.
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('The shared list "${widget.list.name}" no longer exists, so it has been removed from this phone.'),
+        ));
+        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+        return;
+      case ReconcileResult.unlinked:
+        // The shared copy no longer exists; this device owns the list, so it stays, as a personal
+        // list. The repository was built with sync hooks for the old household, so rebuild it —
+        // otherwise every later change would be queued for a household that is gone.
+        final ShoppingList fresh = await widget.services.listRepository.getById(widget.list.id);
+        if (!mounted) return;
+        _shoppingListRepository = widget.services.shoppingListRepositoryFor(fresh);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'The shared copy of "${widget.list.name}" no longer exists, so it is now a personal list on this phone.'),
+        ));
+        break;
+      case ReconcileResult.none:
+        break;
     }
     await _load();
   }

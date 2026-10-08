@@ -8,6 +8,7 @@ import '../models/household_info.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import 'api_config.dart';
+import 'api_problem.dart';
 import 'category_repository.dart';
 import 'household_repository.dart';
 import 'list_repository.dart';
@@ -269,18 +270,8 @@ class InviteRequestException implements Exception {
   final int statusCode;
   final String body;
 
-  /// True only for the server's own "Household not found." problem response — not for any 404,
-  /// since API Gateway also answers 404 for a wrong base URL or an older server, which says
-  /// nothing about the household.
-  bool get isHouseholdNotFound {
-    if (statusCode != 404) return false;
-    try {
-      final Object? decoded = jsonDecode(body);
-      return decoded is Map<String, dynamic> && decoded['title'] == 'Household not found.';
-    } on FormatException {
-      return false;
-    }
-  }
+  /// See [isHouseholdNotFoundResponse].
+  bool get isHouseholdNotFound => isHouseholdNotFoundResponse(statusCode, body);
 
   // Status only, never the body: error reports must not carry server-supplied text, and the
   // default "Instance of 'InviteRequestException'" hid why a share failed (found 2026-10-08).

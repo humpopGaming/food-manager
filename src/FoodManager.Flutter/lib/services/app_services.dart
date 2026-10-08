@@ -196,10 +196,11 @@ class AppServices {
   /// Flush runs first and is never concurrent with reconcile — reconcile
   /// overwrites local state with the server's response via `saveAll`, so
   /// running it before a pending local add has been flushed would silently
-  /// drop that add. Returns whether this device's access to the list was
-  /// revoked (owner removed it) — the caller should then treat the list as
-  /// gone, matching the old `ListDeleted` push's effect.
-  Future<bool> syncListWithServer(String householdId, ShoppingListRepository shoppingListRepository) async {
+  /// drop that add. Returns a [ReconcileResult]: the caller should treat the
+  /// list as gone for `accessRevoked` (owner removed this device, matching the
+  /// old `ListDeleted` push's effect) and `sharedListGone`, and as now
+  /// personal for `unlinked` (the shared copy no longer exists on the server).
+  Future<ReconcileResult> syncListWithServer(String householdId, ShoppingListRepository shoppingListRepository) async {
     await householdSyncService.flush();
     return householdSyncService.reconcile(householdId, shoppingListRepository);
   }

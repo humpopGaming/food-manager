@@ -142,4 +142,117 @@ void main() {
 
     await tester.runAsync(() => server.close(force: true));
   });
+
+  // ── The shared copy no longer exists on the server (found 2026-10-08) ────────
+
+  Future<HttpServer> startHouseholdNotFoundServer() async {
+    final HttpServer server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      await request.drain<void>();
+      request.response.statusCode = 404;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write('{"title":"Household not found.","status":404}');
+      await request.response.close();
+    });
+    return server;
+  }
+
+  testWidgets('opening a list whose shared copy is gone makes it a personal list and says so once', (tester) async {
+    late final HttpServer server;
+    late final AppServices services;
+    late ShoppingList list;
+
+    await tester.runAsync(() async {
+      server = await startHouseholdNotFoundServer();
+      final HouseholdRepository householdRepository = HouseholdRepository();
+      services = AppServices(
+        householdRepositoryOverride: householdRepository,
+        householdSyncServiceOverride: HouseholdSyncService(
+          outboxRepository: OutboxRepository(),
+          householdRepository: householdRepository,
+          listRepository: ListRepository(),
+          baseUrl: 'http://127.0.0.1:${server.port}',
+        ),
+      );
+      list = await services.listRepository.create('Weekly shop');
+      final String deviceId = (await householdRepository.read()).deviceId;
+      await services.listRepository.setHouseholdId(list.id, 'dead-household', deviceId);
+      list = await services.listRepository.getById(list.id);
+    });
+
+    await _withRealHttp(() async {
+      await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
+      await settleRealIO(tester);
+    });
+
+    expect(find.text('Weekly shop'), findsWidgets, reason: 'the owner stays on their list');
+    expect(
+      find.text('The shared copy of "Weekly shop" no longer exists, so it is now a personal list on this phone.'),
+      findsOneWidget,
+    );
+    final ShoppingList after = await tester.runAsync(() => services.listRepository.getById(list.id)) as ShoppingList;
+    expect(after.householdId, isNull);
+
+    // Later syncs have nothing left to say: let the periodic tick pass and the message is not repeated.
+    await _withRealHttp(() async {
+      await tester.pump(const Duration(minutes: 2));
+      await settleRealIO(tester, cycles: 10);
+    });
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.textContaining('no longer exists'), findsNothing);
+
+    await tester.runAsync(() => server.close(force: true));
+  });
+
+  testWidgets('opening a list this device only joined, whose shared copy is gone, removes it and says so', (tester) async {
+    late final HttpServer server;
+    late final AppServices services;
+    late ShoppingList list;
+    final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+    await tester.runAsync(() async {
+      server = await startHouseholdNotFoundServer();
+      final HouseholdRepository householdRepository = HouseholdRepository();
+      await householdRepository.read();
+      services = AppServices(
+        householdRepositoryOverride: householdRepository,
+        householdSyncServiceOverride: HouseholdSyncService(
+          outboxRepository: OutboxRepository(),
+          householdRepository: householdRepository,
+          listRepository: ListRepository(),
+          baseUrl: 'http://127.0.0.1:${server.port}',
+        ),
+      );
+      list = await services.listRepository.create('Their list');
+      await services.listRepository.setHouseholdId(list.id, 'dead-household', 'someone-elses-device');
+      list = await services.listRepository.getById(list.id);
+    });
+
+    await _withRealHttp(() async {
+      await pumpWithRealIO(
+        tester,
+        MaterialApp(navigatorKey: navigatorKey, home: const Scaffold(body: Text('Lists Home'))),
+      );
+      // Built inside runAsync, like pumpWithRealIO does for the first page: the page starts its
+      // sync in initState, and real file/socket I/O only progresses outside fake time.
+      await tester.runAsync(() async {
+        navigatorKey.currentState!
+            .push(MaterialPageRoute<void>(builder: (_) => ShoppingListPage(services: services, list: list)));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      });
+      await settleRealIO(tester);
+    });
+
+    expect(find.text('Lists Home'), findsOneWidget, reason: 'the page closes, back to the lists');
+    expect(
+      find.text('The shared list "Their list" no longer exists, so it has been removed from this phone.'),
+      findsOneWidget,
+    );
+    final List<ShoppingList> remaining =
+        await tester.runAsync(() => services.listRepository.getAllOrdered()) as List<ShoppingList>;
+    expect(remaining.any((ShoppingList l) => l.id == list.id), isFalse);
+
+    await tester.runAsync(() => server.close(force: true));
+  });
 }
