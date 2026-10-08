@@ -46,7 +46,7 @@ The API and the app always move together: one commit, one build number, dev firs
 4. **Run Promote to Prod** (Actions tab) with build N, ticking that the emulator suites passed. It refuses unless dev is running exactly build N, then deploys that commit's API to prod, uploads the prod app to the prod listing's internal track, and creates GitHub Release `v<version>+<N>`.
 5. **Publish to users:** run **Play Store: Update Listing or Publish to Production** (or promote in the Play Console).
 
-No manual version bump: the build number comes from the pipeline. Edit `pubspec.yaml`'s version name (e.g. `0.2.0`) only when you want the user-visible version to change.
+The build number (Play's version code) comes from the pipeline — never edit the `+N` part. The **version name** in `pubspec.yaml` is bumped by whoever opens the PR: **every PR to `main` that changes the app, API or pipeline increments the patch by one** (`0.1.015` → `0.1.016`, keeping the zero-padded patch), one bump per PR however many commits or bugs it holds. Docs-only PRs (`*.md`, `specs/`, `docs/`) don't bump. Until the first public release it is patch-only — no minor/major bumps; after release the maintainer will switch to standard semantic versioning. The **Tests** workflow's *Version name bumped* check fails a PR that forgets.
 
 Other workflows: **Deploy Alexa Skill** (manual, skill config in `src/FoodManager.Alexa/skill-package/`, also `deploy/alexa/deploy-skill.ps1`), **Report Deployment Status** (daily, writes `docs/DEPLOYMENTS.md`). **Deploy stage** holds the steps shared by Deploy to Dev and Promote to Prod.
 
