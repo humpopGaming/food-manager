@@ -16,7 +16,11 @@ A user's shopping list, categories, items, and corrections are local-only and re
 
 This principle protects *user data* — lists, categories, items, and corrections — which never leave the device except via the explicit actions above. It does **not** forbid anonymous, consent-toggleable product analytics: telemetry that carries no user data and no personal identifier (no email, name, account id, or list/item content), defaults to a disclosed opt-out rather than a blocking opt-in, and never blocks or delays app functionality. Such analytics is permitted app-wide.
 
-### V. Simplicity and YAGNI
+### V. Premium Features Are Online and Gated
+
+Features behind the paywall (Recipes, Meal planner, list prediction, extra icons/colours — branch `feature/premium`) are **online features**: they may require a connection and the server may be authoritative for their data. Offline-first (Principle IV) applies to the Shopping List, categories, items and corrections only. A premium feature that cannot reach the server MUST show a plain message with a retry, never a broken screen, and the free Shopping List MUST keep working fully offline regardless. Every paid capability is gated through the single entitlement gate (`EntitlementService.has(Feature)`); no page checks purchase state any other way, so new paid features can be added without new purchase logic.
+
+### VI. Simplicity and YAGNI
 Start with the minimum viable implementation; No premature abstractions or over-engineering; Dependencies are added only when a concrete need arises; Complexity must be justified by a real, present requirement.
 
 ## Technology Stack
@@ -46,4 +50,6 @@ This constitution supersedes all other practices and decisions; Amendments requi
 
 **Amendment note (2026-09-05)**: v2.2.0 updates the Technology Stack section to describe `FoodManager.Api`'s AWS hosting (Lambda + API Gateway + DynamoDB, spec 013) in place of Azure App Service + JSON/SQLite. MINOR bump: no principle changed — the migration was explicitly designed to preserve every existing capability (spec 013 FR-001) and was verified via interface-level contract tests proving behavioral parity between the old and new storage implementations; only the factual description of where the stack runs needed correcting.
 
-**Version**: 2.2.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-09-05
+**Amendment note (2026-10-09)**: v2.3.0 adds Principle V (Premium Features Are Online and Gated) ahead of the paywall work, and renumbers Simplicity and YAGNI to VI. MINOR bump: Principle IV is unchanged for the Shopping List and user data it protects; the new principle only states that paid, online features (recipe discovery, planning) sit outside offline-first, and that all of them share one entitlement gate.
+
+**Version**: 2.3.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-10-09
