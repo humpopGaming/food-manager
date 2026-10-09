@@ -21,6 +21,11 @@
 // Issue #45: capped at 6 (the first five of Stitch's list plus Sky Blue, so
 // blue and orange both survive). Categories saved with a removed id fall back
 // to [fmDefaultCategorySwatch] via [fmCategorySwatchOrDefault].
+//
+// P2 (premium): [fmCategorySwatches] stays the free set. [fmPremiumCategorySwatches]
+// are extra colours that only Premium can pick; [fmCategorySwatchById] resolves
+// both, so a category saved with a premium colour keeps showing it after the
+// subscription lapses (data is never stripped, the user just can't pick more).
 library;
 
 import 'package:flutter/widgets.dart';
@@ -54,6 +59,26 @@ final List<FmCategorySwatch> fmCategorySwatches = <FmCategorySwatch>[
   FmCategorySwatch(id: _slug('Sky Blue'), label: 'Sky Blue', background: const Color(0xFFE0F2FE), checkColor: const Color(0xFF0C4A6E)),
 ];
 
+/// Extra colours unlocked by `Feature.moreIcons`. Ids must never collide with
+/// [fmCategorySwatches]; they are shown after the free ones, locked for free users.
+final List<FmCategorySwatch> fmPremiumCategorySwatches = <FmCategorySwatch>[
+  FmCategorySwatch(id: _slug('Coral Blossom'), label: 'Coral Blossom', background: const Color(0xFFFFCCD5), checkColor: const Color(0xFF881337)),
+  FmCategorySwatch(id: _slug('Warm Olive'), label: 'Warm Olive', background: const Color(0xFFE2E8B8), checkColor: const Color(0xFF3F4A0B)),
+  FmCategorySwatch(id: _slug('Chocolate Clay'), label: 'Chocolate Clay', background: const Color(0xFFE4CBAF), checkColor: const Color(0xFF451A03)),
+  FmCategorySwatch(id: _slug('Lavender Mist'), label: 'Lavender Mist', background: const Color(0xFFEDE9FE), checkColor: const Color(0xFF4C1D95)),
+  FmCategorySwatch(id: _slug('Rose Petal'), label: 'Rose Petal', background: const Color(0xFFFCE7F3), checkColor: const Color(0xFF831843)),
+  FmCategorySwatch(id: _slug('Lemon Zest'), label: 'Lemon Zest', background: const Color(0xFFFEF9C3), checkColor: const Color(0xFF713F12)),
+  FmCategorySwatch(id: _slug('Ocean Foam'), label: 'Ocean Foam', background: const Color(0xFFCFFAFE), checkColor: const Color(0xFF164E63)),
+  FmCategorySwatch(id: _slug('Periwinkle'), label: 'Periwinkle', background: const Color(0xFFE0E7FF), checkColor: const Color(0xFF312E81)),
+  FmCategorySwatch(id: _slug('Soft Slate'), label: 'Soft Slate', background: const Color(0xFFE2E8F0), checkColor: const Color(0xFF1E293B)),
+  FmCategorySwatch(id: _slug('Peach Cream'), label: 'Peach Cream', background: const Color(0xFFFFEDD5), checkColor: const Color(0xFF9A3412)),
+  FmCategorySwatch(id: _slug('Spring Lime'), label: 'Spring Lime', background: const Color(0xFFECFCCB), checkColor: const Color(0xFF365314)),
+  FmCategorySwatch(id: _slug('Blush Berry'), label: 'Blush Berry', background: const Color(0xFFFAE8FF), checkColor: const Color(0xFF701A75)),
+];
+
+/// Free swatches followed by the Premium ones, in picker order.
+final List<FmCategorySwatch> fmAllCategorySwatches = <FmCategorySwatch>[...fmCategorySwatches, ...fmPremiumCategorySwatches];
+
 /// The default swatch a brand-new customize session falls back to when a
 /// category has no persisted `color` yet — Stitch's own mock always shows
 /// the first swatch ("Botanical Green") pre-selected.
@@ -61,7 +86,7 @@ FmCategorySwatch get fmDefaultCategorySwatch => fmCategorySwatches.first;
 
 FmCategorySwatch? fmCategorySwatchById(String? id) {
   if (id == null) return null;
-  for (final FmCategorySwatch swatch in fmCategorySwatches) {
+  for (final FmCategorySwatch swatch in fmAllCategorySwatches) {
     if (swatch.id == id) return swatch;
   }
   return null;

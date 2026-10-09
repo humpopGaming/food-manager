@@ -47,16 +47,30 @@ final List<FmListSwatch> _extraAccentSwatches = <FmListSwatch>[
 /// White and Black.
 final List<FmListSwatch> fmListAccentSwatches = <FmListSwatch>[...fmListSwatches, ..._extraAccentSwatches];
 
+/// Extra list colours unlocked by `Feature.moreIcons` (P2). Shown after the free
+/// swatches, locked for free users. A list saved with one keeps it after the
+/// subscription lapses: the by-id lookups below resolve these too. Ids must never
+/// collide with the free swatches or White/Black.
+final List<FmListSwatch> fmPremiumListSwatches = <FmListSwatch>[
+  FmListSwatch(id: _slug('Ocean Teal'), label: 'Ocean Teal', color: const Color(0xFF0F766E)),
+  FmListSwatch(id: _slug('Crimson'), label: 'Crimson', color: const Color(0xFFB3263E)),
+  FmListSwatch(id: _slug('Plum'), label: 'Plum', color: const Color(0xFF6B2D5C)),
+  FmListSwatch(id: _slug('Slate'), label: 'Slate', color: const Color(0xFF475569)),
+  FmListSwatch(id: _slug('Chocolate'), label: 'Chocolate', color: const Color(0xFF6F4E37)),
+  FmListSwatch(id: _slug('Rose Pink'), label: 'Rose Pink', color: const Color(0xFFE75480)),
+];
+
 FmListSwatch get fmDefaultListSwatch => fmListSwatches.first;
 
-/// Resolves a list background id against the 6 background swatches only;
+/// Resolves a list background id against the 6 free background swatches and the
+/// Premium extras ([fmPremiumListSwatches]);
 /// null (including White/Black, Dusty Teal) means callers fall back to
 /// [fmDefaultListSwatch].
-FmListSwatch? fmListSwatchById(String? id) => _byId(fmListSwatches, id);
+FmListSwatch? fmListSwatchById(String? id) => _byId(fmListSwatches, id) ?? _byId(fmPremiumListSwatches, id);
 
 /// Resolves a Letters/Outline id against [fmListAccentSwatches] (6 + White +
-/// Black); null means Auto / None.
-FmListSwatch? fmListAccentSwatchById(String? id) => _byId(fmListAccentSwatches, id);
+/// Black) and the Premium extras; null means Auto / None.
+FmListSwatch? fmListAccentSwatchById(String? id) => _byId(fmListAccentSwatches, id) ?? _byId(fmPremiumListSwatches, id);
 
 FmListSwatch? _byId(List<FmListSwatch> swatches, String? id) {
   if (id == null) return null;
