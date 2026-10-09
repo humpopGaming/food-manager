@@ -1,0 +1,67 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart';
+import 'package:food_manager/pages/paywall_page.dart';
+import 'package:food_manager/pages/root_shell_page.dart';
+import 'package:food_manager/services/app_services.dart';
+import 'package:food_manager/services/entitlement_service.dart';
+import 'package:food_manager/services/settings_service.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../test_support.dart';
+
+void main() {
+  setUp(() async {
+    await createTempDocumentsDir();
+    PackageInfo.setMockInitialValues(
+        appName: 'Food Manager', packageName: 'com.foodmanager.app', version: '0.1.0', buildNumber: '1', buildSignature: '');
+  });
+
+  Future<AppServices> servicesWith({required bool premium}) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      if (premium) 'premium_until': DateTime.now().add(const Duration(days: 30)).toUtc().toIso8601String(),
+    });
+    final SettingsService settings = SettingsService();
+    final EntitlementService entitlement =
+        EntitlementService(provider: StubPurchaseProvider(), settings: settings);
+    await entitlement.hydrate();
+    return AppServices(entitlementService: entitlement);
+  }
+
+  testWidgets('a free user sees the house ad above the nav bar; tapping it opens the paywall', (tester) async {
+    final AppServices services = await servicesWith(premium: false);
+    await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));
+
+    expect(find.byType(FmHouseAdBanner), findsOneWidget);
+    expect(tester.getBottomLeft(find.byType(FmHouseAdBanner)).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.byType(NavigationBar)).dy));
+
+    await tester.tap(find.byType(FmHouseAdBanner));
+    await tester.pumpAndSettle();
+    expect(find.byType(PaywallPage), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a premium user sees no ad', (tester) async {
+    final AppServices services = await servicesWith(premium: true);
+    await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));
+
+    expect(find.byType(FmHouseAdBanner), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('bottom nav is My Lists / Meal Planner / Recipes / Settings', (tester) async {
+    final AppServices services = await servicesWith(premium: true);
+    await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));
+
+    for (final String label in <String>['My Lists', 'Meal Planner', 'Recipes', 'Settings']) {
+      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)), findsOneWidget, reason: label);
+    }
+    expect(find.text('Pantry & Fridge'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

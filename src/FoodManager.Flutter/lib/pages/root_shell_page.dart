@@ -2,17 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../design/theme.dart';
-import '../design/tokens/colors.dart';
+import '../design/design.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
-import 'fridge_page.dart';
+import '../services/entitlement_service.dart';
 import 'lists_home_page.dart';
+import 'meal_planner_page.dart';
+import 'paywall_page.dart';
 import 'recipes_page.dart';
 import 'settings_page.dart';
 import 'shopping_list_page.dart';
 
-/// App-level 4-tab shell (spec 014, T-SL-17): List / Fridge / Recipes /
+/// App-level 4-tab shell (spec 014, T-SL-17): List / Meal Planner / Recipes /
 /// Settings, matching Stitch's Shopping List mockup's persistent bottom bar.
 /// The app previously had no persistent bottom navigation at all — just a
 /// single `Navigator` stack rooted directly at [ListsHomePage] (see
@@ -81,6 +82,12 @@ class _RootShellPageState extends State<RootShellPage> {
     setState(() => _selectedIndex = 3);
   }
 
+  Future<void> _openPaywall() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: widget.services.entitlementService)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget tab0 = _selectedList == null
@@ -99,7 +106,7 @@ class _RootShellPageState extends State<RootShellPage> {
 
     final List<Widget> tabs = <Widget>[
       tab0,
-      const FridgePage(),
+      const MealPlannerPage(),
       const RecipesPage(),
       SettingsPage(services: widget.services),
     ];
@@ -135,43 +142,57 @@ class _RootShellPageState extends State<RootShellPage> {
             final FmColorScheme colors = context.fmColors;
             return Scaffold(
               body: IndexedStack(index: _selectedIndex, children: tabs),
-              bottomNavigationBar: NavigationBarTheme(
-                data: NavigationBarThemeData(
-                  labelTextStyle: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-                    final bool selected = states.contains(WidgetState.selected);
-                    return TextStyle(
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? colors.primary : colors.onSurfaceVariant,
-                    );
-                  }),
-                  iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-                    final bool selected = states.contains(WidgetState.selected);
-                    return IconThemeData(color: selected ? colors.primary : colors.onSurfaceVariant);
-                  }),
-                ),
-                child: NavigationBar(
-                  backgroundColor: colors.surfaceContainerLowest.withValues(alpha: 0.95),
-                  surfaceTintColor: Colors.transparent,
-                  // STITCH-HANDOVER.md §2.6/my-lists.html's real nav markup:
-                  // a pill behind the icon only, `tertiaryFixed` (pale sage),
-                  // not the darker `secondaryContainer` guess round 3 shipped.
-                  indicatorColor: colors.tertiaryFixed,
-                  selectedIndex: _selectedIndex,
-                  onDestinationSelected: (int index) {
-                    if (index == 0 && _selectedIndex == 0 && _selectedList != null) {
-                      _returnToListsHome();
-                      return;
-                    }
-                    setState(() => _selectedIndex = index);
-                  },
-                  destinations: const <NavigationDestination>[
-                    NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
-                    NavigationDestination(icon: Icon(Icons.kitchen_outlined), label: 'Pantry & Fridge'),
-                    NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
-                    NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
-                  ],
-                ),
+              bottomNavigationBar: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  // Free users see the house ad directly above the nav bar (#74); the app is
+                  // otherwise unchanged once Feature.adFree is held.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: widget.services.entitlementService.isPremiumListenable,
+                    builder: (BuildContext context, bool _, Widget? child) =>
+                        widget.services.entitlementService.has(Feature.adFree)
+                            ? const SizedBox.shrink()
+                            : FmHouseAdBanner(onTap: _openPaywall),
+                  ),
+                  NavigationBarTheme(
+                    data: NavigationBarThemeData(
+                      labelTextStyle: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+                        final bool selected = states.contains(WidgetState.selected);
+                        return TextStyle(
+                          fontSize: 11,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          color: selected ? colors.primary : colors.onSurfaceVariant,
+                        );
+                      }),
+                      iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+                        final bool selected = states.contains(WidgetState.selected);
+                        return IconThemeData(color: selected ? colors.primary : colors.onSurfaceVariant);
+                      }),
+                    ),
+                    child: NavigationBar(
+                      backgroundColor: colors.surfaceContainerLowest.withValues(alpha: 0.95),
+                      surfaceTintColor: Colors.transparent,
+                      // STITCH-HANDOVER.md §2.6/my-lists.html's real nav markup:
+                      // a pill behind the icon only, `tertiaryFixed` (pale sage),
+                      // not the darker `secondaryContainer` guess round 3 shipped.
+                      indicatorColor: colors.tertiaryFixed,
+                      selectedIndex: _selectedIndex,
+                      onDestinationSelected: (int index) {
+                        if (index == 0 && _selectedIndex == 0 && _selectedList != null) {
+                          _returnToListsHome();
+                          return;
+                        }
+                        setState(() => _selectedIndex = index);
+                      },
+                      destinations: const <NavigationDestination>[
+                        NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
+                        NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Meal Planner'),
+                        NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
+                        NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             );
           },
