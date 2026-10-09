@@ -230,3 +230,16 @@ UX and accessibility
 - [x] **NuGet vulnerability warning (found 2026-09-25) — FIXED 2026-09-25**: `SQLitePCLRaw.lib.e_sqlite3` 2.1.2 (transitive via `sqlite-net-pcl`, GHSA-2m69-gcr7-jv3q, NU1903) is now pinned to 2.1.13 in `FoodManager.Shared.csproj`; the warning is gone and `dotnet test` is 354/354. Still open, low severity: `AWSSDK.Core` 4.0.0.9 (NU1901, GHSA-9cvc-h2w8-phrp) in `FoodManager.SmokeTest`; decide whether warnings should fail CI
 - [x] Add Flutter to `pr-check.yml` (part of spec 019). **Done 2026-09-30:** `pr-check.yml` is now `tests.yml` ("Tests") and runs `flutter analyze --no-fatal-infos` + `flutter test` (41 pre-existing analyzer infos, none warnings/errors — mostly vendored onnxruntime code and `widgetbook` imports)
 - [ ] Cost check about one week after cutover (AWS Cost Explorer vs the last Azure bill)
+
+## 7. Premium / paywall (long-running branch `feature/premium`, local only until the maintainer says otherwise)
+
+Plan and decisions: `docs/premium-plan.md`. Nothing on this branch is pushed or merged to `main` until every phase is done.
+
+- [ ] Phases 1-4 and 6 of the plan built, each checked by the maintainer (Fridge & Pantry #78 was dropped 2026-10-09)
+- [ ] **Real ads and billing (phase 7):** needs maintainer-supplied AdMob app/unit IDs and a Play subscription product; the stub purchase provider and house-ad banner must be replaced, and the stub must not ship
+- [ ] Premium features need a connection: confirm each shows a plain message + retry offline and that the free Shopping List is unaffected offline
+- [ ] Recipes server API, scraper output and any new DynamoDB access patterns deployed to dev via Terraform/Deploy to Dev, then prod (infra applied by hand)
+- [ ] Account deletion removes account-stored recipes and favourites (server + client)
+- [ ] Scraping legality / robots.txt review before populating the recipe index (not legal advice, per #76)
+- [ ] Play Console: subscription listing, pricing, Data safety form (purchases, recipe data), and privacy policy updated for ads (AdMob) and purchases
+- [ ] Emulator suites (`integration_test/`) rerun on `FoodManager_API35` for the merged branch; CI does not run them
