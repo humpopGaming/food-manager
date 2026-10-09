@@ -18,6 +18,7 @@ The maintainer checks each phase before triggering the next. Never start a phase
 3. Send large reads (Stitch HTML, big pages, long issue threads) to a subagent that returns a short digest, so the main context stays small.
 4. Verify before you rely on anything this file says about code: names and paths were true on 2026-10-09 and may have moved.
 5. End the session by (a) updating the status table and writing the log entry, (b) reporting to the maintainer what to look at and what was **not** verified. Do not continue into the next phase even if context remains.
+6. **Tick as you go.** Each phase has Scope and Acceptance checkboxes. Change `- [ ]` to `- [x]` in this file the moment an item is finished (Scope) or proven (Acceptance), and commit that edit with the work. Never tick an item you did not demonstrate; leave it `- [ ]` and list it under "Not verified" in your log entry. If you deliberately skip or change an item, leave it unticked and write `(skipped: reason)` or `(changed: how)` on the same line. A phase may be marked `done` in the status table only when every box is ticked or carries such a note.
 
 **Git (non-negotiable)**
 - Long-running branch: `feature/premium`. **Never merge to `main`. Never push** (no `git push`, no remote branches, no PRs). Local commits only. No version bump, no deploy, no Terraform/AWS commands.
@@ -106,19 +107,19 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Decision to settle first (ask the maintainer if the sheet does not settle it).** The sheet's illustrations are images or SVG, but `Category.icon` stores an emoji string today. Choose one and say which: (a) bundle the illustrations as assets keyed by a stable id stored in `Category.icon`, with emoji still valid for old data; or (b) keep emoji and only unlock the dormant catalog. Whatever you choose must keep every existing saved category rendering unchanged and sync-safe (the server and other devices store the same string).
 
-**Scope.**
-- Premium-gated: the extra icons (illustration set, plus the dormant emoji catalog if kept), the extra category swatches, and extra list colours. Free keeps exactly today's 12 icons, 6 category swatches and current list swatches.
-- A free user can still **see** locked options (greyed with a small lock) and tapping one opens the paywall. A downgraded or expired user keeps the icons and colours already chosen (never strip data); they just cannot pick locked ones.
-- Fix #69 if it is in the way: the icon grid is a fixed 208px box sized for 12 icons and must grow for the larger set.
+**Scope** (tick each box when its work is done and tested):
+- [ ] Premium-gated: the extra icons (illustration set, plus the dormant emoji catalog if kept), the extra category swatches, and extra list colours. Free keeps exactly today's 12 icons, 6 category swatches and current list swatches.
+- [ ] A free user can still **see** locked options (greyed with a small lock) and tapping one opens the paywall. A downgraded or expired user keeps the icons and colours already chosen (never strip data); they just cannot pick locked ones.
+- [ ] Fix #69 if it is in the way: the icon grid is a fixed 208px box sized for 12 icons and must grow for the larger set.
 - Out of scope: new `Category` fields, and server changes (if the string format forces one, stop and ask).
 
-**Acceptance.**
-- Free: picker capacity unchanged; locked options visible and open the paywall.
-- Premium: all icons and colours selectable, saved, shown on the list, round-trip through JSON storage, and survive a shared-list sync payload.
-- Existing categories and the seed categories render identically before and after.
-- Widget tests for the free and premium picker states; a model test for any new stored format; a regression test that an old emoji icon still renders.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Free: picker capacity unchanged; locked options visible and open the paywall.
+- [ ] Premium: all icons and colours selectable, saved, shown on the list, round-trip through JSON storage, and survive a shared-list sync payload.
+- [ ] Existing categories and the seed categories render identically before and after.
+- [ ] Widget tests for the free and premium picker states; a model test for any new stored format; a regression test that an old emoji icon still renders.
 
-**Verify.** Standard checks. Emulator: show the free picker, the paywall from a locked tap, then the premium picker. Emulator suites are not needed unless you touched sync models, in which case run the sync suite.
+**Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator: show the free picker, the paywall from a locked tap, then the premium picker. Emulator suites are not needed unless you touched sync models, in which case run the sync suite.
 
 ---
 
@@ -130,16 +131,23 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Questions to settle with the maintainer before coding (one short message).** What counts as history (every add, or only Items later checked off), how many suggestions and where they show (chips above the keyboard or a dropdown), and how habit is ranked. Propose defaults: frequency weighted by recency, drawn from adds across all the user's local lists, top 5 chips under the add bar, prefix-matched as they type; with no text typed, show habitual Items not currently on the list.
 
-**Scope.**
-- A new service, for example `lib/services/purchase_history_service.dart`, storing counts and last-added dates by normalised Item name, persisted with `JsonStore` (check whether a bundled seed asset and a `pubspec.yaml` asset entry are required, as for the other stores). Record on add, never on Delete.
-- Gate on `Feature.listPrediction`. Free users see nothing new in the add bar.
-- Suggestions must not include Items already on the list. Tapping one adds the Item exactly like typing it, including Categorisation.
-- Privacy: history stays on the device and goes in no analytics event and no sync payload. If account deletion clears local data (`account_deletion_service.dart`), clear this too.
+**Scope** (tick each box when its work is done and tested):
+- [ ] A new service, for example `lib/services/purchase_history_service.dart`, storing counts and last-added dates by normalised Item name, persisted with `JsonStore` (check whether a bundled seed asset and a `pubspec.yaml` asset entry are required, as for the other stores). Record on add, never on Delete.
+- [ ] Gate on `Feature.listPrediction`. Free users see nothing new in the add bar.
+- [ ] Suggestions must not include Items already on the list. Tapping one adds the Item exactly like typing it, including Categorisation.
+- [ ] Privacy: history stays on the device and goes in no analytics event and no sync payload. If account deletion clears local data (`account_deletion_service.dart`), clear this too.
 - Out of scope: server-side or cross-device history.
 
-**Acceptance.** Ranking tested with a fake clock; prefix matching; excludes Items already on the list; premium-only; the add bar is unchanged for free users (test); works with no connection; persists across restart.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Ranking tested with a fake clock.
+- [ ] Prefix matching.
+- [ ] Excludes Items already on the list.
+- [ ] Premium-only.
+- [ ] The add bar is unchanged for free users (test).
+- [ ] Works with no connection.
+- [ ] Persists across restart.
 
-**Verify.** Standard checks. This touches the add-Item path, so run the categorisation `integration_test/` suites on the emulator if you change how Items reach `AiCategorizationService`; otherwise state "not run, not touched".
+**Verify.** Standard checks (see "Testing and verification"; record the counts in the log). This touches the add-Item path, so run the categorisation `integration_test/` suites on the emulator if you change how Items reach `AiCategorizationService`; otherwise state "not run, not touched".
 
 ---
 
@@ -151,19 +159,25 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Design input.** Stitch screen "Recipes - Sprout Market", id `e8d66553147646c49c054e6860dca41f` (project `5506409629029201803`). Fetch its HTML and screenshot via the Stitch MCP (in a subagent) and build from the HTML. Where the design shows things the decisions removed (sharing, likes ranking, scan from photo), follow the decisions and note it.
 
-**Scope.**
-- `lib/models/recipe.dart`: `Recipe` (id, title, imageUrl?, prepMinutes?, cookMinutes?, servings, ingredients [quantity, unit, name], tags, sourceName?, sourceUrl?, method as free text only for the user's own recipes, notes), with JSON round-trip tests. Indexed recipes carry facts plus a link only.
-- `lib/services/recipe_service.dart`: an interface (for example `RecipeSource`) with `search(query, filters, page)` and `get(id)`, plus a `FakeRecipeSource` serving at least 20 varied fixture recipes so paging and filters can be exercised. P4c's HTTP client implements this same interface.
-- "I usually cook for N" setting (default 2) in `SettingsService`, shown in Settings.
-- Browse tab: lazy-loaded paged list, search bar (title and ingredients), and a filter bar with two groups (Main ingredient = any of the selected; Diet = every selected must match). Filters persist on the device and are obvious when on ("2 filters on · Clear", a count badge, and an empty state naming the filters with "Clear filters"). Row: picture (placeholder if absent), name, prep time, cook time, favourite heart (inert until P4b).
-- Detail page: image on top, then details; ingredients scaled to N with a stepper; a banner "Scaled for 4 · original serves 2"; scaled amounts visibly marked; one-tap Reset to original; sensible rounding (never "0.333 cups"); and a **View method on [site]** button that opens `sourceUrl` in an in-app browser tab (`url_launcher` is already a dependency; use its in-app mode).
-- Offline: a plain message with retry. Ingredients and scaling still work for a recipe that is already open.
-- Gate the whole tab on `Feature.recipes`; free users keep the existing "Go Premium" placeholder.
-- Tabs are **My recipes** and **Browse**. Build the tab bar now, with My recipes showing an empty state until P4b. My recipes is the default only when the user has recipes, otherwise Browse.
+**Scope** (tick each box when its work is done and tested):
+- [ ] `lib/models/recipe.dart`: `Recipe` (id, title, imageUrl?, prepMinutes?, cookMinutes?, servings, ingredients [quantity, unit, name], tags, sourceName?, sourceUrl?, method as free text only for the user's own recipes, notes), with JSON round-trip tests. Indexed recipes carry facts plus a link only.
+- [ ] `lib/services/recipe_service.dart`: an interface (for example `RecipeSource`) with `search(query, filters, page)` and `get(id)`, plus a `FakeRecipeSource` serving at least 20 varied fixture recipes so paging and filters can be exercised. P4c's HTTP client implements this same interface.
+- [ ] "I usually cook for N" setting (default 2) in `SettingsService`, shown in Settings.
+- [ ] Browse tab: lazy-loaded paged list, search bar (title and ingredients), and a filter bar with two groups (Main ingredient = any of the selected; Diet = every selected must match). Filters persist on the device and are obvious when on ("2 filters on · Clear", a count badge, and an empty state naming the filters with "Clear filters"). Row: picture (placeholder if absent), name, prep time, cook time, favourite heart (inert until P4b).
+- [ ] Detail page: image on top, then details; ingredients scaled to N with a stepper; a banner "Scaled for 4 · original serves 2"; scaled amounts visibly marked; one-tap Reset to original; sensible rounding (never "0.333 cups"); and a **View method on [site]** button that opens `sourceUrl` in an in-app browser tab (`url_launcher` is already a dependency; use its in-app mode).
+- [ ] Offline: a plain message with retry. Ingredients and scaling still work for a recipe that is already open.
+- [ ] Gate the whole tab on `Feature.recipes`; free users keep the existing "Go Premium" placeholder.
+- [ ] Tabs are **My recipes** and **Browse**. Build the tab bar now, with My recipes showing an empty state until P4b. My recipes is the default only when the user has recipes, otherwise Browse.
 
-**Acceptance.** Models tested (JSON, scaling and rounding, filter semantics); paging tested with the fake; filters persist across restart and are visibly on; offline message and retry; free users still see the upsell; a new user lands on Browse.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Models tested (JSON, scaling and rounding, filter semantics).
+- [ ] Paging tested with the fake.
+- [ ] Filters persist across restart and are visibly on.
+- [ ] Offline message and retry.
+- [ ] Free users still see the upsell.
+- [ ] A new user lands on Browse.
 
-**Verify.** Standard checks. Emulator screenshots: Browse, filters on, the empty-filter state, detail with scaling, and offline (`adb -s emulator-5554 shell cmd connectivity airplane-mode enable`).
+**Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator screenshots: Browse, filters on, the empty-filter state, detail with scaling, and offline (`adb -s emulator-5554 shell cmd connectivity airplane-mode enable`).
 
 ---
 
@@ -173,17 +187,22 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Read first.** The #76 decisions comment (New recipe form, Storage, signed-out behaviour). P4a's `Recipe` model and `RecipeSource`.
 
-**Scope.**
-- `lib/services/my_recipes_repository.dart`: an interface plus a local JSON implementation (`JsonStore`), covering own recipes and favourite ids.
-- **+** button on My recipes opens a menu: **New recipe**, and **Import from website** shown but disabled ("Coming soon") until P4e.
-- New recipe form: required title, servings and ingredients; optional photo, prep and cook time, method (free text), tags, notes, source URL. Ingredients are quantity / unit / name rows with name autocomplete (reuse seed Item names where useful); pasting a block of lines splits into rows. A preview-then-confirm step before saving is required by the issue.
-- Favourite heart works on Browse rows and detail; My recipes can show favourites.
-- Signed-out users can browse, but saving and favouriting show a short explanation and route to the existing Google sign-in (`google_sign_in_service.dart`); do not build new auth.
-- Photo: use a picker plugin only if one is already a dependency; otherwise **ask** before adding one.
+**Scope** (tick each box when its work is done and tested):
+- [ ] `lib/services/my_recipes_repository.dart`: an interface plus a local JSON implementation (`JsonStore`), covering own recipes and favourite ids.
+- [ ] **+** button on My recipes opens a menu: **New recipe**, and **Import from website** shown but disabled ("Coming soon") until P4e.
+- [ ] New recipe form: required title, servings and ingredients; optional photo, prep and cook time, method (free text), tags, notes, source URL. Ingredients are quantity / unit / name rows with name autocomplete (reuse seed Item names where useful); pasting a block of lines splits into rows. A preview-then-confirm step before saving is required by the issue.
+- [ ] Favourite heart works on Browse rows and detail; My recipes can show favourites.
+- [ ] Signed-out users can browse, but saving and favouriting show a short explanation and route to the existing Google sign-in (`google_sign_in_service.dart`); do not build new auth.
+- [ ] Photo: use a picker plugin only if one is already a dependency; otherwise **ask** before adding one.
 
-**Acceptance.** Form validation tests; paste-to-rows splitting tested; own recipes and favourites persist across restart; signed-out gating explains and routes to sign-in; free users cannot reach any of it.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Form validation tests.
+- [ ] Paste-to-rows splitting tested.
+- [ ] Own recipes and favourites persist across restart.
+- [ ] Signed-out gating explains and routes to sign-in.
+- [ ] Free users cannot reach any of it.
 
-**Verify.** Standard checks. Emulator walkthrough: create, preview, save, edit, favourite.
+**Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator walkthrough: create, preview, save, edit, favourite.
 
 ---
 
@@ -193,17 +212,21 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Read first.** `CLAUDE.md` Architecture (API, DynamoDB single table, session-token auth); `specs/013-aws-infra-migration/data-model.md` (key schema); `src/FoodManager.Api/Controllers/UserAccountsController.cs` and `HouseholdItemsController.cs` (auth and error patterns); `src/FoodManager.Api/Services/DynamoDb*Repository.cs` and `I*Repository.cs` (repository pattern with local and `DynamoDb*` implementations selected by `Storage:Backend`); `tests/FoodManager.Api.Tests/*ContractTests.cs` (contract tests run against both backends); `lib/services/household_repository.dart` and `events_client.dart` (client HTTP and session-token pattern); `lib/services/account_deletion_service.dart`.
 
-**Scope.**
-- Server: a `RecipesController` with search (text on title and ingredients, filters, paging; pick a sensible default order and document it), get-by-id, and authenticated create/read/update/delete of the caller's own recipes plus favourites. A repository interface with a local implementation and a DynamoDB implementation, with contract tests running against both.
-- Search algorithm: start simple (case-insensitive token match on title and ingredient names, prefix allowed). **Record the limit in RELEASE-CHECKLIST §7**: DynamoDB cannot do efficient ad-hoc text search, so choosing an index or search service is a pre-release decision for the maintainer. Do not add a search dependency now.
-- Account deletion removes the user's recipes and favourites on the server, and the client clears local copies. Extend the existing deletion tests.
-- Privacy: log nothing from recipe content to CloudWatch; follow the sanitising rules of `ErrorReportingService`.
-- Client: `HttpRecipeSource` implementing P4a's interface and an HTTP implementation of P4b's repository, using the existing base URL and session token. Offline or timeout produces the plain "can't reach recipes" state with retry. Switch `AppServices` to the HTTP implementations, keeping the fakes as test overrides.
-- Terraform: write any needed table index or route changes **as files only** in `infra/`, and list "apply by hand" in RELEASE-CHECKLIST §7. Do not run terraform.
+**Scope** (tick each box when its work is done and tested):
+- [ ] Server: a `RecipesController` with search (text on title and ingredients, filters, paging; pick a sensible default order and document it), get-by-id, and authenticated create/read/update/delete of the caller's own recipes plus favourites. A repository interface with a local implementation and a DynamoDB implementation, with contract tests running against both.
+- [ ] Search algorithm: start simple (case-insensitive token match on title and ingredient names, prefix allowed). **Record the limit in RELEASE-CHECKLIST §7**: DynamoDB cannot do efficient ad-hoc text search, so choosing an index or search service is a pre-release decision for the maintainer. Do not add a search dependency now.
+- [ ] Account deletion removes the user's recipes and favourites on the server, and the client clears local copies. Extend the existing deletion tests.
+- [ ] Privacy: log nothing from recipe content to CloudWatch; follow the sanitising rules of `ErrorReportingService`.
+- [ ] Client: `HttpRecipeSource` implementing P4a's interface and an HTTP implementation of P4b's repository, using the existing base URL and session token. Offline or timeout produces the plain "can't reach recipes" state with retry. Switch `AppServices` to the HTTP implementations, keeping the fakes as test overrides.
+- [ ] Terraform: write any needed table index or route changes **as files only** in `infra/`, and list "apply by hand" in RELEASE-CHECKLIST §7. Do not run terraform.
 
-**Acceptance.** New .NET tests pass with `--filter` (and against DynamoDB Local if available); client service tests with a fake HTTP server; account deletion covers recipes; the P4a and P4b tests still pass against the fakes.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] New .NET tests pass with `--filter` (and against DynamoDB Local if available).
+- [ ] Client service tests with a fake HTTP server.
+- [ ] Account deletion covers recipes.
+- [ ] The P4a and P4b tests still pass against the fakes.
 
-**Verify.** Standard checks. Run the API locally (`dotnet run` in `src/FoodManager.Api`, default `Storage:Backend`) and drive it from the emulator build via `https://10.0.2.2:5001`; show Browse populated from the local server. State plainly that none of it is deployed.
+**Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Run the API locally (`dotnet run` in `src/FoodManager.Api`, default `Storage:Backend`) and drive it from the emulator build via `https://10.0.2.2:5001`; show Browse populated from the local server. State plainly that none of it is deployed.
 
 ---
 
@@ -213,13 +236,17 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Read first.** #76 decisions comment ("Source of recipes"). `tools/categorization/README.md` for the house style of one-off, non-shipping tooling.
 
-**Scope.**
-- A new tool under `tools/recipe-scraper/` (use a language the repo already uses for tooling, and justify the choice in its README). It reads the **schema.org `Recipe`** JSON-LD from a list of URLs, **honours robots.txt**, rate-limits, sends an identifying User-Agent, and writes normalised records (title, ingredients as quantity/unit/name where parseable, prep and cook times, servings, source site name, URL, tags, image URL). It must **not** store the method or instruction text.
-- A seed-list file format for URLs, and a loader that puts the output into the local API (P4c). Seed with a small sample chosen by the maintainer: **ask which sites to use and do not bulk-scrape third-party sites in this session**.
-- Parser tests on saved HTML fixtures, including pages with no Recipe data, malformed JSON-LD, and robots-disallowed paths.
-- README: how to run, a legal note ("not legal advice; check each site's terms and robots.txt before running"), and add the legal review to RELEASE-CHECKLIST §7 if it is not already there.
+**Scope** (tick each box when its work is done and tested):
+- [ ] A new tool under `tools/recipe-scraper/` (use a language the repo already uses for tooling, and justify the choice in its README). It reads the **schema.org `Recipe`** JSON-LD from a list of URLs, **honours robots.txt**, rate-limits, sends an identifying User-Agent, and writes normalised records (title, ingredients as quantity/unit/name where parseable, prep and cook times, servings, source site name, URL, tags, image URL). It must **not** store the method or instruction text.
+- [ ] A seed-list file format for URLs, and a loader that puts the output into the local API (P4c). Seed with a small sample chosen by the maintainer: **ask which sites to use and do not bulk-scrape third-party sites in this session**.
+- [ ] Parser tests on saved HTML fixtures, including pages with no Recipe data, malformed JSON-LD, and robots-disallowed paths.
+- [ ] README: how to run, a legal note ("not legal advice; check each site's terms and robots.txt before running"), and add the legal review to RELEASE-CHECKLIST §7 if it is not already there.
 
-**Acceptance.** Parser tests pass on fixtures; robots.txt disallow is respected (tested); no instruction text appears in the output (tested); a documented command produces a seed file that the local API serves to the app.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Parser tests pass on fixtures.
+- [ ] Robots.txt disallow is respected (tested).
+- [ ] No instruction text appears in the output (tested).
+- [ ] A documented command produces a seed file that the local API serves to the app.
 
 **Verify.** Standard checks for anything else touched, plus the tool's own tests.
 
@@ -231,14 +258,17 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Read first.** #76 decisions comment ("Add to list", "Import from website"). P4b's form and P4d's schema.org parser (reuse its logic; do not duplicate it).
 
-**Scope.**
-- Import: paste a URL; the **server** fetches and extracts (so robots, User-Agent and safety logic live in one place) through an authenticated, rate-limited endpoint that returns a draft recipe and **never stores the page**. It fills P4b's form for review and keeps ingredients, times, servings, title and link only. Handle each failure with a plain message: not a recipe page, blocked or disallowed, timeout or offline. **SSRF protection is mandatory** on the server fetch (block private, loopback and link-local addresses; limit redirects and response size; allow http and https only) and must have tests.
-- Add to list: a checklist of the recipe's ingredients, all ticked by default (no pantry feature exists); Items already on the chosen list are skipped and labelled "Already on your list"; amounts go in as text notes with **no summing** in v1; the list is the user's default list if set, otherwise ask. New Items go through the normal add path so they are Categorised. If a "default list" concept does not exist yet, ask the maintainer rather than inventing one. P6c needs it too, so record the decision in the log.
-- Enable the **Import from website** entry in P4b's **+** menu.
+**Scope** (tick each box when its work is done and tested):
+- [ ] Import: paste a URL; the **server** fetches and extracts (so robots, User-Agent and safety logic live in one place) through an authenticated, rate-limited endpoint that returns a draft recipe and **never stores the page**. It fills P4b's form for review and keeps ingredients, times, servings, title and link only. Handle each failure with a plain message: not a recipe page, blocked or disallowed, timeout or offline. **SSRF protection is mandatory** on the server fetch (block private, loopback and link-local addresses; limit redirects and response size; allow http and https only) and must have tests.
+- [ ] Add to list: a checklist of the recipe's ingredients, all ticked by default (no pantry feature exists); Items already on the chosen list are skipped and labelled "Already on your list"; amounts go in as text notes with **no summing** in v1; the list is the user's default list if set, otherwise ask. New Items go through the normal add path so they are Categorised. If a "default list" concept does not exist yet, ask the maintainer rather than inventing one. P6c needs it too, so record the decision in the log.
+- [ ] Enable the **Import from website** entry in P4b's **+** menu.
 
-**Acceptance.** Importer tests with fixtures plus SSRF tests; the client handles every failure state; add-to-list skips duplicates, keeps amounts as notes, Categorises, and works against a shared list (household sync records are enqueued as for any add).
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Importer tests with fixtures plus SSRF tests.
+- [ ] The client handles every failure state.
+- [ ] Add-to-list skips duplicates, keeps amounts as notes, Categorises, and works against a shared list (household sync records are enqueued as for any add).
 
-**Verify.** Standard checks. Run the categorisation and sync `integration_test/` suites on the emulator if you changed those paths; otherwise state "not run, not touched".
+**Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Run the categorisation and sync `integration_test/` suites on the emulator if you changed those paths; otherwise state "not run, not touched".
 
 ---
 
@@ -250,17 +280,23 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Design input.** Stitch screen "Weekly Meal Planner - Sprout Market", id `e0488e5d005649159bccdd430edac543` (project `5506409629029201803`). Fetch its HTML and screenshot via the Stitch MCP in a subagent. The issue says a row shows `{day} {recipe name} {♻️} {❤️}` and "must align with the design". The design shows a "Fridge & Pantry" button and pantry coverage chips: **omit them** (feature dropped).
 
-**Scope.**
-- Wizard shown the first time: meal type (family favourites, high protein, quick and easy, healthy comfort, and so on), intolerances, number of people (defaulting to "I usually cook for N"), excluded foods, number of days, and which meals (breakfast, lunch, dinner). Saved, then shown at the top of the page as an editable filter list; editing a filter changes the configuration.
-- Suggestion generation from the recipe index by tags, filters and exclusions: a server endpoint (extend P4c's API) returning distinct suggestions. A fun loading component with changing text while generating.
-- Row actions: regenerate (♻️) — a suggestion regenerated away must not reappear for that day within the session; after **3 rejections** of the same recipe show the "never show this again" popup (fun copy); favourite (❤️).
-- A context-menu item opens the **excluded recipes** page: search bar, lazy loaded.
-- Accepting the plan stores it locally and to the account; populating the calendar is P6b.
-- Gate on `Feature.mealPlanner`; offline shows a plain message and retry.
+**Scope** (tick each box when its work is done and tested):
+- [ ] Wizard shown the first time: meal type (family favourites, high protein, quick and easy, healthy comfort, and so on), intolerances, number of people (defaulting to "I usually cook for N"), excluded foods, number of days, and which meals (breakfast, lunch, dinner). Saved, then shown at the top of the page as an editable filter list; editing a filter changes the configuration.
+- [ ] Suggestion generation from the recipe index by tags, filters and exclusions: a server endpoint (extend P4c's API) returning distinct suggestions. A fun loading component with changing text while generating.
+- [ ] Row actions: regenerate (♻️) — a suggestion regenerated away must not reappear for that day within the session; after **3 rejections** of the same recipe show the "never show this again" popup (fun copy); favourite (❤️).
+- [ ] A context-menu item opens the **excluded recipes** page: search bar, lazy loaded.
+- [ ] Accepting the plan stores it locally and to the account; populating the calendar is P6b.
+- [ ] Gate on `Feature.mealPlanner`; offline shows a plain message and retry.
 
-**Acceptance.** Wizard persistence; regeneration never repeats within the session (tested); the 3-rejection popup and exclusion list (tested); the loading state; free users see the upsell; the offline message.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Wizard persistence.
+- [ ] Regeneration never repeats within the session (tested).
+- [ ] The 3-rejection popup and exclusion list (tested).
+- [ ] The loading state.
+- [ ] Free users see the upsell.
+- [ ] The offline message.
 
-**Verify.** Standard checks. Emulator walkthrough: wizard, generate, regenerate, reject three times, exclusions page.
+**Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator walkthrough: wizard, generate, regenerate, reject three times, exclusions page.
 
 ---
 
@@ -268,16 +304,21 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Goal.** Turn an accepted plan into a calendar, and support reusable weekly menus.
 
-**Scope.**
-- Two tabs, "Planner" and "Plans". Plans is the default after the first completed wizard.
-- On accept, ask for the start date (default tomorrow) and populate the calendar for the chosen days. A day can hold several meals; never overwrite existing days, but warn ("Mon, Tue already have dinner suggestions planned", actions Okay / Stop).
-- Plans page: dates across the top on a 7-day basis with a date picker opening when the range is tapped; a row per day with breakfast, lunch and dinner each in their own row.
-- A user can mark a planned week as a **weekly menu**; once any exist, the Planner offers "use a weekly menu" or "new plan".
-- Persist to the account through the API (extend P4c's server work). A local cache for offline reading is optional: **ask** before adding it, since premium features are online.
+**Scope** (tick each box when its work is done and tested):
+- [ ] Two tabs, "Planner" and "Plans". Plans is the default after the first completed wizard.
+- [ ] On accept, ask for the start date (default tomorrow) and populate the calendar for the chosen days. A day can hold several meals; never overwrite existing days, but warn ("Mon, Tue already have dinner suggestions planned", actions Okay / Stop).
+- [ ] Plans page: dates across the top on a 7-day basis with a date picker opening when the range is tapped; a row per day with breakfast, lunch and dinner each in their own row.
+- [ ] A user can mark a planned week as a **weekly menu**; once any exist, the Planner offers "use a weekly menu" or "new plan".
+- [ ] Persist to the account through the API (extend P4c's server work). A local cache for offline reading is optional: **ask** before adding it, since premium features are online.
 
-**Acceptance.** Overlap warning; multiple meals per day; weekly menu save and reuse; date range selection; persistence across restart and across a second sign-in (API test).
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Overlap warning.
+- [ ] Multiple meals per day.
+- [ ] Weekly menu save and reuse.
+- [ ] Date range selection.
+- [ ] Persistence across restart and across a second sign-in (API test).
 
-**Verify.** Standard checks. Emulator walkthrough including the overlap warning.
+**Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator walkthrough including the overlap warning.
 
 ---
 
@@ -285,14 +326,19 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Goal.** Once Items are in the planner, offer to add all ingredients to a Shopping List with consolidated quantities.
 
-**Scope.**
-- After a plan or weekly menu is added, show the "add to shopping list" popup. No: nothing is added. Yes: add, **consolidating duplicates and summing quantities** (three recipes needing 1 kg chicken become one entry "3 kg chicken"). This needs a quantity and unit parser that handles compatible units (g/kg, ml/l) and falls back safely for incompatible or missing units (keep both amounts in the note rather than guess).
-- An Item already on the list has its quantity **increased** (the user has bananas and recipes need 6: existing plus 6); show a message that existing quantities will be updated. An Item with no quantity counts as 1.
-- List picker defaults per the issue: a list connected to a smart device (voice-designated list); otherwise the only list; otherwise the only list that has Items. The user can change it.
-- After adding, ask whether to make that list the default; the choice is changeable from a context-menu option. If P4e already introduced "default list", reuse it and read its log entry.
-- Items go through the normal add path (Categorised, household sync enqueued for shared lists). A checked (collected) Item is not incremented; add a new Item instead.
+**Scope** (tick each box when its work is done and tested):
+- [ ] After a plan or weekly menu is added, show the "add to shopping list" popup. No: nothing is added. Yes: add, **consolidating duplicates and summing quantities** (three recipes needing 1 kg chicken become one entry "3 kg chicken"). This needs a quantity and unit parser that handles compatible units (g/kg, ml/l) and falls back safely for incompatible or missing units (keep both amounts in the note rather than guess).
+- [ ] An Item already on the list has its quantity **increased** (the user has bananas and recipes need 6: existing plus 6); show a message that existing quantities will be updated. An Item with no quantity counts as 1.
+- [ ] List picker defaults per the issue: a list connected to a smart device (voice-designated list); otherwise the only list; otherwise the only list that has Items. The user can change it.
+- [ ] After adding, ask whether to make that list the default; the choice is changeable from a context-menu option. If P4e already introduced "default list", reuse it and read its log entry.
+- [ ] Items go through the normal add path (Categorised, household sync enqueued for shared lists). A checked (collected) Item is not incremented; add a new Item instead.
 
-**Acceptance.** Summing and unit tests including conversions and fallbacks; each picker default rule tested; existing-Item increment; works for shared lists; a failed add never leaves a half-added list from the user's point of view.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Summing and unit tests including conversions and fallbacks.
+- [ ] Each picker default rule tested.
+- [ ] Existing-Item increment.
+- [ ] Works for shared lists.
+- [ ] A failed add never leaves a half-added list from the user's point of view.
 
 **Verify.** Standard checks, plus the categorisation and sync `integration_test/` suites on the emulator (this phase writes Items in bulk): run them, or state exactly which were not run and why.
 
@@ -304,13 +350,15 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 
 **Read first.** `gh issue view 74`; `lib/services/entitlement_service.dart`, `lib/design/premium/house_ad_banner.dart`, `lib/pages/root_shell_page.dart`; `docs/google-play/`; `RELEASE-CHECKLIST.md` §3, §4, §7.
 
-**Scope.**
-- A `PlayBillingPurchaseProvider` implementing `PurchaseProvider` (the `in_app_purchase` plugin; annual subscription; restore; handle pending, cancelled and refunded). Validating the purchase token on the server with the Play Developer API is the safe design; do it only if the maintainer chooses it (it needs a service-account secret). The entitlement cache stays local.
-- A `google_mobile_ads` banner for free users where the house ad is today. Use Google's **test ad unit ids** in dev builds and the real id only through build config. Wire the UMP consent flow and keep the analytics and ads disclosure honest. Keep the house ad as the fallback when an ad fails to load or the user is offline.
-- Remove the stub from production wiring, with a test that fails if a release build can resolve `StubPurchaseProvider`.
-- Update RELEASE-CHECKLIST §3, §4 and §7: Data safety form (ads, purchases), privacy policy, subscription listing and pricing, and `app-ads.txt` if required.
+**Scope** (tick each box when its work is done and tested):
+- [ ] A `PlayBillingPurchaseProvider` implementing `PurchaseProvider` (the `in_app_purchase` plugin; annual subscription; restore; handle pending, cancelled and refunded). Validating the purchase token on the server with the Play Developer API is the safe design; do it only if the maintainer chooses it (it needs a service-account secret). The entitlement cache stays local.
+- [ ] A `google_mobile_ads` banner for free users where the house ad is today. Use Google's **test ad unit ids** in dev builds and the real id only through build config. Wire the UMP consent flow and keep the analytics and ads disclosure honest. Keep the house ad as the fallback when an ad fails to load or the user is offline.
+- [ ] Remove the stub from production wiring, with a test that fails if a release build can resolve `StubPurchaseProvider`.
+- [ ] Update RELEASE-CHECKLIST §3, §4 and §7: Data safety form (ads, purchases), privacy policy, subscription listing and pricing, and `app-ads.txt` if required.
 
-**Acceptance.** Purchase, cancel, restore and expiry behaviours tested with fakes and, with the maintainer, on the closed testing track using a licence-tester account; ads load with test ids and fall back to the house ad offline.
+**Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
+- [ ] Purchase, cancel, restore and expiry behaviours tested with fakes and, with the maintainer, on the closed testing track using a licence-tester account.
+- [ ] Ads load with test ids and fall back to the house ad offline.
 
 **Verify.** Standard checks; list the maintainer-run steps explicitly in the report.
 
@@ -323,6 +371,7 @@ Append one entry per finished session, newest last, about 10 lines each.
 ```
 ### <phase id> — <date>
 Branch / merge commit:
+Boxes ticked / total (Scope, Acceptance):
 Done:
 Not verified / not run (and why):
 Found, not fixed (out of scope):
