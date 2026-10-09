@@ -233,7 +233,7 @@ UX and accessibility
 
 ## 7. Premium / paywall (long-running branch `feature/premium`, local only until the maintainer says otherwise)
 
-Plan and decisions: `docs/premium-plan.md`. Nothing on this branch is pushed or merged to `main` until every phase is done.
+Plan and decisions: `docs/premium-delivery-plan.md`. Nothing on this branch is pushed or merged to `main` until every phase is done.
 
 - [ ] Phases 1-4 and 6 of the plan built, each checked by the maintainer (Fridge & Pantry #78 was dropped 2026-10-09)
 - [ ] **Real ads and billing (phase 7):** needs maintainer-supplied AdMob app/unit IDs and a Play subscription product; the stub purchase provider and house-ad banner must be replaced, and the stub must not ship
