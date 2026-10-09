@@ -418,21 +418,24 @@ void main() {
 
   group('FmEditListSheet — Premium colours (P2)', () {
     final String first = fmPremiumListSwatches.first.id;
+    final Finder more = find.byKey(const Key('fm-edit-list-swatch-more'));
+    final Finder save = find.byKey(const Key('fm-edit-list-save'));
 
-    testWidgets('free: Premium colours are visible but locked in all three rows; free ones unchanged', (tester) async {
+    testWidgets('free: Premium colours are hidden and one More colours button is shown', (tester) async {
       await _open(tester);
 
+      expect(more, findsOneWidget);
+      expect(find.text('More colours'), findsOneWidget);
+      expect(find.byIcon(Icons.lock), findsNothing);
       for (final String prefix in <String>['swatch', 'text', 'outline']) {
-        expect(find.byKey(Key('fm-edit-list-$prefix-locked-$first')), findsOneWidget);
         expect(find.byKey(Key('fm-edit-list-$prefix-$first')), findsNothing);
       }
-      expect(find.byIcon(Icons.lock), findsNWidgets(3 * fmPremiumListSwatches.length));
       for (final FmListSwatch swatch in fmListSwatches) {
         expect(find.byKey(Key('fm-edit-list-swatch-${swatch.id}')), findsOneWidget);
       }
     });
 
-    testWidgets('free: tapping a locked colour calls onLockedTap and does not change the colour', (tester) async {
+    testWidgets('free: tapping More colours calls onLockedTap and does not change the colour', (tester) async {
       int taps = 0;
       FmEditListResult? saved;
       await _open(
@@ -445,44 +448,49 @@ void main() {
         onSave: (FmEditListResult r) => saved = r,
       );
 
-      await tester.ensureVisible(find.byKey(Key('fm-edit-list-swatch-locked-$first')));
-
-      await tester.tap(find.byKey(Key('fm-edit-list-swatch-locked-$first')));
+      await tester.ensureVisible(more);
+      await tester.tap(more);
       await tester.pump();
       expect(taps, 1);
-      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
-      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
       expect(saved?.color, 'coral');
     });
 
-    testWidgets('free: subscribing from the locked tap unlocks the colours in place', (tester) async {
+    testWidgets('free: subscribing from More colours shows the Premium colours in all three rows', (tester) async {
       await _open(tester, onLockedTap: () async => true);
 
-      await tester.ensureVisible(find.byKey(Key('fm-edit-list-swatch-locked-$first')));
-
-      await tester.tap(find.byKey(Key('fm-edit-list-swatch-locked-$first')));
+      await tester.ensureVisible(more);
+      await tester.tap(more);
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.lock), findsNothing);
-      expect(find.byKey(Key('fm-edit-list-swatch-$first')), findsOneWidget);
+      expect(more, findsNothing);
+      for (final String prefix in <String>['swatch', 'text', 'outline']) {
+        expect(find.byKey(Key('fm-edit-list-$prefix-$first')), findsOneWidget);
+      }
     });
 
-    testWidgets('premium: a Premium colour can be chosen for background, letters and outline and is saved',
-        (tester) async {
+    testWidgets('premium: a Premium colour can be chosen for background, letters and outline and is saved', (
+      tester,
+    ) async {
       FmEditListResult? saved;
       await _open(tester, premium: true, onSave: (FmEditListResult r) => saved = r);
 
-      await tester.ensureVisible(find.byKey(Key('fm-edit-list-swatch-$first')));
-
-      await tester.tap(find.byKey(Key('fm-edit-list-swatch-$first')));
-      await tester.ensureVisible(find.byKey(Key('fm-edit-list-text-${fmPremiumListSwatches[1].id}')));
-      await tester.tap(find.byKey(Key('fm-edit-list-text-${fmPremiumListSwatches[1].id}')));
-      await tester.ensureVisible(find.byKey(Key('fm-edit-list-outline-${fmPremiumListSwatches[2].id}')));
-      await tester.tap(find.byKey(Key('fm-edit-list-outline-${fmPremiumListSwatches[2].id}')));
+      expect(more, findsNothing);
+      final Map<String, String> picks = <String, String>{
+        'swatch': first,
+        'text': fmPremiumListSwatches[1].id,
+        'outline': fmPremiumListSwatches[2].id,
+      };
+      for (final MapEntry<String, String> e in picks.entries) {
+        final Finder swatch = find.byKey(Key('fm-edit-list-${e.key}-${e.value}'));
+        await tester.ensureVisible(swatch);
+        await tester.tap(swatch);
+      }
       await tester.pump();
-      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
-      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
 
       expect(saved?.color, first);
@@ -495,9 +503,8 @@ void main() {
       await _open(tester, currentColor: first, onSave: (FmEditListResult r) => saved = r);
 
       expect(find.byKey(Key('fm-edit-list-swatch-$first')), findsOneWidget);
-      expect(find.byKey(Key('fm-edit-list-swatch-locked-$first')), findsNothing);
-      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
-      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
       expect(saved?.color, first);
     });

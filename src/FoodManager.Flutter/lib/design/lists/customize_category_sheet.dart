@@ -69,8 +69,8 @@ class _IconOption {
 }
 
 /// Issue #44 / P2: free users can pick only the first this-many icons of
-/// [_iconCatalog]; the rest are Premium (`Feature.moreIcons`). A free user still
-/// sees the locked ones (tapping opens the paywall). A category already saved
+/// [_iconCatalog]; the rest are Premium (`Feature.moreIcons`). A free user never
+/// sees them; a "More icons" button after the grid opens the paywall instead. A category already saved
 /// with a Premium icon keeps rendering it everywhere (icons are stored and drawn
 /// as plain emoji, never looked up in the catalog) and keeps it on save unless
 /// another is picked, even after the subscription lapses.
@@ -137,12 +137,12 @@ const List<_IconOption> _iconCatalog = <_IconOption>[
 /// The icons a free user may pick.
 final List<_IconOption> _freeIcons = _iconCatalog.take(fmCustomizeCategoryPickerIconCount).toList(growable: false);
 
-bool _isPremiumIcon(String emoji) => !_freeIcons.any((_IconOption o) => o.emoji == emoji);
+List<String> _groupsOf(List<_IconOption> icons) =>
+    icons.map((_IconOption o) => o.group).toSet().toList(growable: false);
 
-/// The picker's group chips: every group in the catalog, in catalog order
-/// (locked icons are visible to free users, so their groups are too).
-final List<String> fmCustomizeCategoryIconGroups =
-    _iconCatalog.map((_IconOption o) => o.group).toSet().toList(growable: false);
+/// The group chips a free user gets: only groups with an icon among the free
+/// ones, in catalog order (no empty chips). Premium users get every group.
+final List<String> fmCustomizeCategoryIconGroups = _groupsOf(_freeIcons);
 
 /// The Customize Category sheet (opened via double-tap on an unlocked
 /// `CategoryManagementPage` row): name field, background-color swatch grid,
@@ -210,22 +210,39 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
     if (unlocked && mounted) setState(() => _premium = true);
   }
 
-  /// Dimmed tile with a small lock; shared by locked swatches and icons.
-  Widget _locked(Widget tile, {required Key key, required String label}) {
-    return Semantics(
-      label: '$label, Premium only',
-      button: true,
-      excludeSemantics: true,
-      child: GestureDetector(
+  /// The "More colours" / "More icons" call to action a free user sees after the
+  /// free options; opens the paywall.
+  Widget _morePill(FmColorScheme colors, {required Key key, required String label}) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(FmRadius.pill),
+      child: InkWell(
         key: key,
-        behavior: HitTestBehavior.opaque,
+        borderRadius: BorderRadius.circular(FmRadius.pill),
         onTap: _lockedTapped,
-        child: Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            Opacity(opacity: 0.45, child: tile),
-            Icon(Icons.lock, size: 14, color: context.fmColors.onSurface),
-          ],
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            border: Border.all(color: colors.primary),
+            borderRadius: BorderRadius.circular(FmRadius.pill),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: FmTypography.bodyFontFamily,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.more_horiz, size: 18, color: colors.primary),
+            ],
+          ),
         ),
       ),
     );
@@ -252,9 +269,12 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
         ...fmPremiumCategorySwatches.where((FmCategorySwatch s) => s.id == _selectedSwatchId),
       ];
 
+  /// What this user can pick: the whole catalog for Premium, the free icons otherwise.
+  List<_IconOption> get _visibleIcons => _premium ? _iconCatalog : _freeIcons;
+
   List<_IconOption> get _filteredIcons {
     final String query = _searchController.text.trim().toLowerCase();
-    return _iconCatalog.where((_IconOption option) {
+    return _visibleIcons.where((_IconOption option) {
       final bool matchesGroup = _selectedGroup == null || option.group == _selectedGroup;
       final bool matchesSearch = query.isEmpty || option.group.toLowerCase().contains(query);
       return matchesGroup && matchesSearch;
@@ -467,17 +487,8 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   child: swatch.id == _selectedSwatchId ? Icon(Icons.check, size: 16, color: swatch.checkColor) : null,
                 ),
               ),
-            for (final FmCategorySwatch swatch in fmPremiumCategorySwatches)
-              if (!_premium && swatch.id != _selectedSwatchId)
-                _locked(
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(color: swatch.background, borderRadius: BorderRadius.circular(12)),
-                  ),
-                  key: Key('fm-customize-category-locked-swatch-${swatch.id}'),
-                  label: swatch.label,
-                ),
+            if (!_premium)
+              _morePill(colors, key: const Key('fm-customize-category-more-colours'), label: 'More colours'),
           ],
         ),
       ],
@@ -490,7 +501,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
       children: <Widget>[
         _sectionLabel(colors, 'ICON'),
         const SizedBox(height: 8),
-        if (!_iconCatalog.any((_IconOption o) => o.emoji == _selectedIcon)) ...<Widget>[
+        if (!_visibleIcons.any((_IconOption o) => o.emoji == _selectedIcon)) ...<Widget>[
           _currentIconPreview(colors),
           const SizedBox(height: 8),
         ],
@@ -529,10 +540,10 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
           child: ListView.separated(
             key: const Key('fm-customize-category-chips-scroll'),
             scrollDirection: Axis.horizontal,
-            itemCount: fmCustomizeCategoryIconGroups.length + 1,
+            itemCount: _groupsOf(_visibleIcons).length + 1,
             separatorBuilder: (_, __) => const SizedBox(width: 6),
             itemBuilder: (BuildContext context, int index) {
-              final String? group = index == 0 ? null : fmCustomizeCategoryIconGroups[index - 1];
+              final String? group = index == 0 ? null : _groupsOf(_visibleIcons)[index - 1];
               final String label = group ?? 'All';
               final bool selected = _selectedGroup == group;
               return GestureDetector(
@@ -574,62 +585,64 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
           child: Builder(
             builder: (BuildContext context) {
               final List<_IconOption> icons = _filteredIcons;
-              if (icons.isEmpty) {
-                return Center(
-                  child: Text(
-                    'No icons match.',
-                    style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.outline),
-                  ),
-                );
-              }
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 6,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1,
-                ),
-                itemCount: icons.length,
-                itemBuilder: (BuildContext context, int index) {
-                  final _IconOption option = icons[index];
-                  final bool selected = option.emoji == _selectedIcon;
-                  if (!_premium && _isPremiumIcon(option.emoji) && !selected) {
-                    return _locked(
-                      Container(
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainerLowest,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: colors.outlineVariant),
+              final Widget grid = icons.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Center(
+                        child: Text(
+                          'No icons match.',
+                          style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily,
+                            fontSize: 13,
+                            color: colors.outline,
+                          ),
                         ),
-                        child: Text(option.emoji, style: const TextStyle(fontSize: 18)),
                       ),
-                      key: Key('fm-customize-category-locked-icon-${option.emoji}'),
-                      label: option.emoji,
+                    )
+                  : GridView.builder(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 6,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 1,
+                      ),
+                      itemCount: icons.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        final _IconOption option = icons[index];
+                        final bool selected = option.emoji == _selectedIcon;
+                        return GestureDetector(
+                          key: Key('fm-customize-category-icon-${option.emoji}'),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _selectedIcon = option.emoji);
+                          },
+                          child: Container(
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLowest,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected ? colors.primaryContainer : colors.outlineVariant,
+                                width: selected ? 2 : 1,
+                              ),
+                            ),
+                            child: Text(option.emoji, style: const TextStyle(fontSize: 18)),
+                          ),
+                        );
+                      },
                     );
-                  }
-                  return GestureDetector(
-                    key: Key('fm-customize-category-icon-${option.emoji}'),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _selectedIcon = option.emoji);
-                    },
-                    child: Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: selected ? colors.primaryContainer : colors.outlineVariant,
-                          width: selected ? 2 : 1,
-                        ),
-                      ),
-                      child: Text(option.emoji, style: const TextStyle(fontSize: 18)),
-                    ),
-                  );
-                },
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  grid,
+                  if (!_premium) ...<Widget>[
+                    const SizedBox(height: 10),
+                    _morePill(colors, key: const Key('fm-customize-category-more-icons'), label: 'More icons'),
+                  ],
+                ],
               );
             },
           ),

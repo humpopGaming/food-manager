@@ -405,6 +405,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
           keyPrefix: 'fm-edit-list-swatch',
           swatches: fmListSwatches,
           premiumSwatches: fmPremiumListSwatches,
+          showMore: true,
           selectedId: _selectedSwatchId,
           onSelect: (String? id) => setState(() => _selectedSwatchId = id!),
         ),
@@ -444,6 +445,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
     required String keyPrefix,
     required List<FmListSwatch> swatches,
     required List<FmListSwatch> premiumSwatches,
+    bool showMore = false,
     required String? selectedId,
     required ValueChanged<String?> onSelect,
     String? noneKey,
@@ -515,31 +517,40 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                       : null,
                 ),
               ),
-            if (!_premium)
-              for (final FmListSwatch swatch in premiumSwatches.where((FmListSwatch s) => s.id != selectedId))
-                Semantics(
-                  label: '${swatch.label}, Premium only',
-                  button: true,
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    key: Key('$keyPrefix-locked-${swatch.id}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _lockedTapped,
-                    child: Stack(
-                      alignment: Alignment.center,
+            if (showMore && !_premium)
+              Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(FmRadius.pill),
+                child: InkWell(
+                  key: Key('$keyPrefix-more'),
+                  borderRadius: BorderRadius.circular(FmRadius.pill),
+                  onTap: _lockedTapped,
+                  child: Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: colors.primary),
+                      borderRadius: BorderRadius.circular(FmRadius.pill),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        Opacity(
-                          opacity: 0.45,
-                          child: Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(color: swatch.color, shape: BoxShape.circle)),
+                        Text(
+                          'More colours',
+                          style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: colors.primary,
+                          ),
                         ),
-                        Icon(Icons.lock, size: 12, color: colors.onSurface),
+                        const SizedBox(width: 6),
+                        Icon(Icons.more_horiz, size: 18, color: colors.primary),
                       ],
                     ),
                   ),
                 ),
+              ),
           ],
         ),
       ],

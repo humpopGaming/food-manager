@@ -175,7 +175,7 @@ void main() {
       expect(find.byKey(const Key('fm-customize-category-icon-☕')), findsNothing);
     });
 
-    testWidgets('group chips list every catalog group, since locked icons are visible', (tester) async {
+    testWidgets('group chips only list groups that have an icon among the free 12', (tester) async {
       await _open(tester);
 
       expect(fmCustomizeCategoryIconGroups, <String>[
@@ -184,11 +184,11 @@ void main() {
         'Bakery & Grains',
         'Dairy',
         'Meat & Seafood',
-        'Beverages',
-        'Frozen',
-        'Household',
-        'Snacks',
       ]);
+      expect(find.byKey(const Key('fm-customize-category-chip-Beverages')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-chip-Household')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-chip-Frozen')), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-chip-Snacks')), findsNothing);
     });
 
     testWidgets('search filters the icon grid among the 12', (tester) async {
@@ -435,24 +435,23 @@ void main() {
   });
 
   group('FmCustomizeCategorySheet — Premium (P2)', () {
-    final Finder lockedIcons = find.byWidgetPredicate((Widget w) {
-      final Key? k = w.key;
-      return k is ValueKey<String> && k.value.startsWith('fm-customize-category-locked-icon-');
-    });
-    final Finder lockedSwatches = find.byWidgetPredicate((Widget w) {
-      final Key? k = w.key;
-      return k is ValueKey<String> && k.value.startsWith('fm-customize-category-locked-swatch-');
-    });
+    final Finder moreColours = find.byKey(const Key('fm-customize-category-more-colours'));
+    final Finder moreIcons = find.byKey(const Key('fm-customize-category-more-icons'));
+    final Finder save = find.byKey(const Key('fm-customize-category-save'));
 
-    testWidgets('free: the Premium icons and colours are visible but locked', (tester) async {
+    testWidgets('free: Premium icons and colours are not shown; More colours and More icons are', (tester) async {
       await _open(tester);
 
-      expect(lockedIcons, findsNWidgets(36));
-      expect(lockedSwatches, findsNWidgets(fmPremiumCategorySwatches.length));
-      expect(find.byIcon(Icons.lock), findsNWidgets(36 + fmPremiumCategorySwatches.length));
+      expect(moreColours, findsOneWidget);
+      expect(moreIcons, findsOneWidget);
+      expect(find.text('More colours'), findsOneWidget);
+      expect(find.text('More icons'), findsOneWidget);
+      expect(find.byIcon(Icons.lock), findsNothing);
+      expect(find.byKey(const Key('fm-customize-category-icon-🍇')), findsNothing);
+      expect(find.byKey(Key('fm-customize-category-swatch-${fmPremiumCategorySwatches.first.id}')), findsNothing);
     });
 
-    testWidgets('free: tapping a locked icon or colour calls onLockedTap and selects nothing', (tester) async {
+    testWidgets('free: tapping either button calls onLockedTap and changes nothing', (tester) async {
       int taps = 0;
       FmCustomizeCategoryResult? saved;
       await _open(
@@ -465,55 +464,76 @@ void main() {
         onSave: (FmCustomizeCategoryResult r) => saved = r,
       );
 
-      await tester.tap(find.byKey(const Key('fm-customize-category-locked-icon-🍇')));
+      await tester.tap(moreColours);
       await tester.pump();
-      await tester.tap(find.byKey(Key('fm-customize-category-locked-swatch-${fmPremiumCategorySwatches.first.id}')));
+      await tester.ensureVisible(moreIcons);
+      await tester.tap(moreIcons);
       await tester.pump();
       expect(taps, 2);
 
-      await tester.tap(find.byKey(const Key('fm-customize-category-save')));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
       expect(saved?.icon, '🥑');
       expect(saved?.color, fmDefaultCategorySwatch.id);
     });
 
-    testWidgets('free: subscribing from the locked tap unlocks the sheet in place', (tester) async {
+    testWidgets('free: subscribing from More icons unlocks the sheet in place', (tester) async {
       await _open(tester, onLockedTap: () async => true);
 
-      await tester.tap(find.byKey(const Key('fm-customize-category-locked-icon-🍇')));
+      await tester.ensureVisible(moreIcons);
+      await tester.tap(moreIcons);
       await tester.pumpAndSettle();
 
-      expect(lockedIcons, findsNothing);
-      expect(lockedSwatches, findsNothing);
+      expect(moreColours, findsNothing);
+      expect(moreIcons, findsNothing);
       expect(find.byKey(const Key('fm-customize-category-icon-🍇')), findsOneWidget);
+      expect(find.byKey(Key('fm-customize-category-swatch-${fmPremiumCategorySwatches.first.id}')), findsOneWidget);
     });
 
-    testWidgets('premium: every icon and colour is selectable and saved', (tester) async {
+    testWidgets('free: More icons is still offered when a search matches nothing', (tester) async {
+      await _open(tester);
+
+      await tester.enterText(find.byKey(const Key('fm-customize-category-icon-search')), 'beverages');
+      await tester.pump();
+
+      expect(find.text('No icons match.'), findsOneWidget);
+      expect(moreIcons, findsOneWidget);
+    });
+
+    testWidgets('premium: every icon and colour is selectable and saved, with no upsell button', (tester) async {
       FmCustomizeCategoryResult? saved;
       await _open(tester, premium: true, onSave: (FmCustomizeCategoryResult r) => saved = r);
 
-      expect(lockedIcons, findsNothing);
-      expect(lockedSwatches, findsNothing);
+      expect(moreColours, findsNothing);
+      expect(moreIcons, findsNothing);
       await tester.tap(find.byKey(const Key('fm-customize-category-icon-🍇')));
       await tester.tap(find.byKey(Key('fm-customize-category-swatch-${fmPremiumCategorySwatches.first.id}')));
       await tester.pump();
-      await tester.tap(find.byKey(const Key('fm-customize-category-save')));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
 
       expect(saved?.icon, '🍇');
       expect(saved?.color, fmPremiumCategorySwatches.first.id);
     });
 
-    testWidgets('lapsed: a saved Premium icon and colour stay selected and are kept on save', (tester) async {
+    testWidgets('lapsed: a saved Premium colour stays selected and a saved Premium icon shows as Current', (
+      tester,
+    ) async {
       FmCustomizeCategoryResult? saved;
       final String premiumColor = fmPremiumCategorySwatches[2].id;
-      await _open(tester,
-          currentIcon: '🍇', currentColor: premiumColor, onSave: (FmCustomizeCategoryResult r) => saved = r);
+      await _open(
+        tester,
+        currentIcon: '🍇',
+        currentColor: premiumColor,
+        onSave: (FmCustomizeCategoryResult r) => saved = r,
+      );
 
       expect(find.byKey(Key('fm-customize-category-swatch-$premiumColor')), findsOneWidget);
-      expect(find.byKey(Key('fm-customize-category-locked-swatch-$premiumColor')), findsNothing);
-      expect(find.byKey(const Key('fm-customize-category-icon-🍇')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('fm-customize-category-save')));
+      expect(find.byKey(const Key('fm-customize-category-current-icon')), findsOneWidget);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
 
       expect(saved?.icon, '🍇');

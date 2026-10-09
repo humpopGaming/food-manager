@@ -38,11 +38,11 @@ void main() {
     expect(find.byType(FmCustomizeCategorySheet), findsOneWidget);
   }
 
-  testWidgets('a free user tapping a locked icon is taken to the paywall', (tester) async {
+  testWidgets('a free user tapping More colours is taken to the paywall', (tester) async {
     final AppServices services = await servicesWith(premium: false);
     await openSheet(tester, services);
 
-    await tester.tap(find.byKey(const Key('fm-customize-category-locked-icon-🍇')));
+    await tester.tap(find.byKey(const Key('fm-customize-category-more-colours')));
     await tester.pumpAndSettle();
 
     expect(find.byType(PaywallPage), findsOneWidget);
@@ -53,7 +53,7 @@ void main() {
     final AppServices services = await servicesWith(premium: true);
     await openSheet(tester, services);
 
-    expect(find.byIcon(Icons.lock), findsNothing);
+    expect(find.byKey(const Key('fm-customize-category-more-colours')), findsNothing);
     expect(find.byKey(const Key('fm-customize-category-icon-🍇')), findsOneWidget);
     await settleRealIO(tester);
   });
