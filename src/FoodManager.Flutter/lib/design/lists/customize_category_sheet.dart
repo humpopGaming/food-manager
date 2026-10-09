@@ -44,6 +44,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../overlays/destructive_confirm_dialog.dart';
+import '../premium/more_options_pill.dart';
 import '../theme.dart';
 import '../tokens/category_swatches.dart';
 import '../tokens/colors.dart';
@@ -70,7 +71,7 @@ class _IconOption {
 
 /// Issue #44 / P2: free users can pick only the first this-many icons of
 /// [_iconCatalog]; the rest are Premium (`Feature.moreIcons`). A free user never
-/// sees them; a "More icons" button after the grid opens the paywall instead. A category already saved
+/// sees them; a "+N More" pill after the grid opens the paywall instead. A category already saved
 /// with a Premium icon keeps rendering it everywhere (icons are stored and drawn
 /// as plain emoji, never looked up in the catalog) and keeps it on save unless
 /// another is picked, even after the subscription lapses.
@@ -208,44 +209,6 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
     HapticFeedback.selectionClick();
     final bool unlocked = await (widget.onLockedTap?.call() ?? Future<bool>.value(false));
     if (unlocked && mounted) setState(() => _premium = true);
-  }
-
-  /// The "More colours" / "More icons" call to action a free user sees after the
-  /// free options; opens the paywall.
-  Widget _morePill(FmColorScheme colors, {required Key key, required String label}) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(FmRadius.pill),
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(FmRadius.pill),
-        onTap: _lockedTapped,
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            border: Border.all(color: colors.primary),
-            borderRadius: BorderRadius.circular(FmRadius.pill),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: FmTypography.bodyFontFamily,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: colors.primary,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Icon(Icons.more_horiz, size: 18, color: colors.primary),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -488,7 +451,13 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                 ),
               ),
             if (!_premium)
-              _morePill(colors, key: const Key('fm-customize-category-more-colours'), label: 'More colours'),
+              FmMoreOptionsPill(
+                key: const Key('fm-customize-category-more-colours'),
+                emoji: '🎨',
+                label: '+${fmPremiumCategorySwatches.length} More',
+                height: 40,
+                onTap: _lockedTapped,
+              ),
           ],
         ),
       ],
@@ -640,7 +609,14 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   grid,
                   if (!_premium) ...<Widget>[
                     const SizedBox(height: 10),
-                    _morePill(colors, key: const Key('fm-customize-category-more-icons'), label: 'More icons'),
+                    FmMoreOptionsPill(
+                      key: const Key('fm-customize-category-more-icons'),
+                      emoji: '➕',
+                      label: '+${_iconCatalog.length - _freeIcons.length} More',
+                      height: 40,
+                      radius: 12,
+                      onTap: _lockedTapped,
+                    ),
                   ],
                 ],
               );

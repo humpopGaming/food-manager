@@ -49,6 +49,7 @@ import '../tokens/colors.dart';
 import '../tokens/list_swatches.dart';
 import '../tokens/shape.dart';
 import '../tokens/typography.dart';
+import '../premium/more_options_pill.dart';
 import 'list_badge.dart';
 
 /// Mirrors `services/alexa_connection_service.dart`'s `DrawerAlexaState`
@@ -518,38 +519,11 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                 ),
               ),
             if (showMore && !_premium)
-              Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(FmRadius.pill),
-                child: InkWell(
-                  key: Key('$keyPrefix-more'),
-                  borderRadius: BorderRadius.circular(FmRadius.pill),
-                  onTap: _lockedTapped,
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: colors.primary),
-                      borderRadius: BorderRadius.circular(FmRadius.pill),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          'More colours',
-                          style: TextStyle(
-                            fontFamily: FmTypography.bodyFontFamily,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: colors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Icon(Icons.more_horiz, size: 18, color: colors.primary),
-                      ],
-                    ),
-                  ),
-                ),
+              FmMoreOptionsPill(
+                key: Key('$keyPrefix-more'),
+                emoji: '🎨',
+                label: '+${premiumSwatches.length} More',
+                onTap: _lockedTapped,
               ),
           ],
         ),

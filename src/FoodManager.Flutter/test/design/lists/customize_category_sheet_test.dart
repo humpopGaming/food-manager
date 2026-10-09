@@ -444,8 +444,8 @@ void main() {
 
       expect(moreColours, findsOneWidget);
       expect(moreIcons, findsOneWidget);
-      expect(find.text('More colours'), findsOneWidget);
-      expect(find.text('More icons'), findsOneWidget);
+      expect(find.text('+${fmPremiumCategorySwatches.length} More'), findsOneWidget);
+      expect(find.text('+36 More'), findsOneWidget);
       expect(find.byIcon(Icons.lock), findsNothing);
       expect(find.byKey(const Key('fm-customize-category-icon-🍇')), findsNothing);
       expect(find.byKey(Key('fm-customize-category-swatch-${fmPremiumCategorySwatches.first.id}')), findsNothing);

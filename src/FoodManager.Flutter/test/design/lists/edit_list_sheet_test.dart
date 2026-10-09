@@ -425,7 +425,7 @@ void main() {
       await _open(tester);
 
       expect(more, findsOneWidget);
-      expect(find.text('More colours'), findsOneWidget);
+      expect(find.text('+${fmPremiumListSwatches.length} More'), findsOneWidget);
       expect(find.byIcon(Icons.lock), findsNothing);
       for (final String prefix in <String>['swatch', 'text', 'outline']) {
         expect(find.byKey(Key('fm-edit-list-$prefix-$first')), findsNothing);

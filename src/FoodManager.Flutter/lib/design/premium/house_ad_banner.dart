@@ -35,7 +35,8 @@ class FmHouseAdBanner extends StatelessWidget {
                   border: Border.all(color: colors.onTertiaryFixed.withValues(alpha: 0.5)),
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: Text('Ad', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.onTertiaryFixed)),
+                child: Text('Ad',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.onTertiaryFixed)),
               ),
               const SizedBox(width: 12),
               Expanded(
