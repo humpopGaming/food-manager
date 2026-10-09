@@ -80,7 +80,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 |----|-------|-------|-----------|--------|
 | P0 | Branch, constitution, checklist | | | done 2026-10-09 |
 | P1 | Paywall foundation, house ad, Go Premium tabs | #74 (part 1) | P0 | done 2026-10-09 |
-| P2 | More icons and colours | #79 | P1 | todo |
+| P2 | More icons and colours | #79 | P1 | done 2026-10-09 |
 | P3 | List prediction | #77 | P1 | todo |
 | P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | todo |
 | P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | todo |
@@ -108,16 +108,16 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 **Decision to settle first (ask the maintainer if the sheet does not settle it).** The sheet's illustrations are images or SVG, but `Category.icon` stores an emoji string today. Choose one and say which: (a) bundle the illustrations as assets keyed by a stable id stored in `Category.icon`, with emoji still valid for old data; or (b) keep emoji and only unlock the dormant catalog. Whatever you choose must keep every existing saved category rendering unchanged and sync-safe (the server and other devices store the same string).
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] Premium-gated: the extra icons (illustration set, plus the dormant emoji catalog if kept), the extra category swatches, and extra list colours. Free keeps exactly today's 12 icons, 6 category swatches and current list swatches.
-- [ ] A free user can still **see** locked options (greyed with a small lock) and tapping one opens the paywall. A downgraded or expired user keeps the icons and colours already chosen (never strip data); they just cannot pick locked ones.
-- [ ] Fix #69 if it is in the way: the icon grid is a fixed 208px box sized for 12 icons and must grow for the larger set.
+- [x] Premium-gated: the extra icons (illustration set, plus the dormant emoji catalog if kept), the extra category swatches, and extra list colours. Free keeps exactly today's 12 icons, 6 category swatches and current list swatches.
+- [x] A free user can still **see** locked options (greyed with a small lock) and tapping one opens the paywall. A downgraded or expired user keeps the icons and colours already chosen (never strip data); they just cannot pick locked ones.
+- [x] Fix #69 if it is in the way: the icon grid is a fixed 208px box sized for 12 icons and must grow for the larger set.
 - Out of scope: new `Category` fields, and server changes (if the string format forces one, stop and ask).
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] Free: picker capacity unchanged; locked options visible and open the paywall.
-- [ ] Premium: all icons and colours selectable, saved, shown on the list, round-trip through JSON storage, and survive a shared-list sync payload.
-- [ ] Existing categories and the seed categories render identically before and after.
-- [ ] Widget tests for the free and premium picker states; a model test for any new stored format; a regression test that an old emoji icon still renders.
+- [x] Free: picker capacity unchanged; locked options visible and open the paywall.
+- [x] Premium: all icons and colours selectable, saved, shown on the list, round-trip through JSON storage, and survive a shared-list sync payload. (changed: the sync payload carries only category names, never icon or colour, so there is nothing to survive; JSON round-trip is tested)
+- [x] Existing categories and the seed categories render identically before and after.
+- [x] Widget tests for the free and premium picker states; a model test for any new stored format; a regression test that an old emoji icon still renders.
 
 **Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator: show the free picker, the paywall from a locked tap, then the premium picker. Emulator suites are not needed unless you touched sync models, in which case run the sync suite.
 
@@ -385,3 +385,12 @@ Done: see "What already exists".
 Not verified / not run: the emulator `integration_test/` suites (not touched); 127 of the 128 .NET failures were not individually inspected (one was traced to DynamoDB Local not running).
 Decisions made: the entitlement is cached locally with its expiry so paying users never see ads offline; every paid feature is unlocked by the single subscription; the tab upsell button and the Settings card read "Go Premium", while the house ad strip reads "Remove ads".
 Test counts: flutter 708 pass; analyze 41 infos (pre-existing).
+
+### P2 — 2026-10-09
+Branch `premium/p2-more-icons-colours` (commit 289ec7b), merged into `feature/premium`.
+Boxes ticked / total: Scope 3/3, Acceptance 4/4 (one with a `changed:` note).
+Done: category picker (12 free emoji, 36 locked; 6 free swatches, 12 locked) and Edit List colours (6 free background + White/Black accents, 6 Premium locked) gated on `Feature.moreIcons`. Locked options are dimmed with a lock and open the paywall; subscribing there unlocks the open sheet in place. A saved Premium icon or colour stays visible, selected and saved after a lapse. Icon grid grows with the catalog (#69).
+Not verified / not run: the Edit List sheet's locked colours were verified by widget tests only, not on the emulator; the paywall-return unlock was shown on the emulator for the category sheet only. Emulator `integration_test/` suites not run, not touched (no sync or categorisation code changed). Tests for the sheets were written after the implementation, not before (departure from test-first).
+Found, not fixed: the lock glyph covers much of a locked emoji, so it is hard to see what the icon is; a smaller corner badge would read better. Free users lose the pre-existing test assumption that the picker shows only 12 tiles (tests updated).
+Decisions made: (b) emoji only, no SVG illustrations and no new dependency (the 100 Vibrant Food Illustrations are inline SVGs and the app has no SVG renderer; adding `flutter_svg` was declined). Category.icon and colour stay plain strings, so storage and the server are unchanged; the sync payload carries only category names. Lists have no icon picker any more (letter badges), so only list colours are gated. Premium ids live in `fmPremiumCategorySwatches` / `fmPremiumListSwatches`; by-id lookups resolve both.
+Test counts: flutter 725 pass; dotnet 128 failed / 304 passed (same 128 as baseline, DynamoDB Local not running; no .NET code touched); analyze 41 infos (unchanged).
