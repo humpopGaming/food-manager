@@ -37,7 +37,7 @@ import 'shopping_list_page.dart';
 /// as before (nothing about Fridge/Recipes/Settings changes here).
 ///
 /// Fridge and Recipes (T-SL-17 follow-up) are placeholder tabs — see
-/// [FridgePage]/[RecipesPage]'s own headers; Settings is the same
+/// [MealPlannerPage]/[RecipesPage]'s own headers; Settings is the same
 /// [SettingsPage] also reachable via each list's List Options sheet, now
 /// also a top-level destination (both entry points push/show the same
 /// widget, no conflict).
@@ -106,8 +106,8 @@ class _RootShellPageState extends State<RootShellPage> {
 
     final List<Widget> tabs = <Widget>[
       tab0,
-      const MealPlannerPage(),
-      const RecipesPage(),
+      MealPlannerPage(entitlement: widget.services.entitlementService),
+      RecipesPage(entitlement: widget.services.entitlementService),
       SettingsPage(services: widget.services),
     ];
 
