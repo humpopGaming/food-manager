@@ -23,12 +23,12 @@ void main() {
   };
 
   for (final MapEntry<String, Widget Function(EntitlementService)> tab in tabs.entries) {
-    testWidgets('${tab.key}: a free user gets a Remove ads button that opens the paywall', (tester) async {
+    testWidgets('${tab.key}: a free user gets a Go Premium button that opens the paywall', (tester) async {
       final EntitlementService entitlement = await _entitlement(premium: false);
       await tester.pumpWidget(MaterialApp(home: tab.value(entitlement)));
 
-      expect(find.text('Remove ads'), findsOneWidget);
-      await tester.tap(find.text('Remove ads'));
+      expect(find.text('Go Premium'), findsOneWidget);
+      await tester.tap(find.text('Go Premium'));
       await tester.pumpAndSettle();
       expect(find.byType(PaywallPage), findsOneWidget);
     });
@@ -37,17 +37,17 @@ void main() {
       final EntitlementService entitlement = await _entitlement(premium: true);
       await tester.pumpWidget(MaterialApp(home: tab.value(entitlement)));
 
-      expect(find.text('Remove ads'), findsNothing);
+      expect(find.text('Go Premium'), findsNothing);
     });
 
     testWidgets('${tab.key}: the button disappears once the user subscribes', (tester) async {
       final EntitlementService entitlement = await _entitlement(premium: false);
       await tester.pumpWidget(MaterialApp(home: tab.value(entitlement)));
-      expect(find.text('Remove ads'), findsOneWidget);
+      expect(find.text('Go Premium'), findsOneWidget);
 
       await tester.runAsync(entitlement.purchase);
       await tester.pump();
-      expect(find.text('Remove ads'), findsNothing);
+      expect(find.text('Go Premium'), findsNothing);
     });
   }
 }

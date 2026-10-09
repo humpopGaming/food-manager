@@ -29,7 +29,7 @@ class ComingSoonBody extends StatelessWidget {
   final String title;
   final String message;
 
-  /// Optional call-to-action under the message (e.g. the free-user "Remove ads" button).
+  /// Optional call-to-action under the message (e.g. the free-user "Go Premium" button).
   final Widget? action;
 
   @override
@@ -125,10 +125,10 @@ class ComingSoonHeader extends StatelessWidget {
   }
 }
 
-/// "Remove ads" call-to-action shown on the Premium tabs while the user is free; opens the paywall.
+/// "Go Premium" call-to-action shown on the Premium tabs while the user is free; opens the paywall.
 /// Hides itself the moment the user subscribes.
-class RemoveAdsButton extends StatelessWidget {
-  const RemoveAdsButton({required this.entitlement, super.key});
+class GoPremiumButton extends StatelessWidget {
+  const GoPremiumButton({required this.entitlement, super.key});
 
   final EntitlementService entitlement;
 
@@ -143,7 +143,7 @@ class RemoveAdsButton extends StatelessWidget {
             MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: entitlement)),
           ),
           icon: const Icon(Icons.workspace_premium, size: 18),
-          label: const Text('Remove ads'),
+          label: const Text('Go Premium'),
         );
       },
     );

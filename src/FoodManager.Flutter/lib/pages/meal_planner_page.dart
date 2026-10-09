@@ -27,7 +27,7 @@ class MealPlannerPage extends StatelessWidget {
                   const ComingSoonHeader(title: 'Meal Planner'),
                   Expanded(
                     child: ComingSoonBody(
-                      action: RemoveAdsButton(entitlement: entitlement),
+                      action: GoPremiumButton(entitlement: entitlement),
                       icon: Icons.calendar_month,
                       title: 'Meal Planner is on its way',
                       message: "We're building weekly meal plans that fill your shopping list for you. Your "
