@@ -5,7 +5,7 @@ import '../services/entitlement_service.dart';
 import 'coming_soon_page.dart';
 
 /// Placeholder root tab until Recipes (#76, premium plan phase 4) is built; free users get a
-/// "Remove ads" button to the paywall. Visuals per spec 014, T-SL-17.
+/// "Go Premium" button to the paywall. Visuals per spec 014, T-SL-17.
 class RecipesPage extends StatelessWidget {
   const RecipesPage({required this.entitlement, super.key});
 
@@ -26,7 +26,7 @@ class RecipesPage extends StatelessWidget {
                   const ComingSoonHeader(title: 'Recipes'),
                   Expanded(
                     child: ComingSoonBody(
-                      action: RemoveAdsButton(entitlement: entitlement),
+                      action: GoPremiumButton(entitlement: entitlement),
                       icon: Icons.menu_book,
                       title: 'Recipes are on their way',
                       message: "We're building recipe-to-list meal planning. Your shopping lists work "
