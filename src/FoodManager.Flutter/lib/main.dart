@@ -31,6 +31,8 @@ Future<void> main() async {
   // Hydrate the dark-mode preference before the first frame so
   // `MaterialApp.themeMode` never flashes the wrong theme on cold start.
   await services.settingsService.getThemeMode();
+  // Cached entitlement, so a paying user never sees an ad flash before the first frame.
+  await services.entitlementService.hydrate();
   // Rehydrates Google sign-in state left over from a previous session (e.g.
   // the "Set as Alexa voice list" option on Lists Home depends on it) —
   // otherwise every cold start reads as signed-out until the user re-signs
