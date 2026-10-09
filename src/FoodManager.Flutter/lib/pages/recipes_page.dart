@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../design/design.dart';
+import '../services/entitlement_service.dart';
 import 'coming_soon_page.dart';
 
-/// Placeholder root tab — see [FridgePage]'s header for why this exists and
-/// how its visuals were sourced (spec 014, T-SL-17 follow-up; dark-mode
-/// follow-up 2026-09-18).
+/// Placeholder root tab until Recipes (#76, premium plan phase 4) is built; free users get a
+/// "Remove ads" button to the paywall. Visuals per spec 014, T-SL-17.
 class RecipesPage extends StatelessWidget {
-  const RecipesPage({super.key});
+  const RecipesPage({required this.entitlement, super.key});
+
+  final EntitlementService entitlement;
 
   @override
   Widget build(BuildContext context) {
@@ -22,8 +24,9 @@ class RecipesPage extends StatelessWidget {
               child: Column(
                 children: <Widget>[
                   const ComingSoonHeader(title: 'Recipes'),
-                  const Expanded(
+                  Expanded(
                     child: ComingSoonBody(
+                      action: RemoveAdsButton(entitlement: entitlement),
                       icon: Icons.menu_book,
                       title: 'Recipes are on their way',
                       message: "We're building recipe-to-list meal planning. Your shopping lists work "
