@@ -10,6 +10,7 @@ import 'category_repository.dart';
 import 'connectivity_service.dart';
 import 'correction_service.dart';
 import 'embedder.dart';
+import 'entitlement_service.dart';
 import 'error_reporting_service.dart';
 import 'events_client.dart';
 import 'google_sign_in_service.dart';
@@ -49,6 +50,7 @@ class AppServices {
     VoiceLinkStatusStore? voiceLinkStatusStore,
     MembershipService? membershipService,
     HouseholdSyncService? householdSyncServiceOverride,
+    EntitlementService? entitlementService,
   })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
@@ -66,6 +68,14 @@ class AppServices {
       eventsClient: EventsClient(baseUrl: apiBaseUrl),
       isEnabled: settingsService.getAnalyticsEnabled,
     );
+    // The single paywall gate (premium plan, phase 1). Uses the stub purchase provider until the
+    // real Play Billing one lands (RELEASE-CHECKLIST.md §7).
+    this.entitlementService = entitlementService ??
+        EntitlementService(
+          provider: StubPurchaseProvider(),
+          settings: settingsService,
+          onError: errorReportingService.report,
+        );
     // _embedder must be constructed before correctionService, and
     // AiCategorizationService after both (research.md §9).
     correctionService = CorrectionService(_embedder);
@@ -152,6 +162,7 @@ class AppServices {
   late final AiCategorizationService aiCategorizationService;
   final OutboxRepository outboxRepository;
   late final ErrorReportingService errorReportingService;
+  late final EntitlementService entitlementService;
   late final HouseholdRepository householdRepository;
   final GoogleSignInService googleSignInService;
   final SessionTokenStore sessionTokenStore;

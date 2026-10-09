@@ -10,6 +10,7 @@ import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show SignOutResult, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
+import '../services/entitlement_service.dart';
 import '../services/feedback_service.dart';
 import '../services/household_repository.dart';
 import '../services/invite_service.dart';
@@ -18,6 +19,7 @@ import '../services/settings_service.dart';
 import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
+import 'paywall_page.dart';
 import '../design/core/app_mark.dart';
 
 /// Settings — rebuilt to match Stitch's "Settings - Sprout Market" screen
@@ -383,6 +385,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: <Widget>[
+                        _premiumCard(colors),
+                        const SizedBox(height: 14),
                         _feedbackCard(colors),
                         const SizedBox(height: 14),
                         if (kDarkModeEnabled) ...<Widget>[
@@ -1099,6 +1103,35 @@ class _SettingsPageState extends State<SettingsPage> {
         },
       ),
     ]);
+  }
+
+  /// Paywall entry (#74): "Go Premium" for a free user, a plain confirmation once subscribed.
+  Widget _premiumCard(FmColorScheme colors) {
+    final EntitlementService entitlement = widget.services.entitlementService;
+    return ValueListenableBuilder<bool>(
+      valueListenable: entitlement.isPremiumListenable,
+      builder: (BuildContext context, bool premium, Widget? child) {
+        return InkWell(
+          key: const Key('settings-premium-card'),
+          onTap: premium
+              ? null
+              : () => Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: entitlement)),
+                  ),
+          borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+          child: _card(colors, children: <Widget>[
+            _cardHeader(
+              colors,
+              icon: premium ? Icons.verified : Icons.workspace_premium,
+              title: premium ? 'Premium active' : 'Go Premium',
+              subtitle: premium
+                  ? 'No ads, recipes and meal planning are unlocked'
+                  : 'Remove ads and unlock recipes and meal planning',
+            ),
+          ]),
+        );
+      },
+    );
   }
 
   /// "Send feedback" (spec 020, US1) — first thing on the page. Opens the mail app; see

@@ -75,6 +75,10 @@ class SettingsService {
   static const String _listItemSizeKey = 'list_item_size';
   static const String _themeModeKey = 'theme_mode';
 
+  /// When the paid entitlement lapses (premium plan, phase 1); absent for a free user. A cache of
+  /// what the purchase provider last confirmed, so ads stay hidden offline for a paying user.
+  static const String _premiumUntilKey = 'premium_until';
+
   /// Anonymous usage analytics (spec 012, FR-038/FR-039). Collection defaults **on**; the
   /// first-run one-line disclosure is shown once, tracked by [_analyticsDisclosureSeenKey].
   static const String _analyticsEnabledKey = 'analytics_enabled';
@@ -192,5 +196,20 @@ class SettingsService {
   Future<void> setOnboardingTotalItemsAdded(int value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_onboardingTotalItemsAddedKey, value);
+  }
+
+  Future<DateTime?> getPremiumUntil() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? stored = prefs.getString(_premiumUntilKey);
+    return stored == null ? null : DateTime.tryParse(stored);
+  }
+
+  Future<void> setPremiumUntil(DateTime? value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (value == null) {
+      await prefs.remove(_premiumUntilKey);
+    } else {
+      await prefs.setString(_premiumUntilKey, value.toUtc().toIso8601String());
+    }
   }
 }
