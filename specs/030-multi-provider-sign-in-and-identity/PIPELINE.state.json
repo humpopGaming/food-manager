@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "issue": 82,
+  "slug": "multi-provider-sign-in-and-identity",
+  "specDir": "specs/030-multi-provider-sign-in-and-identity",
+  "branch": "030-multi-provider-sign-in-and-identity",
+  "worktree": "C:/repos/food-manager.worktrees/030-multi-provider-sign-in-and-identity",
+  "kind": "feature",
+  "batch": [],
+  "stage": "research",
+  "state": "waiting-gate",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 6096167210,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-10-10T09:33:59.175799Z",
+      "stage": "research",
+      "kind": "started",
+      "text": "Feature Factory started on issue #82: Multi-provider sign-in and identity (Microsoft, Amazon, email code)",
+      "details": null
+    },
+    {
+      "at": "2026-10-10T09:36:38.694603Z",
+      "stage": "research",
+      "kind": "step",
+      "text": "Brief written: RESHAPE, 7 pages fetched",
+      "details": null
+    },
+    {
+      "at": "2026-10-10T09:36:54.742830Z",
+      "stage": "research",
+      "kind": "done",
+      "text": "research complete",
+      "details": null
+    }
+  ]
+}
