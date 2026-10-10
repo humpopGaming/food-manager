@@ -102,6 +102,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
             builder: (_) => AlexaTroubleshootingPage(
               connectionService: widget.connectionService,
               analytics: widget.analytics,
+              authService: widget.authService,
             ),
           ),
         );

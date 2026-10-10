@@ -123,6 +123,30 @@ void main() {
     expect(find.byKey(const Key('settings-sign-in')), findsNothing);
   });
 
+  testWidgets('signed in with a session: a "Linked sign-in methods" row opens the methods page', (tester) async {
+    final AppServices services = makeServices();
+    await tester.runAsync(() => authService.verifyEmailCode('zed@example.com', '123456'));
+    await pumpSettings(tester, services);
+
+    await tester.scrollUntilVisible(find.byKey(const Key('settings-linked-methods')), 200.0,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Linked sign-in methods'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings-linked-methods')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('linked-methods-add')), findsOneWidget);
+    expect(find.text('Email · zed@example.com'), findsOneWidget);
+  });
+
+  testWidgets('there is no "Linked sign-in methods" row when signed out, or for a Google user without a session yet',
+      (tester) async {
+    await pumpSettings(tester, makeServices());
+    expect(find.byKey(const Key('settings-linked-methods')), findsNothing);
+
+    await pumpSettings(tester, makeServices(google: const GoogleAccount(email: 'alice@example.com', name: 'Alice')));
+    expect(find.byKey(const Key('settings-linked-methods')), findsNothing);
+  });
+
   testWidgets('an existing Google-signed-in user still shows as signed in', (tester) async {
     await pumpSettings(tester, makeServices(google: const GoogleAccount(email: 'alice@example.com', name: 'Alice')));
 

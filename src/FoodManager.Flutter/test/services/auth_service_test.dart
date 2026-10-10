@@ -77,6 +77,21 @@ class _FakeApi extends AuthApi {
   String? redeemedVerifier;
   String? googleIdToken;
   int googleCalls = 0;
+  Object? methodsError;
+  List<SignInMethodInfo> serverMethods = const <SignInMethodInfo>[
+    SignInMethodInfo(id: 'm1', provider: 'email', email: 'a@example.com'),
+  ];
+  int listCalls = 0;
+  Object? removeError;
+  String? removedId;
+  String? removedProvider;
+  Object? addError;
+  AddMethodResult? addResult;
+  String? addedVia;
+  String? addedEmail;
+  String? addedCode;
+  Object? mergeError;
+  String? mergedTicket;
   SignInResult verifyResult = const SignInResult(
     sessionToken: 'tok-1',
     created: true,
@@ -85,6 +100,52 @@ class _FakeApi extends AuthApi {
       methods: <SignInMethodInfo>[SignInMethodInfo(id: 'm1', provider: 'email', email: 'a@example.com')],
     ),
   );
+
+  @override
+  Future<List<SignInMethodInfo>> listMethods({required String sessionToken}) async {
+    listCalls++;
+    final Object? error = methodsError;
+    if (error != null) throw error;
+    return serverMethods;
+  }
+
+  @override
+  Future<void> removeMethod({required String sessionToken, required String provider, required String methodId}) async {
+    removedProvider = provider;
+    removedId = methodId;
+    final Object? error = removeError;
+    if (error != null) throw error;
+    serverMethods = serverMethods.where((SignInMethodInfo m) => m.id != methodId).toList();
+  }
+
+  AddMethodResult _added(String via) {
+    addedVia = via;
+    final Object? error = addError;
+    if (error != null) throw error;
+    return addResult ?? AddMethodResult.added(serverMethods);
+  }
+
+  @override
+  Future<AddMethodResult> addEmailMethod({required String sessionToken, required String email, required String code}) async {
+    addedEmail = email;
+    addedCode = code;
+    return _added('email');
+  }
+
+  @override
+  Future<AddMethodResult> addGoogleMethod({required String sessionToken, required String idToken}) async => _added('google');
+
+  @override
+  Future<AddMethodResult> addWebMethod({required String sessionToken, required String handoff, required String codeVerifier}) async =>
+      _added('web');
+
+  @override
+  Future<List<SignInMethodInfo>> merge({required String sessionToken, required String mergeTicket}) async {
+    mergedTicket = mergeTicket;
+    final Object? error = mergeError;
+    if (error != null) throw error;
+    return serverMethods;
+  }
 
   @override
   Future<Uri> beginWebSignIn(String provider, {required String codeChallenge}) async {
@@ -486,6 +547,167 @@ void main() {
       await service.restoreExistingGoogleSession();
 
       expect(reports, <String>['auth.google_session:AuthApiException']);
+    });
+  });
+
+  group('linked sign-in methods', () {
+    const SignInMethodInfo emailA = SignInMethodInfo(id: 'm1', provider: 'email', email: 'a@example.com');
+    const SignInMethodInfo emailB = SignInMethodInfo(id: 'm2', provider: 'email', email: 'b@example.com');
+
+    Future<AuthService> signedIn() async {
+      final AuthService service = build();
+      await service.verifyEmailCode('a@example.com', '123456');
+      return service;
+    }
+
+    test('refreshMethods publishes the server list and caches it', () async {
+      final AuthService service = await signedIn();
+      api.serverMethods = <SignInMethodInfo>[emailA, emailB];
+
+      final AuthResult result = await service.refreshMethods();
+
+      expect(result.ok, isTrue);
+      expect(service.account.value!.methods.map((SignInMethodInfo m) => m.id), <String>['m1', 'm2']);
+      expect((await SignedInAccountStore().read())!.methods, hasLength(2));
+    });
+
+    test('refreshMethods offline keeps the cached list and reports offline without an error report', () async {
+      final AuthService service = await signedIn();
+      api.methodsError = const AuthOfflineException();
+
+      final AuthResult result = await service.refreshMethods();
+
+      expect(result.failure, AuthFailure.offline);
+      expect(service.account.value!.methods, hasLength(1));
+      expect(reports, isEmpty);
+    });
+
+    test('a revoked session (401) signs the app out locally', () async {
+      final AuthService service = await signedIn();
+      api.methodsError = const AuthUnauthorizedException();
+
+      final AuthResult result = await service.refreshMethods();
+
+      expect(result.failure, AuthFailure.signedOut);
+      expect(service.account.value, isNull);
+      expect(secure.values, isEmpty);
+    });
+
+    test('removeMethod deletes on the server and updates the list', () async {
+      final AuthService service = await signedIn();
+      api.serverMethods = <SignInMethodInfo>[emailA, emailB];
+      await service.refreshMethods();
+
+      final AuthResult result = await service.removeMethod(emailB);
+
+      expect(result.ok, isTrue);
+      expect(api.removedProvider, 'email');
+      expect(api.removedId, 'm2');
+      expect(service.account.value!.methods.map((SignInMethodInfo m) => m.id), <String>['m1']);
+    });
+
+    test('removing the only method is refused by the server (last_method) and nothing changes', () async {
+      final AuthService service = await signedIn();
+      api.removeError = const AuthLastMethodException();
+
+      final AuthResult result = await service.removeMethod(emailA);
+
+      expect(result.failure, AuthFailure.lastMethod);
+      expect(service.account.value!.methods, hasLength(1));
+      expect(reports, isEmpty);
+    });
+
+    test('removeMethod offline says so and changes nothing', () async {
+      final AuthService service = await signedIn();
+      api.removeError = const AuthOfflineException();
+
+      expect((await service.removeMethod(emailA)).failure, AuthFailure.offline);
+      expect(service.account.value!.methods, hasLength(1));
+    });
+
+    test('adding an email method sends the address and code and publishes the new list', () async {
+      final AuthService service = await signedIn();
+      api.serverMethods = <SignInMethodInfo>[emailA, emailB];
+
+      final AuthResult result = await service.verifyEmailCode('b@example.com', '654321', addToAccount: true);
+
+      expect(result.ok, isTrue);
+      expect(api.addedVia, 'email');
+      expect(api.addedEmail, 'b@example.com');
+      expect(api.addedCode, '654321');
+      expect(api.verifyCalls, 1, reason: 'the add path does not sign in again');
+      expect(service.account.value!.methods, hasLength(2));
+    });
+
+    test('adding a method that belongs to another account yields a merge offer and changes nothing', () async {
+      final AuthService service = await signedIn();
+      const MergeOffer offer = MergeOffer(ticket: 't-1', otherEmail: 'y@example.com', otherProviders: <String>['amazon']);
+      api.addResult = const AddMethodResult.merge(offer);
+
+      final AuthResult result = await service.verifyEmailCode('y@example.com', '123456', addToAccount: true);
+
+      expect(result.ok, isFalse);
+      expect(result.failure, AuthFailure.mergeRequired);
+      expect(result.mergeOffer!.ticket, 't-1');
+      expect(service.account.value!.methods, hasLength(1));
+    });
+
+    test('adding with a wrong or expired code reports it like sign-in does', () async {
+      final AuthService service = await signedIn();
+      api.addError = const AuthCodeException(expired: false, attemptsLeft: 2);
+      final AuthResult wrong = await service.verifyEmailCode('b@example.com', '000000', addToAccount: true);
+      api.addError = const AuthCodeException(expired: true);
+      final AuthResult expired = await service.verifyEmailCode('b@example.com', '000000', addToAccount: true);
+
+      expect(wrong.failure, AuthFailure.codeMismatch);
+      expect(wrong.attemptsLeft, 2);
+      expect(expired.failure, AuthFailure.codeExpired);
+      expect(reports, isEmpty);
+    });
+
+    test('adding Google and a browser provider go through the add endpoints, not sign-in', () async {
+      final AuthService service = await signedIn();
+      api.serverMethods = <SignInMethodInfo>[emailA, emailB];
+
+      expect((await service.signInWithGoogle(addToAccount: true)).ok, isTrue);
+      expect(api.addedVia, 'google');
+      expect(api.googleCalls, 0);
+
+      webAuth.callbackToReturn = 'com.humpopgaming.foodmanager.auth://callback?handoff=h-add';
+      expect((await service.signInWithProvider(SignInProvider.amazon, addToAccount: true)).ok, isTrue);
+      expect(api.addedVia, 'web');
+      expect(api.redeemedHandoff, isNull);
+    });
+
+    test('merge confirms the ticket and publishes the merged list', () async {
+      final AuthService service = await signedIn();
+      api.serverMethods = <SignInMethodInfo>[emailA, emailB];
+
+      final AuthResult result = await service.merge(const MergeOffer(ticket: 't-1'));
+
+      expect(result.ok, isTrue);
+      expect(api.mergedTicket, 't-1');
+      expect(service.account.value!.methods, hasLength(2));
+    });
+
+    test('merge with an expired ticket or no connection fails cleanly', () async {
+      final AuthService service = await signedIn();
+      api.mergeError = const AuthTicketException();
+      expect((await service.merge(const MergeOffer(ticket: 't'))).failure, AuthFailure.ticketInvalid);
+      api.mergeError = const AuthOfflineException();
+      expect((await service.merge(const MergeOffer(ticket: 't'))).failure, AuthFailure.offline);
+      expect(reports, isEmpty);
+    });
+
+    test('every method action needs a session: signed out is reported, nothing is sent', () async {
+      final AuthService service = build();
+
+      expect((await service.refreshMethods()).failure, AuthFailure.signedOut);
+      expect((await service.removeMethod(emailA)).failure, AuthFailure.signedOut);
+      expect((await service.verifyEmailCode('b@example.com', '123456', addToAccount: true)).failure, AuthFailure.signedOut);
+      expect(api.listCalls, 0);
+      expect(api.removedId, isNull);
+      expect(api.addedVia, isNull);
     });
   });
 }

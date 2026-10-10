@@ -19,6 +19,7 @@ import '../services/settings_service.dart';
 import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
+import 'linked_sign_in_methods_page.dart';
 import 'sign_in_page.dart';
 import '../design/core/app_mark.dart';
 
@@ -109,6 +110,21 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) {
       setState(() => _googleAccount = widget.services.googleSignInService.currentAccount);
     }
+  }
+
+  /// Every way to sign in to this account, with add and remove. Anything that changes the account
+  /// (a method added, removed or merged) can change what Alexa is linked to, so the Alexa status is
+  /// re-read afterwards.
+  Future<void> _openLinkedMethods() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/settings/linked-sign-in-methods'),
+        builder: (_) => LinkedSignInMethodsPage(
+          authService: widget.services.authService,
+          onChanged: () => unawaited(widget.services.alexaConnectionService.refresh()),
+        ),
+      ),
+    );
   }
 
   /// Runs an Alexa/Account mutation with the busy flag held, and — crucially — always releases it
@@ -592,6 +608,28 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
+        if (account != null) ...<Widget>[
+          const SizedBox(height: 6),
+          InkWell(
+            key: const Key('settings-linked-methods'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: _openLinkedMethods,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.key_outlined, size: 20, color: colors.onSurfaceVariant),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text('Linked sign-in methods',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  ),
+                  Icon(Icons.chevron_right, color: colors.outline),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         Align(
           alignment: Alignment.centerRight,

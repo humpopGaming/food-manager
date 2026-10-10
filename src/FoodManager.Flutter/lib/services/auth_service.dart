@@ -36,18 +36,41 @@ enum AuthFailure {
 
   /// Something unexpected; already reported through the error reporter.
   failed,
+
+  /// The action needs a signed-in account and there is none (or the server no longer accepts the
+  /// session token, in which case the app has signed itself out locally).
+  signedOut,
+
+  /// The only sign-in method cannot be removed.
+  lastMethod,
+
+  /// The method just proved belongs to another Food Manager account; see [AuthResult.mergeOffer].
+  mergeRequired,
+
+  /// The merge confirmation expired or was already used.
+  ticketInvalid,
 }
 
 /// The outcome of an [AuthService] action. A value, never an exception, so pages only bind.
 class AuthResult {
-  const AuthResult.success({this.mergeOffer}) : failure = null, retryAfterSeconds = null, attemptsLeft = null;
+  const AuthResult.success()
+      : failure = null,
+        retryAfterSeconds = null,
+        attemptsLeft = null,
+        mergeOffer = null;
   const AuthResult.failure(AuthFailure this.failure, {this.retryAfterSeconds, this.attemptsLeft}) : mergeOffer = null;
+
+  /// Adding a method found it belongs to another account. Not an error: the user decides whether to merge.
+  const AuthResult.mergeRequired(MergeOffer this.mergeOffer)
+      : failure = AuthFailure.mergeRequired,
+        retryAfterSeconds = null,
+        attemptsLeft = null;
 
   final AuthFailure? failure;
   final int? retryAfterSeconds;
   final int? attemptsLeft;
 
-  /// Set when an add-method action proved a method that belongs to another account (see [MergeOffer]).
+  /// Set with [AuthFailure.mergeRequired]: what would be merged (see [MergeOffer]).
   final MergeOffer? mergeOffer;
 
   bool get ok => failure == null;
@@ -177,8 +200,18 @@ class AuthService {
   }
 
   /// Checks the code and, when right, signs in: stores the session token and publishes the account.
-  Future<AuthResult> verifyEmailCode(String email, String code) async {
+  /// With [addToAccount] the user is already signed in and the proven address is attached to that
+  /// account instead (possibly answering [AuthFailure.mergeRequired]).
+  Future<AuthResult> verifyEmailCode(String email, String code, {bool addToAccount = false}) async {
     try {
+      if (addToAccount) {
+        final String? token = await _tokens.readSessionToken();
+        if (token == null) return const AuthResult.failure(AuthFailure.signedOut);
+        final AddMethodResult added =
+            await _api.addEmailMethod(sessionToken: token, email: email.trim(), code: code.trim());
+        _pendingRequestIds.remove(_normalise(email));
+        return await _applyAdd(added);
+      }
       final SignInResult result =
           await _api.emailVerify(email: email.trim(), code: code.trim(), deviceId: await _deviceId());
       await _completeSignIn(result);
@@ -192,6 +225,8 @@ class AuthService {
           : AuthResult.failure(AuthFailure.codeMismatch, attemptsLeft: e.attemptsLeft);
     } on AuthUnavailableException {
       return const AuthResult.failure(AuthFailure.unavailable);
+    } on AuthUnauthorizedException {
+      return await _sessionRejected();
     } catch (error, stack) {
       return _unexpected(error, 'auth.email_code', stack);
     }
@@ -205,11 +240,17 @@ class AuthService {
   /// hands the result back to the app, redeemable only with this call's PKCE verifier. Nothing
   /// opens if the server can't be reached or the provider isn't set up, so the user sees the reason
   /// at once instead of an error page in a browser tab.
-  Future<AuthResult> signInWithProvider(String provider) async {
+  Future<AuthResult> signInWithProvider(String provider, {bool addToAccount = false}) async {
     if (!_webProviders.contains(provider)) return const AuthResult.failure(AuthFailure.unavailable);
     try {
+      final String? token = addToAccount ? await _tokens.readSessionToken() : null;
+      if (addToAccount && token == null) return const AuthResult.failure(AuthFailure.signedOut);
       final _Handoff handoff = await _browserHandoff(provider);
       if (handoff.failure != null) return AuthResult.failure(handoff.failure!);
+      if (token != null) {
+        return await _applyAdd(await _api.addWebMethod(
+            sessionToken: token, handoff: handoff.value!, codeVerifier: handoff.verifier));
+      }
       final SignInResult result = await _api.redeemHandoff(
           handoff: handoff.value!, codeVerifier: handoff.verifier, deviceId: await _deviceId());
       await _completeSignIn(result);
@@ -221,19 +262,103 @@ class AuthService {
 
   /// Signs in with the device's Google account (the native picker), then exchanges its ID token
   /// for a session token.
-  Future<AuthResult> signInWithGoogle() async {
+  Future<AuthResult> signInWithGoogle({bool addToAccount = false}) async {
     final GoogleSignInService? google = _google;
     if (google == null) return const AuthResult.failure(AuthFailure.unavailable);
     try {
+      final String? token = addToAccount ? await _tokens.readSessionToken() : null;
+      if (addToAccount && token == null) return const AuthResult.failure(AuthFailure.signedOut);
       final account = await google.signIn();
       if (account == null) return const AuthResult.failure(AuthFailure.cancelled);
       final String? idToken = await google.idToken();
       if (idToken == null || idToken.isEmpty) return const AuthResult.failure(AuthFailure.failed);
+      if (token != null) {
+        return await _applyAdd(await _api.addGoogleMethod(sessionToken: token, idToken: idToken));
+      }
       await _completeSignIn(await _api.signInWithGoogle(idToken: idToken, deviceId: await _deviceId()));
       return const AuthResult.success();
     } catch (error, stack) {
       return _mapError(error, stack, 'auth.google_sign_in');
     }
+  }
+
+  // ── Linked sign-in methods ─────────────────────────────────────────────────
+
+  /// Fetches the account's methods from the server and publishes them (and caches them). Offline
+  /// keeps whatever was published/cached; a rejected session token signs the app out locally.
+  Future<AuthResult> refreshMethods() async {
+    try {
+      final String? token = await _tokens.readSessionToken();
+      if (token == null) return const AuthResult.failure(AuthFailure.signedOut);
+      await _publishMethods(await _api.listMethods(sessionToken: token));
+      return const AuthResult.success();
+    } catch (error, stack) {
+      return _methodError(error, stack, 'auth.list_methods');
+    }
+  }
+
+  /// Removes one sign-in method. The server refuses the last one ([AuthFailure.lastMethod]).
+  Future<AuthResult> removeMethod(SignInMethodInfo method) async {
+    try {
+      final String? token = await _tokens.readSessionToken();
+      if (token == null) return const AuthResult.failure(AuthFailure.signedOut);
+      await _api.removeMethod(sessionToken: token, provider: method.provider, methodId: method.id);
+      final SignedInAccount? current = _account.value;
+      if (current != null) {
+        await _publishMethods(current.methods.where((SignInMethodInfo m) => m.id != method.id).toList());
+      }
+      return const AuthResult.success();
+    } catch (error, stack) {
+      return _methodError(error, stack, 'auth.remove_method');
+    }
+  }
+
+  /// Confirms a merge the user agreed to, after both identities were proven.
+  Future<AuthResult> merge(MergeOffer offer) async {
+    try {
+      final String? token = await _tokens.readSessionToken();
+      if (token == null) return const AuthResult.failure(AuthFailure.signedOut);
+      await _publishMethods(await _api.merge(sessionToken: token, mergeTicket: offer.ticket));
+      return const AuthResult.success();
+    } catch (error, stack) {
+      return _methodError(error, stack, 'auth.merge');
+    }
+  }
+
+  Future<AuthResult> _applyAdd(AddMethodResult added) async {
+    if (added.needsMerge) return AuthResult.mergeRequired(added.mergeOffer!);
+    await _publishMethods(added.methods!);
+    return const AuthResult.success();
+  }
+
+  Future<void> _publishMethods(List<SignInMethodInfo> methods) async {
+    final SignedInAccount? current = _account.value;
+    if (current == null) return;
+    final SignedInAccount updated = SignedInAccount(email: current.email, name: current.name, methods: methods);
+    _account.value = updated;
+    try {
+      await _cache.write(updated);
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'auth.cache_account');
+    }
+  }
+
+  /// A rejected session token (401): the server no longer knows this sign-in, so sign out locally.
+  Future<AuthResult> _sessionRejected() async {
+    await signOut();
+    return const AuthResult.failure(AuthFailure.signedOut);
+  }
+
+  Future<AuthResult> _methodError(Object error, StackTrace stack, String area) async {
+    if (error is AuthUnauthorizedException) return _sessionRejected();
+    if (error is AuthLastMethodException) return const AuthResult.failure(AuthFailure.lastMethod);
+    if (error is AuthTicketException) return const AuthResult.failure(AuthFailure.ticketInvalid);
+    if (error is AuthCodeException) {
+      return error.expired
+          ? const AuthResult.failure(AuthFailure.codeExpired)
+          : AuthResult.failure(AuthFailure.codeMismatch, attemptsLeft: error.attemptsLeft);
+    }
+    return _mapError(error, stack, area);
   }
 
   /// Users who signed in with Google before sign-in methods existed have a Google session but no

@@ -65,10 +65,33 @@ class _FakeApi extends AuthApi {
   Completer<int>? startGate;
   Object? beginError;
   Object? googleError;
+  AddMethodResult? addResult;
+  Object? addError;
+  final List<String> addedVia = <String>[];
   int beginCalls = 0;
   int googleCalls = 0;
   int startCalls = 0;
   int verifyCalls = 0;
+
+  @override
+  Future<AddMethodResult> addEmailMethod({required String sessionToken, required String email, required String code}) async {
+    addedVia.add('email');
+    final Object? error = addError;
+    if (error != null) throw error;
+    return addResult ?? const AddMethodResult.added(<SignInMethodInfo>[]);
+  }
+
+  @override
+  Future<AddMethodResult> addGoogleMethod({required String sessionToken, required String idToken}) async {
+    addedVia.add('google');
+    return addResult ?? const AddMethodResult.added(<SignInMethodInfo>[]);
+  }
+
+  @override
+  Future<AddMethodResult> addWebMethod({required String sessionToken, required String handoff, required String codeVerifier}) async {
+    addedVia.add('web');
+    return addResult ?? const AddMethodResult.added(<SignInMethodInfo>[]);
+  }
 
   @override
   Future<Uri> beginWebSignIn(String provider, {required String codeChallenge}) async {
@@ -123,7 +146,8 @@ void main() {
   late AuthService service;
   late _FakeWebAuth webAuth;
   late _FakeGoogle google;
-  bool? popped;
+  late _MemSecure secure;
+  Object? popped;
 
   setUp(() async {
     await createTempDocumentsDir();
@@ -133,11 +157,12 @@ void main() {
     popped = null;
     webAuth = _FakeWebAuth();
     google = _FakeGoogle();
+    secure = _MemSecure();
     service = AuthService(
       webAuthClient: webAuth,
       googleSignIn: GoogleSignInService(client: google, markerStore: _MemSecure()),
       api: api,
-      sessionTokenStore: SessionTokenStore(store: _MemSecure()),
+      sessionTokenStore: SessionTokenStore(store: secure),
       accountStore: SignedInAccountStore(),
       deviceId: () async => 'device-1',
       onError: (Object e, StackTrace? s, String area) => reports.add('$area:${e.runtimeType}'),
@@ -145,7 +170,7 @@ void main() {
     );
   });
 
-  Future<void> openPage(WidgetTester tester) async {
+  Future<void> openPage(WidgetTester tester, {bool addMode = false}) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(
@@ -156,8 +181,8 @@ void main() {
             child: ElevatedButton(
               key: const Key('launch'),
               onPressed: () async {
-                popped = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute<bool>(builder: (_) => SignInPage(authService: service)),
+                popped = await Navigator.of(context).push<Object?>(
+                  MaterialPageRoute<Object?>(builder: (_) => SignInPage(authService: service, addMode: addMode)),
                 );
               },
               child: const Text('launch'),
@@ -491,6 +516,102 @@ void main() {
       await goToEmailStep(tester);
       expect(find.bySemanticsLabel('Email address'), findsWidgets);
       expect(find.bySemanticsLabel('Send code'), findsWidgets);
+      handle.dispose();
+    });
+  });
+
+  group('add mode (adding a method to the signed-in account)', () {
+    Future<void> signedInThenOpenAdd(WidgetTester tester) async {
+      await tester.runAsync(() => service.verifyEmailCode('a@example.com', '123456'));
+      await openPage(tester, addMode: true);
+    }
+
+    testWidgets('says it is adding a method, not signing in', (tester) async {
+      await signedInThenOpenAdd(tester);
+
+      expect(find.text('Add a sign-in method'), findsWidgets);
+      expect(find.text('Sign in to Food Manager'), findsNothing);
+      expect(find.byKey(const Key('sign-in-email')), findsOneWidget);
+    });
+
+    testWidgets('an emailed code is attached to this account and the page pops true', (tester) async {
+      await signedInThenOpenAdd(tester);
+      await tester.tap(find.byKey(const Key('sign-in-email')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-address-field')), 'b@example.com');
+      await tester.tap(find.byKey(const Key('email-send-code')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-code-field')), '123456');
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('email-verify')));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pumpAndSettle();
+
+      expect(api.addedVia, <String>['email']);
+      expect(api.verifyCalls, 1, reason: 'only the first sign-in verified a code the sign-in way');
+      expect(popped, isTrue);
+    });
+
+    testWidgets('a method that belongs to another account pops with the merge offer, changing nothing', (tester) async {
+      await signedInThenOpenAdd(tester);
+      api.addResult = const AddMethodResult.merge(MergeOffer(ticket: 't-9', otherEmail: 'y@example.com'));
+      await tester.tap(find.byKey(const Key('sign-in-email')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-address-field')), 'y@example.com');
+      await tester.tap(find.byKey(const Key('email-send-code')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-code-field')), '123456');
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('email-verify')));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pumpAndSettle();
+
+      expect(popped, isA<MergeOffer>());
+      expect((popped as MergeOffer).ticket, 't-9');
+      expect(find.textContaining('went wrong'), findsNothing);
+    });
+
+    testWidgets('Google and a browser provider use the add path, not sign-in', (tester) async {
+      await signedInThenOpenAdd(tester);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('sign-in-google')));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pumpAndSettle();
+
+      expect(api.addedVia, <String>['google']);
+      expect(api.googleCalls, 0);
+      expect(popped, isTrue);
+    });
+
+    testWidgets('a wrong code in add mode is explained like at sign-in', (tester) async {
+      await signedInThenOpenAdd(tester);
+      api.addError = const AuthCodeException(expired: false, attemptsLeft: 4);
+      await tester.tap(find.byKey(const Key('sign-in-email')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-address-field')), 'b@example.com');
+      await tester.tap(find.byKey(const Key('email-send-code')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-code-field')), '000000');
+
+      await tester.tap(find.byKey(const Key('email-verify')));
+      await tester.pumpAndSettle();
+
+      expect(find.text("That code isn't right. 4 tries left."), findsOneWidget);
+      expect(popped, isNull);
+    });
+
+    testWidgets('add mode meets the accessibility guidelines', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await signedInThenOpenAdd(tester);
+
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       handle.dispose();
     });
   });

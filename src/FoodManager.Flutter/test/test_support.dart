@@ -2,8 +2,26 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/signed_in_account.dart';
+import 'package:food_manager/services/signed_in_account_store.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// An in-memory [SignedInAccountStore] for widget tests. The real one writes a JSON file, and file
+/// I/O chained across the widget tester's fake-time zone does not complete unless every call is
+/// wrapped in `tester.runAsync`; tests that are not about the cache use this instead.
+class InMemorySignedInAccountStore extends SignedInAccountStore {
+  SignedInAccount? _stored;
+
+  @override
+  Future<SignedInAccount?> read() async => _stored;
+
+  @override
+  Future<void> write(SignedInAccount account) async => _stored = account;
+
+  @override
+  Future<void> clear() async => _stored = null;
+}
 
 /// Redirects `path_provider` to a fresh temp directory for the duration of a
 /// test, so repository tests don't touch the real app documents directory.

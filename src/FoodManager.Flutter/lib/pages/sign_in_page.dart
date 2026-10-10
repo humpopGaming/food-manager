@@ -4,13 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../design/design.dart';
-import '../models/signed_in_account.dart' show SignInProvider;
+import '../models/signed_in_account.dart' show MergeOffer, SignInProvider;
 import '../services/auth_service.dart';
 
 enum _Step { chooser, email, code }
 
 /// Sign in (spec 030): a method chooser (Amazon, Google, Microsoft, email), then for email an
-/// address step and a code step. Pops with `true` once signed in. Pages bind only: every network
+/// address step and a code step. Pops with `true` once signed in.
+///
+/// With [addMode] the user is already signed in and is adding another way to sign in to the same
+/// account: every method proves itself the same way but is attached to the account instead of
+/// signing in again. The page then pops with `true`, or with a [MergeOffer] when the method turned
+/// out to belong to a different Food Manager account (nothing has changed yet; the caller asks the
+/// user to confirm). Pages bind only: every network
 /// call, rule and message input lives in [AuthService]; this widget holds screen state (the step,
 /// what is in flight, which message to show).
 ///
@@ -18,9 +24,12 @@ enum _Step { chooser, email, code }
 /// Back. Every network step shows progress, times out in [AuthService]'s API client (15 s) and, when
 /// the phone has no connection, says so with a Retry — never a spinner that hangs.
 class SignInPage extends StatefulWidget {
-  const SignInPage({required this.authService, super.key});
+  const SignInPage({required this.authService, this.addMode = false, super.key});
 
   final AuthService authService;
+
+  /// Adding a method to the signed-in account rather than signing in.
+  final bool addMode;
 
   @override
   State<SignInPage> createState() => _SignInPageState();
@@ -54,8 +63,8 @@ class _SignInPageState extends State<SignInPage> {
   Future<void> _signInWith(String provider) async {
     await _run(
       () => provider == SignInProvider.google
-          ? widget.authService.signInWithGoogle()
-          : widget.authService.signInWithProvider(provider),
+          ? widget.authService.signInWithGoogle(addToAccount: widget.addMode)
+          : widget.authService.signInWithProvider(provider, addToAccount: widget.addMode),
       onOk: () {
         if (mounted) Navigator.of(context).pop(true);
       },
@@ -96,7 +105,7 @@ class _SignInPageState extends State<SignInPage> {
 
   Future<void> _verify() async {
     final String code = _codeCtrl.text.trim();
-    await _run(() => widget.authService.verifyEmailCode(_address, code), onOk: () {
+    await _run(() => widget.authService.verifyEmailCode(_address, code, addToAccount: widget.addMode), onOk: () {
       if (mounted) Navigator.of(context).pop(true);
     }, retry: _verify);
   }
@@ -121,6 +130,12 @@ class _SignInPageState extends State<SignInPage> {
     setState(() => _busy = false);
     if (result.ok) {
       onOk();
+      return;
+    }
+    final MergeOffer? offer = result.mergeOffer;
+    if (offer != null) {
+      // Not an error: the caller shows the merge confirmation.
+      Navigator.of(context).pop(offer);
       return;
     }
     setState(() {
@@ -148,7 +163,12 @@ class _SignInPageState extends State<SignInPage> {
         return 'That code has expired. Send a new one.';
       case AuthFailure.cancelled:
         return '';
+      case AuthFailure.signedOut:
+        return "You're signed out. Sign in again to continue.";
       case AuthFailure.failed:
+      case AuthFailure.lastMethod:
+      case AuthFailure.mergeRequired:
+      case AuthFailure.ticketInvalid:
         return 'Something went wrong. Try again.';
     }
   }
@@ -179,7 +199,7 @@ class _SignInPageState extends State<SignInPage> {
             body: SafeArea(
               child: Column(
                 children: <Widget>[
-                  const FmSubPageHeader(title: 'Sign in'),
+                  FmSubPageHeader(title: widget.addMode ? 'Add a sign-in method' : 'Sign in'),
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -294,9 +314,13 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   List<Widget> _chooser(FmColorScheme colors) => <Widget>[
-        _heading(colors, 'Sign in to Food Manager'),
+        _heading(colors, widget.addMode ? 'Add a sign-in method' : 'Sign in to Food Manager'),
         const SizedBox(height: 8),
-        _body(colors, 'Use Alexa and share lists with one account. Your shopping list works without one.'),
+        _body(
+            colors,
+            widget.addMode
+                ? 'Prove you own it and you can use it to sign in to this account too.'
+                : 'Use Alexa and share lists with one account. Your shopping list works without one.'),
         const SizedBox(height: 20),
         _providerButton(colors,
             key: const Key('sign-in-amazon'), icon: Icons.shopping_bag_outlined, label: 'Continue with Amazon', onPressed: () => _signInWith(SignInProvider.amazon)),
@@ -367,7 +391,12 @@ class _SignInPageState extends State<SignInPage> {
         decoration: _fieldDecoration(colors, label: '6-digit code'),
       ),
       const SizedBox(height: 16),
-      _primaryButton(colors, key: const Key('email-verify'), label: 'Sign in', busyLabel: 'Checking…', onPressed: _verify),
+      _primaryButton(
+          colors,
+          key: const Key('email-verify'),
+          label: widget.addMode ? 'Add' : 'Sign in',
+          busyLabel: 'Checking…',
+          onPressed: _verify),
       _messageArea(colors),
       const SizedBox(height: 8),
       TextButton(

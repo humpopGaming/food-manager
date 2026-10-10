@@ -6,11 +6,16 @@ import 'package:food_manager/models/household_info.dart';
 import 'package:food_manager/pages/alexa_troubleshooting_page.dart';
 import 'package:food_manager/services/alexa_connection_service.dart';
 import 'package:food_manager/services/analytics_service.dart';
+import 'package:food_manager/services/auth_api.dart';
+import 'package:food_manager/services/auth_service.dart';
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/session_token_store.dart';
 import 'package:food_manager/services/settings_service.dart';
+import 'package:food_manager/services/signed_in_account_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../test_support.dart';
 
 /// Spec 030 (T034): after a check that found no link while the user IS signed in, the likeliest
 /// cause is that Alexa is linked under a different sign-in method, so the help page says so.
@@ -75,15 +80,22 @@ AlexaConnectionService _service() => AlexaConnectionService(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  Future<void> pumpPage(WidgetTester tester, AlexaConnectionService? service) async {
+  Future<void> pumpPage(WidgetTester tester, AlexaConnectionService? service, {AuthService? authService}) async {
     await tester.binding.setSurfaceSize(const Size(400, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(
       theme: FmAppTheme.light(),
-      home: AlexaTroubleshootingPage(connectionService: service),
+      home: AlexaTroubleshootingPage(connectionService: service, authService: authService),
     ));
     await tester.pumpAndSettle();
   }
+
+  AuthService authService() => AuthService(
+        api: AuthApi(baseUrl: 'http://127.0.0.1:1'),
+        sessionTokenStore: SessionTokenStore(store: _MapSecure()),
+        accountStore: InMemorySignedInAccountStore(),
+        deviceId: () async => 'device-1',
+      );
 
   testWidgets('the tips no longer insist on a Google account', (tester) async {
     await pumpPage(tester, null);
@@ -115,12 +127,36 @@ void main() {
     expect(find.text(_hint), findsNothing);
   });
 
+  testWidgets('the hint offers "Add a sign-in method", which opens the add flow', (tester) async {
+    final AlexaConnectionService svc = _service()..beginConnect(entryPoint: ConnectEntryPoint.settings);
+    await svc.confirmLink();
+    await pumpPage(tester, svc, authService: authService());
+
+    expect(find.byKey(const Key('troubleshooting-add-sign-in-method')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('troubleshooting-add-sign-in-method')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('sign-in-email')), findsOneWidget);
+    expect(find.text('Add a sign-in method'), findsWidgets);
+  });
+
+  testWidgets('without a sign-in service (or the hint) there is no add button', (tester) async {
+    final AlexaConnectionService svc = _service()..beginConnect(entryPoint: ConnectEntryPoint.settings);
+    await svc.confirmLink();
+    await pumpPage(tester, svc);
+    expect(find.text(_hint), findsOneWidget);
+    expect(find.byKey(const Key('troubleshooting-add-sign-in-method')), findsNothing);
+
+    await pumpPage(tester, null, authService: authService());
+    expect(find.byKey(const Key('troubleshooting-add-sign-in-method')), findsNothing);
+  });
+
   testWidgets('the page meets the accessibility guidelines with the hint shown', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     final AlexaConnectionService svc = _service()..beginConnect(entryPoint: ConnectEntryPoint.settings);
     await svc.confirmLink();
 
-    await pumpPage(tester, svc);
+    await pumpPage(tester, svc, authService: authService());
 
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
