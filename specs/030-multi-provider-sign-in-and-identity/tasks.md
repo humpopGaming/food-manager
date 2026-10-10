@@ -96,7 +96,7 @@
 
 ## Phase 9: Polish, infra and release checklist
 
-- [ ] T042 [P] Privacy policy and data-deletion pages: update `src/FoodManager.Api/wwwroot/privacy-policy.html` and `data-deletion.html` to name the sign-in methods, that an email address is stored only for the email method, how to remove a method, and that account deletion removes all methods. Add a test that both pages mention "sign-in method" (extend the existing static-files test or add `WwwrootContentTests.cs`).
+- [x] T042 [P] Privacy policy and data-deletion pages: update `src/FoodManager.Api/wwwroot/privacy-policy.html` and `data-deletion.html` to name the sign-in methods, that an email address is stored only for the email method, how to remove a method, and that account deletion removes all methods. Add a test that both pages mention "sign-in method" (extend the existing static-files test or add `WwwrootContentTests.cs`).
 - [ ] T043 [P] Logging audit: test in `tests/FoodManager.Api.Tests/AuthLoggingTests.cs` that runs email start/verify, web callback and merge with a capturing logger and asserts no email address, code, handoff, ticket or token string appears in any log message (FR-022, SC-006). Fix any hits.
 - [ ] T044 [P] Client error-reporting audit: test in `test/services/auth_error_reporting_test.dart` that every `AuthService`/`AlexaConnectionService` catch path reports non-connectivity errors with an `auth.*`/`alexa.*` area and no PII, and skips connectivity errors.
 - [ ] T045 Update `CLAUDE.md` Architecture ("Alexa Connect Experience" and server sections) to describe sign-in methods, `AuthService`, the linking page chooser and polling by account; update `CONTEXT.md` only if a new domain term is introduced (none planned).
