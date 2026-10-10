@@ -37,6 +37,20 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Spec 030: receives the result of a Microsoft/Amazon sign-in run in the browser
+             (flutter_web_auth_2). The redirect carries only a one-time handoff that can be redeemed
+             solely with the app's PKCE verifier. taskAffinity="" per the plugin's guidance. -->
+        <activity
+            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter android:label="flutter_web_auth_2">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.humpopgaming.foodmanager.auth" />
+            </intent-filter>
+        </activity>
         <!-- GA4 privacy posture (spec 012, contracts/analytics-events.md): no advertising id,
              no ad-personalisation signals. -->
         <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
