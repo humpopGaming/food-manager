@@ -56,3 +56,30 @@ public sealed class SignInMethodService
             created);
     }
 }
+
+/// <summary>Turns a proven identity into a signed-in session: resolves (or creates) the account for
+/// the sign-in method, mints this device's session token and builds the common
+/// <see cref="SignInResponse"/>. Every sign-in endpoint ends here, so every method behaves the same.</summary>
+public sealed class SignInService
+{
+    private readonly IUserAccountRepository _userAccounts;
+    private readonly IAppSessionTokenRepository _sessionTokens;
+    private readonly SignInMethodService _methodService;
+
+    public SignInService(IUserAccountRepository userAccounts, IAppSessionTokenRepository sessionTokens, SignInMethodService methodService)
+    {
+        _userAccounts = userAccounts;
+        _sessionTokens = sessionTokens;
+        _methodService = methodService;
+    }
+
+    public async Task<SignInResponse> SignInAsync(string provider, string subject, string? email, string? name, string? deviceId)
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        var account = await _userAccounts.GetOrCreateBySignInAsync(provider, subject, email, name);
+        // Informational only: true when this very call made the account.
+        var created = account.CreatedAt >= startedAt;
+        var token = await _sessionTokens.IssueAsync(account.Id, string.IsNullOrWhiteSpace(deviceId) ? null : deviceId);
+        return await _methodService.BuildResponseAsync(account, token, created);
+    }
+}

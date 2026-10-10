@@ -30,28 +30,19 @@ public sealed class EmailVerifyRequest
 [ApiController]
 public class AuthController : ControllerBase
 {
-    private readonly IUserAccountRepository _userAccounts;
-    private readonly ISignInMethodRepository _signInMethods;
-    private readonly IAppSessionTokenRepository _sessionTokens;
+    private readonly SignInService _signIn;
     private readonly EmailCodeService _emailCodes;
-    private readonly SignInMethodService _methodService;
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly ILogger<AuthController> _logger;
 
     public AuthController(
-        IUserAccountRepository userAccounts,
-        ISignInMethodRepository signInMethods,
-        IAppSessionTokenRepository sessionTokens,
+        SignInService signIn,
         EmailCodeService emailCodes,
-        SignInMethodService methodService,
         IGoogleIdentityService googleIdentity,
         ILogger<AuthController> logger)
     {
-        _userAccounts = userAccounts;
-        _signInMethods = signInMethods;
-        _sessionTokens = sessionTokens;
+        _signIn = signIn;
         _emailCodes = emailCodes;
-        _methodService = methodService;
         _googleIdentity = googleIdentity;
         _logger = logger;
     }
@@ -76,7 +67,7 @@ public class AuthController : ControllerBase
             return Problem(title: "Invalid or expired Google sign-in.", statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        return Ok(await SignInAsync(SignInProviders.Google, identity.Subject, identity.Email, identity.Name, request.DeviceId));
+        return Ok(await _signIn.SignInAsync(SignInProviders.Google, identity.Subject, identity.Email, identity.Name, request.DeviceId));
     }
 
     /// <summary>Starts email sign-in. The response is identical whether or not the address already
@@ -122,18 +113,7 @@ public class AuthController : ControllerBase
         }
 
         var address = SignInMethod.NormaliseEmail(request.Email!);
-        return Ok(await SignInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail(address), address, null, request.DeviceId));
-    }
-
-    /// <summary>Resolves (or creates) the account for a proven identity and mints this device's session token.</summary>
-    internal async Task<SignInResponse> SignInAsync(string provider, string subject, string? email, string? name, string? deviceId)
-    {
-        var startedAt = DateTimeOffset.UtcNow;
-        var account = await _userAccounts.GetOrCreateBySignInAsync(provider, subject, email, name);
-        // Informational only: true when this very call made the account.
-        var created = account.CreatedAt >= startedAt;
-        var token = await _sessionTokens.IssueAsync(account.Id, string.IsNullOrWhiteSpace(deviceId) ? null : deviceId);
-        return await _methodService.BuildResponseAsync(account, token, created);
+        return Ok(await _signIn.SignInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail(address), address, null, request.DeviceId));
     }
 
     /// <summary>The caller's address for rate limiting. Behind API Gateway the last

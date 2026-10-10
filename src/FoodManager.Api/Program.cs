@@ -187,8 +187,18 @@ else
     builder.Services.AddSingleton<DevCodeSink>();
     builder.Services.AddSingleton<IEmailCodeSender>(sp => sp.GetRequiredService<DevCodeSink>());
 }
+// Microsoft and Amazon sign-in (spec 030): each is "not configured" until the maintainer has
+// registered the app and supplied its client id/secret, and then answers 503 provider_unavailable.
+builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+builder.Services.AddSingleton<IWebIdentityProvider>(sp => new MicrosoftIdentityProvider(
+    sp.GetRequiredService<HttpClient>(),
+    builder.Configuration["Microsoft:ClientId"], builder.Configuration["Microsoft:ClientSecret"]));
+builder.Services.AddSingleton<IWebIdentityProvider>(sp => new AmazonIdentityProvider(
+    sp.GetRequiredService<HttpClient>(),
+    builder.Configuration["Amazon:LwaClientId"], builder.Configuration["Amazon:LwaClientSecret"]));
 builder.Services.AddSingleton<EmailCodeService>();
 builder.Services.AddSingleton<SignInMethodService>();
+builder.Services.AddSingleton<SignInService>();
 
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on

@@ -31,7 +31,8 @@ public sealed class AuthControllerTests : IDisposable
         _sessions = new SqliteAppSessionTokenRepository(_dbPath);
         _codes = new SqliteEmailCodeRepository(_dbPath);
         _emailService = new EmailCodeService(_codes, _sender, new EmailCodeOptions { HmacKey = "k" }, _clock, NullLogger<EmailCodeService>.Instance);
-        _sut = new AuthController(_accounts, _methods, _sessions, _emailService, new SignInMethodService(_methods),
+        _sut = new AuthController(
+            new SignInService(_accounts, _sessions, new SignInMethodService(_methods)), _emailService,
             _google.Object, NullLogger<AuthController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
