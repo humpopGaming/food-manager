@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| **Stage** | spec |
-| **State** | WAITING for your decision |
+| **Stage** | verify |
+| **State** | RUNNING |
 | **Why** | — |
-| **Next** | Comment `/go`, `/revise <feedback>` or `/drop <reason>` on issue #82, then run `/feature-factory 82` |
+| **Next** | `/feature-factory 82` resumes it |
 | **Device-test lock** | not held |
 | **Links** | [issue #82](https://github.com/humpopGaming/food-manager/issues/82) · [research](market-research.md) · [spec](spec.md) · [plan](plan.md) · [tasks](tasks.md) |
 
@@ -16,6 +16,7 @@
 | Gate | Decision | By | Notes | Link |
 |---|---|---|---|---|
 | 1 | /go | @humpopGaming | Notes for the spec (answers to the brief's open questions; Microsoft stays in scope, not reshaped out):  1. **LWA user_id stability:** run the one-day spike first, but do not make the design depend on it. Alexa linking and in-app Amazon login should share one LWA security profile; the spec must still work if ids differ (merge handles it). 2. **Alexa linking page:** keep our own linking page offering all providers (Amazon first). Do not point the skill straight at LWA: that would force existing Google-linked users to re-link. Existing Google users migrate with no action. 3. **Microsoft:** KEEP. A hotmail.co.uk user is the trigger for this feature, so personal-account Microsoft sign-in is a requirement, alongside Amazon, Google and email code. 4. **Account merge:** include in the first cut. The linking page offers every provider, so two different identities can legitimately arrive for one person. Keep it simple: user proves ownership of both, never auto-match on email. 5. **Email one-time code:** use SES, rate-limited per address/IP with short expiry and single use. Storing the email on the server is acceptable: sign-in is opt-in and only needed for sharing and Alexa, so local-first holds. Infra changes (SES, secrets) are written as Terraform but applied by the maintainer, not by the factory. 6. **Premium:** entitlements are tied to the Play account, not the sign-in. Only "restore purchases" is needed after a sign-in change.  Also: signed-out users keep full local list and categorisation. All new network paths must fail gracefully offline/slow. Update the Alexa connect instructions to drop "use the same Google account". | [comment](https://github.com/humpopGaming/food-manager/issues/82#issuecomment-6096192847) |
+| 2 | /go | @humpopGaming | Notes for the build (answers to the spec's open questions):  2. **Linking page:** a plain server-rendered page styled to DESIGN.md is fine. No SPA, no extra dependencies. 3. **Merge conflict rule:** keep the current (signed-in) account's Alexa link and voice list, and say so on the confirmation screen before the user commits. No chooser in this release (YAGNI). 4. **GoogleSubject removal:** not in this release. Add a RELEASE-CHECKLIST.md item to remove it one release after the backfill has run on prod. 5. **Analytics:** no new events beyond what exists; fail-reporting through ErrorReporter as already required.  Left for the maintainer, not blocking the build (build behind config so dev and tests work without them): 1. SES sender domain / from-address. 6. Microsoft and Amazon app registrations and which accounts own them. Both are already on RELEASE-CHECKLIST.md §2c as maintainer steps. Do not apply Terraform or push secrets. | [comment](https://github.com/humpopGaming/food-manager/issues/82#issuecomment-6096279753) |
 
 ## Fix loop
 
@@ -67,3 +68,25 @@ Q: What must the feature device suite prove? A: integration_test/multi_provider_
 ### 2026-10-10 09:49 UTC — spec · done
 
 spec complete
+
+### 2026-10-10 09:49 UTC — spec · gate
+
+/go by @humpopGaming: Notes for the build (answers to the spec's open questions):
+
+2. **Linking page:** a plain server-rendered page styled to DESIGN.md is fine. No SPA, no extra dependencies.
+3. **Merge conflict rule:** keep the current (signed-in) account's Alexa link and voice list, and say so on the confirmation screen before the user commits. No chooser in this release (YAGNI).
+4. **GoogleSubject removal:** not in this release. Add a RELEASE-CHECKLIST.md item to remove it one release after the backfill has run on prod.
+5. **Analytics:** no new events beyond what exists; fail-reporting through ErrorReporter as already required.
+
+Left for the maintainer, not blocking the build (build behind config so dev and tests work without them):
+1. SES sender domain / from-address.
+6. Microsoft and Amazon app registrations and which accounts own them.
+Both are already on RELEASE-CHECKLIST.md §2c as maintainer steps. Do not apply Terraform or push secrets.
+
+### 2026-10-10 11:26 UTC — code · step
+
+48 tasks done (T049 emulator run left to stage 4), feature suite integration_test/multi_provider_sign_in_and_identity_test.dart
+
+### 2026-10-10 11:26 UTC — code · done
+
+code complete

@@ -7,8 +7,8 @@
   "worktree": "C:/repos/food-manager.worktrees/030-multi-provider-sign-in-and-identity",
   "kind": "feature",
   "batch": [],
-  "stage": "spec",
-  "state": "waiting-gate",
+  "stage": "verify",
+  "state": "running",
   "blocked": null,
   "gates": [
     {
@@ -19,6 +19,15 @@
       "commentUrl": "https://github.com/humpopGaming/food-manager/issues/82#issuecomment-6096192847",
       "commentId": 6096192847,
       "at": "2026-10-10T09:37:30.508156Z"
+    },
+    {
+      "gate": 2,
+      "command": "go",
+      "notes": "Notes for the build (answers to the spec's open questions):\n\n2. **Linking page:** a plain server-rendered page styled to DESIGN.md is fine. No SPA, no extra dependencies.\n3. **Merge conflict rule:** keep the current (signed-in) account's Alexa link and voice list, and say so on the confirmation screen before the user commits. No chooser in this release (YAGNI).\n4. **GoogleSubject removal:** not in this release. Add a RELEASE-CHECKLIST.md item to remove it one release after the backfill has run on prod.\n5. **Analytics:** no new events beyond what exists; fail-reporting through ErrorReporter as already required.\n\nLeft for the maintainer, not blocking the build (build behind config so dev and tests work without them):\n1. SES sender domain / from-address.\n6. Microsoft and Amazon app registrations and which accounts own them.\nBoth are already on RELEASE-CHECKLIST.md §2c as maintainer steps. Do not apply Terraform or push secrets.",
+      "author": "humpopGaming",
+      "commentUrl": "https://github.com/humpopGaming/food-manager/issues/82#issuecomment-6096279753",
+      "commentId": 6096279753,
+      "at": "2026-10-10T09:49:27.606749Z"
     }
   ],
   "fixLoop": {
@@ -93,6 +102,27 @@
       "stage": "spec",
       "kind": "done",
       "text": "spec complete",
+      "details": null
+    },
+    {
+      "at": "2026-10-10T09:49:27.607783Z",
+      "stage": "spec",
+      "kind": "gate",
+      "text": "/go by @humpopGaming: Notes for the build (answers to the spec's open questions):\n\n2. **Linking page:** a plain server-rendered page styled to DESIGN.md is fine. No SPA, no extra dependencies.\n3. **Merge conflict rule:** keep the current (signed-in) account's Alexa link and voice list, and say so on the confirmation screen before the user commits. No chooser in this release (YAGNI).\n4. **GoogleSubject removal:** not in this release. Add a RELEASE-CHECKLIST.md item to remove it one release after the backfill has run on prod.\n5. **Analytics:** no new events beyond what exists; fail-reporting through ErrorReporter as already required.\n\nLeft for the maintainer, not blocking the build (build behind config so dev and tests work without them):\n1. SES sender domain / from-address.\n6. Microsoft and Amazon app registrations and which accounts own them.\nBoth are already on RELEASE-CHECKLIST.md §2c as maintainer steps. Do not apply Terraform or push secrets.",
+      "details": null
+    },
+    {
+      "at": "2026-10-10T11:26:29.959138Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "48 tasks done (T049 emulator run left to stage 4), feature suite integration_test/multi_provider_sign_in_and_identity_test.dart",
+      "details": null
+    },
+    {
+      "at": "2026-10-10T11:26:37.920138Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
       "details": null
     }
   ]
