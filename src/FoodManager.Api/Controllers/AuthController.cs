@@ -10,6 +10,12 @@ public sealed class EmailStartRequest
     public string? RequestId { get; set; }
 }
 
+public sealed class GoogleSignInRequest
+{
+    public string? IdToken { get; set; }
+    public string? DeviceId { get; set; }
+}
+
 public sealed class EmailVerifyRequest
 {
     public string? Email { get; set; }
@@ -29,6 +35,7 @@ public class AuthController : ControllerBase
     private readonly IAppSessionTokenRepository _sessionTokens;
     private readonly EmailCodeService _emailCodes;
     private readonly SignInMethodService _methodService;
+    private readonly IGoogleIdentityService _googleIdentity;
     private readonly ILogger<AuthController> _logger;
 
     public AuthController(
@@ -37,6 +44,7 @@ public class AuthController : ControllerBase
         IAppSessionTokenRepository sessionTokens,
         EmailCodeService emailCodes,
         SignInMethodService methodService,
+        IGoogleIdentityService googleIdentity,
         ILogger<AuthController> logger)
     {
         _userAccounts = userAccounts;
@@ -44,7 +52,31 @@ public class AuthController : ControllerBase
         _sessionTokens = sessionTokens;
         _emailCodes = emailCodes;
         _methodService = methodService;
+        _googleIdentity = googleIdentity;
         _logger = logger;
+    }
+
+    /// <summary>Exchanges a Google ID token (from the app's native Google sign-in) for the app's
+    /// session token. A pre-feature Google account is found through its legacy subject, so existing
+    /// users keep their account, Alexa link and voice list.</summary>
+    [HttpPost("/auth/google")]
+    public async Task<IActionResult> Google([FromBody] GoogleSignInRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.IdToken))
+            return Problem(title: "idToken is required.", statusCode: StatusCodes.Status400BadRequest);
+
+        (string Subject, string Email, string Name) identity;
+        try
+        {
+            identity = await _googleIdentity.ValidateIdTokenAsync(request.IdToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Google sign-in: ID token rejected ({ErrorType}).", ex.GetType().Name);
+            return Problem(title: "Invalid or expired Google sign-in.", statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        return Ok(await SignInAsync(SignInProviders.Google, identity.Subject, identity.Email, identity.Name, request.DeviceId));
     }
 
     /// <summary>Starts email sign-in. The response is identical whether or not the address already
@@ -96,8 +128,10 @@ public class AuthController : ControllerBase
     /// <summary>Resolves (or creates) the account for a proven identity and mints this device's session token.</summary>
     internal async Task<SignInResponse> SignInAsync(string provider, string subject, string? email, string? name, string? deviceId)
     {
-        var created = await _signInMethods.FindAsync(provider, subject) is null;
+        var startedAt = DateTimeOffset.UtcNow;
         var account = await _userAccounts.GetOrCreateBySignInAsync(provider, subject, email, name);
+        // Informational only: true when this very call made the account.
+        var created = account.CreatedAt >= startedAt;
         var token = await _sessionTokens.IssueAsync(account.Id, string.IsNullOrWhiteSpace(deviceId) ? null : deviceId);
         return await _methodService.BuildResponseAsync(account, token, created);
     }

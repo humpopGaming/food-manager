@@ -21,6 +21,7 @@ public sealed class AuthControllerTests : IDisposable
     private readonly SqliteAppSessionTokenRepository _sessions;
     private readonly SqliteEmailCodeRepository _codes;
     private readonly EmailCodeService _emailService;
+    private readonly Mock<IGoogleIdentityService> _google = new();
     private readonly AuthController _sut;
 
     public AuthControllerTests()
@@ -31,7 +32,7 @@ public sealed class AuthControllerTests : IDisposable
         _codes = new SqliteEmailCodeRepository(_dbPath);
         _emailService = new EmailCodeService(_codes, _sender, new EmailCodeOptions { HmacKey = "k" }, _clock, NullLogger<EmailCodeService>.Instance);
         _sut = new AuthController(_accounts, _methods, _sessions, _emailService, new SignInMethodService(_methods),
-            NullLogger<AuthController>.Instance)
+            _google.Object, NullLogger<AuthController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -214,5 +215,60 @@ public sealed class AuthControllerTests : IDisposable
         var again = Body<SignInResponse>(await _sut.EmailVerify(new EmailVerifyRequest
         { Email = "gone@example.com", Code = await StartAndGetCodeAsync("gone@example.com", "r3") }), 200);
         Assert.True(again.Created);
+    }
+
+    // ── POST /auth/google ───────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Google_ValidIdToken_ReturnsSignInResponseWithASessionToken()
+    {
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("g-sub-1", "g@example.com", "Gee"));
+
+        var result = await _sut.Google(new GoogleSignInRequest { IdToken = "id-tok", DeviceId = "dev-1" });
+
+        var body = Body<SignInResponse>(result, 200);
+        Assert.True(body.Created);
+        Assert.Equal("g@example.com", body.Account.Email);
+        Assert.Equal("google", Assert.Single(body.Account.Methods).Provider);
+        Assert.NotNull(await _sessions.ResolveAccountAsync(body.SessionToken));
+    }
+
+    [Fact]
+    public async Task Google_PreFeatureAccount_IsReached_KeepsItsAlexaLinkAndSessions()
+    {
+        var db = new SQLite.SQLiteAsyncConnection(_dbPath);
+        await db.CreateTableAsync<UserAccount>();
+        var legacyId = Guid.NewGuid();
+        await db.InsertAsync(new UserAccount { Id = legacyId, GoogleSubject = "legacy-sub", Email = "old@example.com", Name = "Old", CreatedAt = DateTimeOffset.UtcNow });
+        var alexa = new SqliteAlexaOAuthTokenRepository(_dbPath);
+        await alexa.IssueAsync(legacyId);
+        var oldSession = await _sessions.IssueAsync(legacyId, "device-old");
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("legacy-sub", "old@example.com", "Old"));
+
+        var body = Body<SignInResponse>(await _sut.Google(new GoogleSignInRequest { IdToken = "id-tok", DeviceId = "device-new" }), 200);
+
+        Assert.False(body.Created);
+        Assert.Equal(legacyId, await _sessions.ResolveAccountAsync(body.SessionToken));
+        Assert.True(await alexa.HasActiveTokenAsync(legacyId));
+        Assert.Equal(legacyId, await _sessions.ResolveAccountAsync(oldSession));
+        Assert.Equal("google", Assert.Single(body.Account.Methods).Provider); // lazily written
+    }
+
+    [Fact]
+    public async Task Google_InvalidIdToken_Is401()
+    {
+        _google.Setup(g => g.ValidateIdTokenAsync("bad")).ThrowsAsync(new InvalidOperationException("nope"));
+
+        var result = await _sut.Google(new GoogleSignInRequest { IdToken = "bad" });
+
+        Assert.Equal(401, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task Google_MissingIdToken_Is400()
+    {
+        var result = await _sut.Google(new GoogleSignInRequest());
+
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
     }
 }
