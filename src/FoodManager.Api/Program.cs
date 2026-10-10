@@ -200,6 +200,7 @@ builder.Services.AddSingleton<EmailCodeService>();
 builder.Services.AddSingleton<SignInMethodService>();
 builder.Services.AddSingleton<SignInService>();
 builder.Services.AddSingleton<AlexaLinkCompletion>();
+builder.Services.AddSingleton<AccountMergeService>();
 
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on

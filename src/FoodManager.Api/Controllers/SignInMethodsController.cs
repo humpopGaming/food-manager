@@ -21,6 +21,11 @@ public sealed class AddWebMethodRequest
     public string? CodeVerifier { get; set; }
 }
 
+public sealed class MergeRequest
+{
+    public string? MergeTicket { get; set; }
+}
+
 /// <summary>The signed-in account's sign-in methods: list, add, remove, and merge another account
 /// into this one (spec 030, contracts/auth-api.md). Every endpoint needs the app session token
 /// (<c>Authorization: Bearer</c>); removing the method used on this device never signs the device
@@ -37,6 +42,7 @@ public class SignInMethodsController : ControllerBase
     private readonly IGoogleIdentityService? _googleIdentity;
     private readonly IWebAuthRepository? _web;
     private readonly IAlexaOAuthTokenRepository? _alexaTokens;
+    private readonly AccountMergeService? _merge;
     private readonly ILogger<SignInMethodsController> _logger;
 
     public SignInMethodsController(
@@ -49,8 +55,10 @@ public class SignInMethodsController : ControllerBase
         EmailCodeService? emailCodes = null,
         IGoogleIdentityService? googleIdentity = null,
         IWebAuthRepository? web = null,
-        IAlexaOAuthTokenRepository? alexaTokens = null)
+        IAlexaOAuthTokenRepository? alexaTokens = null,
+        AccountMergeService? merge = null)
     {
+        _merge = merge;
         _googleIdentity = googleIdentity;
         _web = web;
         _alexaTokens = alexaTokens;
@@ -207,6 +215,31 @@ public class SignInMethodsController : ControllerBase
                 alexaLinked = _alexaTokens is not null && await _alexaTokens.HasActiveTokenAsync(current.Id),
                 hasVoiceList = current.DesignatedHouseholdId is not null,
             },
+        });
+    }
+
+    /// <summary>Confirms a merge the user agreed to. The ticket proves both identities: it was issued
+    /// to <em>this</em> (signed-in) account when a method of another account was proved, is single
+    /// use and expires after 10 minutes. A ticket issued to a different account, used, or expired is
+    /// refused (400 <c>ticket_invalid</c>) and nothing changes.</summary>
+    [HttpPost("/users/me/merge")]
+    public async Task<IActionResult> Merge([FromBody] MergeRequest request)
+    {
+        var (account, unauthorized) = await ResolveAccountAsync();
+        if (unauthorized is not null) return unauthorized;
+
+        var ticket = _web is null || string.IsNullOrWhiteSpace(request.MergeTicket)
+            ? null
+            : await _web.ConsumeMergeTicketAsync(request.MergeTicket);
+        if (ticket is null || ticket.TargetAccountId != account!.Id || _merge is null)
+            return BadRequest(new { error = "ticket_invalid" });
+
+        var result = await _merge.MergeAsync(ticket.TargetAccountId, ticket.SourceAccountId);
+        return Ok(new
+        {
+            methods = result.Methods.Select(SignInMethodService.ToDto).ToList(),
+            alexaLinked = result.AlexaLinked,
+            designatedHouseholdId = result.DesignatedHouseholdId,
         });
     }
 

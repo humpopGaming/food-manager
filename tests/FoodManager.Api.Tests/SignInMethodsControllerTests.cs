@@ -42,7 +42,8 @@ public sealed class SignInMethodsControllerTests : IDisposable
             NullLogger<EmailCodeService>.Instance);
         _methodService = new SignInMethodService(_methods);
         _sut = new SignInMethodsController(_sessions, _accounts, _methods, _methodService, _memberships,
-            NullLogger<SignInMethodsController>.Instance, _emailService, _google.Object, _web, _alexa);
+            NullLogger<SignInMethodsController>.Instance, _emailService, _google.Object, _web, _alexa,
+            new AccountMergeService(_accounts, _methods, _sessions, _alexa, _memberships));
     }
 
     public void Dispose() { try { if (File.Exists(_dbPath)) File.Delete(_dbPath); } catch (IOException) { } }
@@ -431,5 +432,94 @@ public sealed class SignInMethodsControllerTests : IDisposable
         MethodsBody(await _sut.AddWeb(new AddWebMethodRequest { Handoff = handoff, CodeVerifier = verifier }), 201);
 
         Assert.Equal(current.Id, (await _methods.FindAsync("amazon", "amzn-orphan"))!.UserAccountId);
+    }
+
+    // ── POST /users/me/merge (T040) ───────────────────────────────────────────
+
+    private async Task<(UserAccount Target, UserAccount Source, string TargetToken, string SourceToken)> MergeSetupAsync()
+    {
+        var (target, targetToken) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        var source = await _accounts.GetOrCreateBySignInAsync(SignInProviders.Amazon, "amzn-y", "y@example.com", "Y");
+        var sourceToken = await _sessions.IssueAsync(source.Id, "other-phone");
+        UseBearer(targetToken);
+        return (target, source, targetToken, sourceToken);
+    }
+
+    [Fact]
+    public async Task Merge_WithAValidTicketForThisAccount_Is200WithTheMergedSummary()
+    {
+        var (target, source, _, _) = await MergeSetupAsync();
+        await _alexa.IssueAsync(source.Id);
+        var ticket = await _web.SaveMergeTicketAsync(new MergeTicket(target.Id, source.Id));
+
+        var result = await _sut.Merge(new MergeRequest { MergeTicket = ticket });
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var methods = (List<SignInMethodDto>)Prop(ok.Value!, "methods");
+        Assert.Equal(new[] { "email", "amazon" }, methods.Select(m => m.Provider).ToArray());
+        Assert.True((bool)Prop(ok.Value!, "alexaLinked"));
+        Assert.Null(await _accounts.GetByIdAsync(source.Id));
+    }
+
+    [Fact]
+    public async Task AfterAMerge_EitherMethodSignsInToTheTarget_AndTheOtherDevicesSessionResolvesToIt()
+    {
+        var (target, source, _, sourceToken) = await MergeSetupAsync();
+        var ticket = await _web.SaveMergeTicketAsync(new MergeTicket(target.Id, source.Id));
+
+        await _sut.Merge(new MergeRequest { MergeTicket = ticket });
+
+        Assert.Equal(target.Id, (await _accounts.GetOrCreateBySignInAsync("amazon", "amzn-y", null, null)).Id);
+        Assert.Equal(target.Id, (await _accounts.GetOrCreateBySignInAsync("email", SignInMethod.SubjectForEmail("x@example.com"), null, null)).Id);
+        Assert.Equal(target.Id, await _sessions.ResolveAccountAsync(sourceToken));
+    }
+
+    [Fact]
+    public async Task Merge_TicketIssuedToADifferentAccount_Is400_AndNothingMerges()
+    {
+        var (target, source, _, _) = await MergeSetupAsync();
+        var stranger = await _accounts.GetOrCreateBySignInAsync(SignInProviders.Microsoft, "ms-stranger", null, null);
+        var strangerToken = await _sessions.IssueAsync(stranger.Id, "d");
+        var ticket = await _web.SaveMergeTicketAsync(new MergeTicket(target.Id, source.Id)); // issued to target
+        UseBearer(strangerToken); // a different signed-in account tries to use it
+
+        var result = await _sut.Merge(new MergeRequest { MergeTicket = ticket });
+
+        var bad = Assert.IsAssignableFrom<ObjectResult>(result);
+        Assert.Equal(400, bad.StatusCode);
+        Assert.Equal("ticket_invalid", Prop(bad.Value!, "error"));
+        Assert.NotNull(await _accounts.GetByIdAsync(source.Id));
+        Assert.Single(await _methods.ListForAccountAsync(target.Id));
+    }
+
+    [Fact]
+    public async Task Merge_UsedExpiredOrMissingTicket_Is400()
+    {
+        var (target, source, _, _) = await MergeSetupAsync();
+        var used = await _web.SaveMergeTicketAsync(new MergeTicket(target.Id, source.Id));
+        await _sut.Merge(new MergeRequest { MergeTicket = used });
+        var expired = await _web.SaveMergeTicketAsync(new MergeTicket(target.Id, Guid.NewGuid()), TimeSpan.FromMilliseconds(1));
+        await Task.Delay(50);
+
+        foreach (var request in new[]
+        {
+            new MergeRequest { MergeTicket = used },
+            new MergeRequest { MergeTicket = expired },
+            new MergeRequest { MergeTicket = "never-issued" },
+            new MergeRequest(),
+        })
+        {
+            var bad = Assert.IsAssignableFrom<ObjectResult>(await _sut.Merge(request));
+            Assert.Equal(400, bad.StatusCode);
+            Assert.Equal("ticket_invalid", Prop(bad.Value!, "error"));
+        }
+    }
+
+    [Fact]
+    public async Task Merge_RequiresABearerToken()
+    {
+        _sut.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        Assert.Equal(401, Assert.IsAssignableFrom<ObjectResult>(await _sut.Merge(new MergeRequest { MergeTicket = "x" })).StatusCode);
     }
 }
