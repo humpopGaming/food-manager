@@ -43,6 +43,15 @@ resource "aws_lambda_function" "api" {
       Alexa__SkillId               = var.alexa_skill_id
       Secrets__GoogleOAuthSecretId = aws_secretsmanager_secret.google_oauth.arn
       Secrets__AlexaOAuthSecretId  = aws_secretsmanager_secret.alexa_oauth.arn
+
+      # Spec 030 sign-in. Each secret is optional and best-effort at startup (a container with no
+      # value yet only leaves that method unavailable).
+      Secrets__MicrosoftOAuthSecretId = aws_secretsmanager_secret.microsoft_oauth.arn
+      Secrets__AmazonLwaSecretId      = aws_secretsmanager_secret.amazon_lwa.arn
+      Secrets__EmailCodeHmacSecretId  = aws_secretsmanager_secret.email_code_hmac.arn
+      EmailCode__Sender               = "Ses"
+      EmailCode__FromAddress          = var.email_from_address
+      EmailCode__SesConfigurationSet  = local.email_sign_in_enabled ? aws_sesv2_configuration_set.sign_in[0].configuration_set_name : ""
     }
   }
 

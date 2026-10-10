@@ -3,7 +3,13 @@
 # The maintainer runs this — it moves real OAuth client secrets, which must not pass through
 # Terraform state, CI, or an agent.
 #
-# Usage:  ./push-secrets.sh dev|prod
+# Usage:  ./push-secrets.sh dev|prod            (Google + Alexa, from Azure)
+#         ./push-secrets.sh dev|prod sign-in    (spec 030: Microsoft, Amazon, email-code key)
+#
+# `sign-in` reads MICROSOFT_CLIENT_ID/MICROSOFT_CLIENT_SECRET and AMAZON_LWA_CLIENT_ID/
+# AMAZON_LWA_CLIENT_SECRET from your environment (set only the ones you have; a missing pair is
+# skipped and that method stays unavailable) and generates the email-code HMAC key if it has none
+# yet. Nothing is read from or written to Azure, Terraform state or CI.
 #
 # Requires:
 #   - az   CLI, logged in, with read access to the Food Manager prod resource group
@@ -13,6 +19,36 @@ set -euo pipefail
 
 ENV="${1:?usage: push-secrets.sh dev|prod}"
 case "$ENV" in dev|prod) ;; *) echo "env must be dev or prod"; exit 1;; esac
+
+MODE="${2:-}"
+REGION="eu-west-1"
+
+push_json() { # secret-id, json
+  aws secretsmanager put-secret-value --region "$REGION" --secret-id "$1" --secret-string "$2" >/dev/null
+}
+
+if [ "$MODE" = "sign-in" ]; then
+  if [ -n "${MICROSOFT_CLIENT_ID:-}" ] && [ -n "${MICROSOFT_CLIENT_SECRET:-}" ]; then
+    echo "==> Writing secret-foodmgr-microsoft-oauth-$ENV"
+    push_json "secret-foodmgr-microsoft-oauth-$ENV" "$(python -c 'import json,sys;print(json.dumps({"client_id":sys.argv[1],"client_secret":sys.argv[2]}))' "$MICROSOFT_CLIENT_ID" "$MICROSOFT_CLIENT_SECRET")"
+  else
+    echo "==> Skipping Microsoft (MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET not set)"
+  fi
+  if [ -n "${AMAZON_LWA_CLIENT_ID:-}" ] && [ -n "${AMAZON_LWA_CLIENT_SECRET:-}" ]; then
+    echo "==> Writing secret-foodmgr-amazon-lwa-$ENV"
+    push_json "secret-foodmgr-amazon-lwa-$ENV" "$(python -c 'import json,sys;print(json.dumps({"client_id":sys.argv[1],"client_secret":sys.argv[2]}))' "$AMAZON_LWA_CLIENT_ID" "$AMAZON_LWA_CLIENT_SECRET")"
+  else
+    echo "==> Skipping Amazon (AMAZON_LWA_CLIENT_ID / AMAZON_LWA_CLIENT_SECRET not set)"
+  fi
+  if aws secretsmanager get-secret-value --region "$REGION" --secret-id "secret-foodmgr-email-code-hmac-$ENV" >/dev/null 2>&1; then
+    echo "==> Email-code HMAC key already set; leaving it (rotating it invalidates codes in flight)"
+  else
+    echo "==> Generating and writing secret-foodmgr-email-code-hmac-$ENV"
+    push_json "secret-foodmgr-email-code-hmac-$ENV" "$(python -c 'import json,secrets;print(json.dumps({"hmac_key":secrets.token_hex(32)}))')"
+  fi
+  echo "==> Done (sign-in secrets for env=$ENV). The API reads them on its next cold start."
+  exit 0
+fi
 
 AZ_RG="rg-foodmanager-prod-uksouth"
 AZ_APP="app-foodmanager-prod-42pt3vaj7pm3u"
