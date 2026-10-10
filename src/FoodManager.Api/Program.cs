@@ -186,6 +186,7 @@ else
     builder.Services.AddSingleton<IEmailCodeSender>(sp => sp.GetRequiredService<DevCodeSink>());
 }
 builder.Services.AddSingleton<EmailCodeService>();
+builder.Services.AddSingleton<SignInMethodService>();
 
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on

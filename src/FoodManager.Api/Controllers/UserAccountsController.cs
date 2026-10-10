@@ -1,5 +1,6 @@
 using FoodManager.Api.Services;
 using FoodManager.Shared.Dtos;
+using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FoodManager.Api.Controllers;
@@ -48,6 +49,7 @@ public class UserAccountsController : ControllerBase
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
     private readonly IAppSessionTokenRepository _sessionTokens;
     private readonly ISignInMethodRepository? _signInMethods;
+    private readonly EmailCodeService? _emailCodes;
     private readonly ILogger<UserAccountsController> _logger;
 
     public UserAccountsController(
@@ -59,7 +61,8 @@ public class UserAccountsController : ControllerBase
         IAlexaOAuthTokenRepository alexaTokens,
         ILogger<UserAccountsController> logger,
         IAppSessionTokenRepository sessionTokens,
-        ISignInMethodRepository? signInMethods = null)
+        ISignInMethodRepository? signInMethods = null,
+        EmailCodeService? emailCodes = null)
     {
         _userAccounts = userAccounts;
         _households = households;
@@ -69,6 +72,7 @@ public class UserAccountsController : ControllerBase
         _alexaTokens = alexaTokens;
         _sessionTokens = sessionTokens;
         _signInMethods = signInMethods;
+        _emailCodes = emailCodes;
         _logger = logger;
     }
 
@@ -211,7 +215,16 @@ public class UserAccountsController : ControllerBase
         // fresh account afterwards. Before the session tokens so a failure here can retry with the
         // same credential.
         if (_signInMethods is not null)
+        {
+            // A live email code outlives its method otherwise: drop it with the account.
+            if (_emailCodes is not null)
+            {
+                foreach (var method in await _signInMethods.ListForAccountAsync(account.Id))
+                    if (method.Provider == SignInProviders.Email && !string.IsNullOrEmpty(method.Email))
+                        await _emailCodes.DeleteForAddressAsync(method.Email);
+            }
             await _signInMethods.DeleteAllForAccountAsync(account.Id);
+        }
         await _userAccounts.DeleteAsync(account.Id);
         await _sessionTokens.DeleteAllForAccountAsync(account.Id);
 
