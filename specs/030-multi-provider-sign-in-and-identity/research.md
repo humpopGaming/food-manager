@@ -52,7 +52,7 @@ Phase 0 decisions. Market evidence is in `market-research.md`; this file records
 - **Question**: Is LWA `user_id` the same for one Amazon customer when obtained (a) from the Alexa app's in-app browser during skill linking and (b) from the phone browser tab used by the app, both through our server with one security profile?
 - **Method**: Create a throwaway LWA security profile (dev), run the server flow twice for the same Amazon login from the two contexts, log `user_id` hash prefixes, record the result here.
 - **Design impact**: none required. Same → Amazon on both sides lands in one account directly. Different → the user merges (User Story 4), and the troubleshooting copy already covers it.
-- **Result**: _to be recorded by T001._
+- **Result** (T001, 2026-10-10): **could not determine** by desk research. Method: web search of Amazon's Login with Amazon and account-linking documentation. It describes `user_id` as the unique id per customer under the `profile:user_id` scope (a customer id scoped to the security profile / vendor), and says nothing either way about the Alexa app's in-app browser versus a phone browser tab. No real Amazon login or Alexa app was used (the agent cannot run one), so the comparison itself is left to manual check M2. The design does not depend on it: if ids differ, the user merges (User Story 4). Troubleshooting copy already covers the different-sign-in case, so T034 needs no extra Amazon line yet.
 
 ## R9. Alexa linking page
 
