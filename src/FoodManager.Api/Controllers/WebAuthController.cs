@@ -27,6 +27,9 @@ public class WebAuthController : ControllerBase
     private readonly IReadOnlyDictionary<string, IWebIdentityProvider> _providers;
     private readonly IWebAuthRepository _web;
     private readonly SignInService _signIn;
+    private readonly IUserAccountRepository _userAccounts;
+    private readonly IPendingAuthorizationRepository _pendingAuthorizations;
+    private readonly AlexaLinkCompletion _linkCompletion;
     private readonly string _serverBaseUrl;
     private readonly ILogger<WebAuthController> _logger;
 
@@ -34,12 +37,18 @@ public class WebAuthController : ControllerBase
         IEnumerable<IWebIdentityProvider> providers,
         IWebAuthRepository web,
         SignInService signIn,
+        IUserAccountRepository userAccounts,
+        IPendingAuthorizationRepository pendingAuthorizations,
+        AlexaLinkCompletion linkCompletion,
         IConfiguration configuration,
         ILogger<WebAuthController> logger)
     {
         _providers = providers.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
         _web = web;
         _signIn = signIn;
+        _userAccounts = userAccounts;
+        _pendingAuthorizations = pendingAuthorizations;
+        _linkCompletion = linkCompletion;
         _serverBaseUrl = (configuration["Server:BaseUrl"] ?? "https://localhost:5001").TrimEnd('/');
         _logger = logger;
     }
@@ -48,19 +57,33 @@ public class WebAuthController : ControllerBase
     public async Task<IActionResult> Start(
         string provider,
         [FromQuery] string? purpose,
-        [FromQuery] string? codeChallenge)
+        [FromQuery] string? codeChallenge,
+        [FromQuery] string? pending = null)
     {
         if (!_providers.TryGetValue(provider, out var identityProvider))
             return NotFound();
         if (!identityProvider.IsConfigured)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "provider_unavailable" });
 
-        if (purpose != "app")
-            return Problem(title: "Unsupported purpose.", statusCode: StatusCodes.Status400BadRequest);
-        if (string.IsNullOrWhiteSpace(codeChallenge) || codeChallenge.Length is < 43 or > 128)
-            return Problem(title: "codeChallenge is required.", statusCode: StatusCodes.Status400BadRequest);
+        WebAuthState webState;
+        switch (purpose)
+        {
+            case "app":
+                if (string.IsNullOrWhiteSpace(codeChallenge) || codeChallenge.Length is < 43 or > 128)
+                    return Problem(title: "codeChallenge is required.", statusCode: StatusCodes.Status400BadRequest);
+                webState = new WebAuthState("app", codeChallenge, null);
+                break;
+            case "alexa":
+                // From the Alexa linking page: the pending authorization must still be alive.
+                if (string.IsNullOrWhiteSpace(pending) || await _pendingAuthorizations.PeekAsync(pending) is null)
+                    return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+                webState = new WebAuthState("alexa", null, pending);
+                break;
+            default:
+                return Problem(title: "Unsupported purpose.", statusCode: StatusCodes.Status400BadRequest);
+        }
 
-        var state = await _web.SaveStateAsync(new WebAuthState("app", codeChallenge, null));
+        var state = await _web.SaveStateAsync(webState);
         return Redirect(identityProvider.BuildAuthorizeUrl(state, CallbackUri(identityProvider.Name)));
     }
 
@@ -77,6 +100,9 @@ public class WebAuthController : ControllerBase
         var stored = string.IsNullOrEmpty(state) ? null : await _web.ConsumeStateAsync(state);
         if (stored is null)
             return Problem(title: "Unknown or expired sign-in session.", statusCode: StatusCodes.Status400BadRequest);
+
+        if (stored.Purpose == "alexa")
+            return await AlexaCallbackAsync(identityProvider, stored, code, error);
 
         if (stored.Purpose != "app")
             return Problem(title: "Unsupported purpose.", statusCode: StatusCodes.Status400BadRequest);
@@ -98,6 +124,35 @@ public class WebAuthController : ControllerBase
         var handoff = await _web.SaveHandoffAsync(new WebAuthHandoff(
             identityProvider.Name, identity.Subject, identity.Email, identity.Name, stored.CodeChallenge ?? string.Empty));
         return AppRedirect("handoff", handoff);
+    }
+
+    /// <summary>The Alexa linking page's Microsoft/Amazon option: prove the account, then finish
+    /// exactly as the Google callback does (authorization code, back to Amazon with the original
+    /// state). A declined or failed sign-in sends Amazon <c>access_denied</c>, as Google does.</summary>
+    private async Task<IActionResult> AlexaCallbackAsync(IWebIdentityProvider identityProvider, WebAuthState stored, string? code, string? error)
+    {
+        var pending = string.IsNullOrEmpty(stored.AlexaCorrelationId)
+            ? null
+            : await _pendingAuthorizations.ConsumeAsync(stored.AlexaCorrelationId);
+        if (pending is null)
+            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+
+        if (!string.IsNullOrEmpty(error) || string.IsNullOrWhiteSpace(code))
+            return Redirect(AlexaLinkCompletion.DeniedRedirect(pending));
+
+        WebIdentity identity;
+        try
+        {
+            identity = await identityProvider.ExchangeCodeAsync(code, CallbackUri(identityProvider.Name), HttpContext.RequestAborted);
+        }
+        catch (WebIdentityException ex)
+        {
+            _logger.LogWarning("Alexa linking ({Provider}): code exchange failed ({ErrorType}).", identityProvider.Name, ex.GetType().Name);
+            return Redirect(AlexaLinkCompletion.DeniedRedirect(pending));
+        }
+
+        var account = await _userAccounts.GetOrCreateBySignInAsync(identityProvider.Name, identity.Subject, identity.Email, identity.Name);
+        return Redirect(await _linkCompletion.SuccessRedirectAsync(account.Id, pending));
     }
 
     /// <summary>Redeems the handoff from the browser sign-in. Single use, 2 minutes, and only with

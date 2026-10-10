@@ -37,6 +37,8 @@ public sealed class WebAuthControllerTests : IDisposable
     private readonly SqliteSignInMethodRepository _methods;
     private readonly SqliteAppSessionTokenRepository _sessions;
     private readonly SqliteWebAuthRepository _web;
+    private readonly InMemoryPendingAuthorizationRepository _pending = new();
+    private readonly SqliteAuthorizationCodeRepository _codes;
     private readonly FakeWebProvider _microsoft = new("microsoft");
     private readonly FakeWebProvider _amazon = new("amazon");
     private readonly FakeWebProvider _unconfigured = new("unconfigured", configured: false);
@@ -48,9 +50,11 @@ public sealed class WebAuthControllerTests : IDisposable
         _methods = new SqliteSignInMethodRepository(_dbPath);
         _sessions = new SqliteAppSessionTokenRepository(_dbPath);
         _web = new SqliteWebAuthRepository(_dbPath);
+        _codes = new SqliteAuthorizationCodeRepository(_dbPath);
         _sut = new WebAuthController(
             [_microsoft, _amazon, _unconfigured], _web,
             new SignInService(_accounts, _sessions, new SignInMethodService(_methods)),
+            _accounts, _pending, new AlexaLinkCompletion(_codes),
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Server:BaseUrl"] = "https://api.example.com" }).Build(),
             NullLogger<WebAuthController>.Instance)
         {
@@ -251,5 +255,101 @@ public sealed class WebAuthControllerTests : IDisposable
 
         Assert.False(second.Created);
         Assert.Equal(await _sessions.ResolveAccountAsync(first.SessionToken), await _sessions.ResolveAccountAsync(second.SessionToken));
+    }
+
+    // ── purpose=alexa (the Alexa linking page) ─────────────────────────────────
+
+    private const string AmazonRedirect = "https://pitangui.amazon.com/api/skill/link/vendor-1";
+
+    private async Task<string> PendingAsync(string amazonState = "amazon-state")
+    {
+        var id = Guid.NewGuid().ToString("N");
+        await _pending.SaveAsync(id, AmazonRedirect, amazonState);
+        return id;
+    }
+
+    private async Task<string> AlexaStateAsync(string provider, string pending)
+    {
+        var started = await _sut.Start(provider, "alexa", null, pending);
+        return StateOf(Assert.IsType<RedirectResult>(started).Url);
+    }
+
+    [Fact]
+    public async Task AlexaStart_StoresTheCorrelationIdInTheState_AndRedirectsToTheProvider()
+    {
+        var pending = await PendingAsync();
+
+        var started = await _sut.Start("amazon", "alexa", null, pending);
+
+        var redirect = Assert.IsType<RedirectResult>(started);
+        Assert.StartsWith("https://provider.example/amazon/authorize", redirect.Url);
+        Assert.Equal(new WebAuthState("alexa", null, pending), await _web.ConsumeStateAsync(StateOf(redirect.Url)));
+        Assert.NotNull(await _pending.PeekAsync(pending)); // start does not consume it
+    }
+
+    [Fact]
+    public async Task AlexaStart_WithoutALivePendingAuthorization_Is400()
+    {
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(await _sut.Start("amazon", "alexa", null, null)).StatusCode);
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(await _sut.Start("amazon", "alexa", null, "expired")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AlexaCallback_ResolvesTheAccount_MintsTheCodeAndRedirectsToAmazonWithTheOriginalState()
+    {
+        var pending = await PendingAsync("amazon-state-9");
+        var state = await AlexaStateAsync("amazon", pending);
+        _amazon.Identity = new WebIdentity("amzn-alexa-user", "a@example.com", "Amy");
+
+        var result = await _sut.Callback("amazon", "provider-code", state, null);
+
+        var redirect = Assert.IsType<RedirectResult>(result);
+        Assert.StartsWith($"{AmazonRedirect}?code=", redirect.Url);
+        Assert.Contains("state=amazon-state-9", redirect.Url);
+        var accountId = (await _methods.FindAsync("amazon", "amzn-alexa-user"))!.UserAccountId;
+        var code = Uri.UnescapeDataString(redirect.Url.Split("code=")[1].Split('&')[0]);
+        var redeemed = await _codes.RedeemAsync(code);
+        Assert.Equal(accountId, redeemed.Code!.UserAccountId);
+        Assert.Equal(AmazonRedirect, redeemed.Code.RedirectUri);
+        Assert.Null(await _pending.PeekAsync(pending)); // consumed: single use
+    }
+
+    [Fact]
+    public async Task AlexaCallback_ForAnExistingMethod_ReachesTheSameAccount()
+    {
+        _microsoft.Identity = new WebIdentity("ms-same", null, null);
+        var first = Assert.IsType<RedirectResult>(await _sut.Callback("microsoft", "c", await AlexaStateAsync("microsoft", await PendingAsync()), null));
+        var second = Assert.IsType<RedirectResult>(await _sut.Callback("microsoft", "c", await AlexaStateAsync("microsoft", await PendingAsync()), null));
+
+        async Task<Guid> AccountOf(RedirectResult r) =>
+            (await _codes.RedeemAsync(Uri.UnescapeDataString(r.Url.Split("code=")[1].Split('&')[0]))).Code!.UserAccountId;
+        Assert.Equal(await AccountOf(first), await AccountOf(second));
+    }
+
+    [Fact]
+    public async Task AlexaCallback_ProviderErrorOrFailedExchange_SendsAmazonAccessDenied()
+    {
+        var declined = await _sut.Callback("amazon", null, await AlexaStateAsync("amazon", await PendingAsync("s1")), "access_denied");
+        _microsoft.Fail = true;
+        var failed = await _sut.Callback("microsoft", "c", await AlexaStateAsync("microsoft", await PendingAsync("s2")), null);
+
+        var d = Assert.IsType<RedirectResult>(declined);
+        Assert.StartsWith($"{AmazonRedirect}?error=access_denied", d.Url);
+        Assert.Contains("state=s1", d.Url);
+        var f = Assert.IsType<RedirectResult>(failed);
+        Assert.StartsWith($"{AmazonRedirect}?error=access_denied", f.Url);
+        Assert.Contains("state=s2", f.Url);
+    }
+
+    [Fact]
+    public async Task AlexaCallback_WhenThePendingAuthorizationIsGone_Is400()
+    {
+        var pending = await PendingAsync();
+        var state = await AlexaStateAsync("amazon", pending);
+        await _pending.ConsumeAsync(pending);
+
+        var result = await _sut.Callback("amazon", "c", state, null);
+
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
     }
 }
