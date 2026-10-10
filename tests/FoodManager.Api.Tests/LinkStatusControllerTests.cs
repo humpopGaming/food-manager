@@ -187,4 +187,105 @@ public class LinkStatusControllerTests
         var param = Assert.Single(method.GetParameters());
         Assert.NotNull(param.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.FromBodyAttribute), false).FirstOrDefault());
     }
+
+    // ── spec 030 T028: poll by account (Authorization: Bearer) ───────────────
+
+    private void UseBearer(string token)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.Authorization = $"Bearer {token}";
+        _sut.ControllerContext = new ControllerContext { HttpContext = ctx };
+    }
+
+    [Fact]
+    public async Task ByBearer_Linked_ReturnsLinkedForThatAccount_WithoutMintingAnotherSessionToken()
+    {
+        var accountId = Guid.NewGuid();
+        _sessions.Setup(s => s.ResolveAccountAsync("bearer-1")).ReturnsAsync(accountId);
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        UseBearer("bearer-1");
+
+        var result = await _sut.Poll(new LinkStatusController.PollRequest { DeviceId = "device-1" });
+
+        var body = Linked(result);
+        Assert.Equal("linked", body.Status);
+        Assert.True(body.AlexaLinked);
+        Assert.True(body.SignedIn);
+        Assert.Null(body.SessionToken);
+        _sessions.Verify(s => s.IssueAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+        _google.Verify(g => g.ValidateIdTokenAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ByBearer_NotLinked_ReturnsNotLinked()
+    {
+        var accountId = Guid.NewGuid();
+        _sessions.Setup(s => s.ResolveAccountAsync("bearer-1")).ReturnsAsync(accountId);
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(false);
+        UseBearer("bearer-1");
+
+        var body = Linked(await _sut.Poll(new LinkStatusController.PollRequest()));
+
+        Assert.Equal("not_linked", body.Status);
+        Assert.False(body.AlexaLinked);
+        Assert.True(body.SignedIn);
+    }
+
+    [Fact]
+    public async Task ByBearer_WithOwnedOriginatingList_AppliesDesignationAsBefore()
+    {
+        var accountId = Guid.NewGuid();
+        var listId = Guid.NewGuid();
+        _sessions.Setup(s => s.ResolveAccountAsync("bearer-1")).ReturnsAsync(accountId);
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync(new Household { Id = listId, Name = "Groceries", OwnerDeviceId = "device-1" });
+        UseBearer("bearer-1");
+
+        var body = Linked(await _sut.Poll(new LinkStatusController.PollRequest { OriginatingListId = listId, DeviceId = "device-1" }));
+
+        Assert.Equal("auto", body.VoiceListSet);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(accountId, listId), Times.Once);
+    }
+
+    [Fact]
+    public async Task ByBearer_InvalidOrRevokedToken_Returns401()
+    {
+        _sessions.Setup(s => s.ResolveAccountAsync("stale")).ReturnsAsync((Guid?)null);
+        UseBearer("stale");
+
+        var result = await _sut.Poll(new LinkStatusController.PollRequest());
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, Assert.IsType<ObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task ByBearer_AccountGone_Returns401()
+    {
+        var accountId = Guid.NewGuid();
+        _sessions.Setup(s => s.ResolveAccountAsync("bearer-1")).ReturnsAsync(accountId);
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync((UserAccount?)null);
+        UseBearer("bearer-1");
+
+        var result = await _sut.Poll(new LinkStatusController.PollRequest());
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, Assert.IsType<ObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task ByBearer_WhenAGoogleIdTokenIsAlsoSent_TheGooglePathIsUnchanged()
+    {
+        var accountId = Guid.NewGuid();
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
+        _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        UseBearer("whatever");
+
+        var body = Linked(await _sut.Poll(new LinkStatusController.PollRequest { GoogleIdToken = "id-tok" }));
+
+        Assert.Equal("session-token-abc", body.SessionToken);
+        _sessions.Verify(s => s.ResolveAccountAsync(It.IsAny<string>()), Times.Never);
+    }
 }

@@ -100,10 +100,43 @@ public class LinkStatusController : ControllerBase
     public async Task<IActionResult> Poll([FromBody] PollRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.GoogleIdToken))
+        {
+            // Poll by account (spec 030): a signed-in caller of any sign-in method authenticates with
+            // its app session token, so the check no longer needs a Google identity.
+            var bearer = TryGetBearerToken();
+            if (bearer is not null)
+                return await ByBearerAsync(bearer, request.OriginatingListId,
+                    string.IsNullOrWhiteSpace(request.DeviceId) ? null : request.DeviceId);
+
             return Problem(title: "googleIdToken is required.", statusCode: StatusCodes.Status400BadRequest);
+        }
 
         return await ByIdentityAsync(request.GoogleIdToken, request.OriginatingListId,
             string.IsNullOrWhiteSpace(request.DeviceId) ? null : request.DeviceId);
+    }
+
+    private async Task<IActionResult> ByBearerAsync(string bearer, Guid? originatingListId, string? originatingDeviceId)
+    {
+        var accountId = await _sessionTokens.ResolveAccountAsync(bearer);
+        var account = accountId is null ? null : await _userAccounts.GetByIdAsync(accountId.Value);
+        if (account is null)
+            return Problem(title: "Invalid or revoked session token.", statusCode: StatusCodes.Status401Unauthorized);
+
+        if (!await _alexaTokens.HasActiveTokenAsync(account.Id))
+            return Ok(new LinkStatusResponse { Status = "not_linked", Email = account.Email, Name = account.Name, SignedIn = true, AlexaLinked = false, Via = "identity_poll" });
+
+        // The caller already holds a session token, so none is minted here.
+        return Ok(await BuildLinkedResponseAsync(account, originatingListId, originatingDeviceId, sessionToken: null,
+            applyDesignation: originatingListId is not null));
+    }
+
+    private string? TryGetBearerToken()
+    {
+        if (ControllerContext.HttpContext is null) return null;
+        var header = Request.Headers.Authorization.ToString();
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? header["Bearer ".Length..].Trim()
+            : null;
     }
 
     private async Task<IActionResult> ByIdentityAsync(string googleIdToken, Guid? originatingListId, string? originatingDeviceId)
