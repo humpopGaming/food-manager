@@ -7,8 +7,11 @@ import 'package:food_manager/models/signed_in_account.dart';
 import 'package:food_manager/pages/sign_in_page.dart';
 import 'package:food_manager/services/auth_api.dart';
 import 'package:food_manager/services/auth_service.dart';
+import 'package:food_manager/models/google_account.dart';
+import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/session_token_store.dart';
 import 'package:food_manager/services/signed_in_account_store.dart';
+import 'package:food_manager/services/web_auth_client.dart';
 
 import '../test_support.dart';
 
@@ -22,14 +25,71 @@ class _MemSecure implements SecureKeyValueStore {
   Future<void> delete(String key) async => values.remove(key);
 }
 
+class _FakeWebAuth implements WebAuthClient {
+  String callback = 'com.humpopgaming.foodmanager.auth://callback?handoff=h-1';
+  Object? error;
+  Completer<String>? gate;
+  int opened = 0;
+
+  @override
+  Future<String> authenticate({required Uri url, required String callbackScheme}) async {
+    opened++;
+    if (gate != null) return gate!.future;
+    final Object? e = error;
+    if (e != null) throw e;
+    return callback;
+  }
+}
+
+class _FakeGoogle implements GoogleAuthClient {
+  bool cancels = false;
+  GoogleAccount? _account;
+  @override
+  GoogleAccount? get currentAccount => _account;
+  @override
+  Future<GoogleAccount?> signIn() async =>
+      cancels ? null : _account = const GoogleAccount(email: 'g@example.com', name: 'Gee');
+  @override
+  Future<void> signOut() async => _account = null;
+  @override
+  Future<String?> idToken() async => _account == null ? null : 'google-id-token';
+  @override
+  Future<GoogleAccount?> restoreSession() async => _account;
+}
+
 class _FakeApi extends AuthApi {
   _FakeApi() : super(baseUrl: 'http://127.0.0.1:1');
 
   Object? startError;
   Object? verifyError;
   Completer<int>? startGate;
+  Object? beginError;
+  Object? googleError;
+  int beginCalls = 0;
+  int googleCalls = 0;
   int startCalls = 0;
   int verifyCalls = 0;
+
+  @override
+  Future<Uri> beginWebSignIn(String provider, {required String codeChallenge}) async {
+    beginCalls++;
+    final Object? error = beginError;
+    if (error != null) throw error;
+    return Uri.parse('https://login.example/authorize');
+  }
+
+  @override
+  Future<SignInResult> redeemHandoff(
+          {required String handoff, required String codeVerifier, required String deviceId}) =>
+      emailVerify(email: 'a@example.com', code: '', deviceId: deviceId);
+
+  @override
+  Future<SignInResult> signInWithGoogle({required String idToken, required String deviceId}) async {
+    googleCalls++;
+    final Object? error = googleError;
+    if (error != null) throw error;
+    return emailVerify(email: 'a@example.com', code: '', deviceId: deviceId);
+  }
 
   @override
   Future<int> emailStart({required String email, required String requestId}) async {
@@ -61,6 +121,8 @@ void main() {
   late DateTime now;
   late List<String> reports;
   late AuthService service;
+  late _FakeWebAuth webAuth;
+  late _FakeGoogle google;
   bool? popped;
 
   setUp(() async {
@@ -69,7 +131,11 @@ void main() {
     now = DateTime(2026, 10, 10, 10);
     reports = <String>[];
     popped = null;
+    webAuth = _FakeWebAuth();
+    google = _FakeGoogle();
     service = AuthService(
+      webAuthClient: webAuth,
+      googleSignIn: GoogleSignInService(client: google, markerStore: _MemSecure()),
       api: api,
       sessionTokenStore: SessionTokenStore(store: _MemSecure()),
       accountStore: SignedInAccountStore(),
@@ -134,13 +200,100 @@ void main() {
     expect(find.text('Continue with email'), findsOneWidget);
   });
 
-  testWidgets('a provider whose sign-in is not wired yet says so instead of failing silently', (WidgetTester tester) async {
-    await openPage(tester);
+  group('Amazon, Google and Microsoft', () {
+    // Signing in caches the account on disk (real file I/O), which fake-time pumps cannot drive.
+    Future<void> tapAndSettleReal(WidgetTester tester, Key key) async {
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(key));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pumpAndSettle();
+    }
 
-    await tester.tap(find.byKey(const Key('sign-in-microsoft')));
-    await tester.pumpAndSettle();
+    testWidgets('Microsoft opens the browser flow and pops true once signed in', (tester) async {
+      await openPage(tester);
 
-    expect(find.text("This sign-in method isn't available right now."), findsOneWidget);
+      await tapAndSettleReal(tester, const Key('sign-in-microsoft'));
+
+      expect(popped, isTrue);
+      expect(webAuth.opened, 1);
+    });
+
+    testWidgets('Amazon opens the browser flow and pops true once signed in', (tester) async {
+      await openPage(tester);
+
+      await tapAndSettleReal(tester, const Key('sign-in-amazon'));
+
+      expect(popped, isTrue);
+      expect(webAuth.opened, 1);
+    });
+
+    testWidgets('Google signs in through the native account picker', (tester) async {
+      await openPage(tester);
+
+      await tapAndSettleReal(tester, const Key('sign-in-google'));
+
+      expect(popped, isTrue);
+      expect(api.googleCalls, 1);
+    });
+
+    testWidgets('closing the browser tab leaves the chooser as it was, with no message', (tester) async {
+      webAuth.error = const WebAuthCancelledException();
+      await openPage(tester);
+
+      await tester.tap(find.byKey(const Key('sign-in-microsoft')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('sign-in-microsoft')), findsOneWidget);
+      expect(find.textContaining('went wrong'), findsNothing);
+      expect(find.textContaining("isn't available"), findsNothing);
+      expect(find.textContaining('No connection'), findsNothing);
+      expect(popped, isNull);
+      expect(reports, isEmpty);
+    });
+
+    testWidgets('a provider that is not set up says so', (tester) async {
+      api.beginError = const AuthUnavailableException(error: 'provider_unavailable');
+      await openPage(tester);
+
+      await tester.tap(find.byKey(const Key('sign-in-amazon')));
+      await tester.pumpAndSettle();
+
+      expect(find.text("This sign-in method isn't available right now."), findsOneWidget);
+      expect(webAuth.opened, 0);
+    });
+
+    testWidgets('offline shows the message with Retry, and Retry tries the same provider again', (tester) async {
+      api.beginError = const AuthOfflineException();
+      await openPage(tester);
+
+      await tester.tap(find.byKey(const Key('sign-in-microsoft')));
+      await tester.pumpAndSettle();
+      expect(find.text('No connection. Sign-in needs the internet.'), findsOneWidget);
+      expect(api.beginCalls, 1);
+
+      await tester.tap(find.byKey(const Key('sign-in-offline-retry')));
+      await tester.pumpAndSettle();
+      expect(api.beginCalls, 2);
+      expect(reports, isEmpty);
+    });
+
+    testWidgets('while signing in the buttons are disabled and progress is shown', (tester) async {
+      webAuth.gate = Completer<String>();
+      await openPage(tester);
+
+      await tester.tap(find.byKey(const Key('sign-in-microsoft')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Signing in…'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('sign-in-google'))).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('sign-in-microsoft'))).onPressed, isNull);
+
+      webAuth.gate!.complete('com.humpopgaming.foodmanager.auth://callback?error=cancelled');
+      await tester.pumpAndSettle();
+      expect(find.text('Signing in…'), findsNothing);
+    });
   });
 
   testWidgets('Send code is disabled while the request is in flight', (WidgetTester tester) async {

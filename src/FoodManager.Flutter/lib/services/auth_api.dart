@@ -116,6 +116,39 @@ class AuthApi {
         queryParameters: <String, String>{'purpose': 'app', 'codeChallenge': codeChallenge},
       );
 
+  /// Starts a Microsoft or Amazon sign-in on the server and returns the provider's own login URL,
+  /// ready to open in a browser tab. Doing this first (rather than opening the server's start URL
+  /// in the tab) means a provider that is not set up (503) or a missing connection is reported by
+  /// the app straight away, instead of the user staring at an error page in a browser tab.
+  Future<Uri> beginWebSignIn(String provider, {required String codeChallenge}) async {
+    final Uri start = webStartUri(provider, codeChallenge: codeChallenge);
+    final HttpClient client = HttpClient()..connectionTimeout = timeout;
+    if (kDebugMode) {
+      client.badCertificateCallback = (X509Certificate cert, String host, int port) => host == _devHost;
+    }
+    try {
+      final HttpClientRequest request = await client.getUrl(start).timeout(timeout);
+      request.followRedirects = false;
+      final HttpClientResponse response = await request.close().timeout(timeout);
+      final String text = await utf8.decoder.bind(response).join().timeout(timeout);
+      final String? location = response.headers.value(HttpHeaders.locationHeader);
+      if (response.statusCode >= 300 && response.statusCode < 400 && location != null) {
+        return Uri.parse(location);
+      }
+      throw _errorFor(response.statusCode, text);
+    } on SocketException catch (e) {
+      throw AuthOfflineException(e);
+    } on TimeoutException catch (e) {
+      throw AuthOfflineException(e);
+    } on HandshakeException catch (e) {
+      throw AuthOfflineException(e);
+    } on HttpException catch (e) {
+      throw AuthOfflineException(e);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   // ── Sign-in methods (bearer) ───────────────────────────────────────────────
 
   Future<List<SignInMethodInfo>> listMethods({required String sessionToken}) async =>

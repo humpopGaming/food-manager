@@ -23,6 +23,7 @@ void main() {
   int status = 200;
   Object? responseBody = <String, dynamic>{};
   Duration? delay;
+  String? redirectTo;
 
   // TestWidgetsFlutterBinding installs a global HttpOverrides that returns a canned 400 for every
   // dart:io HttpClient; lift it for a real loopback call (same as household_repository_test).
@@ -32,6 +33,7 @@ void main() {
     status = 200;
     responseBody = <String, dynamic>{};
     delay = null;
+    redirectTo = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((HttpRequest request) async {
       final String raw = await utf8.decoder.bind(request).join();
@@ -40,6 +42,7 @@ void main() {
           request.headers.value(HttpHeaders.authorizationHeader)));
       if (delay != null) await Future<void>.delayed(delay!);
       request.response.statusCode = status;
+      if (redirectTo != null) request.response.headers.set(HttpHeaders.locationHeader, redirectTo!);
       request.response.headers.contentType = ContentType.json;
       request.response.write(responseBody is String ? responseBody : jsonEncode(responseBody));
       await request.response.close();
@@ -143,6 +146,31 @@ void main() {
       status = 400;
       responseBody = <String, dynamic>{'error': 'handoff_invalid'};
       await expectLater(api.redeemHandoff(handoff: 'h', codeVerifier: 'v', deviceId: 'd'), throwsA(isA<AuthHandoffException>()));
+    });
+
+    test('beginWebSignIn asks the server to start and returns the provider URL it redirects to', () async {
+      status = 302;
+      redirectTo = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?state=s1';
+
+      final Uri url = await api.beginWebSignIn('microsoft', codeChallenge: 'chal');
+
+      expect(url.host, 'login.microsoftonline.com');
+      expect(url.queryParameters['state'], 's1');
+      expect(seen.single.method, 'GET');
+      expect(seen.single.path, '/auth/web/microsoft/start?purpose=app&codeChallenge=chal');
+    });
+
+    test('beginWebSignIn maps a provider that is not set up (503) to AuthUnavailableException', () async {
+      status = 503;
+      responseBody = <String, dynamic>{'error': 'provider_unavailable'};
+
+      await expectLater(api.beginWebSignIn('amazon', codeChallenge: 'chal'), throwsA(isA<AuthUnavailableException>()));
+    });
+
+    test('beginWebSignIn with no connection is AuthOfflineException', () async {
+      final AuthApi offline = AuthApi(baseUrl: 'http://127.0.0.1:1');
+
+      await expectLater(offline.beginWebSignIn('amazon', codeChallenge: 'c'), throwsA(isA<AuthOfflineException>()));
     });
 
     test('webStartUri carries the provider, purpose app and the PKCE challenge', () {

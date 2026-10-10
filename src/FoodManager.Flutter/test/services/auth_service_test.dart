@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/models/signed_in_account.dart';
 import 'package:food_manager/services/auth_api.dart';
 import 'package:food_manager/services/auth_service.dart';
+import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/session_token_store.dart';
 import 'package:food_manager/services/signed_in_account_store.dart';
+import 'package:food_manager/services/web_auth_client.dart';
 
 import '../test_support.dart';
 
@@ -19,6 +22,43 @@ class _MemSecure implements SecureKeyValueStore {
   Future<void> delete(String key) async => values.remove(key);
 }
 
+class _FakeWebAuth implements WebAuthClient {
+  String? callbackToReturn;
+  Object? error;
+  Uri? openedUrl;
+  String? openedScheme;
+  int opened = 0;
+
+  @override
+  Future<String> authenticate({required Uri url, required String callbackScheme}) async {
+    opened++;
+    openedUrl = url;
+    openedScheme = callbackScheme;
+    final Object? e = error;
+    if (e != null) throw e;
+    return callbackToReturn!;
+  }
+}
+
+class _FakeGoogle implements GoogleAuthClient {
+  _FakeGoogle({this.account});
+  GoogleAccount? account;
+  bool cancels = false;
+  String? token = 'google-id-token';
+
+  @override
+  GoogleAccount? get currentAccount => account;
+  @override
+  Future<GoogleAccount?> signIn() async =>
+      cancels ? null : account ??= const GoogleAccount(email: 'g@example.com', name: 'Gee');
+  @override
+  Future<void> signOut() async => account = null;
+  @override
+  Future<String?> idToken() async => account == null ? null : token;
+  @override
+  Future<GoogleAccount?> restoreSession() async => account;
+}
+
 class _FakeApi extends AuthApi {
   _FakeApi() : super(baseUrl: 'http://127.0.0.1:1');
 
@@ -27,6 +67,16 @@ class _FakeApi extends AuthApi {
   Object? verifyError;
   int startCalls = 0;
   int verifyCalls = 0;
+  Object? beginError;
+  Object? redeemError;
+  Object? googleError;
+  Uri providerUrl = Uri.parse('https://login.example/authorize?state=s');
+  String? beginProvider;
+  String? beginChallenge;
+  String? redeemedHandoff;
+  String? redeemedVerifier;
+  String? googleIdToken;
+  int googleCalls = 0;
   SignInResult verifyResult = const SignInResult(
     sessionToken: 'tok-1',
     created: true,
@@ -35,6 +85,34 @@ class _FakeApi extends AuthApi {
       methods: <SignInMethodInfo>[SignInMethodInfo(id: 'm1', provider: 'email', email: 'a@example.com')],
     ),
   );
+
+  @override
+  Future<Uri> beginWebSignIn(String provider, {required String codeChallenge}) async {
+    beginProvider = provider;
+    beginChallenge = codeChallenge;
+    final Object? error = beginError;
+    if (error != null) throw error;
+    return providerUrl;
+  }
+
+  @override
+  Future<SignInResult> redeemHandoff(
+      {required String handoff, required String codeVerifier, required String deviceId}) async {
+    redeemedHandoff = handoff;
+    redeemedVerifier = codeVerifier;
+    final Object? error = redeemError;
+    if (error != null) throw error;
+    return verifyResult;
+  }
+
+  @override
+  Future<SignInResult> signInWithGoogle({required String idToken, required String deviceId}) async {
+    googleCalls++;
+    googleIdToken = idToken;
+    final Object? error = googleError;
+    if (error != null) throw error;
+    return verifyResult;
+  }
 
   @override
   Future<int> emailStart({required String email, required String requestId}) async {
@@ -61,8 +139,13 @@ void main() {
   late _MemSecure secure;
   late DateTime now;
   late List<String> reports;
+  late _FakeWebAuth webAuth;
+  late _FakeGoogle google;
+  late _MemSecure googleMarker;
 
   AuthService build() => AuthService(
+        webAuthClient: webAuth,
+        googleSignIn: GoogleSignInService(client: google, markerStore: googleMarker),
         api: api,
         sessionTokenStore: SessionTokenStore(store: secure),
         accountStore: SignedInAccountStore(),
@@ -77,6 +160,10 @@ void main() {
     secure = _MemSecure();
     now = DateTime(2026, 10, 10, 10);
     reports = <String>[];
+    webAuth = _FakeWebAuth();
+    google = _FakeGoogle();
+    // A user who explicitly signed in with Google on this install (the service only trusts Google then).
+    googleMarker = _MemSecure()..values['google_explicit_sign_in'] = '1';
   });
 
   group('startEmailCode', () {
@@ -223,6 +310,182 @@ void main() {
       expect(service.account.value, isNull);
       expect(secure.values, isEmpty);
       expect(await SignedInAccountStore().read(), isNull);
+    });
+  });
+
+  group('Microsoft and Amazon (browser flow)', () {
+    test('opens the provider URL, redeems the handoff with the PKCE verifier and signs in', () async {
+      final AuthService service = build();
+      webAuth.callbackToReturn = 'com.humpopgaming.foodmanager.auth://callback?handoff=h-1';
+
+      final AuthResult result = await service.signInWithProvider(SignInProvider.microsoft);
+
+      expect(result.ok, isTrue);
+      expect(api.beginProvider, 'microsoft');
+      expect(webAuth.openedUrl, api.providerUrl);
+      expect(webAuth.openedScheme, 'com.humpopgaming.foodmanager.auth');
+      expect(api.redeemedHandoff, 'h-1');
+      expect(Pkce.fromVerifier(api.redeemedVerifier!).challenge, api.beginChallenge);
+      expect(secure.values.values, contains('tok-1'));
+      expect(service.account.value!.email, 'a@example.com');
+    });
+
+    test('the user closing the browser tab is a cancel: no error, no report, still signed out', () async {
+      final AuthService service = build();
+      webAuth.error = const WebAuthCancelledException();
+
+      final AuthResult result = await service.signInWithProvider(SignInProvider.amazon);
+
+      expect(result.failure, AuthFailure.cancelled);
+      expect(reports, isEmpty);
+      expect(service.account.value, isNull);
+    });
+
+    test('declining at the provider (error=cancelled) is also a cancel', () async {
+      final AuthService service = build();
+      webAuth.callbackToReturn = 'com.humpopgaming.foodmanager.auth://callback?error=cancelled';
+
+      final AuthResult result = await service.signInWithProvider(SignInProvider.amazon);
+
+      expect(result.failure, AuthFailure.cancelled);
+      expect(api.redeemedHandoff, isNull);
+    });
+
+    test('a provider that is not set up says unavailable, before any browser opens', () async {
+      final AuthService service = build();
+      api.beginError = const AuthUnavailableException(error: 'provider_unavailable');
+
+      final AuthResult result = await service.signInWithProvider(SignInProvider.amazon);
+
+      expect(result.failure, AuthFailure.unavailable);
+      expect(webAuth.opened, 0);
+      expect(reports, isEmpty);
+    });
+
+    test('no connection is shown to the user but never reported, before any browser opens', () async {
+      final AuthService service = build();
+      api.beginError = const AuthOfflineException();
+
+      final AuthResult result = await service.signInWithProvider(SignInProvider.microsoft);
+
+      expect(result.failure, AuthFailure.offline);
+      expect(webAuth.opened, 0);
+      expect(reports, isEmpty);
+    });
+
+    test('losing the connection while redeeming is offline, not an error', () async {
+      final AuthService service = build();
+      webAuth.callbackToReturn = 'com.humpopgaming.foodmanager.auth://callback?handoff=h-1';
+      api.redeemError = const AuthOfflineException();
+
+      final AuthResult result = await service.signInWithProvider(SignInProvider.microsoft);
+
+      expect(result.failure, AuthFailure.offline);
+      expect(reports, isEmpty);
+    });
+
+    test('an unusable handoff fails without a report; a browser plugin crash is reported', () async {
+      final AuthService service = build();
+      webAuth.callbackToReturn = 'com.humpopgaming.foodmanager.auth://callback?handoff=h-1';
+      api.redeemError = const AuthHandoffException();
+      expect((await service.signInWithProvider(SignInProvider.microsoft)).failure, AuthFailure.failed);
+      expect(reports, isEmpty);
+
+      api.redeemError = null;
+      webAuth.error = StateError('no browser');
+      expect((await service.signInWithProvider(SignInProvider.microsoft)).failure, AuthFailure.failed);
+      expect(reports, <String>['auth.web_flow:StateError']);
+    });
+
+    test('an unknown provider name is refused', () async {
+      final AuthResult result = await build().signInWithProvider('facebook');
+
+      expect(result.failure, AuthFailure.unavailable);
+      expect(webAuth.opened, 0);
+    });
+  });
+
+  group('Google (native)', () {
+    test('exchanges the Google ID token for a session', () async {
+      final AuthService service = build();
+
+      final AuthResult result = await service.signInWithGoogle();
+
+      expect(result.ok, isTrue);
+      expect(api.googleIdToken, 'google-id-token');
+      expect(secure.values.values, contains('tok-1'));
+      expect(service.account.value!.email, 'a@example.com');
+    });
+
+    test('cancelling the Google account picker is a cancel', () async {
+      final AuthService service = build();
+      google.cancels = true;
+
+      final AuthResult result = await service.signInWithGoogle();
+
+      expect(result.failure, AuthFailure.cancelled);
+      expect(api.googleCalls, 0);
+      expect(reports, isEmpty);
+    });
+
+    test('offline after picking an account is offline, not an error', () async {
+      final AuthService service = build();
+      api.googleError = const AuthOfflineException();
+
+      expect((await service.signInWithGoogle()).failure, AuthFailure.offline);
+      expect(reports, isEmpty);
+    });
+  });
+
+  group('existing Google installs (no session token yet)', () {
+    test('silently obtain a session when online', () async {
+      google.account = const GoogleAccount(email: 'old@example.com', name: 'Old');
+      final AuthService service = build();
+
+      await service.restoreExistingGoogleSession();
+
+      expect(api.googleCalls, 1);
+      expect(secure.values.values, contains('tok-1'));
+      expect(service.account.value, isNotNull);
+    });
+
+    test('stay as they were when offline: nothing thrown, nothing reported, retried later', () async {
+      google.account = const GoogleAccount(email: 'old@example.com', name: 'Old');
+      api.googleError = const AuthOfflineException();
+      final AuthService service = build();
+
+      await service.restoreExistingGoogleSession();
+
+      expect(service.account.value, isNull);
+      expect(secure.values, isEmpty);
+      expect(reports, isEmpty);
+
+      api.googleError = null;
+      await service.restoreExistingGoogleSession();
+      expect(api.googleCalls, 2);
+      expect(service.account.value, isNotNull);
+    });
+
+    test('do nothing when a session token already exists, or Google is not signed in', () async {
+      google.account = const GoogleAccount(email: 'old@example.com', name: 'Old');
+      secure.values['alexa_session_token'] = 'existing';
+      await build().restoreExistingGoogleSession();
+      expect(api.googleCalls, 0);
+
+      secure.values.clear();
+      google.account = null;
+      await build().restoreExistingGoogleSession();
+      expect(api.googleCalls, 0);
+    });
+
+    test('a server refusal is reported once with an auth.* area', () async {
+      google.account = const GoogleAccount(email: 'old@example.com', name: 'Old');
+      api.googleError = const AuthApiException(statusCode: 500);
+      final AuthService service = build();
+
+      await service.restoreExistingGoogleSession();
+
+      expect(reports, <String>['auth.google_session:AuthApiException']);
     });
   });
 }

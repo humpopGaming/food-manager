@@ -6,8 +6,10 @@ import 'package:uuid/uuid.dart';
 import '../models/signed_in_account.dart';
 import 'auth_api.dart';
 import 'error_reporting_service.dart' show ErrorReporter;
+import 'google_sign_in_service.dart';
 import 'session_token_store.dart';
 import 'signed_in_account_store.dart';
+import 'web_auth_client.dart';
 
 /// Why an [AuthResult] is not [AuthResult.ok]. Pages map these to messages; none carries user data.
 enum AuthFailure {
@@ -65,7 +67,11 @@ class AuthService {
     required Future<String> Function() deviceId,
     ErrorReporter? onError,
     DateTime Function()? now,
-  })  : _api = api,
+    WebAuthClient? webAuthClient,
+    GoogleSignInService? googleSignIn,
+  })  : _web = webAuthClient ?? RealWebAuthClient(),
+        _google = googleSignIn,
+        _api = api,
         _tokens = sessionTokenStore,
         _cache = accountStore,
         _deviceId = deviceId,
@@ -76,6 +82,8 @@ class AuthService {
   static const Uuid _uuid = Uuid();
 
   final AuthApi _api;
+  final WebAuthClient _web;
+  final GoogleSignInService? _google;
   final SessionTokenStore _tokens;
   final SignedInAccountStore _cache;
   final Future<String> Function() _deviceId;
@@ -189,6 +197,96 @@ class AuthService {
     }
   }
 
+  // ── Microsoft, Amazon (browser) and Google (native) ───────────────────────
+
+  static const Set<String> _webProviders = <String>{SignInProvider.microsoft, SignInProvider.amazon};
+
+  /// Signs in with Microsoft or Amazon: the server runs the provider's login in a browser tab and
+  /// hands the result back to the app, redeemable only with this call's PKCE verifier. Nothing
+  /// opens if the server can't be reached or the provider isn't set up, so the user sees the reason
+  /// at once instead of an error page in a browser tab.
+  Future<AuthResult> signInWithProvider(String provider) async {
+    if (!_webProviders.contains(provider)) return const AuthResult.failure(AuthFailure.unavailable);
+    try {
+      final _Handoff handoff = await _browserHandoff(provider);
+      if (handoff.failure != null) return AuthResult.failure(handoff.failure!);
+      final SignInResult result = await _api.redeemHandoff(
+          handoff: handoff.value!, codeVerifier: handoff.verifier, deviceId: await _deviceId());
+      await _completeSignIn(result);
+      return const AuthResult.success();
+    } catch (error, stack) {
+      return _mapError(error, stack, 'auth.web_flow');
+    }
+  }
+
+  /// Signs in with the device's Google account (the native picker), then exchanges its ID token
+  /// for a session token.
+  Future<AuthResult> signInWithGoogle() async {
+    final GoogleSignInService? google = _google;
+    if (google == null) return const AuthResult.failure(AuthFailure.unavailable);
+    try {
+      final account = await google.signIn();
+      if (account == null) return const AuthResult.failure(AuthFailure.cancelled);
+      final String? idToken = await google.idToken();
+      if (idToken == null || idToken.isEmpty) return const AuthResult.failure(AuthFailure.failed);
+      await _completeSignIn(await _api.signInWithGoogle(idToken: idToken, deviceId: await _deviceId()));
+      return const AuthResult.success();
+    } catch (error, stack) {
+      return _mapError(error, stack, 'auth.google_sign_in');
+    }
+  }
+
+  /// Users who signed in with Google before sign-in methods existed have a Google session but no
+  /// session token. Quietly gets them one when online; offline (or any failure) leaves them exactly
+  /// as they were, signed in through Google, and the next start or resume tries again.
+  Future<void> restoreExistingGoogleSession() async {
+    final GoogleSignInService? google = _google;
+    if (google == null || google.currentAccount == null) return;
+    try {
+      if (await _tokens.readSessionToken() != null) return;
+      final String? idToken = await google.idToken();
+      if (idToken == null || idToken.isEmpty) return;
+      await _completeSignIn(await _api.signInWithGoogle(idToken: idToken, deviceId: await _deviceId()));
+    } on AuthOfflineException {
+      /* offline: stay as they were, try again later */
+    } catch (error, stack) {
+      if (error is AuthUnauthorizedException || error is AuthUnavailableException) return;
+      _onError?.call(error, stack, 'auth.google_session');
+    }
+  }
+
+  /// Steps shared by sign-in and add-method: PKCE, ask the server to start, run the browser tab,
+  /// read the handoff from its callback.
+  Future<_Handoff> _browserHandoff(String provider) async {
+    final Pkce pkce = Pkce.generate();
+    final Uri providerUrl = await _api.beginWebSignIn(provider, codeChallenge: pkce.challenge);
+    final String callbackUrl;
+    try {
+      callbackUrl = await _web.authenticate(url: providerUrl, callbackScheme: appAuthCallbackScheme);
+    } on WebAuthCancelledException {
+      return _Handoff.failed(AuthFailure.cancelled);
+    }
+    final WebAuthCallback callback = WebAuthCallback.parse(callbackUrl);
+    if (callback.handoff == null) {
+      return _Handoff.failed(callback.error == 'cancelled' ? AuthFailure.cancelled : AuthFailure.failed);
+    }
+    return _Handoff(callback.handoff!, pkce.verifier);
+  }
+
+  /// One place that decides what is shown, and what is worth reporting: connectivity and expected
+  /// server answers are not errors; anything else is reported with [area].
+  AuthResult _mapError(Object error, StackTrace stack, String area) {
+    if (error is AuthOfflineException) return const AuthResult.failure(AuthFailure.offline);
+    if (error is AuthUnavailableException) return const AuthResult.failure(AuthFailure.unavailable);
+    if (error is AuthRateLimitedException) {
+      return AuthResult.failure(AuthFailure.rateLimited, retryAfterSeconds: error.retryAfterSeconds);
+    }
+    if (error is AuthHandoffException || error is AuthUnauthorizedException) {
+      return const AuthResult.failure(AuthFailure.failed);
+    }
+    return _unexpected(error, area, stack);
+  }
+
   // ── Internals ──────────────────────────────────────────────────────────────
 
   Future<void> _completeSignIn(SignInResult result) async {
@@ -210,4 +308,17 @@ class AuthService {
   static String _normalise(String email) => email.trim().toLowerCase();
 
   void dispose() => _account.dispose();
+}
+
+/// The outcome of the browser steps: a one-time handoff plus the PKCE verifier it must be redeemed
+/// with, or the reason it did not happen.
+class _Handoff {
+  _Handoff(String this.value, this.verifier) : failure = null;
+  _Handoff.failed(AuthFailure this.failure)
+      : value = null,
+        verifier = '';
+
+  final String? value;
+  final String verifier;
+  final AuthFailure? failure;
 }

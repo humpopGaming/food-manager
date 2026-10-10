@@ -53,6 +53,10 @@ Future<void> main() async {
   unawaited(services.onboardingMilestoneTracker.recordFirstLaunch());
 
   runApp(FoodManagerApp(services: services, analyticsObserver: analyticsObserver));
+
+  // Existing Google users get a session token quietly, once online (spec 030). Never blocks the
+  // first frame; offline it simply tries again on the next start or when the connection returns.
+  unawaited(services.authService.restoreExistingGoogleSession());
 }
 
 Future<FirebaseAnalyticsObserver?> _initFirebase(AppServices services) async {

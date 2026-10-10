@@ -128,6 +128,8 @@ class AppServices {
     // record still queued because that immediate attempt failed while offline).
     this.connectivityService = connectivityService ??
         ConnectivityService(onBackOnline: () async {
+          // An existing Google user who could not get a session token while offline gets it now.
+          await this.authService.restoreExistingGoogleSession();
           await this.alexaConnectionService.maybeRefresh();
           await householdSyncService.flush();
         });

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../design/design.dart';
+import '../models/signed_in_account.dart' show SignInProvider;
 import '../services/auth_service.dart';
 
 enum _Step { chooser, email, code }
@@ -48,10 +49,19 @@ class _SignInPageState extends State<SignInPage> {
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
-  void _unavailable() => setState(() {
-        _message = "This sign-in method isn't available right now.";
-        _retry = null;
-      });
+  /// Amazon, Google or Microsoft. Each can take a while (a browser tab, the account picker), so the
+  /// chooser shows progress and every provider button is disabled meanwhile.
+  Future<void> _signInWith(String provider) async {
+    await _run(
+      () => provider == SignInProvider.google
+          ? widget.authService.signInWithGoogle()
+          : widget.authService.signInWithProvider(provider),
+      onOk: () {
+        if (mounted) Navigator.of(context).pop(true);
+      },
+      retry: () => _signInWith(provider),
+    );
+  }
 
   void _showEmail() => setState(() {
         _step = _Step.email;
@@ -289,13 +299,27 @@ class _SignInPageState extends State<SignInPage> {
         _body(colors, 'Use Alexa and share lists with one account. Your shopping list works without one.'),
         const SizedBox(height: 20),
         _providerButton(colors,
-            key: const Key('sign-in-amazon'), icon: Icons.shopping_bag_outlined, label: 'Continue with Amazon', onPressed: _unavailable),
+            key: const Key('sign-in-amazon'), icon: Icons.shopping_bag_outlined, label: 'Continue with Amazon', onPressed: () => _signInWith(SignInProvider.amazon)),
         _providerButton(colors,
-            key: const Key('sign-in-google'), icon: Icons.account_circle_outlined, label: 'Continue with Google', onPressed: _unavailable),
+            key: const Key('sign-in-google'), icon: Icons.account_circle_outlined, label: 'Continue with Google', onPressed: () => _signInWith(SignInProvider.google)),
         _providerButton(colors,
-            key: const Key('sign-in-microsoft'), icon: Icons.grid_view_outlined, label: 'Continue with Microsoft', onPressed: _unavailable),
+            key: const Key('sign-in-microsoft'), icon: Icons.grid_view_outlined, label: 'Continue with Microsoft', onPressed: () => _signInWith(SignInProvider.microsoft)),
         _providerButton(colors,
             key: const Key('sign-in-email'), icon: Icons.mail_outline, label: 'Continue with email', onPressed: _showEmail),
+        if (_busy)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
+                const SizedBox(width: 10),
+                Semantics(
+                    liveRegion: true,
+                    child: Text('Signing in…', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14))),
+              ],
+            ),
+          ),
         _messageArea(colors),
       ];
 
