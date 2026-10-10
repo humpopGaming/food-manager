@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:uuid/uuid.dart';
 
 import '../models/signed_in_account.dart';
@@ -192,10 +194,10 @@ class AuthService {
     } on AuthUnavailableException {
       return const AuthResult.failure(AuthFailure.unavailable);
     } on AuthApiException catch (e) {
-      if (e.statusCode == 400) return const AuthResult.failure(AuthFailure.invalidAddress);
-      return _unexpected(e, 'auth.email_code');
+      if (e.statusCode == 400 && e.error == null) return const AuthResult.failure(AuthFailure.invalidAddress);
+      return _mapError(e, StackTrace.current, 'auth.email_code');
     } catch (error, stack) {
-      return _unexpected(error, 'auth.email_code', stack);
+      return _mapError(error, stack, 'auth.email_code');
     }
   }
 
@@ -228,7 +230,7 @@ class AuthService {
     } on AuthUnauthorizedException {
       return await _sessionRejected();
     } catch (error, stack) {
-      return _unexpected(error, 'auth.email_code', stack);
+      return _mapError(error, stack, 'auth.email_code');
     }
   }
 
@@ -351,13 +353,6 @@ class AuthService {
 
   Future<AuthResult> _methodError(Object error, StackTrace stack, String area) async {
     if (error is AuthUnauthorizedException) return _sessionRejected();
-    if (error is AuthLastMethodException) return const AuthResult.failure(AuthFailure.lastMethod);
-    if (error is AuthTicketException) return const AuthResult.failure(AuthFailure.ticketInvalid);
-    if (error is AuthCodeException) {
-      return error.expired
-          ? const AuthResult.failure(AuthFailure.codeExpired)
-          : AuthResult.failure(AuthFailure.codeMismatch, attemptsLeft: error.attemptsLeft);
-    }
     return _mapError(error, stack, area);
   }
 
@@ -372,10 +367,9 @@ class AuthService {
       final String? idToken = await google.idToken();
       if (idToken == null || idToken.isEmpty) return;
       await _completeSignIn(await _api.signInWithGoogle(idToken: idToken, deviceId: await _deviceId()));
-    } on AuthOfflineException {
-      /* offline: stay as they were, try again later */
     } catch (error, stack) {
-      if (error is AuthUnauthorizedException || error is AuthUnavailableException) return;
+      // Offline (or the server not ready): stay as they were and try again later, quietly.
+      if (_isConnectivity(error) || error is AuthUnauthorizedException || error is AuthUnavailableException) return;
       _onError?.call(error, stack, 'auth.google_session');
     }
   }
@@ -401,11 +395,18 @@ class AuthService {
   /// One place that decides what is shown, and what is worth reporting: connectivity and expected
   /// server answers are not errors; anything else is reported with [area].
   AuthResult _mapError(Object error, StackTrace stack, String area) {
-    if (error is AuthOfflineException) return const AuthResult.failure(AuthFailure.offline);
+    if (_isConnectivity(error)) return const AuthResult.failure(AuthFailure.offline);
     if (error is AuthUnavailableException) return const AuthResult.failure(AuthFailure.unavailable);
     if (error is AuthRateLimitedException) {
       return AuthResult.failure(AuthFailure.rateLimited, retryAfterSeconds: error.retryAfterSeconds);
     }
+    if (error is AuthCodeException) {
+      return error.expired
+          ? const AuthResult.failure(AuthFailure.codeExpired)
+          : AuthResult.failure(AuthFailure.codeMismatch, attemptsLeft: error.attemptsLeft);
+    }
+    if (error is AuthLastMethodException) return const AuthResult.failure(AuthFailure.lastMethod);
+    if (error is AuthTicketException) return const AuthResult.failure(AuthFailure.ticketInvalid);
     if (error is AuthHandoffException || error is AuthUnauthorizedException) {
       return const AuthResult.failure(AuthFailure.failed);
     }
@@ -425,7 +426,18 @@ class AuthService {
     }
   }
 
+  /// A failure that is just "no usable connection": the API already maps its own, but a plugin
+  /// (the Google account picker, the browser tab) can surface the raw platform error instead.
+  static bool _isConnectivity(Object error) =>
+      error is AuthOfflineException ||
+      error is SocketException ||
+      error is TimeoutException ||
+      error is HandshakeException ||
+      (error is PlatformException && error.code == 'network_error');
+
   AuthResult _unexpected(Object error, String area, [StackTrace? stack]) {
+    // No connection is normal on a phone: tell the user (offline + Retry), never report it.
+    if (_isConnectivity(error)) return const AuthResult.failure(AuthFailure.offline);
     _onError?.call(error, stack, area);
     return const AuthResult.failure(AuthFailure.failed);
   }
