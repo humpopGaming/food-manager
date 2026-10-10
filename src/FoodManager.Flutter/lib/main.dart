@@ -40,6 +40,8 @@ Future<void> main() async {
   // Assume the last-known Alexa link status immediately on cold start, so the Lists Home drawer
   // renders the right state without waiting on the background refresh below (spec 012 follow-up).
   await services.alexaConnectionService.hydrate();
+  // The signed-in account (any sign-in method), from the local cache, before the first frame.
+  await services.authService.hydrate();
 
   // Firebase Analytics (spec 012, FR-036). Guarded: without
   // android/app/google-services.json (T003, maintainer-manual) initializeApp

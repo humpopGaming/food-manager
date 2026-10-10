@@ -62,6 +62,7 @@ flutter:
     - assets/data/outbox.json
     - assets/data/household.json
     - assets/data/voice_link_status.json
+    - assets/data/signed_in_account.json
     - assets/data/membership_cache.json
     - assets/data/seed_embeddings.json
     - assets/model/model.onnx
