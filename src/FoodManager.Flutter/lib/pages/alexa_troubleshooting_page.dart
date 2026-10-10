@@ -25,9 +25,9 @@ class AlexaTroubleshootingPage extends StatefulWidget {
           'Enabled.',
     ),
     (
-      'Use the same Google account',
-      'Enable the skill and sign in there with the same Google account you use in Food Manager — '
-          'not a different one.',
+      'Use the same sign-in method',
+      'Enable the skill and sign in there with the same method you use in Food Manager (Amazon, '
+          'Google, Microsoft or email) — not a different one.',
     ),
     (
       'Check your region',
@@ -70,6 +70,38 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
 
   Future<void> _tryAgain() => widget.connectionService!.confirmLink();
 
+  /// A check that found no link while the user was signed in most likely means Alexa is linked
+  /// under a different sign-in method than the one used here (spec 030).
+  bool _showDifferentSignInHint(AlexaConnectionService? service) =>
+      service != null &&
+      service.flow.value.state == ConnectFlowState.failed &&
+      service.flow.value.failureReason == ConnectFailureReason.notLinked;
+
+  Widget _differentSignInHint(FmColorScheme colors) => Container(
+        key: const Key('troubleshooting-different-sign-in-hint'),
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+          border: Border.all(color: colors.primary, width: 1.5),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(Icons.info_outline, color: colors.primary, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Alexa may be linked to a different sign-in. Sign in to Food Manager with the method you '
+                'used in the Alexa app, or add it in Settings > Linked sign-in methods.',
+                style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.45, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final AlexaConnectionService? service = widget.connectionService;
@@ -90,6 +122,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: <Widget>[
+                        if (_showDifferentSignInHint(service)) _differentSignInHint(colors),
                         for (final (String title, String body) in AlexaTroubleshootingPage._tips)
                           Container(
                             margin: const EdgeInsets.only(bottom: 14),
