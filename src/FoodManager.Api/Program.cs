@@ -159,6 +159,34 @@ else
     builder.Services.AddSingleton<IEmailCodeRepository>(_ => new SqliteEmailCodeRepository(householdsDbPath));
 }
 
+// Email one-time-code sign-in (spec 030). SES in every deployed environment; the in-memory
+// DevCodeSink only when running in Development and the sender is not forced to "Ses" — it is what
+// lets the device suite sign in with no real inbox. A missing HMAC key (or from-address) leaves the
+// email method "unavailable" at request time instead of stopping the API from starting, so Alexa
+// and the list keep working until the maintainer has provisioned them.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(new EmailCodeOptions
+{
+    HmacKey = builder.Configuration["EmailCode:HmacKey"]
+        ?? (builder.Environment.IsDevelopment() ? "development-only-email-code-hmac-key" : null),
+});
+var useSesSender = !builder.Environment.IsDevelopment()
+    || string.Equals(builder.Configuration["EmailCode:Sender"], "Ses", StringComparison.OrdinalIgnoreCase);
+if (useSesSender)
+{
+    builder.Services.AddSingleton<Amazon.SimpleEmailV2.IAmazonSimpleEmailServiceV2>(_ => new Amazon.SimpleEmailV2.AmazonSimpleEmailServiceV2Client());
+    builder.Services.AddSingleton<IEmailCodeSender>(sp => new SesEmailCodeSender(
+        sp.GetRequiredService<Amazon.SimpleEmailV2.IAmazonSimpleEmailServiceV2>(),
+        builder.Configuration["EmailCode:FromAddress"],
+        builder.Configuration["EmailCode:SesConfigurationSet"]));
+}
+else
+{
+    builder.Services.AddSingleton<DevCodeSink>();
+    builder.Services.AddSingleton<IEmailCodeSender>(sp => sp.GetRequiredService<DevCodeSink>());
+}
+builder.Services.AddSingleton<EmailCodeService>();
+
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on
 // MVC's default constructor-injection controller activation, which can't resolve bare strings.
