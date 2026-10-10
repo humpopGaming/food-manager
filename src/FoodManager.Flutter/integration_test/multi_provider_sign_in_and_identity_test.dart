@@ -313,11 +313,13 @@ void main() {
         '/oauth/authorize?client_id=${Uri.encodeQueryComponent(_alexaClientId)}&redirect_uri=${Uri.encodeQueryComponent(redirect)}&state=s&response_type=code');
     expect(page.status, 200);
     expect(page.headers.contentType?.mimeType, 'text/html');
-    final int amazonAt = page.text.indexOf('Amazon');
-    final int emailAt = page.text.indexOf('email');
-    expect(amazonAt, greaterThanOrEqualTo(0));
-    expect(amazonAt, lessThan(page.text.indexOf('Google')), reason: 'Amazon is listed first');
-    expect(emailAt, greaterThanOrEqualTo(0));
+    // A method that is not configured on the local API is hidden, so Amazon (which needs a Login
+    // with Amazon security profile) is only present on a server that has one; when present it is first.
+    final int amazonAt = page.text.indexOf('data-option="amazon"');
+    final int googleAt = page.text.indexOf('data-option="google"');
+    final int emailAt = page.text.indexOf('data-option="email"');
+    expect(emailAt, greaterThanOrEqualTo(0), reason: 'the email option is offered');
+    if (amazonAt >= 0) expect(amazonAt, lessThan(googleAt), reason: 'Amazon is listed first');
 
     final RegExp pendingRe = RegExp(r'/oauth/email\?pending=([A-Za-z0-9]+)');
     final String pending = pendingRe.firstMatch(page.text)!.group(1)!;

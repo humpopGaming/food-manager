@@ -119,6 +119,87 @@ public class OAuthController : ControllerBase
         return new ContentResult { Content = html, ContentType = "text/html; charset=utf-8", StatusCode = StatusCodes.Status200OK };
     }
 
+    // ── The linking page's email option: a two-step server-rendered form ─────────
+
+    [HttpGet("/oauth/email")]
+    public async Task<IActionResult> EmailForm([FromQuery] string? pending)
+    {
+        if (!await PendingIsAliveAsync(pending))
+            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+        return LinkingHtml(LinkingPage.EmailAddress(pending!));
+    }
+
+    [HttpPost("/oauth/email/send")]
+    public async Task<IActionResult> EmailSend([FromForm] string? pending, [FromForm] string? email)
+    {
+        if (!await PendingIsAliveAsync(pending))
+            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+        if (_emailCodes is null)
+            return LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now."));
+
+        StartResult result;
+        try
+        {
+            // The pending id doubles as the request id, so a double tap sends one email, not two.
+            result = await _emailCodes.StartAsync(email ?? string.Empty, pending, RequestClientIp.From(HttpContext));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Linking page email start failed to send ({ErrorType}).", ex.GetType().Name);
+            return LinkingHtml(LinkingPage.EmailAddress(pending!, "We couldn't send the email. Check the address and try again."));
+        }
+
+        return result.Outcome switch
+        {
+            StartOutcome.Sent or StartOutcome.AlreadySent => LinkingHtml(LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim())),
+            StartOutcome.InvalidAddress => LinkingHtml(LinkingPage.EmailAddress(pending!, "That doesn't look like an email address.")),
+            StartOutcome.RateLimited => LinkingHtml(LinkingPage.EmailAddress(pending!,
+                $"Too many codes requested. Try again in {WaitText(result.RetryAfterSeconds)}.")),
+            _ => LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now.")),
+        };
+    }
+
+    [HttpPost("/oauth/email/verify")]
+    public async Task<IActionResult> EmailVerify([FromForm] string? pending, [FromForm] string? email, [FromForm] string? code)
+    {
+        if (!await PendingIsAliveAsync(pending))
+            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+        if (_emailCodes is null)
+            return LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now."));
+
+        var address = (email ?? string.Empty).Trim();
+        var verified = await _emailCodes.VerifyAsync(address, code);
+        switch (verified.Outcome)
+        {
+            case VerifyOutcome.Success:
+                break;
+            case VerifyOutcome.Mismatch:
+                var left = verified.AttemptsLeft;
+                return LinkingHtml(LinkingPage.EmailCode(pending!, address, left <= 0
+                    ? "That code isn't right."
+                    : $"That code isn't right. {left} {(left == 1 ? "try" : "tries")} left."));
+            case VerifyOutcome.Expired:
+                return LinkingHtml(LinkingPage.EmailAddress(pending!, "That code has expired. Send a new one."));
+            default:
+                return LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now."));
+        }
+
+        var consumed = await _pendingAuthorizations.ConsumeAsync(pending!);
+        if (consumed is null)
+            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+
+        var normalised = SignInMethod.NormaliseEmail(address);
+        var account = await _userAccounts.GetOrCreateBySignInAsync(
+            SignInProviders.Email, SignInMethod.SubjectForEmail(normalised), normalised, null);
+        return Redirect(await _linkCompletion.SuccessRedirectAsync(account.Id, consumed));
+    }
+
+    private async Task<bool> PendingIsAliveAsync(string? pending) =>
+        !string.IsNullOrWhiteSpace(pending) && await _pendingAuthorizations.PeekAsync(pending) is not null;
+
+    private static string WaitText(int seconds) =>
+        seconds >= 120 ? $"{(int)Math.Ceiling(seconds / 60.0)} minutes" : $"{seconds} {(seconds == 1 ? "second" : "seconds")}";
+
     /// <summary>The Google option of the linking page: unchanged behaviour (redirect to Google, then
     /// <see cref="GoogleCallback"/>), now reached from the chooser instead of directly.</summary>
     [HttpGet("/oauth/google-start")]

@@ -338,6 +338,175 @@ public class OAuthControllerTests
         Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
     }
 
+    // ── The linking page's email option (spec 030 T031) ─────────────────────
+
+    private readonly CapturingSender _emailSender = new();
+    private readonly FakeClock _emailClock = new();
+
+    private OAuthController EmailController()
+    {
+        var service = new EmailCodeService(
+            new SqliteEmailCodeRepository(Path.Combine(Path.GetTempPath(), $"foodmgr-oauth-email-{Guid.NewGuid()}.db")),
+            _emailSender, new EmailCodeOptions { HmacKey = "k" }, _emailClock, NullLogger<EmailCodeService>.Instance);
+        return ControllerWith([], service);
+    }
+
+    private async Task<(OAuthController Controller, string Pending)> EmailFlowAsync()
+    {
+        var controller = EmailController();
+        var html = Assert.IsType<ContentResult>(await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state")).Content!;
+        return (controller, System.Text.RegularExpressions.Regex.Match(html, "pending=([0-9a-f]{32})").Groups[1].Value);
+    }
+
+    [Fact]
+    public async Task EmailForm_ShowsTheAddressForm_ForALivePendingAuthorization()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+
+        var result = await controller.EmailForm(pending);
+
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Contains("action=\"/oauth/email/send\"", content.Content);
+        Assert.Contains($"value=\"{pending}\"", content.Content);
+        Assert.Contains("type=\"email\"", content.Content);
+    }
+
+    [Fact]
+    public async Task EmailForm_AndEverySubmit_RefuseAMissingOrExpiredPendingAuthorization()
+    {
+        var controller = EmailController();
+
+        foreach (var result in new[]
+        {
+            await controller.EmailForm("nope"),
+            await controller.EmailSend("nope", "a@example.com"),
+            await controller.EmailVerify("nope", "a@example.com", "123456"),
+        })
+        {
+            Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
+        }
+        Assert.Empty(_emailSender.Sent);
+    }
+
+    [Fact]
+    public async Task EmailSend_SendsTheCode_AndShowsTheCodeForm_WithoutConsumingThePendingAuthorization()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+
+        var result = await controller.EmailSend(pending, " Alice@Example.com ");
+
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Contains("action=\"/oauth/email/verify\"", content.Content);
+        Assert.Contains("alice@example.com", content.Content, StringComparison.OrdinalIgnoreCase);
+        var sent = Assert.Single(_emailSender.Sent);
+        Assert.Equal("alice@example.com", sent.To);
+        Assert.NotNull(await _pendingAuthorizations.PeekAsync(pending));
+    }
+
+    [Fact]
+    public async Task EmailSend_DoubleSubmit_SendsOnlyOneEmail()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+
+        await controller.EmailSend(pending, "a@example.com");
+        var again = await controller.EmailSend(pending, "a@example.com");
+
+        Assert.Contains("action=\"/oauth/email/verify\"", Assert.IsType<ContentResult>(again).Content);
+        Assert.Single(_emailSender.Sent);
+    }
+
+    [Fact]
+    public async Task EmailSend_InvalidAddress_IsExplainedOnTheForm_AndNothingIsSent()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+
+        var invalid = Assert.IsType<ContentResult>(await controller.EmailSend(pending, "nope")).Content!;
+
+        Assert.Contains("doesn&#39;t look like an email address", invalid);
+        Assert.Contains("action=\"/oauth/email/send\"", invalid);
+        Assert.Empty(_emailSender.Sent);
+    }
+
+    [Fact]
+    public async Task EmailSend_TooSoonForTheSameAddress_RendersTheRateLimitMessageAsHtml()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+        await controller.EmailSend(pending, "a@example.com");
+        // A second linking session for the same address, inside the 60 s cooldown.
+        var html = Assert.IsType<ContentResult>(await controller.Authorize(AlexaClientId, AmazonRedirectUri, "s2")).Content!;
+        var second = System.Text.RegularExpressions.Regex.Match(html, "pending=([0-9a-f]{32})").Groups[1].Value;
+
+        var result = await controller.EmailSend(second, "a@example.com");
+
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Contains("class=\"error\"", content.Content);
+        Assert.Contains("Too many codes requested. Try again in", content.Content);
+        Assert.Contains("action=\"/oauth/email/send\"", content.Content);
+    }
+
+    [Fact]
+    public async Task EmailVerify_RightCode_ResolvesTheAccountByEmailMethod_MintsTheCodeAndRedirectsToAmazon()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+        await controller.EmailSend(pending, "alice@example.com");
+        var account = new UserAccount { Id = Guid.NewGuid() };
+        _mockUserAccounts.Setup(u => u.GetOrCreateBySignInAsync(
+                SignInProviders.Email, SignInMethod.SubjectForEmail("alice@example.com"), "alice@example.com", null))
+            .ReturnsAsync(account);
+        _mockAuthorizationCodes.Setup(a => a.GenerateAsync(account.Id, AmazonRedirectUri, null))
+            .ReturnsAsync(new AuthorizationCode { Code = "our-code", UserAccountId = account.Id, RedirectUri = AmazonRedirectUri });
+
+        var result = await controller.EmailVerify(pending, "alice@example.com", _emailSender.Sent[0].Code);
+
+        var redirect = Assert.IsType<RedirectResult>(result);
+        Assert.StartsWith(AmazonRedirectUri, redirect.Url);
+        Assert.Contains("code=our-code", redirect.Url);
+        Assert.Contains("state=amazon-state", redirect.Url);
+        Assert.Null(await _pendingAuthorizations.PeekAsync(pending));
+    }
+
+    [Fact]
+    public async Task EmailVerify_WrongCode_ReRendersTheCodeFormWithTheError_AndKeepsThePendingAuthorization()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+        await controller.EmailSend(pending, "alice@example.com");
+        var wrong = _emailSender.Sent[0].Code == "000000" ? "111111" : "000000";
+
+        var result = await controller.EmailVerify(pending, "alice@example.com", wrong);
+
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Contains("isn&#39;t right. 4 tries left.", content.Content);
+        Assert.Contains("action=\"/oauth/email/verify\"", content.Content);
+        Assert.NotNull(await _pendingAuthorizations.PeekAsync(pending));
+        _mockAuthorizationCodes.Verify(a => a.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TimeSpan?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task EmailVerify_ExpiredCode_OffersToSendANewOne()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+        await controller.EmailSend(pending, "alice@example.com");
+        var code = _emailSender.Sent[0].Code;
+        _emailClock.Advance(TimeSpan.FromMinutes(11));
+
+        var result = await controller.EmailVerify(pending, "alice@example.com", code);
+
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Contains("That code has expired. Send a new one.", content.Content);
+        Assert.Contains("action=\"/oauth/email/send\"", content.Content);
+    }
+
+    [Fact]
+    public async Task EmailPages_EncodeWhatTheUserTyped()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+
+        var result = await controller.EmailSend(pending, "\"><script>alert(1)</script>@example.com");
+
+        var content = Assert.IsType<ContentResult>(result).Content!;
+        Assert.DoesNotContain("<script>", content, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task<string> PendingFromAuthorizeAsync()
     {
         var html = Assert.IsType<ContentResult>(await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state")).Content!;

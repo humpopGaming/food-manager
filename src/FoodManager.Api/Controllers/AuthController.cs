@@ -78,7 +78,7 @@ public class AuthController : ControllerBase
         StartResult result;
         try
         {
-            result = await _emailCodes.StartAsync(request.Email ?? string.Empty, request.RequestId, ClientIp());
+            result = await _emailCodes.StartAsync(request.Email ?? string.Empty, request.RequestId, RequestClientIp.From(HttpContext));
         }
         catch (Exception ex)
         {
@@ -114,19 +114,5 @@ public class AuthController : ControllerBase
 
         var address = SignInMethod.NormaliseEmail(request.Email!);
         return Ok(await _signIn.SignInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail(address), address, null, request.DeviceId));
-    }
-
-    /// <summary>The caller's address for rate limiting. Behind API Gateway the last
-    /// <c>X-Forwarded-For</c> entry is the one the gateway itself appended (earlier entries are
-    /// client-supplied and could be forged to dodge the limit).</summary>
-    private string? ClientIp()
-    {
-        var forwarded = Request.Headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrWhiteSpace(forwarded))
-        {
-            var last = forwarded.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
-            if (!string.IsNullOrEmpty(last)) return last;
-        }
-        return HttpContext.Connection.RemoteIpAddress?.ToString();
     }
 }
