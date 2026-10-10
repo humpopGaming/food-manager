@@ -19,6 +19,7 @@ public class UserAccountsControllerTests
     private readonly Mock<IGoogleIdentityService> _mockGoogleIdentity;
     private readonly Mock<IAlexaOAuthTokenRepository> _mockAlexaTokens;
     private readonly Mock<IAppSessionTokenRepository> _mockSessionTokens;
+    private readonly Mock<ISignInMethodRepository> _mockSignInMethods = new();
     private readonly UserAccountsController _controller;
 
     public UserAccountsControllerTests()
@@ -39,7 +40,8 @@ public class UserAccountsControllerTests
             _mockGoogleIdentity.Object,
             _mockAlexaTokens.Object,
             NullLogger<UserAccountsController>.Instance,
-            _mockSessionTokens.Object);
+            _mockSessionTokens.Object,
+            _mockSignInMethods.Object);
     }
 
     private void UseBearer(string token)
@@ -583,5 +585,22 @@ public class UserAccountsControllerTests
 
         Assert.IsType<NoContentResult>(result);
         _mockMemberships.Verify(m => m.DeleteAsync(householdId, $"account:{account.Id}"), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_RemovesEverySignInMethod_BeforeTheSessionTokens()
+    {
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = null, Email = "z@example.com" };
+        _mockSessionTokens.Setup(t => t.ResolveAccountAsync("bearer-z")).ReturnsAsync(account.Id);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(account.Id)).ReturnsAsync(account);
+        UseBearer("bearer-z");
+        var calls = new List<string>();
+        _mockSignInMethods.Setup(m => m.DeleteAllForAccountAsync(account.Id)).Callback(() => calls.Add("methods")).Returns(Task.CompletedTask);
+        _mockSessionTokens.Setup(t => t.DeleteAllForAccountAsync(account.Id)).Callback(() => calls.Add("sessions")).Returns(Task.CompletedTask);
+
+        var result = await _controller.DeleteAccount();
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(new[] { "methods", "sessions" }, calls);
     }
 }

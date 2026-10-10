@@ -47,6 +47,7 @@ public class UserAccountsController : ControllerBase
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
     private readonly IAppSessionTokenRepository _sessionTokens;
+    private readonly ISignInMethodRepository? _signInMethods;
     private readonly ILogger<UserAccountsController> _logger;
 
     public UserAccountsController(
@@ -57,7 +58,8 @@ public class UserAccountsController : ControllerBase
         IGoogleIdentityService googleIdentity,
         IAlexaOAuthTokenRepository alexaTokens,
         ILogger<UserAccountsController> logger,
-        IAppSessionTokenRepository sessionTokens)
+        IAppSessionTokenRepository sessionTokens,
+        ISignInMethodRepository? signInMethods = null)
     {
         _userAccounts = userAccounts;
         _households = households;
@@ -66,6 +68,7 @@ public class UserAccountsController : ControllerBase
         _googleIdentity = googleIdentity;
         _alexaTokens = alexaTokens;
         _sessionTokens = sessionTokens;
+        _signInMethods = signInMethods;
         _logger = logger;
     }
 
@@ -204,6 +207,11 @@ public class UserAccountsController : ControllerBase
         await _alexaTokens.DeleteAllForAccountAsync(account!.Id);
         if (account.DesignatedHouseholdId is Guid householdId)
             await _memberships.DeleteAsync(householdId, MembershipKeys.ForAccount(account));
+        // Sign-in methods go with the account (spec 030, FR-020): the same method signs in to a
+        // fresh account afterwards. Before the session tokens so a failure here can retry with the
+        // same credential.
+        if (_signInMethods is not null)
+            await _signInMethods.DeleteAllForAccountAsync(account.Id);
         await _userAccounts.DeleteAsync(account.Id);
         await _sessionTokens.DeleteAllForAccountAsync(account.Id);
 
