@@ -32,4 +32,10 @@ public interface IAlexaOAuthTokenRepository
     /// account deletion) — <see cref="RevokeAllForAccountAsync"/> only marks them revoked and keeps
     /// the hashes. Idempotent.</summary>
     Task DeleteAllForAccountAsync(Guid userAccountId);
+
+    /// <summary>Re-points every Alexa token row of <paramref name="fromAccountId"/> to
+    /// <paramref name="toAccountId"/> (account merge, spec 030) so an existing Alexa link follows the
+    /// surviving account without re-linking. The caller decides whether to move or delete when the
+    /// target already has a link. Idempotent.</summary>
+    Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId);
 }

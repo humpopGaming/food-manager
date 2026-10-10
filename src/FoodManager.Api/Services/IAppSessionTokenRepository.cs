@@ -23,4 +23,9 @@ public interface IAppSessionTokenRepository
     /// <summary>Permanently deletes every session-token row for the account (spec 020, account
     /// deletion) — unlike <see cref="RevokeAsync"/>, which only marks one row revoked. Idempotent.</summary>
     Task DeleteAllForAccountAsync(Guid userAccountId);
+
+    /// <summary>Re-points every session token of <paramref name="fromAccountId"/> to
+    /// <paramref name="toAccountId"/> (account merge, spec 030): another device signed in as the
+    /// merged-away account keeps working, now as the surviving one. Idempotent.</summary>
+    Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId);
 }

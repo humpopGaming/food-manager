@@ -20,6 +20,47 @@ public abstract class AppSessionTokenRepositoryContractTests
     }
 
     [Fact]
+    public async Task ReassignAccountAsync_MovesEveryTokenToTheTargetAccount()
+    {
+        var repo = CreateRepository();
+        var from = Guid.NewGuid();
+        var to = Guid.NewGuid();
+        var fromPhone = await repo.IssueAsync(from, "phone");
+        var fromTablet = await repo.IssueAsync(from, "tablet");
+        var toLaptop = await repo.IssueAsync(to, "laptop");
+        var revoked = await repo.IssueAsync(from, "old");
+        await repo.RevokeAsync(revoked);
+
+        await repo.ReassignAccountAsync(from, to);
+
+        Assert.Equal(to, await repo.ResolveAccountAsync(fromPhone));
+        Assert.Equal(to, await repo.ResolveAccountAsync(fromTablet));
+        Assert.Equal(to, await repo.ResolveAccountAsync(toLaptop));
+        Assert.Null(await repo.ResolveAccountAsync(revoked)); // still revoked
+    }
+
+    [Fact]
+    public async Task ReassignAccountAsync_IsIdempotent_AndLeavesOtherAccountsAlone()
+    {
+        var repo = CreateRepository();
+        var from = Guid.NewGuid();
+        var to = Guid.NewGuid();
+        var bystander = Guid.NewGuid();
+        var token = await repo.IssueAsync(from, "phone");
+        var bystanderToken = await repo.IssueAsync(bystander, "phone");
+
+        await repo.ReassignAccountAsync(from, to);
+        await repo.ReassignAccountAsync(from, to); // second run: nothing left to move
+        await repo.ReassignAccountAsync(Guid.NewGuid(), to); // unknown source: no-op
+
+        Assert.Equal(to, await repo.ResolveAccountAsync(token));
+        Assert.Equal(bystander, await repo.ResolveAccountAsync(bystanderToken));
+        // The moved token can still be revoked by itself and deleted with its new account.
+        await repo.DeleteAllForAccountAsync(to);
+        Assert.Null(await repo.ResolveAccountAsync(token));
+    }
+
+    [Fact]
     public async Task ResolveAccountAsync_UnknownToken_ReturnsNull()
     {
         var repo = CreateRepository();

@@ -108,6 +108,43 @@ public abstract class AlexaOAuthTokenRepositoryContractTests
     }
 
     [Fact]
+    public async Task ReassignAccountAsync_MovesTheLinkToTheTargetAccount_WithItsTokensStillValid()
+    {
+        var repo = CreateRepository();
+        var from = Guid.NewGuid();
+        var to = Guid.NewGuid();
+        var (access, refresh, _) = await repo.IssueAsync(from);
+
+        await repo.ReassignAccountAsync(from, to);
+
+        Assert.False(await repo.HasActiveTokenAsync(from));
+        Assert.True(await repo.HasActiveTokenAsync(to));
+        var row = await repo.FindByAccessTokenAsync(access);
+        Assert.Equal(to, row!.UserAccountId);
+        Assert.NotNull(await repo.RotateAccessTokenAsync(refresh)); // Alexa's refresh token still works
+    }
+
+    [Fact]
+    public async Task ReassignAccountAsync_IsIdempotent_AndLeavesOtherAccountsAlone()
+    {
+        var repo = CreateRepository();
+        var from = Guid.NewGuid();
+        var to = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        await repo.IssueAsync(from);
+        await repo.IssueAsync(other);
+
+        await repo.ReassignAccountAsync(from, to);
+        await repo.ReassignAccountAsync(from, to);
+        await repo.ReassignAccountAsync(Guid.NewGuid(), to);
+
+        Assert.True(await repo.HasActiveTokenAsync(to));
+        Assert.True(await repo.HasActiveTokenAsync(other));
+        await repo.DeleteAllForAccountAsync(to);
+        Assert.False(await repo.HasActiveTokenAsync(to));
+    }
+
+    [Fact]
     public async Task DeleteAllForAccountAsync_NothingLinked_IsANoOp()
     {
         var repo = CreateRepository();
