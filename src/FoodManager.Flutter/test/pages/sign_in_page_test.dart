@@ -1,0 +1,344 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart';
+import 'package:food_manager/models/signed_in_account.dart';
+import 'package:food_manager/pages/sign_in_page.dart';
+import 'package:food_manager/services/auth_api.dart';
+import 'package:food_manager/services/auth_service.dart';
+import 'package:food_manager/services/session_token_store.dart';
+import 'package:food_manager/services/signed_in_account_store.dart';
+
+import '../test_support.dart';
+
+class _MemSecure implements SecureKeyValueStore {
+  final Map<String, String> values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+}
+
+class _FakeApi extends AuthApi {
+  _FakeApi() : super(baseUrl: 'http://127.0.0.1:1');
+
+  Object? startError;
+  Object? verifyError;
+  Completer<int>? startGate;
+  int startCalls = 0;
+  int verifyCalls = 0;
+
+  @override
+  Future<int> emailStart({required String email, required String requestId}) async {
+    startCalls++;
+    if (startGate != null) return startGate!.future;
+    final Object? error = startError;
+    if (error != null) throw error;
+    return 60;
+  }
+
+  @override
+  Future<SignInResult> emailVerify({required String email, required String code, required String deviceId}) async {
+    verifyCalls++;
+    final Object? error = verifyError;
+    if (error != null) throw error;
+    return const SignInResult(
+      sessionToken: 'tok',
+      account: SignedInAccount(email: 'a@example.com', methods: <SignInMethodInfo>[
+        SignInMethodInfo(id: 'm1', provider: 'email', email: 'a@example.com'),
+      ]),
+    );
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late _FakeApi api;
+  late DateTime now;
+  late List<String> reports;
+  late AuthService service;
+  bool? popped;
+
+  setUp(() async {
+    await createTempDocumentsDir();
+    api = _FakeApi();
+    now = DateTime(2026, 10, 10, 10);
+    reports = <String>[];
+    popped = null;
+    service = AuthService(
+      api: api,
+      sessionTokenStore: SessionTokenStore(store: _MemSecure()),
+      accountStore: SignedInAccountStore(),
+      deviceId: () async => 'device-1',
+      onError: (Object e, StackTrace? s, String area) => reports.add('$area:${e.runtimeType}'),
+      now: () => now,
+    );
+  });
+
+  Future<void> openPage(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      theme: FmAppTheme.light(),
+      home: Builder(
+        builder: (BuildContext context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              key: const Key('launch'),
+              onPressed: () async {
+                popped = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute<bool>(builder: (_) => SignInPage(authService: service)),
+                );
+              },
+              child: const Text('launch'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.byKey(const Key('launch')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> goToEmailStep(WidgetTester tester, [String address = 'a@example.com']) async {
+    await tester.tap(find.byKey(const Key('sign-in-email')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('email-address-field')), address);
+    await tester.pump();
+  }
+
+  Future<void> sendCode(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('email-send-code')));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  testWidgets('the chooser lists Amazon, Google, Microsoft, then email, in that order', (WidgetTester tester) async {
+    await openPage(tester);
+
+    final List<Key> keys = <Key>[
+      const Key('sign-in-amazon'),
+      const Key('sign-in-google'),
+      const Key('sign-in-microsoft'),
+      const Key('sign-in-email'),
+    ];
+    final List<double> tops = keys.map((Key k) => tester.getTopLeft(find.byKey(k)).dy).toList();
+    expect(tops, orderedEquals(<double>[...tops]..sort()));
+    expect(find.text('Continue with Amazon'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Microsoft'), findsOneWidget);
+    expect(find.text('Continue with email'), findsOneWidget);
+  });
+
+  testWidgets('a provider whose sign-in is not wired yet says so instead of failing silently', (WidgetTester tester) async {
+    await openPage(tester);
+
+    await tester.tap(find.byKey(const Key('sign-in-microsoft')));
+    await tester.pumpAndSettle();
+
+    expect(find.text("This sign-in method isn't available right now."), findsOneWidget);
+  });
+
+  testWidgets('Send code is disabled while the request is in flight', (WidgetTester tester) async {
+    api.startGate = Completer<int>();
+    await openPage(tester);
+    await goToEmailStep(tester);
+
+    await sendCode(tester);
+
+    final ElevatedButton button = tester.widget<ElevatedButton>(find.byKey(const Key('email-send-code')));
+    expect(button.onPressed, isNull);
+    await tester.tap(find.byKey(const Key('email-send-code')), warnIfMissed: false);
+    await tester.pump();
+    expect(api.startCalls, 1);
+
+    api.startGate!.complete(60);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('email-code-field')), findsOneWidget);
+  });
+
+  testWidgets('the code screen shows the address and Resend code is disabled for 60 seconds', (WidgetTester tester) async {
+    await openPage(tester);
+    await goToEmailStep(tester);
+    await sendCode(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('email-code-field')), findsOneWidget);
+    expect(find.textContaining('a@example.com'), findsWidgets);
+    final Finder resend = find.byKey(const Key('email-resend'));
+    expect(find.textContaining('Resend code (60'), findsOneWidget);
+    expect(tester.widget<TextButton>(resend).onPressed, isNull);
+
+    now = now.add(const Duration(seconds: 61));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Resend code'), findsOneWidget);
+    expect(tester.widget<TextButton>(resend).onPressed, isNotNull);
+  });
+
+  testWidgets('the right code signs in and pops with true', (WidgetTester tester) async {
+    await openPage(tester);
+    await goToEmailStep(tester);
+    await sendCode(tester);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('email-code-field')), '123456');
+    await tester.pump();
+    // Signing in caches the account on disk (real file I/O), which fake-time pumps cannot drive.
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('email-verify')));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pumpAndSettle();
+
+    expect(popped, isTrue);
+    expect(service.account.value!.email, 'a@example.com');
+    expect(find.byKey(const Key('email-code-field')), findsNothing);
+  });
+
+  testWidgets('a wrong code says how many tries are left; an expired one asks for a new code', (WidgetTester tester) async {
+    await openPage(tester);
+    await goToEmailStep(tester);
+    await sendCode(tester);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('email-code-field')), '000000');
+
+    api.verifyError = const AuthCodeException(expired: false, attemptsLeft: 3);
+    await tester.tap(find.byKey(const Key('email-verify')));
+    await tester.pumpAndSettle();
+    expect(find.text("That code isn't right. 3 tries left."), findsOneWidget);
+
+    api.verifyError = const AuthCodeException(expired: true);
+    await tester.tap(find.byKey(const Key('email-verify')));
+    await tester.pumpAndSettle();
+    expect(find.text('That code has expired. Send a new one.'), findsOneWidget);
+    expect(reports, isEmpty);
+  });
+
+  testWidgets('a malformed address is explained', (WidgetTester tester) async {
+    api.startError = const AuthApiException(statusCode: 400);
+    await openPage(tester);
+    await goToEmailStep(tester, 'nope');
+
+    await sendCode(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text("That doesn't look like an email address."), findsOneWidget);
+  });
+
+  testWidgets('rate limiting says when to try again', (WidgetTester tester) async {
+    api.startError = const AuthRateLimitedException(retryAfterSeconds: 45);
+    await openPage(tester);
+    await goToEmailStep(tester);
+
+    await sendCode(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Too many codes requested. Try again in 45 seconds.'), findsOneWidget);
+  });
+
+  group('offline', () {
+    testWidgets('sending shows the offline message with Retry, and Retry tries again', (WidgetTester tester) async {
+      api.startError = const AuthOfflineException();
+      await openPage(tester);
+      await goToEmailStep(tester);
+
+      await sendCode(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('No connection. Sign-in needs the internet.'), findsOneWidget);
+      expect(find.byKey(const Key('sign-in-offline-retry')), findsOneWidget);
+      expect(api.startCalls, 1);
+
+      await tester.tap(find.byKey(const Key('sign-in-offline-retry')));
+      await tester.pumpAndSettle();
+      expect(api.startCalls, 2);
+      expect(find.text('No connection. Sign-in needs the internet.'), findsOneWidget);
+
+      // Back to normal: Retry now succeeds and moves on to the code screen.
+      api.startError = null;
+      await tester.tap(find.byKey(const Key('sign-in-offline-retry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('email-code-field')), findsOneWidget);
+      expect(find.text('No connection. Sign-in needs the internet.'), findsNothing);
+    });
+
+    testWidgets('verifying offline also offers Retry, and Back returns to the app without signing in', (WidgetTester tester) async {
+      await openPage(tester);
+      await goToEmailStep(tester);
+      await sendCode(tester);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-code-field')), '123456');
+      api.verifyError = const AuthOfflineException();
+
+      await tester.tap(find.byKey(const Key('email-verify')));
+      await tester.pumpAndSettle();
+      expect(find.text('No connection. Sign-in needs the internet.'), findsOneWidget);
+      expect(find.byKey(const Key('sign-in-offline-retry')), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('launch')), findsOneWidget);
+      expect(popped, isNull);
+      expect(service.account.value, isNull);
+    });
+
+    testWidgets('connectivity failures are never reported, but a malformed server reply is', (WidgetTester tester) async {
+      api.startError = const AuthOfflineException();
+      await openPage(tester);
+      await goToEmailStep(tester);
+      await sendCode(tester);
+      await tester.pumpAndSettle();
+      expect(reports, isEmpty);
+
+      api.startError = const FormatException('bad body');
+      await tester.tap(find.byKey(const Key('sign-in-offline-retry')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+      expect(reports, <String>['auth.email_code:FormatException']);
+    });
+  });
+
+  group('accessibility', () {
+    testWidgets('chooser meets tap target, contrast and label guidelines', (WidgetTester tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await openPage(tester);
+
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      handle.dispose();
+    });
+
+    testWidgets('email and code steps meet the guidelines', (WidgetTester tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await openPage(tester);
+      await goToEmailStep(tester);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      await sendCode(tester);
+      await tester.pumpAndSettle();
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      handle.dispose();
+    });
+
+    testWidgets('the fields and buttons have semantics labels', (WidgetTester tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await openPage(tester);
+
+      expect(find.bySemanticsLabel('Continue with Amazon'), findsOneWidget);
+      await goToEmailStep(tester);
+      expect(find.bySemanticsLabel('Email address'), findsWidgets);
+      expect(find.bySemanticsLabel('Send code'), findsWidgets);
+      handle.dispose();
+    });
+  });
+}
