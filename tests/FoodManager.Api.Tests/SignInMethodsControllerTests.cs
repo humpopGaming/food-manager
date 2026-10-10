@@ -4,6 +4,7 @@ using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using SQLite;
 using Xunit;
 
@@ -22,19 +23,26 @@ public sealed class SignInMethodsControllerTests : IDisposable
     private readonly EmailCodeService _emailService;
     private readonly SignInMethodService _methodService;
     private readonly SignInMethodsController _sut;
+    private readonly Moq.Mock<IGoogleIdentityService> _google = new();
+    private readonly SqliteWebAuthRepository _web;
+    private readonly SqliteAlexaOAuthTokenRepository _alexa;
+    private readonly CapturingSender _sender = new();
+    private readonly FakeClock _clock = new();
 
     public SignInMethodsControllerTests()
     {
+        _web = new SqliteWebAuthRepository(_dbPath);
+        _alexa = new SqliteAlexaOAuthTokenRepository(_dbPath);
         _accounts = new SqliteUserAccountRepository(_dbPath);
         _methods = new SqliteSignInMethodRepository(_dbPath);
         _sessions = new SqliteAppSessionTokenRepository(_dbPath);
         _memberships = new SqliteMembershipRepository(_dbPath);
         _codes = new SqliteEmailCodeRepository(_dbPath);
-        _emailService = new EmailCodeService(_codes, new CapturingSender(), new EmailCodeOptions { HmacKey = "k" }, new FakeClock(),
+        _emailService = new EmailCodeService(_codes, _sender, new EmailCodeOptions { HmacKey = "k" }, _clock,
             NullLogger<EmailCodeService>.Instance);
         _methodService = new SignInMethodService(_methods);
         _sut = new SignInMethodsController(_sessions, _accounts, _methods, _methodService, _memberships,
-            NullLogger<SignInMethodsController>.Instance, _emailService);
+            NullLogger<SignInMethodsController>.Instance, _emailService, _google.Object, _web, _alexa);
     }
 
     public void Dispose() { try { if (File.Exists(_dbPath)) File.Delete(_dbPath); } catch (IOException) { } }
@@ -240,5 +248,188 @@ public sealed class SignInMethodsControllerTests : IDisposable
         // The account's voice-list membership moved to its account key.
         Assert.False(await _memberships.ExistsAsync(householdId, "google:g-sub"));
         Assert.True(await _memberships.ExistsAsync(householdId, $"account:{account.Id}"));
+    }
+
+    // ── POST /users/me/sign-in-methods/{google,email/verify,web} (T036) ──────
+
+    private static object Prop(object body, string name) => body.GetType().GetProperty(name)!.GetValue(body)!;
+
+    private static List<SignInMethodDto> MethodsBody(IActionResult result, int status)
+    {
+        var obj = Assert.IsAssignableFrom<ObjectResult>(result);
+        Assert.Equal(status, obj.StatusCode);
+        return (List<SignInMethodDto>)Prop(obj.Value!, "methods");
+    }
+
+    private async Task<string> SendCodeAsync(string address)
+    {
+        await _emailService.StartAsync(address, Guid.NewGuid().ToString("N"), "1.2.3.4");
+        return _sender.Sent.Last(s => s.To == address).Code;
+    }
+
+    [Fact]
+    public async Task AddGoogle_AttachesItWith201_AndShowsItInTheList()
+    {
+        var (account, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("a@example.com"), "a@example.com");
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("g-new", "g@example.com", "G"));
+
+        var methods = MethodsBody(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" }), 201);
+
+        Assert.Equal(new[] { "email", "google" }, methods.Select(m => m.Provider).ToArray());
+        Assert.Equal(account.Id, (await _methods.FindAsync(SignInProviders.Google, "g-new"))!.UserAccountId);
+    }
+
+    [Fact]
+    public async Task AddGoogle_AlreadyOnThisAccount_Is200AndChangesNothing()
+    {
+        var (account, _) = await SignedInAsync(SignInProviders.Google, "g-same", "g@example.com");
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("g-same", "g@example.com", "G"));
+
+        var methods = MethodsBody(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" }), 200);
+
+        Assert.Single(methods);
+        Assert.Single(await _methods.ListForAccountAsync(account.Id));
+    }
+
+    [Fact]
+    public async Task AddGoogle_InvalidTokenIs401_MissingIs400_NoBearerIs401()
+    {
+        await SignedInAsync(SignInProviders.Amazon, "amzn-1", null);
+        _google.Setup(g => g.ValidateIdTokenAsync("bad")).ThrowsAsync(new InvalidOperationException("nope"));
+
+        Assert.Equal(401, Assert.IsAssignableFrom<ObjectResult>(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "bad" })).StatusCode);
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(await _sut.AddGoogle(new AddGoogleMethodRequest())).StatusCode);
+        _sut.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        Assert.Equal(401, Assert.IsAssignableFrom<ObjectResult>(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "x" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task AddEmail_WithTheRightCode_AttachesIt_AndFillsAnEmptyDisplayAddress()
+    {
+        var (account, _) = await SignedInAsync(SignInProviders.Amazon, "amzn-1", null);
+        var code = await SendCodeAsync("new@example.com");
+
+        var methods = MethodsBody(await _sut.AddEmail(new AddEmailMethodRequest { Email = " New@Example.com ", Code = code }), 201);
+
+        Assert.Equal("new@example.com", methods.Single(m => m.Provider == "email").Email);
+        Assert.Equal("new@example.com", (await _accounts.GetByIdAsync(account.Id))!.Email);
+    }
+
+    [Fact]
+    public async Task AddEmail_WrongOrExpiredCode_Is400WithTheSameCodesAsSignIn()
+    {
+        await SignedInAsync(SignInProviders.Amazon, "amzn-1", null);
+        var code = await SendCodeAsync("new@example.com");
+
+        var wrong = Assert.IsAssignableFrom<ObjectResult>(await _sut.AddEmail(new AddEmailMethodRequest
+        { Email = "new@example.com", Code = code == "000000" ? "111111" : "000000" }));
+        var unknown = Assert.IsAssignableFrom<ObjectResult>(await _sut.AddEmail(new AddEmailMethodRequest { Email = "never@example.com", Code = "123456" }));
+
+        Assert.Equal(400, wrong.StatusCode);
+        Assert.Equal("code_mismatch", Prop(wrong.Value!, "error"));
+        Assert.Equal(4, Prop(wrong.Value!, "attemptsLeft"));
+        Assert.Equal(400, unknown.StatusCode);
+        Assert.Equal("code_expired", Prop(unknown.Value!, "error"));
+    }
+
+    [Fact]
+    public async Task AddWeb_WithTheMatchingVerifier_AttachesTheProviderMethod()
+    {
+        var (account, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("a@example.com"), "a@example.com");
+        var (verifier, challenge) = Pkce();
+        var handoff = await _web.SaveHandoffAsync(new WebAuthHandoff("microsoft", "ms-new", "m@example.com", "M", challenge));
+
+        var methods = MethodsBody(await _sut.AddWeb(new AddWebMethodRequest { Handoff = handoff, CodeVerifier = verifier }), 201);
+
+        Assert.Contains(methods, m => m.Provider == "microsoft" && m.Email == "m@example.com");
+        Assert.Equal(account.Id, (await _methods.FindAsync("microsoft", "ms-new"))!.UserAccountId);
+    }
+
+    [Fact]
+    public async Task AddWeb_WrongVerifierReusedOrMissingHandoff_Is400HandoffInvalid()
+    {
+        await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("a@example.com"), "a@example.com");
+        var (verifier, challenge) = Pkce();
+        var handoff = await _web.SaveHandoffAsync(new WebAuthHandoff("amazon", "amzn-9", null, null, challenge));
+
+        var wrong = await _sut.AddWeb(new AddWebMethodRequest { Handoff = handoff, CodeVerifier = Pkce().Verifier });
+        var reused = await _sut.AddWeb(new AddWebMethodRequest { Handoff = handoff, CodeVerifier = verifier });
+        var none = await _sut.AddWeb(new AddWebMethodRequest());
+
+        foreach (var r in new[] { wrong, reused, none })
+        {
+            var obj = Assert.IsAssignableFrom<ObjectResult>(r);
+            Assert.Equal(400, obj.StatusCode);
+            Assert.Equal("handoff_invalid", Prop(obj.Value!, "error"));
+        }
+        Assert.Null(await _methods.FindAsync("amazon", "amzn-9"));
+    }
+
+    private static (string Verifier, string Challenge) Pkce()
+    {
+        var verifier = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var challenge = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return (verifier, challenge);
+    }
+
+    [Fact]
+    public async Task AddMethodOfAnotherAccount_Is409WithAMergeTicket_AndNothingMoves()
+    {
+        var (current, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        var other = await _accounts.GetOrCreateBySignInAsync(SignInProviders.Amazon, "amzn-other", "y@example.com", "Y");
+        await _alexa.IssueAsync(other.Id);
+        await _accounts.SetDesignatedHouseholdAsync(other.Id, Guid.NewGuid());
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("g-other", "g@example.com", "G"));
+        await _methods.TryAddAsync(new SignInMethod { Id = Guid.NewGuid(), Provider = "google", Subject = "g-other", UserAccountId = other.Id, AddedAt = DateTimeOffset.UtcNow });
+        UseBearer(await _sessions.IssueAsync(current.Id, "d"));
+
+        var result = await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" });
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result);
+        var body = conflict.Value!;
+        Assert.Equal("belongs_to_other_account", Prop(body, "error"));
+        var ticket = (string)Prop(body, "mergeTicket");
+        Assert.Equal(new MergeTicket(current.Id, other.Id), await _web.ConsumeMergeTicketAsync(ticket));
+        var otherSummary = Prop(body, "otherAccount");
+        Assert.Equal("y@example.com", Prop(otherSummary, "email"));
+        Assert.Equal(new[] { "amazon", "google" }, ((List<string>)Prop(otherSummary, "providers")).Order().ToArray());
+        Assert.True((bool)Prop(otherSummary, "alexaLinked"));
+        Assert.True((bool)Prop(otherSummary, "hasVoiceList"));
+        var currentSummary = Prop(body, "currentAccount");
+        Assert.False((bool)Prop(currentSummary, "alexaLinked"));
+        Assert.False((bool)Prop(currentSummary, "hasVoiceList"));
+        // Nothing moved.
+        Assert.Equal(other.Id, (await _methods.FindAsync("google", "g-other"))!.UserAccountId);
+        Assert.Single(await _methods.ListForAccountAsync(current.Id));
+    }
+
+    [Fact]
+    public async Task TwoDifferentMethodsWithTheSameAddress_StayTwoSeparateAccounts_NeverMatchedByEmail()
+    {
+        var (current, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("same@example.com"), "same@example.com");
+        // A Microsoft account that shows the same address, held by someone else.
+        var other = await _accounts.GetOrCreateBySignInAsync(SignInProviders.Microsoft, "ms-same-address", "same@example.com", "M");
+        var (verifier, challenge) = Pkce();
+        var mine = await _web.SaveHandoffAsync(new WebAuthHandoff("microsoft", "ms-mine", "same@example.com", null, challenge));
+
+        var result = await _sut.AddWeb(new AddWebMethodRequest { Handoff = mine, CodeVerifier = verifier });
+
+        MethodsBody(result, 201); // a different method (different subject) simply attaches
+        Assert.Equal(current.Id, (await _methods.FindAsync("microsoft", "ms-mine"))!.UserAccountId);
+        Assert.Equal(other.Id, (await _methods.FindAsync("microsoft", "ms-same-address"))!.UserAccountId);
+    }
+
+    [Fact]
+    public async Task AMethodPointingAtADeletedAccount_IsReplaced_NotMergedWithNothing()
+    {
+        var (current, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        await _methods.TryAddAsync(new SignInMethod { Id = Guid.NewGuid(), Provider = "amazon", Subject = "amzn-orphan", UserAccountId = Guid.NewGuid(), AddedAt = DateTimeOffset.UtcNow });
+        var (verifier, challenge) = Pkce();
+        var handoff = await _web.SaveHandoffAsync(new WebAuthHandoff("amazon", "amzn-orphan", null, null, challenge));
+
+        MethodsBody(await _sut.AddWeb(new AddWebMethodRequest { Handoff = handoff, CodeVerifier = verifier }), 201);
+
+        Assert.Equal(current.Id, (await _methods.FindAsync("amazon", "amzn-orphan"))!.UserAccountId);
     }
 }
