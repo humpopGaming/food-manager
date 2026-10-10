@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../design/design.dart';
 import '../models/signed_in_account.dart';
 import '../services/auth_service.dart';
+import 'merge_accounts_dialog.dart';
 import 'sign_in_page.dart';
 
 /// Starts the "add a sign-in method" flow (spec 030): the sign-in page in add mode. If it attaches
@@ -27,9 +28,12 @@ Future<void> startAddSignInMethodFlow(
     unawaited(authService.refreshMethods());
     onChanged?.call();
   } else if (result is MergeOffer && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('That sign-in belongs to another Food Manager account.'),
-    ));
+    // The method belongs to another account: nothing has changed yet. Only an explicit "Merge
+    // accounts" in the confirmation moves anything.
+    if (await showMergeAccountsDialog(context, authService, result)) {
+      unawaited(authService.refreshMethods());
+      onChanged?.call();
+    }
   }
 }
 

@@ -48,6 +48,21 @@ class _FakeApi extends AuthApi {
     methods = methods.where((SignInMethodInfo m) => m.id != methodId).toList();
   }
 
+  Object? mergeError;
+  int mergeCalls = 0;
+
+  @override
+  Future<List<SignInMethodInfo>> merge({required String sessionToken, required String mergeTicket}) async {
+    mergeCalls++;
+    final Object? error = mergeError;
+    if (error != null) throw error;
+    methods = const <SignInMethodInfo>[
+      SignInMethodInfo(id: 'm1', provider: 'email', email: 'a@example.com'),
+      SignInMethodInfo(id: 'm9', provider: 'email', email: 'y@example.com'),
+    ];
+    return methods;
+  }
+
   @override
   Future<SignInResult> emailVerify({required String email, required String code, required String deviceId}) async =>
       SignInResult(sessionToken: 'tok', account: SignedInAccount(email: 'a@example.com', methods: methods));
@@ -220,6 +235,43 @@ void main() {
 
     expect(find.text('Amazon'), findsOneWidget);
     expect(changed, 1);
+  });
+
+  testWidgets('a method that belongs to another account opens the merge confirmation; confirming merges and refreshes', (tester) async {
+    int changed = 0;
+    await openPage(tester, onChanged: () => changed++);
+
+    await tester.tap(find.byKey(const Key('linked-methods-add')));
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop(const MergeOffer(ticket: 't-1', otherEmail: 'y@example.com'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This sign-in belongs to another Food Manager account'), findsOneWidget);
+    expect(api.mergeCalls, 0, reason: 'nothing merges until the user confirms');
+
+    await tester.tap(find.byKey(const Key('merge-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.mergeCalls, 1);
+    expect(find.text('Email · y@example.com'), findsOneWidget);
+    expect(changed, 1);
+  });
+
+  testWidgets('cancelling the merge confirmation leaves the account as it was', (tester) async {
+    int changed = 0;
+    await openPage(tester, onChanged: () => changed++);
+
+    await tester.tap(find.byKey(const Key('linked-methods-add')));
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop(const MergeOffer(ticket: 't-1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(api.mergeCalls, 0);
+    expect(changed, 0);
+    expect(find.text('Email · a@example.com'), findsOneWidget);
+    expect(find.text('This sign-in belongs to another Food Manager account'), findsNothing);
   });
 
   testWidgets('meets the accessibility guidelines', (tester) async {
