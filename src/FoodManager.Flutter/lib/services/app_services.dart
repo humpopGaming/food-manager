@@ -118,6 +118,7 @@ class AppServices {
           sessionTokenStore: this.sessionTokenStore,
           analytics: this.analyticsService,
           googleSignInService: this.googleSignInService,
+          authService: this.authService,
           voiceLinkStatusStore: voiceLinkStatusStore ?? VoiceLinkStatusStore(),
           onError: errorReportingService.report,
         );
