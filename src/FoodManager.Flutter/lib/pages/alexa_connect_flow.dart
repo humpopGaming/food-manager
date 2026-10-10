@@ -190,8 +190,8 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         const SizedBox(height: 12),
         Text(
           'In the Alexa app, search Skills for "Food Manager", enable it, and sign in with the '
-          "same Google account you use here. Once you've enabled the skill, tap below to check "
-          'the connection.'
+          'same method you use in Food Manager (Amazon, Google, Microsoft or email). Used a different '
+          'one? You can add it here afterwards. Then tap below to check the connection.'
           '\n\n'
           'When it works, this list becomes your Alexa voice list.',
           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),
