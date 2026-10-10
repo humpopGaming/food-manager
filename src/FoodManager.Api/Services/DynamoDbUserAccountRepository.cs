@@ -134,6 +134,52 @@ public class DynamoDbUserAccountRepository : IUserAccountRepository
         return response.IsItemSet ? FromItem(response.Item) : null;
     }
 
+    public async Task SetEmailAsync(Guid userAccountId, string email)
+    {
+        try
+        {
+            await _db.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = _table,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["PK"] = new AttributeValue(Pk(userAccountId)),
+                    ["SK"] = new AttributeValue(Sk),
+                },
+                UpdateExpression = "SET Email = :email",
+                ConditionExpression = "attribute_exists(PK)",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":email"] = new AttributeValue(email) },
+            });
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            // Unknown account: nothing to update.
+        }
+    }
+
+    public async Task ClearGoogleSubjectAsync(Guid userAccountId)
+    {
+        try
+        {
+            await _db.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = _table,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["PK"] = new AttributeValue(Pk(userAccountId)),
+                    ["SK"] = new AttributeValue(Sk),
+                },
+                // Removing GSI3PK as well drops the account from the legacy by-Google-identity index.
+                UpdateExpression = "REMOVE GoogleSubject, GSI3PK",
+                ConditionExpression = "attribute_exists(PK)",
+            });
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            // Unknown account: nothing to clear.
+        }
+    }
+
     public async Task SetDesignatedHouseholdAsync(Guid userAccountId, Guid householdId)
     {
         await _db.UpdateItemAsync(new UpdateItemRequest

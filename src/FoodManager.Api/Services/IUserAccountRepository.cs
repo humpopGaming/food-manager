@@ -19,6 +19,15 @@ public interface IUserAccountRepository
 
     Task<UserAccount?> GetByIdAsync(Guid id);
 
+    /// <summary>Sets the display address of the account (shown as "Signed in as"). Display only:
+    /// never used to match accounts (spec 030, FR-011). No-op for an unknown account.</summary>
+    Task SetEmailAsync(Guid userAccountId, string email);
+
+    /// <summary>Forgets the legacy <c>GoogleSubject</c> (and its lookup) once the Google sign-in
+    /// method is removed, so that Google identity no longer resolves to this account through the
+    /// read-through fallback. No-op for an unknown account or one without a subject.</summary>
+    Task ClearGoogleSubjectAsync(Guid userAccountId);
+
     /// <summary>Sets or overwrites which household this account's voice commands target
     /// (spec 007, FR-002/FR-009).</summary>
     Task SetDesignatedHouseholdAsync(Guid userAccountId, Guid householdId);

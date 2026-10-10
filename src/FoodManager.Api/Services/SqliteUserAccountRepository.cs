@@ -105,6 +105,18 @@ public class SqliteUserAccountRepository : IUserAccountRepository
         return await _db.Table<UserAccount>().Where(a => a.Id == id).FirstOrDefaultAsync();
     }
 
+    public async Task SetEmailAsync(Guid userAccountId, string email)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("UPDATE UserAccount SET Email = ? WHERE Id = ?", email, userAccountId);
+    }
+
+    public async Task ClearGoogleSubjectAsync(Guid userAccountId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("UPDATE UserAccount SET GoogleSubject = NULL WHERE Id = ?", userAccountId);
+    }
+
     public async Task SetDesignatedHouseholdAsync(Guid userAccountId, Guid householdId)
     {
         await EnsureInitialisedAsync();

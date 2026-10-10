@@ -1,0 +1,115 @@
+using FoodManager.Api.Services;
+using FoodManager.Shared.Models;
+using Microsoft.AspNetCore.Mvc;
+
+namespace FoodManager.Api.Controllers;
+
+/// <summary>The signed-in account's sign-in methods: list, add, remove, and merge another account
+/// into this one (spec 030, contracts/auth-api.md). Every endpoint needs the app session token
+/// (<c>Authorization: Bearer</c>); removing the method used on this device never signs the device
+/// out because the session belongs to the account, not to the method.</summary>
+[ApiController]
+public class SignInMethodsController : ControllerBase
+{
+    private readonly IAppSessionTokenRepository _sessionTokens;
+    private readonly IUserAccountRepository _userAccounts;
+    private readonly ISignInMethodRepository _signInMethods;
+    private readonly SignInMethodService _methodService;
+    private readonly IMembershipRepository _memberships;
+    private readonly EmailCodeService? _emailCodes;
+    private readonly ILogger<SignInMethodsController> _logger;
+
+    public SignInMethodsController(
+        IAppSessionTokenRepository sessionTokens,
+        IUserAccountRepository userAccounts,
+        ISignInMethodRepository signInMethods,
+        SignInMethodService methodService,
+        IMembershipRepository memberships,
+        ILogger<SignInMethodsController> logger,
+        EmailCodeService? emailCodes = null)
+    {
+        _sessionTokens = sessionTokens;
+        _userAccounts = userAccounts;
+        _signInMethods = signInMethods;
+        _methodService = methodService;
+        _memberships = memberships;
+        _emailCodes = emailCodes;
+        _logger = logger;
+    }
+
+    [HttpGet("/users/me/sign-in-methods")]
+    public async Task<IActionResult> List()
+    {
+        var (account, unauthorized) = await ResolveAccountAsync();
+        if (unauthorized is not null) return unauthorized;
+
+        var methods = await _methodService.ListAsync(account!);
+        return Ok(new { methods = methods.Select(SignInMethodService.ToDto).ToList() });
+    }
+
+    /// <summary>Removes one method. The last one is refused (409 <c>last_method</c>): an account
+    /// always keeps a way to sign in; deleting the account is how everything is removed.</summary>
+    [HttpDelete("/users/me/sign-in-methods/{provider}/{methodId}")]
+    public async Task<IActionResult> Remove(string provider, string methodId)
+    {
+        var (account, unauthorized) = await ResolveAccountAsync();
+        if (unauthorized is not null) return unauthorized;
+
+        var methods = await _methodService.ListAsync(account!);
+        var target = Guid.TryParse(methodId, out var id)
+            ? methods.FirstOrDefault(m => m.Id == id && m.Provider == provider)
+            : null;
+        if (target is null)
+            return Problem(title: "Unknown sign-in method.", statusCode: StatusCodes.Status404NotFound);
+
+        if (methods.Count <= 1)
+            return Conflict(new { error = "last_method" });
+
+        if (!await _signInMethods.DeleteAsync(account!.Id, target.Id))
+            return Problem(title: "Unknown sign-in method.", statusCode: StatusCodes.Status404NotFound);
+
+        if (target.Provider == SignInProviders.Google && target.Subject == account.GoogleSubject)
+            await ForgetLegacyGoogleSubjectAsync(account);
+
+        if (target.Provider == SignInProviders.Email && !string.IsNullOrEmpty(target.Email) && _emailCodes is not null)
+            await _emailCodes.DeleteForAddressAsync(target.Email);
+
+        // The display address follows the methods: if it came from the one just removed, show
+        // another method's address, or none.
+        if (!string.IsNullOrEmpty(target.Email) && string.Equals(account.Email, target.Email, StringComparison.OrdinalIgnoreCase))
+        {
+            var replacement = methods.Where(m => m.Id != target.Id).Select(m => m.Email).FirstOrDefault(e => !string.IsNullOrEmpty(e));
+            await _userAccounts.SetEmailAsync(account.Id, replacement ?? string.Empty);
+        }
+
+        return NoContent();
+    }
+
+    /// <summary>After the Google method is removed the account must not be found by that Google
+    /// identity any more, so the legacy subject goes too; its voice-list membership (keyed
+    /// <c>google:{subject}</c>) moves to the account key so the voice list keeps working.</summary>
+    private async Task ForgetLegacyGoogleSubjectAsync(UserAccount account)
+    {
+        var oldKey = MembershipKeys.ForAccount(account);
+        await _userAccounts.ClearGoogleSubjectAsync(account.Id);
+        if (account.DesignatedHouseholdId is Guid householdId)
+        {
+            account.GoogleSubject = null;
+            await _memberships.RekeyAsync(householdId, oldKey, MembershipKeys.ForAccount(account));
+        }
+    }
+
+    private async Task<(UserAccount? Account, IActionResult? Unauthorized)> ResolveAccountAsync()
+    {
+        var header = ControllerContext.HttpContext is null ? string.Empty : Request.Headers.Authorization.ToString();
+        var bearer = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
+        if (string.IsNullOrEmpty(bearer))
+            return (null, Problem(title: "A session token is required.", statusCode: StatusCodes.Status401Unauthorized));
+
+        var accountId = await _sessionTokens.ResolveAccountAsync(bearer);
+        var account = accountId is null ? null : await _userAccounts.GetByIdAsync(accountId.Value);
+        return account is null
+            ? (null, Problem(title: "Invalid or revoked session token.", statusCode: StatusCodes.Status401Unauthorized))
+            : (account, null);
+    }
+}

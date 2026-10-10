@@ -113,6 +113,39 @@ public abstract class UserAccountRepositoryContractTests
     }
 
     [Fact]
+    public async Task SetEmailAsync_ChangesTheDisplayAddress_AndIgnoresAnUnknownAccount()
+    {
+        var repo = CreateRepository();
+        var account = await repo.GetOrCreateBySignInAsync(SignInProviders.Amazon, "set-email", "old@example.com", "Amy");
+
+        await repo.SetEmailAsync(account.Id, "new@example.com");
+        await repo.SetEmailAsync(account.Id, string.Empty);
+        await repo.SetEmailAsync(Guid.NewGuid(), "ghost@example.com"); // must not throw or create
+
+        Assert.Equal(string.Empty, (await repo.GetByIdAsync(account.Id))!.Email);
+        await repo.SetEmailAsync(account.Id, "new@example.com");
+        Assert.Equal("new@example.com", (await repo.GetByIdAsync(account.Id))!.Email);
+    }
+
+    [Fact]
+    public async Task ClearGoogleSubjectAsync_ForgetsTheLegacySubject_SoTheAccountIsNoLongerFoundByIt()
+    {
+        var repo = CreateRepository();
+        var methods = CreateMethods();
+        var account = await repo.GetOrCreateBySignInAsync(SignInProviders.Google, "clear-sub", "g@example.com", "G");
+        var method = await methods.FindAsync(SignInProviders.Google, "clear-sub");
+        await methods.DeleteAsync(account.Id, method!.Id);
+
+        await repo.ClearGoogleSubjectAsync(account.Id);
+        await repo.ClearGoogleSubjectAsync(account.Id); // idempotent
+        await repo.ClearGoogleSubjectAsync(Guid.NewGuid()); // unknown: no-op
+
+        Assert.Null((await repo.GetByIdAsync(account.Id))!.GoogleSubject);
+        var signedInAgain = await repo.GetOrCreateBySignInAsync(SignInProviders.Google, "clear-sub", "g@example.com", "G");
+        Assert.NotEqual(account.Id, signedInAgain.Id);
+    }
+
+    [Fact]
     public async Task GetByIdAsync_UnknownId_ReturnsNull()
     {
         var repo = CreateRepository();
