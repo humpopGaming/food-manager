@@ -88,7 +88,7 @@ class AlexaNotSignedInException implements Exception {
 String friendlyAlexaError(Object error, {String where = 'Alexa'}) {
   debugPrint('[$where] $error');
   if (error is AlexaNotSignedInException) {
-    return 'Sign in with Google first to use Alexa.';
+    return 'Sign in first to use Alexa.';
   }
   if (error is SocketException || error is HandshakeException) {
     return "Can't reach the Food Manager server. Check your connection and try again.";

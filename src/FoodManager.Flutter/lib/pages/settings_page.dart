@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../design/design.dart';
 import '../models/google_account.dart';
+import '../models/signed_in_account.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show SignOutResult, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
@@ -18,6 +19,7 @@ import '../services/settings_service.dart';
 import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
+import 'sign_in_page.dart';
 import '../design/core/app_mark.dart';
 
 /// Settings — rebuilt to match Stitch's "Settings - Sprout Market" screen
@@ -60,12 +62,14 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     widget.services.alexaConnectionService.status.addListener(_onAlexaChanged);
+    widget.services.authService.account.addListener(_onAlexaChanged);
     _load();
   }
 
   @override
   void dispose() {
     widget.services.alexaConnectionService.status.removeListener(_onAlexaChanged);
+    widget.services.authService.account.removeListener(_onAlexaChanged);
     _joinCodeCtrl.dispose();
     super.dispose();
   }
@@ -91,22 +95,19 @@ class _SettingsPageState extends State<SettingsPage> {
     await widget.services.alexaConnectionService.refresh();
   }
 
+  /// Opens the sign-in page (any method: Amazon, Google, Microsoft or an emailed code). Signing in
+  /// never blocks the lists; the page can be left with Back at any time.
   Future<void> _signIn() async {
-    setState(() => _alexaBusy = true);
-    try {
-      await widget.services.googleSignInService.signIn();
-      await widget.services.alexaConnectionService.refresh();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyAlexaError(e))));
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _googleAccount = widget.services.googleSignInService.currentAccount;
-          _alexaBusy = false;
-        });
-      }
+    final bool? signedIn = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        settings: const RouteSettings(name: '/settings/sign-in'),
+        builder: (_) => SignInPage(authService: widget.services.authService),
+      ),
+    );
+    if (signedIn != true) return;
+    await widget.services.alexaConnectionService.refresh();
+    if (mounted) {
+      setState(() => _googleAccount = widget.services.googleSignInService.currentAccount);
     }
   }
 
@@ -169,6 +170,8 @@ class _SettingsPageState extends State<SettingsPage> {
     HapticFeedback.selectionClick();
     final result = await widget.services.alexaConnectionService
         .signOut(disconnectAlexa: disconnectAlexa, from: AnalyticsEntryPoint.settings);
+    if (!mounted) return;
+    await widget.services.authService.signOut();
     if (!mounted) return;
     setState(() => _googleAccount = null);
     // The device is signed out either way; say so plainly when the server couldn't be told, since
@@ -532,11 +535,17 @@ class _SettingsPageState extends State<SettingsPage> {
   /// `photoUrl`) — dropped rather than faked; an initial-letter avatar is used instead, the same
   /// honest-substitution pattern as the Share List Sheet's collaborator rows (STITCH-HANDOVER.md §6).
   Widget _accountCard(FmColorScheme colors) {
-    final bool signedIn = (_alexa?.signedIn ?? false) || _googleAccount != null;
-    // A signed-out status carries an empty email; fall through to the Google account, and never
-    // index into an empty string (a frame can build between the status flip and our setState).
+    final SignedInAccount? account = widget.services.authService.account.value;
+    final bool signedIn = (_alexa?.signedIn ?? false) || _googleAccount != null || account != null;
+    // A signed-out status carries an empty email; fall through to the signed-in account, then the
+    // Google account, and never index into an empty string (a frame can build between the status
+    // flip and our setState).
     final String? statusEmail = (_alexa?.email.isNotEmpty ?? false) ? _alexa!.email : null;
-    final String email = statusEmail ?? _googleAccount?.email ?? '';
+    final String email = statusEmail ?? account?.displayName ?? _googleAccount?.email ?? '';
+    final List<SignInMethodInfo> methods = account?.methods ?? const <SignInMethodInfo>[];
+    final String methodCaption = methods.isEmpty
+        ? 'Google Account connected'
+        : 'Signed in with ${methods.map((SignInMethodInfo m) => SignInProvider.displayName(m.provider)).toSet().join(', ')}';
     return _card(colors, children: <Widget>[
       Text('ACCOUNT',
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0, color: colors.primary)),
@@ -571,7 +580,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       Icon(Icons.link, size: 14, color: colors.outline),
                       const SizedBox(width: 4),
                       Flexible(
-                        child: Text('Google Account connected',
+                        child: Text(methodCaption,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 11, color: colors.outline)),
@@ -602,6 +611,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
+            key: const Key('settings-sign-in'),
             onPressed: _alexaBusy ? null : _signIn,
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.primary,
@@ -609,7 +619,7 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            child: const Text('Sign in with Google'),
+            child: const Text('Sign in'),
           ),
         ),
     ]);

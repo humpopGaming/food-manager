@@ -111,6 +111,7 @@ class AuthService {
 
   /// Forgets the account locally: token, cache and the published value.
   Future<void> signOut() async {
+    final bool hadAccount = _account.value != null;
     _account.value = null;
     _pendingRequestIds.clear();
     _lastSentAt.clear();
@@ -119,6 +120,9 @@ class AuthService {
     } catch (error, stack) {
       _onError?.call(error, stack, 'auth.clear_session_token');
     }
+    // The cache is only ever written by a sign-in through this service, so there is nothing to
+    // clear (and no file to touch) when none happened in this session.
+    if (!hadAccount) return;
     try {
       await _cache.clear();
     } catch (error, stack) {

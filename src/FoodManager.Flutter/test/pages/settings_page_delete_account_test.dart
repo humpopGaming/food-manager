@@ -102,6 +102,6 @@ void main() {
     expect(find.textContaining('Your account has been deleted'), findsOneWidget);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
   });
 }

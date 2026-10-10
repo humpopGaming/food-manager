@@ -154,6 +154,7 @@ class AppServices {
         await this.googleSignInService.signOut();
         // markSignedOut (not refresh): refresh() would hit /users/me with no token and 401.
         this.alexaConnectionService.markSignedOut();
+        await this.authService.signOut();
       },
       isOffline: () => this.connectivityService.isOffline.value,
       onError: errorReportingService.report,
