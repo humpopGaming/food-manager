@@ -9,6 +9,14 @@ public interface IUserAccountRepository
     /// profile has changed since last time (spec 007, research.md §1).</summary>
     Task<UserAccount> GetOrCreateByGoogleSubjectAsync(string googleSubject, string email, string name);
 
+    /// <summary>Resolves the account for a sign-in method <c>(provider, subject)</c>, creating the
+    /// account and the method together if neither exists (spec 030). Race-safe: concurrent first
+    /// calls for one method yield one account. For <c>google</c> an account that only has the legacy
+    /// <c>GoogleSubject</c> (created before this feature) is found and gets its method row written.
+    /// <paramref name="email"/>/<paramref name="name"/> are display-only, refreshed when supplied,
+    /// and never used to match accounts (FR-011).</summary>
+    Task<UserAccount> GetOrCreateBySignInAsync(string provider, string subject, string? email, string? name);
+
     Task<UserAccount?> GetByIdAsync(Guid id);
 
     /// <summary>Sets or overwrites which household this account's voice commands target

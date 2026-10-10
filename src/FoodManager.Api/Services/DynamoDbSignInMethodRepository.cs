@@ -50,20 +50,19 @@ public class DynamoDbSignInMethodRepository : ISignInMethodRepository
         return methods.OrderBy(m => m.AddedAt).ToList();
     }
 
+    /// <summary>The two conditional puts that create a method; also used inside the account-creation
+    /// transaction so account and method commit together.</summary>
+    internal List<TransactWriteItem> BuildCreateItems(SignInMethod method) =>
+    [
+        new TransactWriteItem { Put = new Put { TableName = _table, Item = ToItem(method, LookupPk(method.Provider, method.Subject), "META"), ConditionExpression = "attribute_not_exists(PK)" } },
+        new TransactWriteItem { Put = new Put { TableName = _table, Item = ToItem(method, UserPk(method.UserAccountId), ListingSk(method.Provider, method.Subject)), ConditionExpression = "attribute_not_exists(PK)" } },
+    ];
+
     public async Task<AddSignInMethodResult> TryAddAsync(SignInMethod method)
     {
-        var lookup = ToItem(method, LookupPk(method.Provider, method.Subject), "META");
-        var listing = ToItem(method, UserPk(method.UserAccountId), ListingSk(method.Provider, method.Subject));
         try
         {
-            await _db.TransactWriteItemsAsync(new TransactWriteItemsRequest
-            {
-                TransactItems =
-                [
-                    new TransactWriteItem { Put = new Put { TableName = _table, Item = lookup, ConditionExpression = "attribute_not_exists(PK)" } },
-                    new TransactWriteItem { Put = new Put { TableName = _table, Item = listing, ConditionExpression = "attribute_not_exists(PK)" } },
-                ],
-            });
+            await _db.TransactWriteItemsAsync(new TransactWriteItemsRequest { TransactItems = BuildCreateItems(method) });
             return new AddSignInMethodResult(AddSignInMethodOutcome.Added);
         }
         catch (TransactionCanceledException)

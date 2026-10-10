@@ -13,6 +13,12 @@ public class SqliteSignInMethodRepository : ISignInMethodRepository
         _db = new SQLiteAsyncConnection(dbPath);
     }
 
+    /// <summary>Shares an existing connection (used by <see cref="SqliteUserAccountRepository"/>).</summary>
+    internal SqliteSignInMethodRepository(SQLiteAsyncConnection connection)
+    {
+        _db = connection;
+    }
+
     public async Task<SignInMethod?> FindAsync(string provider, string subject)
     {
         await EnsureInitialisedAsync();
