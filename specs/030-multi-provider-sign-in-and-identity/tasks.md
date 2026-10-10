@@ -50,7 +50,7 @@
 
 **Goal**: no new network step hangs or blocks the list. **Independent test**: device suite scenario 4.
 
-- [ ] T019 [US6] Offline UX on every sign-in step: widget tests in `test/pages/sign_in_page_test.dart` with an `AuthApi` whose client throws `SocketException` (message "No connection. Sign-in needs the internet." + key `sign-in-offline-retry`; Retry re-attempts; Back returns to the app; no `ErrorReporter` call for connectivity failures; a `FormatException` from the server IS reported). Implement in `sign_in_page.dart` / `auth_service.dart`. Device suite scenario 4 passes.
+- [x] T019 [US6] Offline UX on every sign-in step: widget tests in `test/pages/sign_in_page_test.dart` with an `AuthApi` whose client throws `SocketException` (message "No connection. Sign-in needs the internet." + key `sign-in-offline-retry`; Retry re-attempts; Back returns to the app; no `ErrorReporter` call for connectivity failures; a `FormatException` from the server IS reported). Implement in `sign_in_page.dart` / `auth_service.dart`. Device suite scenario 4 passes.
 - [ ] T020 [US6] Regression guard for the list: widget test in `test/pages/shopping_list_page_signed_out_offline_test.dart` that with no account and an offline connectivity probe, adding, Strike-through and Delete of Items work and no auth call is made.
 
 ## Phase 5: User Story 2 — Microsoft, Amazon and Google sign-in (P1)
