@@ -1,3 +1,4 @@
+using FoodManager.Shared.Models;
 using FoodManager.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -29,6 +30,9 @@ public class OAuthController : ControllerBase
     private readonly string _googleClientId;
     private readonly string _serverBaseUrl;
     private readonly ILogger<OAuthController> _logger;
+    private readonly IReadOnlyList<IWebIdentityProvider> _webProviders;
+    private readonly EmailCodeService? _emailCodes;
+    private readonly AlexaLinkCompletion _linkCompletion;
 
     public OAuthController(
         IUserAccountRepository userAccounts,
@@ -40,8 +44,13 @@ public class OAuthController : ControllerBase
         string alexaClientSecret,
         string googleClientId,
         string serverBaseUrl,
-        ILogger<OAuthController> logger)
+        ILogger<OAuthController> logger,
+        IEnumerable<IWebIdentityProvider>? webProviders = null,
+        EmailCodeService? emailCodes = null)
     {
+        _webProviders = (webProviders ?? []).ToList();
+        _emailCodes = emailCodes;
+        _linkCompletion = new AlexaLinkCompletion(authorizationCodes);
         _userAccounts = userAccounts;
         _authorizationCodes = authorizationCodes;
         _pendingAuthorizations = pendingAuthorizations;
@@ -74,6 +83,50 @@ public class OAuthController : ControllerBase
         var correlationId = Guid.NewGuid().ToString("N");
         await _pendingAuthorizations.SaveAsync(correlationId, redirect_uri, state);
 
+        return LinkingHtml(LinkingPage.Chooser(ChooserOptions(correlationId)));
+    }
+
+    /// <summary>The sign-in methods the linking page offers, in the order the app's own sign-in uses
+    /// (Amazon first: it is the account the Alexa app is already signed in to). A method that is not
+    /// configured on this server is hidden rather than shown and failing.</summary>
+    private List<LinkingOption> ChooserOptions(string pending)
+    {
+        var options = new List<LinkingOption>();
+        var p = Uri.EscapeDataString(pending);
+        if (_webProviders.Any(w => w.Name == SignInProviders.Amazon && w.IsConfigured))
+            options.Add(new LinkingOption("amazon", "Continue with Amazon", $"/auth/web/amazon/start?purpose=alexa&pending={p}"));
+        if (!string.IsNullOrWhiteSpace(_googleClientId))
+            options.Add(new LinkingOption("google", "Continue with Google", $"/oauth/google-start?pending={p}"));
+        if (_webProviders.Any(w => w.Name == SignInProviders.Microsoft && w.IsConfigured))
+            options.Add(new LinkingOption("microsoft", "Continue with Microsoft", $"/auth/web/microsoft/start?purpose=alexa&pending={p}"));
+        if (_emailCodes is { IsConfigured: true })
+            options.Add(new LinkingOption("email", "Continue with email", $"/oauth/email?pending={p}"));
+        return options;
+    }
+
+    /// <summary>Server-rendered HTML for the Alexa app's in-app browser: never cached, never framed,
+    /// no scripts, and no referrer (the pending id travels in the URL).</summary>
+    private ContentResult LinkingHtml(string html)
+    {
+        if (ControllerContext.HttpContext is { } http)
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            http.Response.Headers["Content-Security-Policy"] =
+                "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
+            http.Response.Headers["Referrer-Policy"] = "no-referrer";
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        }
+        return new ContentResult { Content = html, ContentType = "text/html; charset=utf-8", StatusCode = StatusCodes.Status200OK };
+    }
+
+    /// <summary>The Google option of the linking page: unchanged behaviour (redirect to Google, then
+    /// <see cref="GoogleCallback"/>), now reached from the chooser instead of directly.</summary>
+    [HttpGet("/oauth/google-start")]
+    public IActionResult GoogleStart([FromQuery] string? pending)
+    {
+        if (string.IsNullOrWhiteSpace(pending))
+            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+
         var googleRedirectUri = $"{_serverBaseUrl}/oauth/google-callback";
         var googleAuthorizeUrl =
             "https://accounts.google.com/o/oauth2/v2/auth" +
@@ -81,7 +134,7 @@ public class OAuthController : ControllerBase
             $"&redirect_uri={Uri.EscapeDataString(googleRedirectUri)}" +
             "&response_type=code" +
             "&scope=openid%20email%20profile" +
-            $"&state={correlationId}";
+            $"&state={Uri.EscapeDataString(pending)}";
 
         return Redirect(googleAuthorizeUrl);
     }
@@ -98,8 +151,7 @@ public class OAuthController : ControllerBase
 
         if (error is not null)
         {
-            var amazonState = Uri.EscapeDataString(pending.State ?? string.Empty);
-            return Redirect($"{pending.RedirectUri}?error=access_denied&state={amazonState}");
+            return Redirect(AlexaLinkCompletion.DeniedRedirect(pending));
         }
 
         if (string.IsNullOrWhiteSpace(code))
@@ -110,10 +162,7 @@ public class OAuthController : ControllerBase
         var (subject, email, name) = await _googleIdentity.ValidateIdTokenAsync(idToken);
         var account = await _userAccounts.GetOrCreateByGoogleSubjectAsync(subject, email, name);
 
-        var authorizationCode = await _authorizationCodes.GenerateAsync(account.Id, pending.RedirectUri);
-
-        var escapedAmazonState = Uri.EscapeDataString(pending.State ?? string.Empty);
-        return Redirect($"{pending.RedirectUri}?code={authorizationCode.Code}&state={escapedAmazonState}");
+        return Redirect(await _linkCompletion.SuccessRedirectAsync(account.Id, pending));
     }
 
     [HttpPost("/oauth/token")]

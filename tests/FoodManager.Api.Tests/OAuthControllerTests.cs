@@ -70,14 +70,88 @@ public class OAuthControllerTests
     }
 
     [Fact]
-    public async Task Authorize_ValidRequest_RedirectsToGoogleWithCorrelatedState()
+    public async Task Authorize_ValidRequest_ReturnsTheChooserPage_WithEveryConfiguredMethodInOrder()
+    {
+        var controller = ControllerWith(
+            [new FakeWebProvider("amazon"), new FakeWebProvider("microsoft")], EmailService(configured: true));
+
+        var result = await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state");
+
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Equal(200, content.StatusCode);
+        Assert.StartsWith("text/html", content.ContentType);
+        var html = content.Content!;
+        var order = new[] { "data-option=\"amazon\"", "data-option=\"google\"", "data-option=\"microsoft\"", "data-option=\"email\"" }
+            .Select(o => html.IndexOf(o, StringComparison.Ordinal)).ToArray();
+        Assert.All(order, i => Assert.True(i >= 0));
+        Assert.Equal(order.OrderBy(i => i), order);
+    }
+
+    [Fact]
+    public async Task Authorize_ChooserLinksAllCarryTheSamePendingCorrelationId()
+    {
+        var controller = ControllerWith(
+            [new FakeWebProvider("amazon"), new FakeWebProvider("microsoft")], EmailService(configured: true));
+
+        var html = Assert.IsType<ContentResult>(await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state")).Content!;
+
+        var pending = System.Text.RegularExpressions.Regex.Matches(html, "pending=([0-9a-f]{32})")
+            .Select(m => m.Groups[1].Value).Distinct().ToList();
+        var correlationId = Assert.Single(pending);
+        Assert.Contains($"/auth/web/amazon/start?purpose=alexa&amp;pending={correlationId}", html);
+        Assert.Contains($"/oauth/google-start?pending={correlationId}", html);
+        Assert.Contains($"/auth/web/microsoft/start?purpose=alexa&amp;pending={correlationId}", html);
+        Assert.Contains($"/oauth/email?pending={correlationId}", html);
+        // The stashed hand-off is intact for whichever method the user picks.
+        Assert.NotNull(await _pendingAuthorizations.PeekAsync(correlationId));
+    }
+
+    [Fact]
+    public async Task Authorize_AMethodThatIsNotConfigured_IsHidden()
+    {
+        var controller = ControllerWith(
+            [new FakeWebProvider("amazon", configured: false), new FakeWebProvider("microsoft")], EmailService(configured: false));
+
+        var html = Assert.IsType<ContentResult>(await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state")).Content!;
+
+        Assert.DoesNotContain("data-option=\"amazon\"", html);
+        Assert.DoesNotContain("data-option=\"email\"", html);
+        Assert.Contains("data-option=\"google\"", html);
+        Assert.Contains("data-option=\"microsoft\"", html);
+    }
+
+    [Fact]
+    public async Task Authorize_Page_IsNotCached_NotFramed_AndRunsNoScript()
     {
         var result = await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state");
+
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.DoesNotContain("<script", content.Content!, StringComparison.OrdinalIgnoreCase);
+        var headers = _controller.ControllerContext.HttpContext.Response.Headers;
+        Assert.Equal("no-store", headers.CacheControl.ToString());
+        Assert.Contains("frame-ancestors 'none'", headers["Content-Security-Policy"].ToString());
+    }
+
+    [Fact]
+    public async Task GoogleStart_RedirectsToGoogleWithTheCorrelatedState()
+    {
+        var pending = await PendingFromAuthorizeAsync();
+
+        var result = _controller.GoogleStart(pending);
 
         var redirect = Assert.IsType<RedirectResult>(result);
         Assert.StartsWith("https://accounts.google.com/o/oauth2/v2/auth", redirect.Url);
         Assert.Contains($"client_id={GoogleClientId}", redirect.Url);
         Assert.Contains(Uri.EscapeDataString($"{ServerBaseUrl}/oauth/google-callback"), redirect.Url);
+        Assert.Equal(pending, ExtractGoogleState(redirect.Url));
+    }
+
+    [Fact]
+    public void GoogleStart_WithoutPending_Is400()
+    {
+        var result = _controller.GoogleStart(null);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
     }
 
     // ── GET /oauth/google-callback ───────────────────────────────────────────
@@ -85,8 +159,7 @@ public class OAuthControllerTests
     [Fact]
     public async Task GoogleCallback_ErrorParam_RedirectsToAmazonWithAccessDenied()
     {
-        var authorizeResult = Assert.IsType<RedirectResult>(await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state"));
-        var correlationId = ExtractGoogleState(authorizeResult.Url);
+        var correlationId = await PendingFromAuthorizeAsync();
 
         var result = await _controller.GoogleCallback(code: null, state: correlationId, error: "access_denied");
 
@@ -99,8 +172,7 @@ public class OAuthControllerTests
     [Fact]
     public async Task GoogleCallback_Success_UpsertsAccountMintsCodeAndRedirectsToAmazon()
     {
-        var authorizeResult = Assert.IsType<RedirectResult>(await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state"));
-        var correlationId = ExtractGoogleState(authorizeResult.Url);
+        var correlationId = await PendingFromAuthorizeAsync();
 
         _mockGoogleIdentity.Setup(g => g.ExchangeAuthorizationCodeAsync("google-code", $"{ServerBaseUrl}/oauth/google-callback"))
             .ReturnsAsync(("google-id-token", "google-access-token", (string?)"google-refresh-token"));
@@ -265,6 +337,27 @@ public class OAuthControllerTests
         var problem = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
     }
+
+    private async Task<string> PendingFromAuthorizeAsync()
+    {
+        var html = Assert.IsType<ContentResult>(await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state")).Content!;
+        return System.Text.RegularExpressions.Regex.Match(html, "pending=([0-9a-f]{32})").Groups[1].Value;
+    }
+
+    private OAuthController ControllerWith(IEnumerable<IWebIdentityProvider> providers, EmailCodeService emails)
+    {
+        var controller = new OAuthController(
+            _mockUserAccounts.Object, _mockAuthorizationCodes.Object, _pendingAuthorizations, _mockAlexaTokens.Object,
+            _mockGoogleIdentity.Object, AlexaClientId, AlexaClientSecret, GoogleClientId, ServerBaseUrl,
+            NullLogger<OAuthController>.Instance, providers, emails);
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        return controller;
+    }
+
+    private static EmailCodeService EmailService(bool configured) => new(
+        new SqliteEmailCodeRepository(Path.Combine(Path.GetTempPath(), $"foodmgr-oauth-{Guid.NewGuid()}.db")),
+        new CapturingSender(), new EmailCodeOptions { HmacKey = configured ? "k" : null }, TimeProvider.System,
+        NullLogger<EmailCodeService>.Instance);
 
     private static string ExtractGoogleState(string? redirectUrl)
     {

@@ -21,4 +21,9 @@ public interface IPendingAuthorizationRepository
     /// <paramref name="correlationId"/>. Returns <c>null</c> if it is unknown, already consumed,
     /// or expired — the caller treats all three the same way.</summary>
     Task<PendingAuthorization?> ConsumeAsync(string correlationId);
+
+    /// <summary>Reads the pending authorization without removing it (the Alexa linking page's
+    /// multi-step email form needs to confirm the session is still alive between steps). Null if
+    /// unknown, consumed or expired.</summary>
+    Task<PendingAuthorization?> PeekAsync(string correlationId);
 }
