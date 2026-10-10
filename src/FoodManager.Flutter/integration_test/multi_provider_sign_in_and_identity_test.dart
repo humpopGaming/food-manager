@@ -92,6 +92,15 @@ class _Http {
   }
 }
 
+/// Waits (in real time) until [moment], so a second code request for the same address clears the
+/// server's 60 second resend cooldown.
+Future<void> _sleepUntil(WidgetTester tester, DateTime moment) async {
+  while (DateTime.now().isBefore(moment)) {
+    await tester.pump(const Duration(milliseconds: 500));
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+}
+
 /// An auth base URL nothing listens on: connecting is refused straight away, which the app sees
 /// as a `SocketException`, exactly like a phone with no signal. (The app uses `dart:io`'s
 /// `HttpClient` throughout, so the seam is the base URL rather than an injected client.)
@@ -114,6 +123,22 @@ Future<void> _waitForGone(WidgetTester tester, Finder finder, {Duration timeout 
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
+  // Settings is a lazily built list: an entry below (or, after the list shrinks, above) the fold
+  // does not exist until it is scrolled to.
+  final DateTime until = DateTime.now().add(const Duration(seconds: 3));
+  while (finder.evaluate().isEmpty && DateTime.now().isBefore(until)) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  if (finder.evaluate().isEmpty && find.byType(Scrollable).evaluate().isNotEmpty) {
+    for (final double delta in <double>[300, -300]) {
+      try {
+        await tester.scrollUntilVisible(finder, delta, scrollable: find.byType(Scrollable).first, maxScrolls: 40);
+        break;
+      } catch (_) {
+        /* not in this direction */
+      }
+    }
+  }
   await _waitFor(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pump(const Duration(milliseconds: 100));
@@ -234,6 +259,7 @@ void main() {
     final String x = _uniqueEmail();
     final String y = _uniqueEmail();
     await http.signInByEmail(y); // account Y exists before the UI part
+    final DateTime yCodeSentAt = DateTime.now();
     await _boot(tester);
     await _openSettings(tester);
     await _signInByEmailUi(tester, http, x);
@@ -241,6 +267,8 @@ void main() {
     await _tap(tester, find.byKey(const Key('settings-linked-methods')));
     await _waitFor(tester, find.byKey(const Key('linked-methods-add')));
     await _tap(tester, find.byKey(const Key('linked-methods-add')));
+    // The server allows one code per address per 60 seconds; Y's was sent over HTTP above.
+    await _sleepUntil(tester, yCodeSentAt.add(const Duration(seconds: 62)));
     await _enterEmailAndCode(tester, http, y);
     await _waitFor(tester, find.text('This sign-in belongs to another Food Manager account'));
     await binding.takeScreenshot('s3-merge-dialog');
@@ -278,9 +306,7 @@ void main() {
     await binding.takeScreenshot('s4-offline-after-retry');
 
     // Back to the app: the list and on-device Categorisation are unaffected.
-    await tester.pageBack();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Back'));
     await tester.pump(const Duration(milliseconds: 500));
     await _tap(tester, find.text('My Lists'));
     await _waitFor(tester, find.text('My List'));
@@ -305,6 +331,9 @@ void main() {
     await _boot(tester);
     await _openSettings(tester);
     await _signInByEmailUi(tester, http, z);
+    final DateTime zCodeSentAt = DateTime.now();
+    // The linking page asks for another code for the same address: wait out the 60 second cooldown.
+    await _sleepUntil(tester, zCodeSentAt.add(const Duration(seconds: 62)));
 
     // Play Amazon's part over HTTP: the Alexa app opens the linking page.
     const String redirect = 'https://pitangui.amazon.com/api/skill/link/TEST';
@@ -347,7 +376,8 @@ void main() {
     expect(find.textContaining('same Google account'), findsNothing);
     await binding.takeScreenshot('s5-instructions');
     await _tap(tester, find.byKey(const Key('connect-flow-confirm')));
-    await _waitFor(tester, find.text('Connected'));
+    await _waitFor(tester, find.byKey(const Key('connect-flow-done')));
+    expect(find.text('Connected'), findsWidgets);
     await binding.takeScreenshot('s5-connected');
   });
 }
