@@ -21,7 +21,7 @@ import '../test_support.dart';
 /// `alexa_connection_service_test.dart`, unchanged.
 
 class _FakeGoogle implements GoogleAuthClient {
-  _FakeGoogle({this.account});
+  _FakeGoogle();
   GoogleAccount? account;
   int signInCalls = 0;
   @override

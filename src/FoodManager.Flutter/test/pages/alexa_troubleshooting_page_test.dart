@@ -12,7 +12,6 @@ import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/session_token_store.dart';
 import 'package:food_manager/services/settings_service.dart';
-import 'package:food_manager/services/signed_in_account_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test_support.dart';

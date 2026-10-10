@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/google_account.dart';
@@ -41,7 +40,7 @@ class _FakeWebAuth implements WebAuthClient {
 }
 
 class _FakeGoogle implements GoogleAuthClient {
-  _FakeGoogle({this.account});
+  _FakeGoogle();
   GoogleAccount? account;
   bool cancels = false;
   String? token = 'google-id-token';
