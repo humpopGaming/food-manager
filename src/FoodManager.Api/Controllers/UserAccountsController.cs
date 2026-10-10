@@ -108,7 +108,7 @@ public class UserAccountsController : ControllerBase
                 (IReadOnlyList<CategoryDto>?)request.Categories ?? []);
         }
 
-        await EnsureGoogleMembershipAsync(household.Id, account!);
+        await EnsureAccountMembershipAsync(household.Id, account!);
         await _userAccounts.SetDesignatedHouseholdAsync(account!.Id, household.Id);
 
         return Ok(new DesignateVoiceListResponse(household.Id, household.Name));
@@ -203,7 +203,7 @@ public class UserAccountsController : ControllerBase
 
         await _alexaTokens.DeleteAllForAccountAsync(account!.Id);
         if (account.DesignatedHouseholdId is Guid householdId)
-            await _memberships.DeleteAsync(householdId, $"google:{account.GoogleSubject}");
+            await _memberships.DeleteAsync(householdId, MembershipKeys.ForAccount(account));
         await _userAccounts.DeleteAsync(account.Id);
         await _sessionTokens.DeleteAllForAccountAsync(account.Id);
 
@@ -257,13 +257,13 @@ public class UserAccountsController : ControllerBase
             : null;
     }
 
-    private async Task EnsureGoogleMembershipAsync(Guid householdId, FoodManager.Shared.Models.UserAccount account)
+    private async Task EnsureAccountMembershipAsync(Guid householdId, FoodManager.Shared.Models.UserAccount account)
     {
-        var googleDeviceId = $"google:{account.GoogleSubject}";
-        var alreadyMember = await _memberships.ExistsAsync(householdId, googleDeviceId);
+        var membershipKey = MembershipKeys.ForAccount(account);
+        var alreadyMember = await _memberships.ExistsAsync(householdId, membershipKey);
         if (alreadyMember) return;
 
         var label = string.IsNullOrWhiteSpace(account.Name) ? account.Email : account.Name;
-        await _memberships.CreateAsync(householdId, googleDeviceId, label);
+        await _memberships.CreateAsync(householdId, membershipKey, label);
     }
 }
