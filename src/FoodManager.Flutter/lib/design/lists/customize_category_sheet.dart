@@ -610,7 +610,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                     const SizedBox(height: 10),
                     FmMoreOptionsPill(
                       key: const Key('fm-customize-category-more-icons'),
-                      emoji: '➕',
+                      emoji: '✨',
                       label: '+${_iconCatalog.length - _freeIcons.length} More',
                       onTap: _lockedTapped,
                     ),
