@@ -13,11 +13,27 @@ public class DevEmailCodesController : ControllerBase
 {
     private readonly DevCodeSink? _sink;
     private readonly IHostEnvironment _environment;
+    private readonly IEmailCodeRepository? _repository;
 
-    public DevEmailCodesController(IHostEnvironment environment, DevCodeSink? sink = null)
+    public DevEmailCodesController(IHostEnvironment environment, DevCodeSink? sink = null, IEmailCodeRepository? repository = null)
     {
         _environment = environment;
         _sink = sink;
+        _repository = repository;
+    }
+
+    /// <summary>Clears every pending code, resend cooldown and rate counter (and the sink), so a
+    /// device-suite run starts from a clean slate however many times it ran in the last hour.
+    /// Same guards as <see cref="Latest"/>; only the local store supports it.</summary>
+    [HttpPost("/dev/email-codes/reset")]
+    public async Task<IActionResult> Reset()
+    {
+        if (!_environment.IsDevelopment() || _sink is null || _repository is not IResettableEmailCodeStore store)
+            return NotFound();
+
+        await store.ResetAsync();
+        _sink.Clear();
+        return NoContent();
     }
 
     [HttpGet("/dev/email-codes/latest")]

@@ -2,7 +2,7 @@ using SQLite;
 
 namespace FoodManager.Api.Services;
 
-public class SqliteEmailCodeRepository : IEmailCodeRepository
+public class SqliteEmailCodeRepository : IEmailCodeRepository, IResettableEmailCodeStore
 {
     private class RateCounterRow
     {
@@ -102,6 +102,13 @@ public class SqliteEmailCodeRepository : IEmailCodeRepository
         await EnsureInitialisedAsync();
         var rowKey = $"{key}#{now.UtcTicks / window.Ticks}";
         await _db.ExecuteAsync("UPDATE RateCounterRow SET Count = Count - 1 WHERE Key = ? AND Count > 0", rowKey);
+    }
+
+    public async Task ResetAsync()
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("DELETE FROM EmailCodeState");
+        await _db.ExecuteAsync("DELETE FROM RateCounterRow");
     }
 
     private async Task EnsureInitialisedAsync()

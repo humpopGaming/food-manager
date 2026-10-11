@@ -27,6 +27,37 @@ public sealed class EmailCodeOptions
     /// person (a handful of tries), tight for someone guessing codes for many addresses.</summary>
     public int VerifyPerIpPerHour { get; set; } = 30;
     public TimeSpan ResendCooldown { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Development-only key so the local API signs in with no secret provisioned.</summary>
+    public const string DevelopmentHmacKey = "development-only-email-code-hmac-key";
+
+    /// <summary>Builds the options from <c>EmailCode:*</c> configuration. Deployed defaults are the
+    /// spec's values. Development defaults the limits high so repeated device-suite runs from the one
+    /// emulator IP never hit them (the dev API also has a reset endpoint). A zero, negative or
+    /// unparseable limit is ignored, never allowed to switch a limit off.</summary>
+    public static EmailCodeOptions FromConfiguration(IConfiguration configuration, bool isDevelopment)
+    {
+        var options = new EmailCodeOptions
+        {
+            HmacKey = configuration["EmailCode:HmacKey"] ?? (isDevelopment ? DevelopmentHmacKey : null),
+        };
+        if (isDevelopment)
+        {
+            options.PerAddressPerHour = 100_000;
+            options.PerIpPerHour = 100_000;
+            options.VerifyPerIpPerHour = 100_000;
+        }
+
+        options.PerAddressPerHour = Positive(configuration, "PerAddressPerHour") ?? options.PerAddressPerHour;
+        options.PerIpPerHour = Positive(configuration, "PerIpPerHour") ?? options.PerIpPerHour;
+        options.VerifyPerIpPerHour = Positive(configuration, "VerifyPerIpPerHour") ?? options.VerifyPerIpPerHour;
+        if (int.TryParse(configuration["EmailCode:ResendCooldownSeconds"], out var cooldown) && cooldown >= 0)
+            options.ResendCooldown = TimeSpan.FromSeconds(cooldown);
+        return options;
+    }
+
+    private static int? Positive(IConfiguration configuration, string name) =>
+        int.TryParse(configuration[$"EmailCode:{name}"], out var value) && value > 0 ? value : null;
 }
 
 public enum StartOutcome { Sent, AlreadySent, RateLimited, InvalidAddress, Unavailable }

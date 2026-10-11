@@ -17,6 +17,8 @@ public sealed class DevCodeSink : IEmailCodeSender
         return Task.CompletedTask;
     }
 
+    public void Clear() => _latest.Clear();
+
     public string? Latest(string address) =>
         _latest.TryGetValue(address.Trim().ToLowerInvariant(), out var code) ? code : null;
 }

@@ -33,6 +33,14 @@ public class EmailCodeState
     public string Salt { get; set; } = string.Empty;
 }
 
+/// <summary>Implemented only by the local (SQLite) store: wipes every code and rate counter, for the
+/// Development-only reset the device suite calls between runs. The DynamoDB store does not
+/// implement it, so there is no way to bulk-delete production data through it.</summary>
+public interface IResettableEmailCodeStore
+{
+    Task ResetAsync();
+}
+
 /// <summary>Storage for email codes and the rate counters that protect sending (spec 030, R7).
 /// Counter and attempt updates are atomic in the store, never read-then-write.</summary>
 public interface IEmailCodeRepository

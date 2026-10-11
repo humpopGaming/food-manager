@@ -89,6 +89,14 @@ class _Http {
     return r.json['code'] as String;
   }
 
+  /// Development-only: forgets every pending code, resend cooldown and rate counter on the local
+  /// API, so a run starts clean however many times the suite ran in the last hour (the emulator
+  /// is one shared IP) and never has to wait out the 60 second resend cooldown.
+  Future<void> resetEmailCodes() async {
+    final _Response r = await send('POST', '/dev/email-codes/reset');
+    expect(r.status, 204, reason: 'the dev API should clear its email-code state');
+  }
+
   /// Email start + verify over HTTP; returns the `SignInResponse`.
   Future<Map<String, dynamic>> signInByEmail(String email) async {
     final _Response start = await send('POST', '/auth/email/start',
@@ -99,15 +107,6 @@ class _Http {
         await send('POST', '/auth/email/verify', jsonBody: <String, Object>{'email': email, 'code': code, 'deviceId': 'test-http'});
     expect(verify.status, 200);
     return verify.json;
-  }
-}
-
-/// Waits (in real time) until [moment], so a second code request for the same address clears the
-/// server's 60 second resend cooldown.
-Future<void> _sleepUntil(WidgetTester tester, DateTime moment) async {
-  while (DateTime.now().isBefore(moment)) {
-    await tester.pump(const Duration(milliseconds: 500));
-    await Future<void>.delayed(const Duration(milliseconds: 500));
   }
 }
 
@@ -219,6 +218,7 @@ void main() {
   testWidgets('1. email-code sign-in end to end', (WidgetTester tester) async {
     await binding.convertFlutterSurfaceToImage();
     final _Http http = _Http();
+    await http.resetEmailCodes();
     final String email = _uniqueEmail();
     await _boot(tester);
     await _openSettings(tester);
@@ -257,6 +257,7 @@ void main() {
   testWidgets('2. linked sign-in methods: list, add, remove, refuse last', (WidgetTester tester) async {
     await binding.convertFlutterSurfaceToImage();
     final _Http http = _Http();
+    await http.resetEmailCodes();
     final String a = _uniqueEmail();
     final String b = _uniqueEmail();
     await _boot(tester);
@@ -284,10 +285,11 @@ void main() {
   testWidgets('3. merge after proof of both', (WidgetTester tester) async {
     await binding.convertFlutterSurfaceToImage();
     final _Http http = _Http();
+    await http.resetEmailCodes();
     final String x = _uniqueEmail();
     final String y = _uniqueEmail();
     await http.signInByEmail(y); // account Y exists before the UI part
-    final DateTime yCodeSentAt = DateTime.now();
+    await http.resetEmailCodes(); // Y's code was just used; clear its resend cooldown for the in-app step
     await _boot(tester);
     await _openSettings(tester);
     await _signInByEmailUi(tester, http, x);
@@ -295,8 +297,6 @@ void main() {
     await _tap(tester, find.byKey(const Key('settings-linked-methods')));
     await _waitFor(tester, find.byKey(const Key('linked-methods-add')));
     await _tap(tester, find.byKey(const Key('linked-methods-add')));
-    // The server allows one code per address per 60 seconds; Y's was sent over HTTP above.
-    await _sleepUntil(tester, yCodeSentAt.add(const Duration(seconds: 62)));
     await _enterEmailAndCode(tester, http, y);
     await _waitFor(tester, find.text('This sign-in belongs to another Food Manager account'));
     await binding.takeScreenshot('s3-merge-dialog');
@@ -355,13 +355,13 @@ void main() {
   testWidgets('5. Alexa connect with a non-Google sign-in, by account', (WidgetTester tester) async {
     await binding.convertFlutterSurfaceToImage();
     final _Http http = _Http();
+    await http.resetEmailCodes();
     final String z = _uniqueEmail();
     await _boot(tester);
     await _openSettings(tester);
     await _signInByEmailUi(tester, http, z);
-    final DateTime zCodeSentAt = DateTime.now();
-    // The linking page asks for another code for the same address: wait out the 60 second cooldown.
-    await _sleepUntil(tester, zCodeSentAt.add(const Duration(seconds: 62)));
+    // The linking page asks for another code for the same address: clear the 60 second resend cooldown.
+    await http.resetEmailCodes();
 
     // Play Amazon's part over HTTP: the Alexa app opens the linking page.
     const String redirect = 'https://pitangui.amazon.com/api/skill/link/TEST';

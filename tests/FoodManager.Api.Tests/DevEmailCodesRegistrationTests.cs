@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace FoodManager.Api.Tests;
@@ -57,6 +58,57 @@ public sealed class DevEmailCodesRegistrationTests : IDisposable
         var client = Client("Development");
 
         var response = await client.GetAsync("/dev/email-codes/latest?email=nobody%40example.test");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private HttpClient ClientWithLimits(string environment, IDictionary<string, string?> settings)
+    {
+        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment(environment);
+            b.UseSetting("DataStore:BasePath", _dataDir);
+            b.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
+        });
+        _factories.Add(factory);
+        return factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task Development_Reset_ClearsPendingCodesAndRateCounters_SoTheSuiteIsRepeatable()
+    {
+        var client = ClientWithLimits("Development", new Dictionary<string, string?>
+        {
+            ["EmailCode:PerAddressPerHour"] = "1",
+            ["EmailCode:ResendCooldownSeconds"] = "0",
+        });
+        var email = "dev@example.test";
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/auth/email/start", new { email, requestId = "r1" })).StatusCode);
+        Assert.Equal((HttpStatusCode)429, (await client.PostAsJsonAsync("/auth/email/start", new { email, requestId = "r2" })).StatusCode);
+
+        var reset = await client.PostAsync("/dev/email-codes/reset", content: null);
+
+        Assert.True(reset.IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/dev/email-codes/latest?email={Uri.EscapeDataString(email)}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/auth/email/start", new { email, requestId = "r3" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Production_Reset_IsNotFound_AndTouchesNothing()
+    {
+        var client = ClientWithLimits("Production", new Dictionary<string, string?>());
+
+        var response = await client.PostAsync("/dev/email-codes/reset", content: null);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Development_WithTheSesSenderForced_Reset_IsNotFound()
+    {
+        var client = Client("Development", sender: "Ses");
+
+        var response = await client.PostAsync("/dev/email-codes/reset", content: null);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }

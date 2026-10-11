@@ -173,11 +173,7 @@ else
 // email method "unavailable" at request time instead of stopping the API from starting, so Alexa
 // and the list keep working until the maintainer has provisioned them.
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(new EmailCodeOptions
-{
-    HmacKey = builder.Configuration["EmailCode:HmacKey"]
-        ?? (builder.Environment.IsDevelopment() ? "development-only-email-code-hmac-key" : null),
-});
+builder.Services.AddSingleton(EmailCodeOptions.FromConfiguration(builder.Configuration, builder.Environment.IsDevelopment()));
 var useSesSender = !builder.Environment.IsDevelopment()
     || string.Equals(builder.Configuration["EmailCode:Sender"], "Ses", StringComparison.OrdinalIgnoreCase);
 if (useSesSender)
