@@ -40,22 +40,21 @@ public class SqliteEmailCodeRepository : IEmailCodeRepository, IResettableEmailC
         int? taken = null;
         await _db.RunInTransactionAsync(conn =>
         {
-            // The limit is part of the UPDATE's WHERE, so the check and the increment are one step.
-            var changed = conn.Execute(
-                "UPDATE EmailCodeState SET Attempts = Attempts + 1 WHERE EmailHash = ? AND Used = 0 AND Attempts < ?",
+            // The limit is part of the UPDATE's WHERE, so the check and the increment are one step,
+            // and RETURNING hands back the new count from that same statement (no row, no slot).
+            taken = conn.ExecuteScalar<int?>(
+                "UPDATE EmailCodeState SET Attempts = Attempts + 1 WHERE EmailHash = ? AND Used = 0 AND Attempts < ? RETURNING Attempts",
                 emailHash, maxAttempts);
-            if (changed > 0)
-                taken = conn.ExecuteScalar<int>("SELECT Attempts FROM EmailCodeState WHERE EmailHash = ?", emailHash);
         });
         return taken;
     }
 
-    public async Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt)
+    public async Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt, DateTimeOffset expiresAt)
     {
         await EnsureInitialisedAsync();
         var changed = await _db.ExecuteAsync(
-            "UPDATE EmailCodeState SET RequestId = ?, SentAt = ? WHERE EmailHash = ? AND Used = 0",
-            requestId, sentAt.UtcTicks, emailHash);
+            "UPDATE EmailCodeState SET RequestId = ?, SentAt = ?, ExpiresAt = ? WHERE EmailHash = ? AND Used = 0",
+            requestId, sentAt.UtcTicks, expiresAt.UtcTicks, emailHash);
         return changed > 0;
     }
 
@@ -91,8 +90,8 @@ public class SqliteEmailCodeRepository : IEmailCodeRepository, IResettableEmailC
         {
             conn.Execute("DELETE FROM RateCounterRow WHERE ExpiresAt < ?", now.UtcTicks - window.Ticks * 2);
             conn.Execute("INSERT OR IGNORE INTO RateCounterRow (Key, Count, ExpiresAt) VALUES (?, 0, ?)", rowKey, expiresAt);
-            var changed = conn.Execute("UPDATE RateCounterRow SET Count = Count + 1 WHERE Key = ? AND Count < ?", rowKey, limit);
-            if (changed > 0) count = conn.ExecuteScalar<int>("SELECT Count FROM RateCounterRow WHERE Key = ?", rowKey);
+            // One statement both enforces the limit and returns the new count (no row, no slot).
+            count = conn.ExecuteScalar<int?>("UPDATE RateCounterRow SET Count = Count + 1 WHERE Key = ? AND Count < ? RETURNING Count", rowKey, limit);
         });
         return count;
     }

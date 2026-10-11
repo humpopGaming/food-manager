@@ -131,21 +131,71 @@ public sealed class EmailCodeServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Start_Resend_DoesNotResetTheAttemptCounter_OrExtendTheExpiry()
+    public async Task Start_Resend_DoesNotResetTheAttemptCounter()
     {
         await _sut.StartAsync("a@example.com", "req-1", Ip);
         var right = _sender.Sent[0].Code;
         var wrong = right == "000000" ? "111111" : "000000";
         for (var i = 0; i < 3; i++) await _sut.VerifyAsync("a@example.com", wrong);
-        var expiresAt = (await _repo.GetAsync(Hash("a@example.com")))!.ExpiresAt;
         _clock.Advance(TimeSpan.FromSeconds(61));
 
         await _sut.StartAsync("a@example.com", "req-2", Ip);
 
         var state = (await _repo.GetAsync(Hash("a@example.com")))!;
         Assert.Equal(3, state.Attempts);
-        Assert.Equal(expiresAt, state.ExpiresAt);
         Assert.Equal(1, (await _sut.VerifyAsync("a@example.com", wrong)).AttemptsLeft);
+    }
+
+    [Fact]
+    public async Task Start_Resend_RefreshesTheExpiry_SoTheNewEmailIsNotAboutToExpire()
+    {
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        var code = _sender.Sent[0].Code;
+        _clock.Advance(TimeSpan.FromMinutes(9)); // 1 minute left on the original
+
+        await _sut.StartAsync("a@example.com", "req-2", Ip);
+
+        var state = (await _repo.GetAsync(Hash("a@example.com")))!;
+        Assert.Equal(_clock.GetUtcNow().AddMinutes(10), state.ExpiresAt);
+        Assert.Equal(code, _sender.Sent[1].Code); // still the same code
+        _clock.Advance(TimeSpan.FromMinutes(5)); // past the original expiry
+        Assert.Equal(VerifyOutcome.Success, (await _sut.VerifyAsync("a@example.com", code)).Outcome);
+    }
+
+    [Fact]
+    public async Task Start_ASendThatFailsOnAResend_ReturnsTheQuotaItTook()
+    {
+        // Address quota 5: four ordinary sends, then a resend whose email fails, then one more must still fit.
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        for (var i = 2; i <= 4; i++)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(61));
+            await _sut.StartAsync("a@example.com", $"req-{i}", Ip);
+        }
+        _clock.Advance(TimeSpan.FromSeconds(61));
+        _sender.Fail = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.StartAsync("a@example.com", "req-5", Ip));
+        _clock.Advance(TimeSpan.FromSeconds(61));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.StartAsync("a@example.com", "req-6", Ip));
+        _clock.Advance(TimeSpan.FromSeconds(61));
+        _sender.Fail = false;
+
+        // Two failed sends took no quota, so the fifth (and last) send of the hour still goes through.
+        Assert.Equal(StartOutcome.Sent, (await _sut.StartAsync("a@example.com", "req-7", Ip)).Outcome);
+    }
+
+    [Fact]
+    public async Task Start_ASendThatFailsOnAFirstSend_ReturnsTheQuotaItTook()
+    {
+        _sender.Fail = true;
+        for (var i = 0; i < 8; i++)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.StartAsync("a@example.com", $"r{i}", Ip));
+            _clock.Advance(TimeSpan.FromSeconds(61));
+        }
+        _sender.Fail = false;
+
+        Assert.Equal(StartOutcome.Sent, (await _sut.StartAsync("a@example.com", "ok", Ip)).Outcome);
     }
 
     [Fact]
@@ -301,7 +351,8 @@ public sealed class EmailCodeServiceTests : IDisposable
 
         var results = await Task.WhenAll(Enumerable.Range(0, 25).Select(_ => _sut.VerifyAsync("a@example.com", wrong, Ip)));
 
-        Assert.Equal(5, results.Count(r => r.Outcome == VerifyOutcome.Mismatch));
+        Assert.True(5 == results.Count(r => r.Outcome == VerifyOutcome.Mismatch),
+            string.Join(",", results.Select(r => $"{r.Outcome}:{r.AttemptsLeft}")));
         // The rest are refused: by the code's attempt limit, or (the daily wrong-guess budget of 15
         // being shared by the burst) by the address cap. Either way none of them is a sixth guess.
         Assert.Equal(20, results.Count(r => r.Outcome is VerifyOutcome.Expired or VerifyOutcome.RateLimited));

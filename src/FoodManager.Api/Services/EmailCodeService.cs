@@ -164,7 +164,7 @@ public sealed class EmailCodeService
         var reuse = existing is not null && !existing.Used && existing.ExpiresAt > now
             && existing.Attempts < _options.MaxAttempts && !string.IsNullOrEmpty(existing.Salt);
         string code;
-        if (reuse && await _repository.MarkResentAsync(emailHash, requestId ?? string.Empty, now))
+        if (reuse && await _repository.MarkResentAsync(emailHash, requestId ?? string.Empty, now, now + _options.CodeLifetime))
         {
             code = DeriveCode(normalised, existing!.Salt);
         }
@@ -192,7 +192,18 @@ public sealed class EmailCodeService
         {
             // Type only: a provider's exception message can echo the address.
             _logger.LogWarning("Email code start: sender failed ({ErrorType}).", ex.GetType().Name);
-            if (!reuse) await _repository.DeleteAsync(emailHash); // a resend leaves the live code alone
+            try
+            {
+                if (!reuse) await _repository.DeleteAsync(emailHash); // a resend leaves the live code alone
+                // Nothing was delivered, so the quota this request took goes back: the person can try again.
+                await _repository.ReleaseRateAsync(addressKey, now, Hour);
+                if (ipKey is not null) await _repository.ReleaseRateAsync(ipKey, now, Hour);
+            }
+            catch (Exception cleanup)
+            {
+                // The sender's failure is the one to surface; a failed clean-up only costs some quota.
+                _logger.LogWarning("Email code start: clean-up after a failed send also failed ({ErrorType}).", cleanup.GetType().Name);
+            }
             throw;
         }
 

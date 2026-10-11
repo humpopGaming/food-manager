@@ -74,6 +74,38 @@ public abstract class EmailCodeRepositoryContractTests
     }
 
     [Fact]
+    public async Task TryTakeAttemptAsync_UnderParallelLoad_GrantsExactlyTheMaximum_EachWithItsOwnCount()
+    {
+        // A read-after-update on SQLite once let a sixth caller through under load (flaky in the
+        // service's parallel-guess test); the slot and its count now come from one statement.
+        var repo = CreateRepository();
+        for (var round = 0; round < 25; round++)
+        {
+            var hash = NewHash();
+            await repo.SaveAsync(State(hash));
+
+            var results = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => repo.TryTakeAttemptAsync(hash, 5)));
+
+            Assert.Equal(new[] { 1, 2, 3, 4, 5 }, results.Where(r => r is not null).Select(r => r!.Value).Order().ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task TryIncrementRateAsync_UnderParallelLoad_NeverExceedsTheLimit()
+    {
+        var repo = CreateRepository();
+        var now = new DateTimeOffset(2026, 10, 10, 10, 0, 0, TimeSpan.Zero);
+        for (var round = 0; round < 25; round++)
+        {
+            var key = $"K#{Guid.NewGuid():N}";
+
+            var results = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => repo.TryIncrementRateAsync(key, now, TimeSpan.FromHours(1), 7)));
+
+            Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7 }, results.Where(r => r is not null).Select(r => r!.Value).Order().ToArray());
+        }
+    }
+
+    [Fact]
     public async Task TryTakeAttemptAsync_CountsUp_AndNeverGoesPastTheMaximum()
     {
         var repo = CreateRepository();
@@ -115,7 +147,7 @@ public abstract class EmailCodeRepositoryContractTests
     }
 
     [Fact]
-    public async Task MarkResentAsync_UpdatesOnlyTheRequestIdAndSendTime_NeverTheAttempts()
+    public async Task MarkResentAsync_UpdatesTheRequestIdSendTimeAndExpiry_NeverTheAttempts()
     {
         var repo = CreateRepository();
         var hash = NewHash();
@@ -126,7 +158,7 @@ public abstract class EmailCodeRepositoryContractTests
         await repo.TryTakeAttemptAsync(hash, 5);
         await repo.TryTakeAttemptAsync(hash, 5);
 
-        Assert.True(await repo.MarkResentAsync(hash, "req-2", sentAt.AddSeconds(90)));
+        Assert.True(await repo.MarkResentAsync(hash, "req-2", sentAt.AddSeconds(90), sentAt.AddSeconds(90).AddMinutes(10)));
 
         var read = (await repo.GetAsync(hash))!;
         Assert.Equal("req-2", read.RequestId);
@@ -134,7 +166,7 @@ public abstract class EmailCodeRepositoryContractTests
         Assert.Equal(2, read.Attempts);
         Assert.Equal("hmac-1", read.CodeHmac);
         Assert.Equal("salt-1", read.Salt);
-        Assert.Equal(state.ExpiresAt.ToUnixTimeSeconds(), read.ExpiresAt.ToUnixTimeSeconds());
+        Assert.Equal(sentAt.AddSeconds(90).AddMinutes(10).ToUnixTimeSeconds(), read.ExpiresAt.ToUnixTimeSeconds());
     }
 
     [Fact]
@@ -142,12 +174,12 @@ public abstract class EmailCodeRepositoryContractTests
     {
         var repo = CreateRepository();
         var hash = NewHash();
-        Assert.False(await repo.MarkResentAsync(hash, "r", DateTimeOffset.UtcNow));
+        Assert.False(await repo.MarkResentAsync(hash, "r", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(10)));
 
         await repo.SaveAsync(State(hash));
         await repo.MarkUsedAsync(hash);
 
-        Assert.False(await repo.MarkResentAsync(hash, "r", DateTimeOffset.UtcNow));
+        Assert.False(await repo.MarkResentAsync(hash, "r", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(10)));
     }
 
     [Fact]

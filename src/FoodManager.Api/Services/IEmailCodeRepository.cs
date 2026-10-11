@@ -56,9 +56,9 @@ public interface IEmailCodeRepository
     /// already reached (conditional update under the maximum).</summary>
     Task<int?> TryTakeAttemptAsync(string emailHash, int maxAttempts);
 
-    /// <summary>Records a resend of the still-live code: only the request id and send time change
-    /// (attempts are never reset). False when there is no unused code.</summary>
-    Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt);
+    /// <summary>Records a resend of the still-live code: the request id, send time and expiry change
+    /// (attempts are never reset, so a resend gives no extra guesses). False when there is no unused code.</summary>
+    Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt, DateTimeOffset expiresAt);
 
     /// <summary>Atomically marks the code used. True only for the one call that did it; false when
     /// there is no code or it was already used.</summary>

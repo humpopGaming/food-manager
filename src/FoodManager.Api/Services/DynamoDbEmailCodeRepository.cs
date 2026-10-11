@@ -86,7 +86,7 @@ public class DynamoDbEmailCodeRepository : IEmailCodeRepository
         }
     }
 
-    public async Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt)
+    public async Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt, DateTimeOffset expiresAt)
     {
         try
         {
@@ -94,12 +94,14 @@ public class DynamoDbEmailCodeRepository : IEmailCodeRepository
             {
                 TableName = _table,
                 Key = CodeKey(emailHash),
-                UpdateExpression = "SET RequestId = :r, SentAtUnix = :s",
+                UpdateExpression = "SET RequestId = :r, SentAtUnix = :s, ExpiresAtUnix = :e, ExpiresAtEpoch = :ttl",
                 ConditionExpression = "attribute_exists(PK) AND Used = :f",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":r"] = new AttributeValue(requestId),
                     [":s"] = new AttributeValue { N = sentAt.ToUnixTimeSeconds().ToString() },
+                    [":e"] = new AttributeValue { N = expiresAt.ToUnixTimeSeconds().ToString() },
+                    [":ttl"] = new AttributeValue { N = expiresAt.AddHours(1).ToUnixTimeSeconds().ToString() },
                     [":f"] = new AttributeValue { BOOL = false },
                 },
             });
