@@ -228,8 +228,9 @@ public class OAuthController : ControllerBase
             case VerifyOutcome.Expired:
                 return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "That code has expired. Send a new one."));
             case VerifyOutcome.RateLimited:
-                return LinkingHtml(LinkingPage.EmailCode(pending!, address, token,
-                    $"Too many tries. Try again in {WaitText(verified.RetryAfterSeconds)}."));
+                return LinkingHtml(LinkingPage.EmailCode(pending!, address, token, verified.Daily
+                    ? "Too many tries. Try again tomorrow, or use another sign-in method."
+                    : $"Too many tries. Try again in {WaitText(verified.RetryAfterSeconds)}."));
             default:
                 return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "Email sign-in isn't available right now."));
         }

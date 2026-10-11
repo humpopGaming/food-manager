@@ -24,17 +24,22 @@ public class EmailCodeOptionsTests
         Assert.Equal(20, options.PerIpPerHour);
         Assert.Equal(30, options.VerifyPerIpPerHour);
         Assert.Equal(TimeSpan.FromSeconds(60), options.ResendCooldown);
-        Assert.Equal(15, options.MaxFailedVerifiesPerAddressPerDay);
+        Assert.Equal(15, options.MaxFailedVerifiesPerSourcePerDay);
+        Assert.Equal(50, options.MaxFailedVerifiesPerAddressPerDay);
     }
 
     [Fact]
     public void TheDailyWrongGuessCap_CanBeSetFromConfiguration_AndIsHighInDevelopment()
     {
-        var set = EmailCodeOptions.FromConfiguration(Config(("EmailCode:MaxFailedVerifiesPerAddressPerDay", "4")), isDevelopment: false);
+        var set = EmailCodeOptions.FromConfiguration(Config(
+            ("EmailCode:MaxFailedVerifiesPerAddressPerDay", "4"),
+            ("EmailCode:MaxFailedVerifiesPerSourcePerDay", "2")), isDevelopment: false);
         var dev = EmailCodeOptions.FromConfiguration(Config(), isDevelopment: true);
 
         Assert.Equal(4, set.MaxFailedVerifiesPerAddressPerDay);
+        Assert.Equal(2, set.MaxFailedVerifiesPerSourcePerDay);
         Assert.True(dev.MaxFailedVerifiesPerAddressPerDay >= 1000);
+        Assert.True(dev.MaxFailedVerifiesPerSourcePerDay >= 1000);
     }
 
     [Fact]

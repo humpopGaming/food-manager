@@ -158,6 +158,28 @@ public sealed class AuthControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task EmailVerify_WhenTheDailyWrongGuessBudgetIsSpent_Is429WithTheDailyLimitReason()
+    {
+        var code = await StartAndGetCodeAsync("a@example.com");
+        var limited = new AuthController(
+            new SignInService(_accounts, _sessions, new SignInMethodService(_methods)),
+            new EmailCodeService(_codes, _sender, new EmailCodeOptions { HmacKey = "k", MaxFailedVerifiesPerAddressPerDay = 1 }, _clock, NullLogger<EmailCodeService>.Instance),
+            _google.Object, NullLogger<AuthController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var wrong = code == "000000" ? "111111" : "000000";
+        await limited.EmailVerify(new EmailVerifyRequest { Email = "a@example.com", Code = wrong });
+
+        var result = await limited.EmailVerify(new EmailVerifyRequest { Email = "a@example.com", Code = code });
+
+        var obj = Assert.IsAssignableFrom<ObjectResult>(result);
+        Assert.Equal(429, obj.StatusCode);
+        Assert.Equal("rate_limited", Prop(obj.Value!, "error"));
+        Assert.Equal("daily_limit", Prop(obj.Value!, "reason"));
+    }
+
+    [Fact]
     public async Task EmailVerify_WrongCode_Is400CodeMismatchWithAttemptsLeft()
     {
         var code = await StartAndGetCodeAsync("a@example.com");

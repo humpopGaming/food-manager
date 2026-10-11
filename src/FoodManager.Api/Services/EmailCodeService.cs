@@ -28,12 +28,22 @@ public sealed class EmailCodeOptions
     public int VerifyPerIpPerHour { get; set; } = 30;
     public TimeSpan ResendCooldown { get; set; } = TimeSpan.FromSeconds(60);
 
-    /// <summary>Wrong guesses one address can take per UTC day, across all its codes and every caller.
-    /// Five attempts per code and five codes an hour would otherwise allow ~25 guesses an hour,
-    /// indefinitely, for anyone able to rotate IP addresses; this caps a targeted address at 15 a
-    /// day (about 0.5% a year to guess a six-digit code), while a person who mistypes a few times
-    /// is nowhere near it. At the cap even the right code is refused until the day rolls over.</summary>
-    public int MaxFailedVerifiesPerAddressPerDay { get; set; } = 15;
+    /// <summary>Wrong guesses one <em>source</em> (this address from one client IP, or IPv6 /64) can
+    /// take per UTC day, across all the address's codes. Five attempts per code and five codes an hour
+    /// would otherwise allow ~25 guesses an hour for anyone; this caps a source at 15 a day (about
+    /// 0.5% a year to guess a six-digit code), while a person who mistypes a few times is nowhere
+    /// near it. Counted per source so that spending it only ever locks the spender out: someone
+    /// cannot lock the address's owner out of email sign-in just by guessing wrong at it. At the cap
+    /// even the right code is refused from that source until the day rolls over.</summary>
+    public int MaxFailedVerifiesPerSourcePerDay { get; set; } = 15;
+
+    /// <summary>Backstop on wrong guesses one address can take per UTC day across <em>every</em> source,
+    /// for an attacker rotating many IP addresses (each under its own source cap). Higher than the
+    /// source cap so the overall brute-force bound stays tiny (50 a day, about 1.8% a year), yet it can
+    /// still be spent by a many-IP attacker to lock the owner out for the day: an accepted trade-off
+    /// (spec 030 research.md R7, RELEASE-CHECKLIST.md). A caller whose IP is unknown skips the source
+    /// cap and is held by this one only.</summary>
+    public int MaxFailedVerifiesPerAddressPerDay { get; set; } = 50;
 
     /// <summary>Development-only key so the local API signs in with no secret provisioned.</summary>
     public const string DevelopmentHmacKey = "development-only-email-code-hmac-key";
@@ -54,10 +64,13 @@ public sealed class EmailCodeOptions
             options.PerIpPerHour = 100_000;
             options.VerifyPerIpPerHour = 100_000;
             options.MaxFailedVerifiesPerAddressPerDay = 100_000;
+            options.MaxFailedVerifiesPerSourcePerDay = 100_000;
         }
 
         options.MaxFailedVerifiesPerAddressPerDay =
             Positive(configuration, "MaxFailedVerifiesPerAddressPerDay") ?? options.MaxFailedVerifiesPerAddressPerDay;
+        options.MaxFailedVerifiesPerSourcePerDay =
+            Positive(configuration, "MaxFailedVerifiesPerSourcePerDay") ?? options.MaxFailedVerifiesPerSourcePerDay;
         options.PerAddressPerHour = Positive(configuration, "PerAddressPerHour") ?? options.PerAddressPerHour;
         options.PerIpPerHour = Positive(configuration, "PerIpPerHour") ?? options.PerIpPerHour;
         options.VerifyPerIpPerHour = Positive(configuration, "VerifyPerIpPerHour") ?? options.VerifyPerIpPerHour;
@@ -76,7 +89,10 @@ public readonly record struct StartResult(StartOutcome Outcome, int RetryAfterSe
 
 public enum VerifyOutcome { Success, Mismatch, Expired, Unavailable, RateLimited }
 
-public readonly record struct VerifyResult(VerifyOutcome Outcome, int AttemptsLeft = 0, int RetryAfterSeconds = 0);
+/// <param name="Daily">With <see cref="VerifyOutcome.RateLimited"/>: the daily wrong-guess budget is
+/// spent, so the person should be told to try again tomorrow or use another sign-in method (rather
+/// than given a wait of hours).</param>
+public readonly record struct VerifyResult(VerifyOutcome Outcome, int AttemptsLeft = 0, int RetryAfterSeconds = 0, bool Daily = false);
 
 /// <summary>Email one-time-code sign-in logic (spec 030, research.md R7): a 6-digit CSPRNG code,
 /// stored only as an HMAC keyed by a server secret, 10 minute expiry, single use, 5 attempts, and
@@ -237,13 +253,23 @@ public sealed class EmailCodeService
         if (state is null || state.Used || state.ExpiresAt <= now || state.Attempts >= _options.MaxAttempts)
             return new VerifyResult(VerifyOutcome.Expired);
 
-        // The address's daily wrong-guess budget: a slot is taken before the comparison (so parallel
-        // guesses cannot overshoot) and given back when the guess turns out right.
-        var failKey = $"FAIL#{emailHash}";
-        if (await _repository.TryIncrementRateAsync(failKey, now, Day, _options.MaxFailedVerifiesPerAddressPerDay) is null)
+        // The daily wrong-guess budgets: one per source (this address from this client IP or /64, so a
+        // source can only lock itself out) and a higher backstop for the address across all sources
+        // (a caller whose IP is unknown is held by the backstop alone). Slots are taken before the
+        // comparison (so parallel guesses cannot overshoot) and given back when the guess turns out right.
+        var sourceKey = IpRateKey($"FAILSRC#{emailHash}", clientIp, "verify");
+        var addressKey = $"FAIL#{emailHash}";
+        if (sourceKey is not null
+            && await _repository.TryIncrementRateAsync(sourceKey, now, Day, _options.MaxFailedVerifiesPerSourcePerDay) is null)
         {
+            _logger.LogInformation("Email code verify: source locked for the day.");
+            return new VerifyResult(VerifyOutcome.RateLimited, RetryAfterSeconds: SecondsToNextWindow(now, Day), Daily: true);
+        }
+        if (await _repository.TryIncrementRateAsync(addressKey, now, Day, _options.MaxFailedVerifiesPerAddressPerDay) is null)
+        {
+            if (sourceKey is not null) await _repository.ReleaseRateAsync(sourceKey, now, Day); // refused as a whole
             _logger.LogInformation("Email code verify: address locked for the day.");
-            return new VerifyResult(VerifyOutcome.RateLimited, RetryAfterSeconds: SecondsToNextWindow(now, Day));
+            return new VerifyResult(VerifyOutcome.RateLimited, RetryAfterSeconds: SecondsToNextWindow(now, Day), Daily: true);
         }
 
         // Take the attempt slot first, atomically, then compare: parallel guesses each need a slot,
@@ -251,7 +277,7 @@ public sealed class EmailCodeService
         var attempts = await _repository.TryTakeAttemptAsync(emailHash, _options.MaxAttempts);
         if (attempts is null)
         {
-            await _repository.ReleaseRateAsync(failKey, now, Day); // nothing was guessed
+            await ReleaseFailSlotsAsync(addressKey, sourceKey, now); // nothing was guessed
             return new VerifyResult(VerifyOutcome.Expired);
         }
 
@@ -267,13 +293,19 @@ public sealed class EmailCodeService
         }
 
         // Right code: this was not a wrong guess, so it must not count against the daily budget.
-        await _repository.ReleaseRateAsync(failKey, now, Day);
+        await ReleaseFailSlotsAsync(addressKey, sourceKey, now);
 
         if (!await _repository.MarkUsedAsync(emailHash))
             return new VerifyResult(VerifyOutcome.Expired); // lost a race to another verify of the same code
 
         _logger.LogInformation("Email code verify: success.");
         return new VerifyResult(VerifyOutcome.Success);
+    }
+
+    private async Task ReleaseFailSlotsAsync(string addressKey, string? sourceKey, DateTimeOffset now)
+    {
+        await _repository.ReleaseRateAsync(addressKey, now, Day);
+        if (sourceKey is not null) await _repository.ReleaseRateAsync(sourceKey, now, Day);
     }
 
     /// <summary>Drops any live code for the address (account deletion, FR-020).</summary>

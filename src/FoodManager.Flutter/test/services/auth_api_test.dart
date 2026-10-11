@@ -91,6 +91,26 @@ void main() {
       );
     });
 
+    test('emailVerify maps a 429 with reason daily_limit to a daily-limit AuthRateLimitedException', () async {
+      status = 429;
+      responseBody = <String, dynamic>{'error': 'rate_limited', 'retryAfterSeconds': 40000, 'reason': 'daily_limit'};
+
+      await expectLater(
+        api.emailVerify(email: 'a@example.com', code: '123456', deviceId: 'd'),
+        throwsA(isA<AuthRateLimitedException>().having((AuthRateLimitedException e) => e.dailyLimit, 'dailyLimit', true)),
+      );
+    });
+
+    test('a 429 without the daily reason is not a daily limit', () async {
+      status = 429;
+      responseBody = <String, dynamic>{'error': 'rate_limited', 'retryAfterSeconds': 42, 'reason': 'rate_limit'};
+
+      await expectLater(
+        api.emailVerify(email: 'a@example.com', code: '123456', deviceId: 'd'),
+        throwsA(isA<AuthRateLimitedException>().having((AuthRateLimitedException e) => e.dailyLimit, 'dailyLimit', false)),
+      );
+    });
+
     test('emailStart maps a 503 provider_unavailable to AuthUnavailableException', () async {
       status = 503;
       responseBody = <String, dynamic>{'error': 'provider_unavailable'};

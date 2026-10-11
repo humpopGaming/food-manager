@@ -129,7 +129,7 @@ public class SignInMethodsController : ControllerBase
                 return BadRequest(new { error = "code_expired" });
             case VerifyOutcome.RateLimited:
                 return StatusCode(StatusCodes.Status429TooManyRequests,
-                    new { error = "rate_limited", retryAfterSeconds = verified.RetryAfterSeconds });
+                    new { error = "rate_limited", retryAfterSeconds = verified.RetryAfterSeconds, reason = verified.Daily ? "daily_limit" : "rate_limit" });
             default:
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "provider_unavailable" });
         }

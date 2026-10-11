@@ -344,17 +344,17 @@ public class OAuthControllerTests
     private readonly CapturingSender _emailSender = new();
     private readonly FakeClock _emailClock = new();
 
-    private OAuthController EmailController()
+    private OAuthController EmailController(EmailCodeOptions? options = null)
     {
         var service = new EmailCodeService(
             new SqliteEmailCodeRepository(Path.Combine(Path.GetTempPath(), $"foodmgr-oauth-email-{Guid.NewGuid()}.db")),
-            _emailSender, new EmailCodeOptions { HmacKey = "k" }, _emailClock, NullLogger<EmailCodeService>.Instance);
+            _emailSender, options ?? new EmailCodeOptions { HmacKey = "k" }, _emailClock, NullLogger<EmailCodeService>.Instance);
         return ControllerWith([], service);
     }
 
-    private async Task<(OAuthController Controller, string Pending)> EmailFlowAsync()
+    private async Task<(OAuthController Controller, string Pending)> EmailFlowAsync(EmailCodeOptions? options = null)
     {
-        var controller = EmailController();
+        var controller = EmailController(options);
         var html = Assert.IsType<ContentResult>(await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state")).Content!;
         LinkingBrowser.HoldFromResponse(controller);
         return (controller, System.Text.RegularExpressions.Regex.Match(html, "pending=([0-9a-f]{32})").Groups[1].Value);
@@ -509,6 +509,22 @@ public class OAuthControllerTests
         Assert.Contains("action=\"/oauth/email/verify\"", content.Content);
         Assert.NotNull(await _pendingAuthorizations.PeekAsync(pending));
         _mockAuthorizationCodes.Verify(a => a.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TimeSpan?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task EmailVerify_WhenTheDailyWrongGuessBudgetIsSpent_SaysTryAgainTomorrowOrUseAnotherMethod()
+    {
+        var (controller, pending) = await EmailFlowAsync(new EmailCodeOptions { HmacKey = "k", MaxFailedVerifiesPerAddressPerDay = 1 });
+        await controller.EmailSend(pending, "alice@example.com", csrf: _binding.FormToken(pending));
+        var wrong = _emailSender.Sent[0].Code == "000000" ? "111111" : "000000";
+        await controller.EmailVerify(pending, "alice@example.com", wrong, csrf: _binding.FormToken(pending));
+
+        var result = await controller.EmailVerify(pending, "alice@example.com", _emailSender.Sent[0].Code, csrf: _binding.FormToken(pending));
+
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Contains("Too many tries. Try again tomorrow, or use another sign-in method.", content.Content);
+        Assert.DoesNotContain("Try again in", content.Content);
+        Assert.NotNull(await _pendingAuthorizations.PeekAsync(pending));
     }
 
     [Fact]

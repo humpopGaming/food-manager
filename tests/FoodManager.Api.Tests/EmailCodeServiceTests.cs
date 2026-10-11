@@ -469,9 +469,10 @@ public sealed class EmailCodeServiceTests : IDisposable
     private static string WrongFor(string right) => right == "000000" ? "111111" : "000000";
 
     [Fact]
-    public async Task Verify_TheDefaultCap_IsFifteenWrongGuessesPerAddressPerDay()
+    public async Task Verify_TheDefaultCaps_AreFifteenWrongGuessesPerSourcePerDay_AndFiftyPerAddress()
     {
-        Assert.Equal(15, new EmailCodeOptions().MaxFailedVerifiesPerAddressPerDay);
+        Assert.Equal(15, new EmailCodeOptions().MaxFailedVerifiesPerSourcePerDay);
+        Assert.Equal(50, new EmailCodeOptions().MaxFailedVerifiesPerAddressPerDay); // the many-IP backstop
 
         // Three codes' worth of wrong guesses (5 each) use the whole budget...
         for (var round = 0; round < 3; round++)
@@ -488,6 +489,112 @@ public sealed class EmailCodeServiceTests : IDisposable
 
         Assert.Equal(VerifyOutcome.RateLimited, locked.Outcome);
         Assert.InRange(locked.RetryAfterSeconds, 1, 86400);
+        Assert.True(locked.Daily, "the caller must be able to say try again tomorrow");
+    }
+
+    private EmailCodeService WithCaps(int perSource, int perAddress) => new(
+        _repo, _sender,
+        new EmailCodeOptions { HmacKey = "test-hmac-key", MaxFailedVerifiesPerSourcePerDay = perSource, MaxFailedVerifiesPerAddressPerDay = perAddress },
+        _clock, _logger);
+
+    [Fact]
+    public async Task Verify_OneSourceThatSpendsItsWrongGuesses_OnlyLocksItself_NotTheAddressForEveryoneElse()
+    {
+        var sut = WithCaps(perSource: 3, perAddress: 50);
+        await sut.StartAsync("victim@example.com", "r1", Ip);
+        var right = _sender.Sent[0].Code;
+        var wrong = WrongFor(right);
+        await sut.VerifyAsync("victim@example.com", wrong, "198.51.100.66"); // the attacker
+        await sut.VerifyAsync("victim@example.com", wrong, "198.51.100.66");
+        await sut.VerifyAsync("victim@example.com", wrong, "198.51.100.66");
+
+        var attackerAgain = await sut.VerifyAsync("victim@example.com", right, "198.51.100.66");
+        var victim = await sut.VerifyAsync("victim@example.com", right, Ip);
+
+        Assert.Equal(VerifyOutcome.RateLimited, attackerAgain.Outcome);
+        Assert.True(attackerAgain.Daily);
+        Assert.InRange(attackerAgain.RetryAfterSeconds, 1, 86400);
+        Assert.Equal(VerifyOutcome.Success, victim.Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_TheSourceCap_CountsAnIPv6Slash64AsOneSource()
+    {
+        var sut = WithCaps(perSource: 2, perAddress: 50);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var right = _sender.Sent[0].Code;
+        var wrong = WrongFor(right);
+        await sut.VerifyAsync("a@example.com", wrong, "2001:db8:1:2::1");
+        await sut.VerifyAsync("a@example.com", wrong, "2001:db8:1:2:ffff::9");
+
+        Assert.Equal(VerifyOutcome.RateLimited, (await sut.VerifyAsync("a@example.com", right, "2001:db8:1:2:abcd::1")).Outcome);
+        Assert.Equal(VerifyOutcome.Success, (await sut.VerifyAsync("a@example.com", right, "2001:db8:1:3::1")).Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_ManyIpsSpendingTheBackstop_LockTheAddress_ForEveryone()
+    {
+        var sut = WithCaps(perSource: 100, perAddress: 3);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var right = _sender.Sent[0].Code;
+        var wrong = WrongFor(right);
+        await sut.VerifyAsync("a@example.com", wrong, "198.51.100.1");
+        await sut.VerifyAsync("a@example.com", wrong, "198.51.100.2");
+        await sut.VerifyAsync("a@example.com", wrong, "198.51.100.3");
+
+        var anyone = await sut.VerifyAsync("a@example.com", right, "198.51.100.4");
+
+        Assert.Equal(VerifyOutcome.RateLimited, anyone.Outcome);
+        Assert.True(anyone.Daily);
+    }
+
+    [Fact]
+    public async Task Verify_WithNoResolvableIp_SkipsTheSourceCap_ButTheBackstopStillApplies()
+    {
+        var sut = WithCaps(perSource: 1, perAddress: 3);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var right = _sender.Sent[0].Code;
+        var wrong = WrongFor(right);
+
+        for (var i = 0; i < 3; i++) // would be refused after one if unknown callers shared a source bucket
+            Assert.Equal(VerifyOutcome.Mismatch, (await sut.VerifyAsync("a@example.com", wrong, null)).Outcome);
+
+        var fourth = await sut.VerifyAsync("a@example.com", right, null);
+        Assert.Equal(VerifyOutcome.RateLimited, fourth.Outcome);
+        Assert.True(fourth.Daily);
+        Assert.Contains(_logger.Messages, m => m.Contains("address unknown", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Verify_ARightCode_GivesBackBothWrongGuessSlots()
+    {
+        var sut = WithCaps(perSource: 2, perAddress: 2);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var wrong = WrongFor(_sender.Sent[0].Code);
+        await sut.VerifyAsync("a@example.com", wrong, Ip);
+        Assert.Equal(VerifyOutcome.Success, (await sut.VerifyAsync("a@example.com", _sender.Sent[0].Code, Ip)).Outcome);
+        _clock.Advance(TimeSpan.FromSeconds(61));
+        await sut.StartAsync("a@example.com", "r2", Ip);
+        var wrong2 = WrongFor(_sender.Sent[^1].Code);
+
+        // Two used of each cap would be a lock; the right code returned its slots, so one guess is still free.
+        Assert.Equal(VerifyOutcome.Mismatch, (await sut.VerifyAsync("a@example.com", wrong2, Ip)).Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_AGuessRefusedByTheBackstop_GivesTheSourceSlotBack()
+    {
+        var sut = WithCaps(perSource: 2, perAddress: 1);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var right = _sender.Sent[0].Code;
+        var wrong = WrongFor(right);
+        await sut.VerifyAsync("a@example.com", wrong, "198.51.100.1"); // spends the backstop
+        await sut.VerifyAsync("a@example.com", wrong, Ip);             // refused by the backstop: must not cost Ip a slot
+
+        _clock.Advance(TimeSpan.FromHours(25));
+        await sut.StartAsync("a@example.com", "r2", Ip);
+        var wrongNew = WrongFor(_sender.Sent[^1].Code);
+        Assert.Equal(VerifyOutcome.Mismatch, (await sut.VerifyAsync("a@example.com", wrongNew, Ip)).Outcome);
     }
 
     [Fact]
@@ -610,4 +717,62 @@ public sealed class EmailCodeServiceTests : IDisposable
     }
 
     private static string Hash(string email) => FoodManager.Shared.Models.SignInMethod.SubjectForEmail(email);
+}
+
+/// <summary>The same service rules on the production (DynamoDB) store: the per-source wrong-guess cap,
+/// the many-IP backstop and the resend expiry cap.</summary>
+public sealed class DynamoDbEmailCodeServiceTests : IClassFixture<DynamoDbTestFixture>
+{
+    private readonly DynamoDbTestFixture _fixture;
+    private readonly FakeClock _clock = new();
+    private readonly CapturingSender _sender = new();
+
+    public DynamoDbEmailCodeServiceTests(DynamoDbTestFixture fixture) => _fixture = fixture;
+
+    private EmailCodeService Service(int perSource, int perAddress, DynamoDbEmailCodeRepository repo) => new(
+        repo, _sender,
+        new EmailCodeOptions { HmacKey = "k", MaxFailedVerifiesPerSourcePerDay = perSource, MaxFailedVerifiesPerAddressPerDay = perAddress },
+        _clock, new CapturingLogger<EmailCodeService>());
+
+    private static string WrongFor(string right) => right == "000000" ? "111111" : "000000";
+
+    [Fact]
+    public async Task OneSourceLocksOnlyItself_AndManyIpsReachTheBackstop()
+    {
+        var repo = new DynamoDbEmailCodeRepository(_fixture.Provider);
+        var sut = Service(perSource: 2, perAddress: 3, repo);
+        var address = $"{Guid.NewGuid():N}@example.com";
+        await sut.StartAsync(address, "r1", "203.0.113.7");
+        var right = _sender.Sent[0].Code;
+        var wrong = WrongFor(right);
+        await sut.VerifyAsync(address, wrong, "198.51.100.66");
+        await sut.VerifyAsync(address, wrong, "198.51.100.66");
+
+        var attacker = await sut.VerifyAsync(address, right, "198.51.100.66");
+        Assert.Equal(VerifyOutcome.RateLimited, attacker.Outcome);
+        Assert.True(attacker.Daily);
+
+        await sut.VerifyAsync(address, wrong, "198.51.100.67"); // third wrong guess in all: the backstop is spent
+        var owner = await sut.VerifyAsync(address, right, "203.0.113.7");
+        Assert.Equal(VerifyOutcome.RateLimited, owner.Outcome);
+        Assert.True(owner.Daily);
+    }
+
+    [Fact]
+    public async Task RepeatedResends_NeverExtendTheCodeBeyondTwiceTheLifetimeFromIssue()
+    {
+        var repo = new DynamoDbEmailCodeRepository(_fixture.Provider);
+        var sut = Service(15, 50, repo);
+        var address = $"{Guid.NewGuid():N}@example.com";
+        await sut.StartAsync(address, "r1", "203.0.113.7");
+        var issued = _clock.GetUtcNow();
+        _clock.Advance(TimeSpan.FromMinutes(9));
+        await sut.StartAsync(address, "r2", "203.0.113.7");
+        _clock.Advance(TimeSpan.FromMinutes(9));
+        await sut.StartAsync(address, "r3", "203.0.113.7");
+
+        var state = (await repo.GetAsync(FoodManager.Shared.Models.SignInMethod.SubjectForEmail(address)))!;
+        Assert.Equal(issued.AddMinutes(20).ToUnixTimeSeconds(), state.ExpiresAt.ToUnixTimeSeconds());
+        Assert.Equal(issued.ToUnixTimeSeconds(), state.IssuedAt.ToUnixTimeSeconds());
+    }
 }

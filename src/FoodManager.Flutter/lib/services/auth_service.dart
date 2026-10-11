@@ -21,6 +21,10 @@ enum AuthFailure {
   /// Too many codes asked for, or the resend cooldown is running. See [AuthResult.retryAfterSeconds].
   rateLimited,
 
+  /// The daily wrong-guess budget for entering codes is spent: try again tomorrow, or use another
+  /// sign-in method. Not an error; never reported.
+  dailyLimit,
+
   /// The server was briefly too busy and changed nothing (503 `try_again`): the same action can be
   /// repeated after [AuthResult.retryAfterSeconds]. Not an error; never reported.
   busy,
@@ -404,6 +408,7 @@ class AuthService {
       return AuthResult.failure(AuthFailure.busy, retryAfterSeconds: error.retryAfterSeconds);
     }
     if (error is AuthUnavailableException) return const AuthResult.failure(AuthFailure.unavailable);
+    if (error is AuthRateLimitedException && error.dailyLimit) return const AuthResult.failure(AuthFailure.dailyLimit);
     if (error is AuthRateLimitedException) {
       return AuthResult.failure(AuthFailure.rateLimited, retryAfterSeconds: error.retryAfterSeconds);
     }

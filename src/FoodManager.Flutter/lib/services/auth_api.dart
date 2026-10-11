@@ -67,9 +67,12 @@ class AuthUnauthorizedException extends AuthApiException {
 
 /// 429: too many codes asked for. [retryAfterSeconds] says when to try again.
 class AuthRateLimitedException extends AuthApiException {
-  const AuthRateLimitedException({required this.retryAfterSeconds, super.body})
+  const AuthRateLimitedException({required this.retryAfterSeconds, this.dailyLimit = false, super.body})
       : super(statusCode: 429, error: 'rate_limited');
   final int retryAfterSeconds;
+
+  /// The address's (or this device's) daily wrong-guess budget is spent: "try again tomorrow", not a wait.
+  final bool dailyLimit;
 }
 
 /// 503: the method is not set up on the server (or the email could not be sent).
@@ -275,7 +278,11 @@ class AuthApi {
       case 401:
         return AuthUnauthorizedException(body: text);
       case 429:
-        return AuthRateLimitedException(retryAfterSeconds: (json?['retryAfterSeconds'] as num?)?.toInt() ?? 60, body: text);
+        return AuthRateLimitedException(
+          retryAfterSeconds: (json?['retryAfterSeconds'] as num?)?.toInt() ?? 60,
+          dailyLimit: json?['reason'] == 'daily_limit',
+          body: text,
+        );
       case 503:
         if (error == 'try_again') {
           final int? seconds = int.tryParse(retryAfter ?? '');

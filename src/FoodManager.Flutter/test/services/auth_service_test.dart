@@ -265,6 +265,16 @@ void main() {
       expect(service.resendSecondsRemaining('a@example.com'), 40);
     });
 
+    test('a spent daily wrong-guess budget maps to its own failure, not reported', () async {
+      final AuthService service = build();
+      api.verifyError = const AuthRateLimitedException(retryAfterSeconds: 40000, dailyLimit: true);
+
+      final AuthResult result = await service.verifyEmailCode('a@example.com', '123456');
+
+      expect(result.failure, AuthFailure.dailyLimit);
+      expect(reports, isEmpty);
+    });
+
     test('maps server limits, outages and bad addresses without reporting them', () async {
       final AuthService service = build();
 
