@@ -98,6 +98,19 @@ public static class LinkingPage
         return Page("Check your email", body.ToString());
     }
 
+    /// <summary>A refusal (wrong browser, unknown or expired session): a plain explanation and the
+    /// way to start again. There is no link back to the chooser because starting needs the Alexa
+    /// app's own parameters, so the page tells the person to return to the Alexa app.</summary>
+    public static string Refusal(string message)
+    {
+        var body = new StringBuilder();
+        body.Append("<p class=\"eyebrow\">Food Manager</p><h1>We couldn't finish linking</h1><div class=\"card\">");
+        body.Append($"<div class=\"error\" role=\"alert\">{Enc(message)}</div>");
+        body.Append("<p>Go back to the Alexa app and choose to link Food Manager again. Nothing has been linked yet.</p>");
+        body.Append("</div>");
+        return Page("We couldn't finish linking", body.ToString());
+    }
+
     private static void AppendError(StringBuilder body, string? error)
     {
         if (!string.IsNullOrEmpty(error)) body.Append($"<div class=\"error\" role=\"alert\">{Enc(error)}</div>");

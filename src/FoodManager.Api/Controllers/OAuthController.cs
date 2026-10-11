@@ -130,7 +130,7 @@ public class OAuthController : ControllerBase
     public async Task<IActionResult> EmailForm([FromQuery] string? pending)
     {
         if (!await PendingIsAliveAsync(pending))
-            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+            return ExpiredSession();
         if (!_binding.IsBound(Request, pending))
             return WrongBrowser();
         return LinkingHtml(LinkingPage.EmailAddress(pending!, _binding.FormToken(pending!)));
@@ -138,9 +138,20 @@ public class OAuthController : ControllerBase
 
     /// <summary>The linking session was started in another browser (or the cookie is gone): refuse
     /// before anything can finish, without consuming the session.</summary>
-    private ObjectResult WrongBrowser() => Problem(
-        title: "This sign-in has to be finished in the browser where it was started. Go back to the Alexa app and try again.",
-        statusCode: StatusCodes.Status400BadRequest);
+    private ContentResult WrongBrowser() => Refusal(
+        "This sign-in has to be finished in the browser where it was started.");
+
+    private ContentResult ExpiredSession() => Refusal(
+        "This sign-in has expired or was already used.");
+
+    /// <summary>A refusal a person in a browser sees: the styled page (not raw problem JSON) with a
+    /// way to start again, and the same 400 status as before.</summary>
+    private ContentResult Refusal(string message)
+    {
+        var page = LinkingHtml(LinkingPage.Refusal(message));
+        page.StatusCode = StatusCodes.Status400BadRequest;
+        return page;
+    }
 
     [HttpPost("/oauth/email/send")]
     public async Task<IActionResult> EmailSend(
@@ -148,7 +159,7 @@ public class OAuthController : ControllerBase
     {
         var isResend = !string.IsNullOrEmpty(resend);
         if (!await PendingIsAliveAsync(pending))
-            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+            return ExpiredSession();
         if (!_binding.IsBound(Request, pending) || !_binding.FormTokenValid(pending, csrf))
             return WrongBrowser();
         var token = _binding.FormToken(pending!);
@@ -188,7 +199,7 @@ public class OAuthController : ControllerBase
         [FromForm] string? pending, [FromForm] string? email, [FromForm] string? code, [FromForm] string? csrf = null)
     {
         if (!await PendingIsAliveAsync(pending))
-            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+            return ExpiredSession();
         if (!_binding.IsBound(Request, pending) || !_binding.FormTokenValid(pending, csrf))
             return WrongBrowser();
         var token = _binding.FormToken(pending!);
@@ -217,7 +228,7 @@ public class OAuthController : ControllerBase
 
         var consumed = await _pendingAuthorizations.ConsumeAsync(pending!);
         if (consumed is null)
-            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+            return ExpiredSession();
 
         var normalised = SignInMethod.NormaliseEmail(address);
         var account = await _userAccounts.GetOrCreateBySignInAsync(
@@ -237,7 +248,7 @@ public class OAuthController : ControllerBase
     public IActionResult GoogleStart([FromQuery] string? pending)
     {
         if (string.IsNullOrWhiteSpace(pending))
-            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+            return ExpiredSession();
         if (!_binding.IsBound(Request, pending))
             return WrongBrowser();
 
@@ -261,12 +272,12 @@ public class OAuthController : ControllerBase
     {
         // Check the browser before consuming: a callback from another browser must not burn the session.
         if (state is null || await _pendingAuthorizations.PeekAsync(state) is null)
-            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+            return ExpiredSession();
         if (!_binding.IsBound(Request, state))
             return WrongBrowser();
         var pending = await _pendingAuthorizations.ConsumeAsync(state);
         if (pending is null)
-            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+            return ExpiredSession();
 
         if (error is not null)
         {

@@ -153,7 +153,7 @@ public class OAuthControllerTests
     {
         var result = _controller.GoogleStart(null);
 
-        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
+        AssertExpiredRefusal(result);
     }
 
     // ── GET /oauth/google-callback ───────────────────────────────────────────
@@ -198,8 +198,7 @@ public class OAuthControllerTests
     {
         var result = await _controller.GoogleCallback(code: "google-code", state: "not-a-real-correlation-id", error: null);
 
-        var problem = Assert.IsType<ObjectResult>(result);
-        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+        AssertExpiredRefusal(result);
     }
 
     // ── POST /oauth/token ─────────────────────────────────────────────────────
@@ -386,7 +385,7 @@ public class OAuthControllerTests
             await controller.EmailVerify("nope", "a@example.com", "123456"),
         })
         {
-            Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
+            AssertExpiredRefusal(result);
         }
         Assert.Empty(_emailSender.Sent);
     }
@@ -581,7 +580,7 @@ public class OAuthControllerTests
             await other.GoogleCallback(null, pending, "access_denied"),
         })
         {
-            Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
+            AssertWrongBrowserRefusal(result);
         }
         Assert.NotNull(await _pendingAuthorizations.PeekAsync(pending)); // not burned by the stranger
         _mockAuthorizationCodes.Verify(a => a.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TimeSpan?>()), Times.Never);
@@ -597,7 +596,7 @@ public class OAuthControllerTests
 
         var result = await victimBrowser.EmailForm(mine);
 
-        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
+        AssertWrongBrowserRefusal(result);
     }
 
     [Fact]
@@ -608,8 +607,8 @@ public class OAuthControllerTests
         var noToken = await controller.EmailSend(pending, "a@example.com");
         var badToken = await controller.EmailVerify(pending, "a@example.com", "123456", csrf: "forged");
 
-        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(noToken).StatusCode);
-        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(badToken).StatusCode);
+        AssertWrongBrowserRefusal(noToken);
+        AssertWrongBrowserRefusal(badToken);
         Assert.Empty(_emailSender.Sent);
     }
 
@@ -624,6 +623,27 @@ public class OAuthControllerTests
         Assert.Contains($"name=\"csrf\" value=\"{_binding.FormToken(pending)}\"", form);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(code, $"name=\"csrf\" value=\"{_binding.FormToken(pending)}\"").Count); // verify + resend forms
     }
+
+    // ── Refusals render through the styled linking page (spec 030 review), never raw problem JSON ──
+
+    private static string AssertRefusalPage(IActionResult result)
+    {
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Equal(StatusCodes.Status400BadRequest, content.StatusCode);
+        Assert.StartsWith("text/html", content.ContentType);
+        var html = content.Content!;
+        Assert.Contains("<!doctype html>", html);
+        Assert.Contains("class=\"eyebrow\"", html); // the same styled page as the chooser
+        Assert.Contains("Alexa app", html);            // the way to start again
+        Assert.DoesNotContain("<form", html);          // nothing here can finish a linking
+        return html;
+    }
+
+    private static void AssertExpiredRefusal(IActionResult result) =>
+        Assert.Contains("expired", AssertRefusalPage(result));
+
+    private static void AssertWrongBrowserRefusal(IActionResult result) =>
+        Assert.Contains("browser where", AssertRefusalPage(result));
 
     private async Task<string> PendingFromAuthorizeAsync()
     {
