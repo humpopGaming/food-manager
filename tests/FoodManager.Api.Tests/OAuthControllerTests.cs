@@ -445,6 +445,33 @@ public class OAuthControllerTests
     }
 
     [Fact]
+    public async Task EmailSend_Resend_InsideTheCooldown_StaysOnTheCodePageWithTheWaitMessage()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+        await controller.EmailSend(pending, "a@example.com");
+
+        var result = await controller.EmailSend(pending, "a@example.com", resend: "1");
+
+        var content = Assert.IsType<ContentResult>(result).Content!;
+        Assert.Contains("Too many codes requested. Try again in", content);
+        Assert.Contains("action=\"/oauth/email/verify\"", content);
+        Assert.Single(_emailSender.Sent);
+    }
+
+    [Fact]
+    public async Task EmailSend_Resend_AfterTheCooldown_SendsAgainAndShowsTheCodePage()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+        await controller.EmailSend(pending, "a@example.com");
+        _emailClock.Advance(TimeSpan.FromSeconds(61));
+
+        var result = await controller.EmailSend(pending, "a@example.com", resend: "1");
+
+        Assert.Contains("action=\"/oauth/email/verify\"", Assert.IsType<ContentResult>(result).Content);
+        Assert.Equal(2, _emailSender.Sent.Count);
+    }
+
+    [Fact]
     public async Task EmailVerify_RightCode_ResolvesTheAccountByEmailMethod_MintsTheCodeAndRedirectsToAmazon()
     {
         var (controller, pending) = await EmailFlowAsync();

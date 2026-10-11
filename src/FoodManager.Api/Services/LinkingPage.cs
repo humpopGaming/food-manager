@@ -16,7 +16,7 @@ public static class LinkingPage
     // DESIGN.md tokens, inlined (the page has no build step and makes no external requests).
     private const string Css = """
         :root{--primary:#2F7D5D;--primary-hover:#245F47;--on-primary:#FFFFFF;--surface:#FFFFFF;--canvas:#FAF7F2;
-        --text:#33302A;--text-strong:#22201C;--text-muted:#6B655A;--border:#E7E1D5;--border-strong:#D8D0C0;--error:#C0473B;--error-wash:#F6E3E0}
+        --text:#33302A;--text-strong:#22201C;--text-muted:#6B655A;--border:#E7E1D5;--border-strong:#D8D0C0;--error:#A63A2F;--error-wash:#F6E3E0}
         *{box-sizing:border-box}
         body{margin:0;background:var(--canvas);color:var(--text);font-family:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
         font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
@@ -38,6 +38,8 @@ public static class LinkingPage
         button{display:block;width:100%;min-height:52px;font:inherit;font-weight:700;font-size:16px;color:var(--on-primary);background:var(--primary);
         border:0;border-radius:12px;cursor:pointer}
         button:hover,button:focus{background:var(--primary-hover)}
+        button.link{margin-top:8px;color:var(--primary);background:transparent;border:1px solid var(--border-strong)}
+        button.link:hover,button.link:focus{background:var(--canvas);color:var(--primary-hover)}
         .secondary{display:block;text-align:center;min-height:48px;line-height:48px;margin-top:8px;color:var(--text-muted);font-weight:600;text-decoration:none}
         .error{background:var(--error-wash);color:var(--error);border-radius:12px;padding:12px 14px;margin:0 0 16px;font-weight:600}
         """;
@@ -81,6 +83,13 @@ public static class LinkingPage
         body.Append("<label for=\"code\">6-digit code</label>");
         body.Append("<input id=\"code\" class=\"code\" name=\"code\" type=\"text\" inputmode=\"numeric\" pattern=\"[0-9]{6}\" maxlength=\"6\" autocomplete=\"one-time-code\" required autofocus>");
         body.Append("<button type=\"submit\">Sign in</button></form>");
+        // Resend: the same email form post, flagged so the server sends the live code again (it never
+        // replaces it) and answers the 60 second cooldown on this page instead of the address page.
+        body.Append("<form method=\"post\" action=\"/oauth/email/send\">");
+        body.Append($"<input type=\"hidden\" name=\"pending\" value=\"{Enc(pending)}\">");
+        body.Append($"<input type=\"hidden\" name=\"email\" value=\"{Enc(email)}\">");
+        body.Append("<input type=\"hidden\" name=\"resend\" value=\"1\">");
+        body.Append("<button class=\"link\" type=\"submit\">Resend code</button></form>");
         body.Append($"<a class=\"secondary\" href=\"/oauth/email?pending={Enc(pending)}\">Use a different address</a>");
         body.Append("</div>");
         return Page("Check your email", body.ToString());

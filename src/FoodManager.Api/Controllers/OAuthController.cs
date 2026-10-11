@@ -130,8 +130,9 @@ public class OAuthController : ControllerBase
     }
 
     [HttpPost("/oauth/email/send")]
-    public async Task<IActionResult> EmailSend([FromForm] string? pending, [FromForm] string? email)
+    public async Task<IActionResult> EmailSend([FromForm] string? pending, [FromForm] string? email, [FromForm] string? resend = null)
     {
+        var isResend = !string.IsNullOrEmpty(resend);
         if (!await PendingIsAliveAsync(pending))
             return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
         if (_emailCodes is null)
@@ -141,20 +142,26 @@ public class OAuthController : ControllerBase
         try
         {
             // The pending id doubles as the request id, so a double tap sends one email, not two.
-            result = await _emailCodes.StartAsync(email ?? string.Empty, pending, RequestClientIp.From(HttpContext));
+            // A deliberate "Resend code" has no request id: it is a new request, subject to the
+            // 60 second cooldown.
+            result = await _emailCodes.StartAsync(email ?? string.Empty, isResend ? null : pending, RequestClientIp.From(HttpContext));
         }
         catch (Exception ex)
         {
             _logger.LogError("Linking page email start failed to send ({ErrorType}).", ex.GetType().Name);
-            return LinkingHtml(LinkingPage.EmailAddress(pending!, "We couldn't send the email. Check the address and try again."));
+            return LinkingHtml(isResend
+                ? LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim(), "We couldn't send the email. Try again.")
+                : LinkingPage.EmailAddress(pending!, "We couldn't send the email. Check the address and try again."));
         }
 
         return result.Outcome switch
         {
             StartOutcome.Sent or StartOutcome.AlreadySent => LinkingHtml(LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim())),
             StartOutcome.InvalidAddress => LinkingHtml(LinkingPage.EmailAddress(pending!, "That doesn't look like an email address.")),
-            StartOutcome.RateLimited => LinkingHtml(LinkingPage.EmailAddress(pending!,
-                $"Too many codes requested. Try again in {WaitText(result.RetryAfterSeconds)}.")),
+            StartOutcome.RateLimited => LinkingHtml(isResend
+                ? LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim(),
+                    $"Too many codes requested. Try again in {WaitText(result.RetryAfterSeconds)}.")
+                : LinkingPage.EmailAddress(pending!, $"Too many codes requested. Try again in {WaitText(result.RetryAfterSeconds)}.")),
             _ => LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now.")),
         };
     }
