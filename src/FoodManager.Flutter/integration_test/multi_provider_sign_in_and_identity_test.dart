@@ -122,6 +122,22 @@ Future<void> _waitForGone(WidgetTester tester, Finder finder, {Duration timeout 
   }
 }
 
+/// A disabled button swallows a tap silently (for example while a page is still refreshing or a
+/// request is in flight), which looks like "the next widget never appeared". Wait for it to enable.
+Future<void> _waitUntilEnabled(WidgetTester tester, Finder finder,
+    {Duration timeout = const Duration(seconds: 20)}) async {
+  final DateTime deadline = DateTime.now().add(timeout);
+  bool disabled() {
+    final Widget w = tester.widget(finder.first);
+    return w is ButtonStyleButton && w.onPressed == null;
+  }
+
+  while (disabled()) {
+    if (DateTime.now().isAfter(deadline)) throw TestFailure('Timed out waiting for $finder to be enabled');
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   // Settings is a lazily built list: an entry below (or, after the list shrinks, above) the fold
   // does not exist until it is scrolled to.
@@ -140,6 +156,7 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
     }
   }
   await _waitFor(tester, finder);
+  await _waitUntilEnabled(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pump(const Duration(milliseconds: 100));
   await tester.tap(finder);
@@ -207,7 +224,8 @@ void main() {
     await tester.pump();
     await _tap(tester, find.byKey(const Key('email-send-code')));
     await _waitFor(tester, find.byKey(const Key('email-code-field')));
-    expect(find.text(email), findsWidgets);
+    // The code step says "We sent a 6-digit code to <address>." in one Text, so match by substring.
+    expect(find.textContaining(email), findsWidgets);
     expect(find.textContaining('Resend code'), findsOneWidget);
     await binding.takeScreenshot('s1-code-screen');
 
@@ -216,7 +234,7 @@ void main() {
     await tester.pump();
     await _tap(tester, find.byKey(const Key('email-verify')));
     await _waitFor(tester, find.text('Signed in as'));
-    expect(find.text(email), findsWidgets);
+    expect(find.textContaining(email), findsWidgets);
     await binding.takeScreenshot('s1-signed-in');
 
     // Single use: the same code again is refused.

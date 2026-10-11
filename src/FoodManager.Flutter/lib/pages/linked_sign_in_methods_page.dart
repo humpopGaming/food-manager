@@ -56,6 +56,9 @@ class LinkedSignInMethodsPage extends StatefulWidget {
 
 class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
   bool _busy = false;
+  // Reading the list from the server in the background: shown as an "Updating…" row, but it must
+  // not block Add (the cached list is already on screen and usable).
+  bool _refreshing = false;
   String? _message;
   bool _offlineList = false;
 
@@ -68,11 +71,11 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _busy = true);
+    setState(() => _refreshing = true);
     final AuthResult result = await widget.authService.refreshMethods();
     if (!mounted) return;
     setState(() {
-      _busy = false;
+      _refreshing = false;
       _offlineList = result.failure == AuthFailure.offline;
       _message = result.failure == AuthFailure.offline
           ? _offlineListMessage
@@ -203,6 +206,21 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13, height: 1.4),
             ),
           ),
+        if (_refreshing || _busy)
+          Padding(
+            key: const Key('linked-methods-refreshing'),
+            padding: const EdgeInsets.only(top: 14),
+            child: Row(
+              children: <Widget>[
+                SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
+                const SizedBox(width: 10),
+                Semantics(
+                  liveRegion: true,
+                  child: Text('Updating…', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14)),
+                ),
+              ],
+            ),
+          ),
         if (_message != null)
           Padding(
             padding: const EdgeInsets.only(top: 14),
@@ -217,7 +235,7 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
             alignment: Alignment.centerLeft,
             child: TextButton(
               key: const Key('linked-methods-retry'),
-              onPressed: _busy ? null : _refresh,
+              onPressed: (_busy || _refreshing) ? null : _refresh,
               style: TextButton.styleFrom(minimumSize: const Size(64, 48), foregroundColor: colors.primary),
               child: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
@@ -266,18 +284,27 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
           Expanded(
             child: Text(method.label,
                 key: Key('linked-method-label-$index'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: colors.onSurface, fontSize: 15, fontWeight: FontWeight.w600)),
           ),
           TextButton(
             key: Key('linked-method-remove-$index'),
             onPressed: (!canRemove || _busy) ? null : () => _remove(method),
             style: TextButton.styleFrom(minimumSize: const Size(64, 48), foregroundColor: colors.red),
-            child: const Text('Remove', style: TextStyle(fontWeight: FontWeight.w700)),
+            // "Remove" alone is identical on every row: name the method for screen readers.
+            child: Semantics(
+              label: 'Remove ${_spoken(method)}',
+              excludeSemantics: true,
+              child: const Text('Remove', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
           ),
         ],
       ),
     );
+  }
+
+  static String _spoken(SignInMethodInfo method) {
+    final String name = SignInProvider.displayName(method.provider);
+    final String? address = method.email;
+    return address == null || address.isEmpty ? name : '$name, $address';
   }
 }

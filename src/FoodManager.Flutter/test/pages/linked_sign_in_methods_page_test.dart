@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
@@ -27,6 +29,7 @@ class _FakeApi extends AuthApi {
     SignInMethodInfo(id: 'm1', provider: 'email', email: 'a@example.com'),
   ];
   Object? listError;
+  Completer<void>? listGate;
   Object? removeError;
   int listCalls = 0;
   final List<String> removed = <String>[];
@@ -34,6 +37,8 @@ class _FakeApi extends AuthApi {
   @override
   Future<List<SignInMethodInfo>> listMethods({required String sessionToken}) async {
     listCalls++;
+    final Completer<void>? gate = listGate;
+    if (gate != null) await gate.future;
     final Object? error = listError;
     if (error != null) throw error;
     return methods;
@@ -271,6 +276,45 @@ void main() {
     expect(changed, 0);
     expect(find.text('Email · a@example.com'), findsOneWidget);
     expect(find.text('This sign-in belongs to another Food Manager account'), findsNothing);
+  });
+
+  testWidgets('while the list refreshes on a slow connection: shows an "Updating" row, and Add still works', (tester) async {
+    await service.verifyEmailCode('a@example.com', '123456');
+    api.listGate = Completer<void>();
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(theme: FmAppTheme.light(), home: LinkedSignInMethodsPage(authService: service)));
+    await tester.pump();
+
+    expect(find.text('Updating…'), findsOneWidget);
+    expect(find.byKey(const Key('linked-methods-refreshing')), findsOneWidget);
+    // Cached list is shown at once and Add is not blocked by the background refresh (the device
+    // suite taps it straight after the cached row appears).
+    expect(find.text('Email · a@example.com'), findsOneWidget);
+    expect(tester.widget<ElevatedButton>(find.byKey(const Key('linked-methods-add'))).onPressed, isNotNull);
+
+    api.listGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Updating…'), findsNothing);
+  });
+
+  testWidgets('each Remove button says which method it removes', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await openPage(tester, methods: <SignInMethodInfo>[emailA, amazon]);
+
+    expect(find.bySemanticsLabel('Remove Email, a@example.com'), findsOneWidget);
+    expect(find.bySemanticsLabel('Remove Amazon'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('a long address wraps in full at a large text scale', (tester) async {
+    await openPage(tester, methods: <SignInMethodInfo>[
+      const SignInMethodInfo(id: 'm1', provider: 'email', email: 'a.very.long.address.that.keeps.going@subdomain.example.com'),
+      amazon,
+    ]);
+    final Text label = tester.widget<Text>(find.byKey(const Key('linked-method-label-0')));
+    expect(label.maxLines, isNull);
+    expect(label.overflow, isNot(TextOverflow.ellipsis));
   });
 
   testWidgets('meets the accessibility guidelines', (tester) async {
