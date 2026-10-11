@@ -135,13 +135,13 @@ public sealed class EmailCodeService
         // Conditional increments: a refused request takes nothing, so a flood of refused requests
         // cannot use up the quota of the address (or of a shared IP) it is aimed at.
         var addressKey = $"EMAIL#{emailHash}";
-        var ipKey = $"IP#{SignInMethod.SubjectForEmail(clientIp ?? "unknown")}";
+        var ipKey = IpRateKey("IP", clientIp, "start");
         if (await _repository.TryIncrementRateAsync(addressKey, now, Hour, _options.PerAddressPerHour) is null)
         {
             _logger.LogInformation("Email code start: rate limited.");
             return new StartResult(StartOutcome.RateLimited, SecondsToNextHour(now));
         }
-        if (await _repository.TryIncrementRateAsync(ipKey, now, Hour, _options.PerIpPerHour) is null)
+        if (ipKey is not null && await _repository.TryIncrementRateAsync(ipKey, now, Hour, _options.PerIpPerHour) is null)
         {
             await _repository.ReleaseRateAsync(addressKey, now, Hour); // refused as a whole: the address keeps its slot
             _logger.LogInformation("Email code start: rate limited.");
@@ -197,8 +197,8 @@ public sealed class EmailCodeService
         var now = _clock.GetUtcNow();
 
         // Per-IP limit across every address: someone guessing codes for many addresses runs out.
-        var ipKey = $"VIP#{SignInMethod.SubjectForEmail(clientIp ?? "unknown")}";
-        if (await _repository.TryIncrementRateAsync(ipKey, now, Hour, _options.VerifyPerIpPerHour) is null)
+        var ipKey = IpRateKey("VIP", clientIp, "verify");
+        if (ipKey is not null && await _repository.TryIncrementRateAsync(ipKey, now, Hour, _options.VerifyPerIpPerHour) is null)
         {
             _logger.LogInformation("Email code verify: rate limited.");
             return new VerifyResult(VerifyOutcome.RateLimited, RetryAfterSeconds: SecondsToNextHour(now));
@@ -263,6 +263,21 @@ public sealed class EmailCodeService
         var domain = trimmed[(at + 1)..];
         return domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.')
             && !trimmed.Any(char.IsWhiteSpace) && !trimmed.Any(char.IsControl);
+    }
+
+    /// <summary>The rate-counter key for a client address: an IPv4 address as itself, an IPv6 address by
+    /// its /64. Null when no address resolved: the per-IP limit is then skipped (the per-address
+    /// limits still apply) with a warning, rather than putting every unresolved caller into one
+    /// shared bucket that would rate-limit all of them together. The address is never logged.</summary>
+    private string? IpRateKey(string prefix, string? clientIp, string operation)
+    {
+        var bucket = RequestClientIp.Bucket(clientIp);
+        if (bucket is null)
+        {
+            _logger.LogWarning("Email code {Operation}: client address unknown, per-IP limit skipped.", operation);
+            return null;
+        }
+        return $"{prefix}#{SignInMethod.SubjectForEmail(bucket)}";
     }
 
     private static int CeilSeconds(TimeSpan span) => Math.Max(1, (int)Math.Ceiling(span.TotalSeconds));

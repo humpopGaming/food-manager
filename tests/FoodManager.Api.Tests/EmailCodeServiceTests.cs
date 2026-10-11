@@ -322,6 +322,57 @@ public sealed class EmailCodeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_WithNoResolvableIp_SkipsThePerIpLimit_AndWarns_NotOneSharedBucket()
+    {
+        for (var i = 0; i < 25; i++)
+            Assert.Equal(StartOutcome.Sent, (await _sut.StartAsync($"user{i}@example.com", "r", clientIp: null)).Outcome);
+
+        Assert.Contains(_logger.Messages, m => m.Contains("address unknown", StringComparison.OrdinalIgnoreCase));
+        // The per-address limit still applies without an IP.
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(StartOutcome.Sent, (await _sut.StartAsync("same@example.com", $"s{i}", null)).Outcome);
+            _clock.Advance(TimeSpan.FromSeconds(61));
+        }
+        Assert.Equal(StartOutcome.RateLimited, (await _sut.StartAsync("same@example.com", "s9", null)).Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_WithNoResolvableIp_SkipsThePerIpLimit_AndWarns()
+    {
+        for (var i = 0; i < 35; i++)
+            Assert.Equal(VerifyOutcome.Expired, (await _sut.VerifyAsync($"nobody{i}@example.com", "123456", clientIp: null)).Outcome);
+
+        Assert.Contains(_logger.Messages, m => m.Contains("address unknown", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Start_PerIpLimit_CountsAnIPv6Slash64AsOneClient()
+    {
+        for (var i = 0; i < 20; i++)
+            Assert.Equal(StartOutcome.Sent, (await _sut.StartAsync($"user{i}@example.com", "r", $"2001:db8:1:2:{i:x}::{i + 1:x}")).Outcome);
+
+        var sameSlash64 = await _sut.StartAsync("user21@example.com", "r", "2001:db8:1:2:ffff:ffff:ffff:ffff");
+        var otherSlash64 = await _sut.StartAsync("user22@example.com", "r", "2001:db8:1:3::1");
+
+        Assert.Equal(StartOutcome.RateLimited, sameSlash64.Outcome);
+        Assert.Equal(StartOutcome.Sent, otherSlash64.Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_PerIpLimit_CountsAnIPv6Slash64AsOneClient()
+    {
+        for (var i = 0; i < 30; i++)
+            await _sut.VerifyAsync($"nobody{i}@example.com", "123456", $"2001:db8:1:2:{i:x}::{i + 1:x}");
+
+        var same = await _sut.VerifyAsync("x@example.com", "123456", "2001:db8:1:2:ffff::1");
+        var other = await _sut.VerifyAsync("x@example.com", "123456", "2001:db8:1:9::1");
+
+        Assert.Equal(VerifyOutcome.RateLimited, same.Outcome);
+        Assert.Equal(VerifyOutcome.Expired, other.Outcome);
+    }
+
+    [Fact]
     public async Task Verify_AfterTenMinutes_IsExpired()
     {
         await _sut.StartAsync("a@example.com", "req-1", Ip);

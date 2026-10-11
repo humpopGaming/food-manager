@@ -108,13 +108,13 @@ public sealed class AuthControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task EmailStart_UsesTheLastForwardedForHopAsTheClientIp()
+    public async Task EmailStart_KeysThePerIpLimitOnTheConnectionAddress_NotAForgeableForwardedForHeader()
     {
-        _sut.ControllerContext.HttpContext.Request.Headers["X-Forwarded-For"] = "6.6.6.6, 203.0.113.9";
-        // 20 sends from the same last hop hit the per-IP limit even though the first hop varies.
+        _sut.ControllerContext.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.9");
+        // 20 sends from the same connection address hit the per-IP limit however the header varies.
         for (var i = 0; i < 20; i++)
         {
-            _sut.ControllerContext.HttpContext.Request.Headers["X-Forwarded-For"] = $"10.0.0.{i}, 203.0.113.9";
+            _sut.ControllerContext.HttpContext.Request.Headers["X-Forwarded-For"] = $"10.0.0.{i}, 198.51.100.{i}";
             Assert.Equal(202, Assert.IsAssignableFrom<ObjectResult>(
                 await _sut.EmailStart(new EmailStartRequest { Email = $"u{i}@example.com", RequestId = "r" })).StatusCode);
         }
