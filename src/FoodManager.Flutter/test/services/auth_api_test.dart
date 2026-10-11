@@ -172,6 +172,42 @@ void main() {
       await expectLater(offline.beginWebSignIn('amazon', codeChallenge: 'c'), throwsA(isA<AuthOfflineException>()));
     });
 
+    test('beginWebSignIn refuses a redirect to a host that is not a known sign-in provider', () async {
+      for (final String location in <String>[
+        'https://evil.example.com/authorize?state=s1',
+        'http://login.microsoftonline.com/consumers/oauth2/v2.0/authorize',
+        'https://login.microsoftonline.com.evil.example/authorize',
+        'com.humpopgaming.foodmanager.auth://callback',
+      ]) {
+        status = 302;
+        redirectTo = location;
+        await expectLater(api.beginWebSignIn('microsoft', codeChallenge: 'c'), throwsA(isA<AuthUnexpectedRedirectException>()),
+            reason: location);
+      }
+    });
+
+    test('beginWebSignIn accepts the Microsoft and Amazon sign-in hosts over https', () async {
+      for (final String location in <String>[
+        'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?state=s',
+        'https://www.amazon.com/ap/oa?state=s',
+        'https://na.account.amazon.com/ap/oa?state=s',
+      ]) {
+        status = 302;
+        redirectTo = location;
+        final Uri url = await api.beginWebSignIn('amazon', codeChallenge: 'c');
+        expect(url.toString(), location);
+      }
+    });
+
+    test('a TLS failure is AuthTlsException (reported), not an offline message', () async {
+      // TLS spoken to a plain-HTTP server fails the handshake: the same failure class as a bad
+      // certificate or a man in the middle.
+      final AuthApi tls = AuthApi(baseUrl: 'https://127.0.0.1:${server.port}');
+
+      await expectLater(tls.beginWebSignIn('amazon', codeChallenge: 'c'), throwsA(isA<AuthTlsException>()));
+      await expectLater(tls.listMethods(sessionToken: 't'), throwsA(isA<AuthTlsException>()));
+    });
+
     test('webStartUri carries the provider, purpose app and the PKCE challenge', () {
       final Uri uri = api.webStartUri('microsoft', codeChallenge: 'chal');
 

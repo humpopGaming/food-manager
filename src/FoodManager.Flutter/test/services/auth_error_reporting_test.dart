@@ -186,6 +186,8 @@ void main() {
       AuthApiException(statusCode: 500, error: 'boom', body: 'server said $_pii'),
       const FormatException('bad json'),
       StateError('no browser'),
+      const AuthTlsException(),
+      const AuthUnexpectedRedirectException('evil.example.com'),
     ];
 
     for (final MapEntry<String, Future<Object?> Function(AuthService)> action in actions.entries) {

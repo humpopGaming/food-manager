@@ -9,6 +9,14 @@ import 'api_config.dart';
 
 const String _devHost = '10.0.2.2';
 
+/// Where the server may send the app's browser tab: the Microsoft (consumers) and Login with
+/// Amazon authorisation pages.
+const Set<String> _providerHosts = <String>{
+  'login.microsoftonline.com',
+  'www.amazon.com',
+  'na.account.amazon.com',
+};
+
 /// The request could not reach the server in time: no connection, a refused or reset connection,
 /// or no answer within the timeout. Expected on a phone; never reported as an error (CLAUDE.md,
 /// "Error reporting"), and always shown to the user as an offline message with Retry.
@@ -18,6 +26,25 @@ class AuthOfflineException implements Exception {
 
   @override
   String toString() => 'AuthOfflineException(${cause.runtimeType})';
+}
+
+/// The TLS handshake failed (a bad or untrusted certificate, or something in the middle). Unlike
+/// "no connection" this is not expected on a phone, so it is reported rather than hidden, and the
+/// message carries nothing but the type.
+class AuthTlsException implements Exception {
+  const AuthTlsException();
+
+  @override
+  String toString() => 'AuthTlsException';
+}
+
+/// `beginWebSignIn` was sent somewhere other than a known sign-in provider. Carries the host only.
+class AuthUnexpectedRedirectException implements Exception {
+  const AuthUnexpectedRedirectException(this.host);
+  final String host;
+
+  @override
+  String toString() => 'AuthUnexpectedRedirectException($host)';
 }
 
 /// The server answered with a non-2xx status. [error] is its machine code (`code_expired`, ...)
@@ -133,15 +160,20 @@ class AuthApi {
       final String text = await utf8.decoder.bind(response).join().timeout(timeout);
       final String? location = response.headers.value(HttpHeaders.locationHeader);
       if (response.statusCode >= 300 && response.statusCode < 400 && location != null) {
-        return Uri.parse(location);
+        final Uri target = Uri.parse(location);
+        // Only ever open a known provider's login page in the user's browser.
+        if (target.scheme != 'https' || !_providerHosts.contains(target.host)) {
+          throw AuthUnexpectedRedirectException(target.host);
+        }
+        return target;
       }
       throw _errorFor(response.statusCode, text);
     } on SocketException catch (e) {
       throw AuthOfflineException(e);
     } on TimeoutException catch (e) {
       throw AuthOfflineException(e);
-    } on HandshakeException catch (e) {
-      throw AuthOfflineException(e);
+    } on HandshakeException {
+      throw const AuthTlsException();
     } on HttpException catch (e) {
       throw AuthOfflineException(e);
     } finally {
@@ -213,8 +245,8 @@ class AuthApi {
       throw AuthOfflineException(e);
     } on TimeoutException catch (e) {
       throw AuthOfflineException(e);
-    } on HandshakeException catch (e) {
-      throw AuthOfflineException(e);
+    } on HandshakeException {
+      throw const AuthTlsException();
     } on HttpException catch (e) {
       throw AuthOfflineException(e);
     } finally {
