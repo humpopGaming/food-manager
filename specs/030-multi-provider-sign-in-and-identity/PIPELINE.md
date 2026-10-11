@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | verify |
+| **Stage** | fix — round 1 of 3 |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 82` resumes it |
@@ -90,3 +90,171 @@ Both are already on RELEASE-CHECKLIST.md §2c as maintainer steps. Do not apply 
 ### 2026-10-10 11:26 UTC — code · done
 
 code complete
+
+### 2026-10-10 11:27 UTC — verify · blocked
+
+the change touches infra/, which the factory never applies (SES identity + send permission, three new secret containers, Lambda settings for email-code and Microsoft/Amazon sign-in)
+
+### 2026-10-11 19:55 UTC — verify · unblocked
+
+Block cleared
+
+### 2026-10-11 20:09 UTC — verify · step
+
+Full device suite (pre-merge): fail — 5 suites, 7.3 min
+
+```text
+integration_test/multi_provider_sign_in_and_identity_test.dart — never passed on a dev build here
+<asynchronous suspension>
+#1      _tap (file:///C:/repos/food-manager.worktrees/030-multi-provider-sign-in-and-identity/src/FoodManager.Flutter/integration_test/multi_provider_sign_in_and_identity_test.dart:142:3)
+<asynchronous suspension>
+#2      _enterEmailAndCode (file:///C:/repos/food-manager.worktrees/030-multi-provider-sign-in-and-identity/src/FoodManager.Flutter/integration_test/multi_provider_sign_in_and_identity_test.dart:170:3)
+<asynchronous suspension>
+#3      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/030-multi-provider-sign-in-and-identity/src/FoodManager.Flutter/integration_test/multi_provider_sign_in_and_identity_test.dart:272:5)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+The test description was:
+  3. merge after proof of both
+════════════════════════════════════════════════════════════════════════════════════════════════════
+02:19 +0 -3: 3. merge after proof of both [E]
+  Test failed. See exception logs above.
+  The test description was: 3. merge after proof of both
+  
+02:19 +0 -3: 4. offline sign-in shows a message and Retry; the list stays usable
+embedder model+vocab loaded OK
+02:26 +1 -3: 5. Alexa connect with a non-Google sign-in, by account
+03:37 +2 -3: (tearDownAll)
+03:38 +2 -3: Some tests failed.
+
+Failing tests:
+  C:/repos/food-manager.worktrees/030-multi-provider-sign-in-and-identity/src/FoodManager.Flutter/integration_test/multi_provider_sign_in_and_identity_test.dart: 1. email-code sign-in end to end
+  C:/repos/food-manager.worktrees/030-multi-provider-sign-in-and-identity/src/FoodManager.Flutter/integration_test/multi_provider_sign_in_and_identity_test.dart: 2. linked sign-in methods: list, add, remove, refuse last
+  C:/repos/food-manager.worktrees/030-multi-provider-sign-in-and-identity/src/FoodManager.Flutter/integration_test/multi_provider_sign_in_and_identity_test.dart: 3. merge after proof of both
+
+WARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics, flutter_web_auth_2
+Future versions of Flutter will fail to build if your app uses plugins that apply KGP.
+
+Please check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.
+If no such version exists, report the issue to the plugin. If necessary, here is a guide on filing 
+an issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors
+
+… 1 more lines (see the command output)
+```
+
+### 2026-10-11 20:23 UTC — verify · step
+
+Evidence: 1.0-light failed, 1.0-dark failed, 2.0-light failed, 2.0-dark failed
+
+```text
+1.0-light: Resolving dependencies...
+Downloading packages...
+  _flutterfire_internals 1.3.59 (1.3.77 available)
+  accessibility_tools 2.8.0 (3.0.0 available)
+  archive 4.0.9 (4.5.1 available)
+  cli_util 0.4.2 (0.6.0 available)
+  clock 1.1.2 (1.1.3 available)
+  code_assets 1.2.1 (2.1.0 available)
+  connectivity_plus 6.1.5 (7.3.2 available)
+  cross_file 0.3.5+4 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  dbus 0.7.15 (0.8.0 available)
+  device_info_plus 13.2.0 (13.3.0 available)
+  firebase_analytics 11.6.0 (12.6.0 available)
+  firebase_analytics_platform_interface 4.4.3 (6.0.7 available)
+  firebase_analytics_web 0.5.10+16 (0.6.1+13 available)
+  firebase_core 3.15.2 (4.15.0 available)
+  firebase_core_platform_interface 6.0.3 (8.1.1 available)
+  firebase_core_web 2.24.1 (3.12.0 available)
+  flutter_lints 5.0.0 (6.0.0 available)
+  flutter_secure_storage 10.0.0 (11.2.0 available)
+  flutter_secure_storage_darwin 0.2.0 (0.4.3 available)
+  flutter_secure_storage_linux 3.0.2 (3.0.3 available)
+  flutter_secure_storage_platform_interface 2.0.3 (2.1.1 available)
+  google_sign_in 6.3.0 (7.2.0 available)
+  google_sign_in_android 6.2.1 (7.2.17 available)
+  google_sign_in_ios 5.9.0 (6.3.6 available)
+  google_sign_in_platform_interface 2.5.0 (3.1.0 available)
+  google_sign_in_web 0.12.4+4 (1.1.3 available)
+  hooks 2.0.2 (2.2.0 available)
+  image 4.9.1 (4.10.2 available)
+  jni 1.0.0 (1.1.0 available)
+  jni_flutter 1.0.1 (1.0.4+1 available)
+  lints 5.1.1 (6.1.0 available)
+  matcher 0.12.19 (0.12.20 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.18.0 (1.19.0 available)
+  mime 2.0.0 (2.1.0 available)
+  nm 0.5.0 (0.6.0 available)
+  objective_c 9.4.1 (9.6.2 available)
+… 994 more lines (see the command output)
+```
+
+### 2026-10-11 20:23 UTC — verify · step
+
+FAIL: multi_provider_sign_in_and_identity_test scenarios 1-3 fail (reproduced on rerun); flutter unit pass (857, 90.14% cov); dotnet 228 DynamoDB tests failed (DynamoDB Local not running); evidence unavailable; agent-checks not drivable
+
+```text
+VERIFY SUMMARY - issue #82 (spec 030 multi-provider sign-in and identity)
+SHA tested: 568826669411427ecfedaacba6d204fa3f5b68d4
+Result: FAIL (device suite). Unit tests: flutter PASS, dotnet FAIL (environment: DynamoDB Local not running).
+
+UNIT RESULTS
+- flutter test (src/FoodManager.Flutter): PASS, 857 tests.
+- flutter test --coverage: PASS, line coverage 90.14% (7758 / 8607 lines, coverage/lcov.info).
+- dotnet test FoodManager.slnx: FAIL. Passed 518, failed 228, total 746.
+  All 228 failures are DynamoDB-backed contract tests (and their class-cleanup) that could not connect to
+  localhost:8000 ("No connection could be made because the target machine actively refused it").
+  DynamoDB Local was not running in this environment, so these were NOT run. Non-DynamoDB tests all passed.
+  Needs: start DynamoDB Local on :8000 and re-run dotnet test before merge.
+  Failing classes (DynamoDB only): DynamoDbUserAccountRepositoryContractTests, DynamoDbWebAuthRepositoryContractTests,
+  DynamoDbAlexaOAuthTokenRepositoryContractTests, DynamoDbSignInMethodRepositoryContractTests,
+  DynamoDbEmailCodeRepositoryContractTests, DynamoDbAppSessionTokenRepositoryContractTests,
+  DynamoDbPendingAuthorizationRepositoryContractTests, DynamoDbMembershipRepositoryContractTests, and others.
+
+DEVICE SUITE (pre-merge, emulator-5554, local API https://10.0.2.2:5001, Development)
+| suite                                                   | result | time        |
+| alexa_voice_list_option_test.dart                       | PASS   | not reported by ff |
+| categorization_accuracy_test.dart                       | PASS   | not reported by ff |
+| embedder_parity_test.dart                               | PASS   | not reported by ff |
+| multi_provider_sign_in_and_identity_test.dart           | FAIL   | ~3.6 min (rerun) |
+| shopping_list_crud_test.dart                            | PASS   | not reported by ff |
+ff total: 7.3 minutes. Result "fail" (not incomplete); no re-run of regression needed.
+
+FAILURES
+Suite: integration_test/multi_provider_sign_in_and_identity_test.dart
+Failing scenarios: 1 "email-code sign-in end to end", 2 "linked sign-in methods: list, add, remove, refuse last", 3 "merge after proof of both".
+Scenario 4 "offline sign-in shows a message and Retry" and scenario 5 "Alexa connect with a non-Google sign-in, by account" passed.
+Failed the same way on a single re-run (flaky check: NOT intermittent, a real failure):
+- Scenario 1: line ~210 of the test: "Expected: at least one matching candidate. Found 0 widgets with text 't1791749379437-0@example.test'" (the entered email text not found).
+- Scenario 2: "Timed out waiting for Found 0 widgets with key [<'sign-in-email'>]" (via _tap at test line 142, called from _enterEmailAndCode line 170 / main line 244).
+- Scenario 3: same "Timed out waiting for ... key [<'sign-in-email'>]" (via _enterEmailAndCode line 170, main line 272).
+lastPassedOnMain: null (ff reports no prior pass on main). Never passed on this branch, so likely pre-existing or a branch problem; must be fixed either way.
+Notes for triage: the email chooser/email field is not appearing (scenario 2/3) and the email text is not present after entry (scenario 1). Check the SignInPage email step and the Settings "Sign in" entry path for the Development build against the local API.
+
+EVIDENCE
+ff evidence: not available. All four variants failed (1.0-light, 1.0-dark, 2.0-light, 2.0-dark) with a Flutter driver timeout ("request_data message is taking a long time to complete"). Not a reason to stop; recorded here.
+
+… 13 more lines (see the command output)
+```
+
+### 2026-10-11 20:23 UTC — verify · done
+
+verify complete
+
+### 2026-10-11 20:24 UTC — review · started
+
+Fix round 1 of 3
+
+### 2026-10-11 20:29 UTC — review · step
+
+Round 1: 7 code-quality, 10 ux, 9 security, 2 tests
+
+### 2026-10-11 20:29 UTC — review · done
+
+review complete
