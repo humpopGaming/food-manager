@@ -285,7 +285,12 @@ public class SignInMethodsController : ControllerBase
         // The steps before the delete are idempotent and safe to repeat: if one fails the request
         // errors with the method still in place, and a retry simply completes them. The delete itself
         // is the single atomic step that decides (and refuses the last method, even against a
-        // concurrent removal); only best-effort tidying follows it.
+        // concurrent removal); only best-effort tidying follows it. The legacy cleanup must stay BEFORE
+        // the delete: if it ran after and failed, the still-set GoogleSubject would make
+        // SignInMethodService.ListAsync re-create the removed method. Run first, a delete that loses a
+        // race or errors leaves the account consistent (GoogleSubject cleared, voice list re-keyed, the
+        // method row still attached and usable) and the retry just removes the row — see
+        // Remove_TheGoogleMethod_WhenTheAtomicDeleteFailsAfterTheLegacyCleanup_*.
         if (target.Provider == SignInProviders.Google && target.Subject == account!.GoogleSubject)
             await ForgetLegacyGoogleSubjectAsync(account);
 

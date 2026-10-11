@@ -314,6 +314,68 @@ public sealed class SignInMethodsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Remove_TheGoogleMethod_WhenTheAtomicDeleteFailsAfterTheLegacyCleanup_LeavesAConsistentAccount_AndARetryCompletes()
+    {
+        // Round 2 review: the legacy cleanup (re-key the voice list, clear GoogleSubject) runs BEFORE the
+        // atomic delete. This proves the state a lost race (LastMethod) or an outage leaves behind is
+        // consistent and fully usable, and that a retry finishes, so the cleanup need not move after the
+        // delete (where a failed cleanup would let SignInMethodService.ListAsync resurrect the method
+        // from the still-set legacy GoogleSubject).
+        var householdId = Guid.NewGuid();
+        var (account, token) = await SignedInAsync(SignInProviders.Google, "g-sub", "g@example.com");
+        await AddMethodAsync(account.Id, SignInProviders.Amazon, "amzn-1", null);
+        await _accounts.SetDesignatedHouseholdAsync(account.Id, householdId);
+        await _memberships.CreateAsync(householdId, "google:g-sub", "G");
+        var google = (await _methods.ListForAccountAsync(account.Id)).First(m => m.Provider == "google");
+
+        var attempts = 0;
+        var racy = new Mock<ISignInMethodRepository>();
+        racy.Setup(m => m.FindAsync(It.IsAny<string>(), It.IsAny<string>())).Returns((string p, string s) => _methods.FindAsync(p, s));
+        racy.Setup(m => m.ListForAccountAsync(It.IsAny<Guid>())).Returns((Guid a) => _methods.ListForAccountAsync(a));
+        racy.Setup(m => m.TryAddAsync(It.IsAny<SignInMethod>())).Returns((SignInMethod m) => _methods.TryAddAsync(m));
+        racy.Setup(m => m.TryRemoveKeepingOneAsync(It.IsAny<Guid>(), It.IsAny<Guid>())).Returns((Guid a, Guid id) => ++attempts switch
+        {
+            1 => Task.FromResult(RemoveSignInMethodOutcome.LastMethod), // a concurrent removal won the race
+            2 => throw new InvalidOperationException("simulated outage"),
+            _ => _methods.TryRemoveKeepingOneAsync(a, id),
+        });
+        var controller = new SignInMethodsController(_sessions, _accounts, racy.Object, new SignInMethodService(racy.Object), _memberships,
+            NullLogger<SignInMethodsController>.Instance, _emailService, _google.Object, _web, _alexa,
+            new AccountMergeService(_accounts, racy.Object, _sessions, _alexa, _memberships));
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.Authorization = $"Bearer {token}";
+        controller.ControllerContext = new ControllerContext { HttpContext = ctx };
+
+        async Task AssertConsistentWithGoogleStillAttachedAsync()
+        {
+            Assert.NotNull(await _methods.FindAsync("google", "g-sub"));
+            Assert.Equal(2, (await _methods.ListForAccountAsync(account.Id)).Count); // nothing duplicated or lost
+            var reloaded = (await _accounts.GetByIdAsync(account.Id))!;
+            Assert.Null(reloaded.GoogleSubject); // the legacy subject is already cleared...
+            // ...and the voice list lives under the key that account now resolves to.
+            Assert.True(await _memberships.ExistsAsync(householdId, MembershipKeys.ForAccount(reloaded)));
+            Assert.False(await _memberships.ExistsAsync(householdId, "google:g-sub"));
+            // Signing in with Google still lands on the same account.
+            Assert.Equal(account.Id, (await _accounts.GetOrCreateBySignInAsync(SignInProviders.Google, "g-sub", "g@example.com", null)).Id);
+        }
+
+        Assert.IsType<ConflictObjectResult>(await controller.Remove("google", google.Id.ToString("N")));
+        await AssertConsistentWithGoogleStillAttachedAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.Remove("google", google.Id.ToString("N")));
+        await AssertConsistentWithGoogleStillAttachedAsync();
+
+        Assert.IsType<NoContentResult>(await controller.Remove("google", google.Id.ToString("N")));
+        Assert.Null(await _methods.FindAsync("google", "g-sub"));
+        Assert.Single(await _methods.ListForAccountAsync(account.Id));
+        Assert.Null((await _accounts.GetByIdAsync(account.Id))!.GoogleSubject);
+        Assert.True(await _memberships.ExistsAsync(householdId, $"account:{account.Id}"));
+        // The removed identity is not resurrected by listing or by a fresh Google sign-in.
+        Assert.Single(await _methodService.ListAsync((await _accounts.GetByIdAsync(account.Id))!));
+        Assert.NotEqual(account.Id, (await _accounts.GetOrCreateBySignInAsync(SignInProviders.Google, "g-sub", "g@example.com", null)).Id);
+    }
+
+    [Fact]
     public async Task Remove_TheGoogleMethod_WhenARetryFindsTheMembershipAlreadyRekeyed_JustFinishes()
     {
         // The state a request that died between "re-key" and "clear the legacy subject" leaves behind.
