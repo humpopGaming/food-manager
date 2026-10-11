@@ -300,6 +300,10 @@ public class SignInMethodsController : ControllerBase
                 return Problem(title: "Unknown sign-in method.", statusCode: StatusCodes.Status404NotFound);
             case RemoveSignInMethodOutcome.LastMethod:
                 return Conflict(new { error = "last_method" });
+            case RemoveSignInMethodOutcome.TryAgain:
+                // Contention or throttling in the store, nothing removed: retryable, not a server fault.
+                Response.Headers.RetryAfter = "2";
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "try_again" });
         }
 
         await TidyAfterRemovalAsync(account, target, methods);

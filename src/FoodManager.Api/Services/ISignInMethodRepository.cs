@@ -25,6 +25,10 @@ public enum RemoveSignInMethodOutcome
 
     /// <summary>It is the account's only method; nothing was removed.</summary>
     LastMethod,
+
+    /// <summary>The store kept refusing the change (contention or throttling) and nothing was
+    /// removed. Retryable: the caller answers 503 <c>try_again</c>.</summary>
+    TryAgain,
 }
 
 /// <summary>Storage for <see cref="SignInMethod"/> rows (spec 030, data-model.md). Unique on

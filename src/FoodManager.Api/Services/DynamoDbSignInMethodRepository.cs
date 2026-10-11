@@ -12,13 +12,25 @@ namespace FoodManager.Api.Services;
 public class DynamoDbSignInMethodRepository : ISignInMethodRepository
 {
     private const string ListingPrefix = "SIGNIN#";
+    private const int MaxRemoveAttempts = 5;
+    private static readonly TimeSpan BackoffStep = TimeSpan.FromMilliseconds(50);
+
     private readonly IAmazonDynamoDB _db;
     private readonly string _table;
+    private readonly Func<TimeSpan, Task> _delay;
 
     public DynamoDbSignInMethodRepository(DynamoDbClientProvider provider)
+        : this(provider.Client, provider.TableName)
     {
-        _db = provider.Client;
-        _table = provider.TableName;
+    }
+
+    /// <summary>For tests and the provider constructor: the client, the table, and (so tests do not
+    /// really wait) how a backoff delay is awaited.</summary>
+    public DynamoDbSignInMethodRepository(IAmazonDynamoDB db, string table, Func<TimeSpan, Task>? delay = null)
+    {
+        _db = db;
+        _table = table;
+        _delay = delay ?? (d => Task.Delay(d));
     }
 
     private static string LookupPk(string provider, string subject) => $"SIGNIN#{provider}#{subject}";
@@ -92,7 +104,12 @@ public class DynamoDbSignInMethodRepository : ISignInMethodRepository
         // one transaction. Two concurrent removals on a two-method account each check the other's
         // method: transactions are serialisable, so the second sees the first's delete, is cancelled,
         // re-reads, and finds it is now removing the last one.
-        for (var attempt = 0; attempt < 5; attempt++)
+        //
+        // A cancellation has two very different causes. A failed condition means the account changed:
+        // read it again and decide on the new state at once. A transaction conflict or throttling is
+        // transient: back off (growing, with a little jitter) and try again. Running out of attempts
+        // for either reason is TryAgain, a retryable answer, never an unhandled exception.
+        for (var attempt = 0; attempt < MaxRemoveAttempts; attempt++)
         {
             var methods = (await QueryListingItemsAsync(userAccountId)).Select(FromItem).ToList();
             var target = methods.FirstOrDefault(m => m.Id == methodId);
@@ -100,6 +117,7 @@ public class DynamoDbSignInMethodRepository : ISignInMethodRepository
             var survivor = methods.FirstOrDefault(m => m.Id != methodId);
             if (survivor is null) return RemoveSignInMethodOutcome.LastMethod;
 
+            var transient = false;
             try
             {
                 await _db.TransactWriteItemsAsync(new TransactWriteItemsRequest
@@ -121,13 +139,28 @@ public class DynamoDbSignInMethodRepository : ISignInMethodRepository
                 });
                 return RemoveSignInMethodOutcome.Removed;
             }
-            catch (TransactionCanceledException)
+            catch (TransactionCanceledException ex)
             {
-                // The account changed under us: read it again and decide on the new state.
+                transient = IsTransient(ex);
             }
+            catch (Exception ex) when (ex is TransactionInProgressException
+                                           or ProvisionedThroughputExceededException
+                                           or RequestLimitExceededException)
+            {
+                transient = true;
+            }
+
+            if (transient && attempt < MaxRemoveAttempts - 1)
+                await _delay(BackoffStep * Math.Pow(2, attempt) + TimeSpan.FromMilliseconds(Random.Shared.Next(0, 25)));
         }
-        throw new InvalidOperationException("Could not remove the sign-in method because the account kept changing.");
+        return RemoveSignInMethodOutcome.TryAgain;
     }
+
+    /// <summary>True when a cancelled transaction was refused for contention or throttling rather than
+    /// because a condition failed. A cancellation that says nothing is treated as "the account changed".</summary>
+    private static bool IsTransient(TransactionCanceledException ex) =>
+        ex.CancellationReasons?.Any(r => r.Code is "TransactionConflict" or "ThrottlingError"
+            or "ProvisionedThroughputExceeded" or "RequestLimitExceeded") == true;
 
     public async Task DeleteAllForAccountAsync(Guid userAccountId)
     {

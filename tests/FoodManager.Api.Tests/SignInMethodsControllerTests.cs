@@ -270,6 +270,28 @@ public sealed class SignInMethodsControllerTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Remove_WhenTheStoreKeepsRefusing_Answers503TryAgain_AndRemovesNothing()
+    {
+        var (account, token) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("t@example.com"), "t@example.com");
+        var second = await AddMethodAsync(account.Id, SignInProviders.Amazon, "amzn-busy", null);
+        var busy = new Mock<ISignInMethodRepository>();
+        busy.Setup(r => r.TryRemoveKeepingOneAsync(It.IsAny<Guid>(), It.IsAny<Guid>())).ReturnsAsync(RemoveSignInMethodOutcome.TryAgain);
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.Authorization = $"Bearer {token}";
+        var controller = new SignInMethodsController(_sessions, _accounts, busy.Object, _methodService, _memberships,
+            NullLogger<SignInMethodsController>.Instance, _emailService, _google.Object, _web, _alexa,
+            new AccountMergeService(_accounts, _methods, _sessions, _alexa, _memberships));
+        controller.ControllerContext = new ControllerContext { HttpContext = ctx };
+
+        var result = await controller.Remove("amazon", second.Id.ToString("N"));
+
+        var obj = Assert.IsAssignableFrom<ObjectResult>(result);
+        Assert.Equal(503, obj.StatusCode);
+        Assert.Equal("try_again", Prop(obj.Value!, "error"));
+        Assert.Equal(2, (await _methods.ListForAccountAsync(account.Id)).Count);
+    }
+
     private SignInMethodsController ControllerWith(IMembershipRepository memberships, EmailCodeService? emailCodes = null, string? bearer = null)
     {
         var controller = new SignInMethodsController(_sessions, _accounts, _methods, _methodService, memberships,
