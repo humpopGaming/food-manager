@@ -48,7 +48,7 @@ public class DynamoDbUserAccountRepository : IUserAccountRepository
             var legacy = await FindByLegacyGoogleSubjectAsync(subject);
             if (legacy is not null)
             {
-                await _methods.TryAddAsync(NewMethod(legacy.Id, provider, subject, email ?? legacy.Email));
+                await _methods.TryAddAsync(NewMethod(legacy.Id, provider, subject, null));
                 return await RefreshProfileAsync(legacy, email, name);
             }
         }

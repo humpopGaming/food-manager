@@ -85,6 +85,9 @@ public abstract class UserAccountRepositoryContractTests
         Assert.Equal("new@example.com", account.Email);
         var method = await methods.FindAsync(SignInProviders.Google, "legacy-sub");
         Assert.Equal(legacyId, method!.UserAccountId);
+        // The legacy row's address was stored before email_verified was checked: never copied onto the
+        // method row, where it would count as proved.
+        Assert.Null(method.Email);
     }
 
     [Fact]

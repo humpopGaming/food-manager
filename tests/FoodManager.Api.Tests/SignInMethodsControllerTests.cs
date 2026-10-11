@@ -115,7 +115,9 @@ public sealed class SignInMethodsControllerTests : IDisposable
 
         var google = Assert.Single(methods);
         Assert.Equal("google", google.Provider);
-        Assert.Equal("old@example.com", google.Email);
+        // The legacy account's stored address was never checked for email_verified, so it is not copied
+        // onto the method row (where the merge offer would treat it as proved).
+        Assert.Null(google.Email);
         Assert.Equal(legacy.Id, (await _methods.FindAsync(SignInProviders.Google, "legacy-sub"))!.UserAccountId);
     }
 
@@ -601,6 +603,25 @@ public sealed class SignInMethodsControllerTests : IDisposable
         var body = Assert.IsType<ConflictObjectResult>(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" })).Value!;
 
         Assert.Equal("proved@example.com", Prop(Prop(body, "otherAccount"), "email"));
+    }
+
+    [Fact]
+    public async Task APreFeatureGoogleAccount_IsOfferedWithNoAddress_ItsStoredAddressWasNeverVerified()
+    {
+        var (current, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        var db = new SQLiteAsyncConnection(_dbPath);
+        await db.CreateTableAsync<UserAccount>();
+        await db.InsertAsync(new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "legacy-sub", Email = "unverified@example.com", Name = "Old", CreatedAt = DateTimeOffset.UtcNow });
+        // Its own sign-in has not happened yet: the lazy list/read-through writes the method row.
+        var legacy = (await db.Table<UserAccount>().Where(a => a.GoogleSubject == "legacy-sub").FirstAsync());
+        await new SignInMethodService(_methods).ListAsync(legacy);
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("legacy-sub", "g@example.com", "G"));
+        UseBearer(await _sessions.IssueAsync(current.Id, "d"));
+
+        var body = Assert.IsType<ConflictObjectResult>(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" })).Value!;
+
+        Assert.Null(Prop(Prop(body, "otherAccount"), "email"));
+        Assert.Equal(new[] { "google" }, ((List<string>)Prop(Prop(body, "otherAccount"), "providers")).ToArray());
     }
 
     [Fact]

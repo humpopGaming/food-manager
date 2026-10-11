@@ -45,7 +45,7 @@ public static class SignInMethodBackfill
                     Provider = SignInProviders.Google,
                     Subject = account.GoogleSubject,
                     UserAccountId = account.AccountId,
-                    Email = string.IsNullOrEmpty(account.Email) ? null : account.Email,
+                    Email = null, // the legacy address predates the email_verified check: never shown as proved
                     AddedAt = DateTimeOffset.UtcNow,
                 });
                 if (result.Outcome != AddSignInMethodOutcome.Added)

@@ -79,7 +79,7 @@ public class SqliteUserAccountRepository : IUserAccountRepository
 
     private async Task<UserAccount> AttachLegacyGoogleAsync(UserAccount account, string subject, string? email, string? name)
     {
-        await _methods.TryAddAsync(NewMethod(account.Id, SignInProviders.Google, subject, email ?? account.Email));
+        await _methods.TryAddAsync(NewMethod(account.Id, SignInProviders.Google, subject, null));
         return await RefreshProfileAsync(account, email, name);
     }
 

@@ -33,7 +33,7 @@ public sealed class SignInMethodService
                 Provider = SignInProviders.Google,
                 Subject = account.GoogleSubject,
                 UserAccountId = account.Id,
-                Email = string.IsNullOrEmpty(account.Email) ? null : account.Email,
+                Email = null, // the legacy address predates the email_verified check: never shown as proved
                 AddedAt = DateTimeOffset.UtcNow,
             });
             if (result.Outcome == AddSignInMethodOutcome.Added)

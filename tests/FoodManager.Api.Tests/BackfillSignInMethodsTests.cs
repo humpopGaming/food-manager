@@ -32,7 +32,7 @@ public abstract class BackfillSignInMethodsTests
         Assert.Single(await Methods.ListForAccountAsync(b));
         var aMethod = Assert.Single(await Methods.ListForAccountAsync(a));
         Assert.Equal(SignInProviders.Google, aMethod.Provider);
-        Assert.Equal("a@example.com", aMethod.Email);
+        Assert.Null(aMethod.Email); // the legacy address was never checked for email_verified
     }
 
     [Fact]
