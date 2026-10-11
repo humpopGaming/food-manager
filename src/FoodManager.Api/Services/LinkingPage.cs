@@ -56,7 +56,7 @@ public static class LinkingPage
         return Page("Sign in to link Alexa", body.ToString());
     }
 
-    public static string EmailAddress(string pending, string? error = null)
+    public static string EmailAddress(string pending, string formToken, string? error = null)
     {
         var body = new StringBuilder();
         body.Append("<p class=\"eyebrow\">Food Manager</p><h1>Continue with email</h1>");
@@ -64,6 +64,7 @@ public static class LinkingPage
         AppendError(body, error);
         body.Append("<form method=\"post\" action=\"/oauth/email/send\">");
         body.Append($"<input type=\"hidden\" name=\"pending\" value=\"{Enc(pending)}\">");
+        body.Append($"<input type=\"hidden\" name=\"csrf\" value=\"{Enc(formToken)}\">");
         body.Append("<label for=\"email\">Email address</label>");
         body.Append("<input id=\"email\" name=\"email\" type=\"email\" inputmode=\"email\" autocomplete=\"email\" autocapitalize=\"none\" required autofocus>");
         body.Append("<button type=\"submit\">Send code</button></form>");
@@ -71,7 +72,7 @@ public static class LinkingPage
         return Page("Continue with email", body.ToString());
     }
 
-    public static string EmailCode(string pending, string email, string? error = null)
+    public static string EmailCode(string pending, string email, string formToken, string? error = null)
     {
         var body = new StringBuilder();
         body.Append("<p class=\"eyebrow\">Food Manager</p><h1>Check your email</h1>");
@@ -79,6 +80,7 @@ public static class LinkingPage
         AppendError(body, error);
         body.Append("<form method=\"post\" action=\"/oauth/email/verify\">");
         body.Append($"<input type=\"hidden\" name=\"pending\" value=\"{Enc(pending)}\">");
+        body.Append($"<input type=\"hidden\" name=\"csrf\" value=\"{Enc(formToken)}\">");
         body.Append($"<input type=\"hidden\" name=\"email\" value=\"{Enc(email)}\">");
         body.Append("<label for=\"code\">6-digit code</label>");
         body.Append("<input id=\"code\" class=\"code\" name=\"code\" type=\"text\" inputmode=\"numeric\" pattern=\"[0-9]{6}\" maxlength=\"6\" autocomplete=\"one-time-code\" required autofocus>");
@@ -87,6 +89,7 @@ public static class LinkingPage
         // replaces it) and answers the 60 second cooldown on this page instead of the address page.
         body.Append("<form method=\"post\" action=\"/oauth/email/send\">");
         body.Append($"<input type=\"hidden\" name=\"pending\" value=\"{Enc(pending)}\">");
+        body.Append($"<input type=\"hidden\" name=\"csrf\" value=\"{Enc(formToken)}\">");
         body.Append($"<input type=\"hidden\" name=\"email\" value=\"{Enc(email)}\">");
         body.Append("<input type=\"hidden\" name=\"resend\" value=\"1\">");
         body.Append("<button class=\"link\" type=\"submit\">Resend code</button></form>");

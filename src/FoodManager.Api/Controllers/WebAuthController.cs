@@ -30,6 +30,7 @@ public class WebAuthController : ControllerBase
     private readonly IUserAccountRepository _userAccounts;
     private readonly IPendingAuthorizationRepository _pendingAuthorizations;
     private readonly AlexaLinkCompletion _linkCompletion;
+    private readonly LinkingSessionBinding _binding;
     private readonly string _serverBaseUrl;
     private readonly ILogger<WebAuthController> _logger;
 
@@ -40,6 +41,7 @@ public class WebAuthController : ControllerBase
         IUserAccountRepository userAccounts,
         IPendingAuthorizationRepository pendingAuthorizations,
         AlexaLinkCompletion linkCompletion,
+        LinkingSessionBinding binding,
         IConfiguration configuration,
         ILogger<WebAuthController> logger)
     {
@@ -49,6 +51,7 @@ public class WebAuthController : ControllerBase
         _userAccounts = userAccounts;
         _pendingAuthorizations = pendingAuthorizations;
         _linkCompletion = linkCompletion;
+        _binding = binding;
         _serverBaseUrl = (configuration["Server:BaseUrl"] ?? "https://localhost:5001").TrimEnd('/');
         _logger = logger;
     }
@@ -77,6 +80,8 @@ public class WebAuthController : ControllerBase
                 // From the Alexa linking page: the pending authorization must still be alive.
                 if (string.IsNullOrWhiteSpace(pending) || await _pendingAuthorizations.PeekAsync(pending) is null)
                     return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+                if (!_binding.IsBound(Request, pending))
+                    return WrongBrowser();
                 webState = new WebAuthState("alexa", null, pending);
                 break;
             default:
@@ -131,9 +136,12 @@ public class WebAuthController : ControllerBase
     /// state). A declined or failed sign-in sends Amazon <c>access_denied</c>, as Google does.</summary>
     private async Task<IActionResult> AlexaCallbackAsync(IWebIdentityProvider identityProvider, WebAuthState stored, string? code, string? error)
     {
-        var pending = string.IsNullOrEmpty(stored.AlexaCorrelationId)
-            ? null
-            : await _pendingAuthorizations.ConsumeAsync(stored.AlexaCorrelationId);
+        // Check the browser before consuming: a callback from another browser must not burn the session.
+        if (string.IsNullOrEmpty(stored.AlexaCorrelationId) || await _pendingAuthorizations.PeekAsync(stored.AlexaCorrelationId) is null)
+            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+        if (!_binding.IsBound(Request, stored.AlexaCorrelationId))
+            return WrongBrowser();
+        var pending = await _pendingAuthorizations.ConsumeAsync(stored.AlexaCorrelationId);
         if (pending is null)
             return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
 
@@ -174,6 +182,10 @@ public class WebAuthController : ControllerBase
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(computed), Encoding.ASCII.GetBytes(challenge));
     }
+
+    private ObjectResult WrongBrowser() => Problem(
+        title: "This sign-in has to be finished in the browser where it was started. Go back to the Alexa app and try again.",
+        statusCode: StatusCodes.Status400BadRequest);
 
     private string CallbackUri(string providerName) => $"{_serverBaseUrl}/auth/web/{providerName}/callback";
 

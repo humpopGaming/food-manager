@@ -31,7 +31,7 @@ public class LinkingPageTests
     [Fact]
     public void ErrorBanner_TextReachesWcagAaOnItsWash()
     {
-        var html = LinkingPage.EmailAddress("p", "That didn't work.");
+        var html = LinkingPage.EmailAddress("p", "tok", "That didn't work.");
         var css = Css(html);
 
         Assert.Contains("class=\"error\"", html);
@@ -42,7 +42,7 @@ public class LinkingPageTests
     [Fact]
     public void ResendButton_TextReachesWcagAaOnItsBackground()
     {
-        var css = Css(LinkingPage.EmailCode("p", "a@example.com"));
+        var css = Css(LinkingPage.EmailCode("p", "a@example.com", "tok"));
 
         Assert.True(Contrast(Token(css, "primary"), Token(css, "canvas")) >= 4.5);
     }
@@ -50,7 +50,7 @@ public class LinkingPageTests
     [Fact]
     public void EmailCodeStep_OffersResendCode_AsAFormThatKeepsTheSessionAndAddress()
     {
-        var html = LinkingPage.EmailCode("pend123", "a@example.com");
+        var html = LinkingPage.EmailCode("pend123", "a@example.com", "tok");
 
         Assert.Contains("Resend code", html);
         var resend = Regex.Match(html, "<form method=\"post\" action=\"/oauth/email/send\">(.*?)</form>", RegexOptions.Singleline).Groups[1].Value;

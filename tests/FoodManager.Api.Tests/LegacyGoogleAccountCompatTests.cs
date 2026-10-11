@@ -103,10 +103,13 @@ public sealed class LegacyGoogleAccountCompatTests : IDisposable
         _google.Setup(g => g.ExchangeAuthorizationCodeAsync("google-code", It.IsAny<string>()))
             .ReturnsAsync(("id-tok", "access", null));
         var codes = new SqliteAuthorizationCodeRepository(_dbPath);
+        var binding = new LinkingSessionBinding("alexa-secret");
         var controller = new OAuthController(
             _accounts, codes, pending, _alexaTokens, _google.Object,
             "alexa-client", "alexa-secret", "google-client", "https://api.example.com",
-            NullLogger<OAuthController>.Instance);
+            binding, NullLogger<OAuthController>.Instance);
+        controller.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() };
+        LinkingBrowser.Hold(controller, binding, "corr-1");
 
         var result = await controller.GoogleCallback("google-code", "corr-1", null);
 

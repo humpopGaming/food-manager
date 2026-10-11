@@ -33,6 +33,7 @@ public class OAuthController : ControllerBase
     private readonly IReadOnlyList<IWebIdentityProvider> _webProviders;
     private readonly EmailCodeService? _emailCodes;
     private readonly AlexaLinkCompletion _linkCompletion;
+    private readonly LinkingSessionBinding _binding;
 
     public OAuthController(
         IUserAccountRepository userAccounts,
@@ -44,6 +45,7 @@ public class OAuthController : ControllerBase
         string alexaClientSecret,
         string googleClientId,
         string serverBaseUrl,
+        LinkingSessionBinding binding,
         ILogger<OAuthController> logger,
         IEnumerable<IWebIdentityProvider>? webProviders = null,
         EmailCodeService? emailCodes = null)
@@ -51,6 +53,7 @@ public class OAuthController : ControllerBase
         _webProviders = (webProviders ?? []).ToList();
         _emailCodes = emailCodes;
         _linkCompletion = new AlexaLinkCompletion(authorizationCodes);
+        _binding = binding;
         _userAccounts = userAccounts;
         _authorizationCodes = authorizationCodes;
         _pendingAuthorizations = pendingAuthorizations;
@@ -82,6 +85,8 @@ public class OAuthController : ControllerBase
 
         var correlationId = Guid.NewGuid().ToString("N");
         await _pendingAuthorizations.SaveAsync(correlationId, redirect_uri, state);
+        // Bind the session to this browser: every later step checks the cookie before it can finish.
+        _binding.Issue(HttpContext, correlationId);
 
         return LinkingHtml(LinkingPage.Chooser(ChooserOptions(correlationId)));
     }
@@ -126,17 +131,29 @@ public class OAuthController : ControllerBase
     {
         if (!await PendingIsAliveAsync(pending))
             return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
-        return LinkingHtml(LinkingPage.EmailAddress(pending!));
+        if (!_binding.IsBound(Request, pending))
+            return WrongBrowser();
+        return LinkingHtml(LinkingPage.EmailAddress(pending!, _binding.FormToken(pending!)));
     }
 
+    /// <summary>The linking session was started in another browser (or the cookie is gone): refuse
+    /// before anything can finish, without consuming the session.</summary>
+    private ObjectResult WrongBrowser() => Problem(
+        title: "This sign-in has to be finished in the browser where it was started. Go back to the Alexa app and try again.",
+        statusCode: StatusCodes.Status400BadRequest);
+
     [HttpPost("/oauth/email/send")]
-    public async Task<IActionResult> EmailSend([FromForm] string? pending, [FromForm] string? email, [FromForm] string? resend = null)
+    public async Task<IActionResult> EmailSend(
+        [FromForm] string? pending, [FromForm] string? email, [FromForm] string? resend = null, [FromForm] string? csrf = null)
     {
         var isResend = !string.IsNullOrEmpty(resend);
         if (!await PendingIsAliveAsync(pending))
             return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+        if (!_binding.IsBound(Request, pending) || !_binding.FormTokenValid(pending, csrf))
+            return WrongBrowser();
+        var token = _binding.FormToken(pending!);
         if (_emailCodes is null)
-            return LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now."));
+            return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "Email sign-in isn't available right now."));
 
         StartResult result;
         try
@@ -150,29 +167,33 @@ public class OAuthController : ControllerBase
         {
             _logger.LogError("Linking page email start failed to send ({ErrorType}).", ex.GetType().Name);
             return LinkingHtml(isResend
-                ? LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim(), "We couldn't send the email. Try again.")
-                : LinkingPage.EmailAddress(pending!, "We couldn't send the email. Check the address and try again."));
+                ? LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim(), token, "We couldn't send the email. Try again.")
+                : LinkingPage.EmailAddress(pending!, token, "We couldn't send the email. Check the address and try again."));
         }
 
         return result.Outcome switch
         {
-            StartOutcome.Sent or StartOutcome.AlreadySent => LinkingHtml(LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim())),
-            StartOutcome.InvalidAddress => LinkingHtml(LinkingPage.EmailAddress(pending!, "That doesn't look like an email address.")),
+            StartOutcome.Sent or StartOutcome.AlreadySent => LinkingHtml(LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim(), token)),
+            StartOutcome.InvalidAddress => LinkingHtml(LinkingPage.EmailAddress(pending!, token, "That doesn't look like an email address.")),
             StartOutcome.RateLimited => LinkingHtml(isResend
-                ? LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim(),
+                ? LinkingPage.EmailCode(pending!, (email ?? string.Empty).Trim(), token,
                     $"Too many codes requested. Try again in {WaitText(result.RetryAfterSeconds)}.")
-                : LinkingPage.EmailAddress(pending!, $"Too many codes requested. Try again in {WaitText(result.RetryAfterSeconds)}.")),
-            _ => LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now.")),
+                : LinkingPage.EmailAddress(pending!, token, $"Too many codes requested. Try again in {WaitText(result.RetryAfterSeconds)}.")),
+            _ => LinkingHtml(LinkingPage.EmailAddress(pending!, token, "Email sign-in isn't available right now.")),
         };
     }
 
     [HttpPost("/oauth/email/verify")]
-    public async Task<IActionResult> EmailVerify([FromForm] string? pending, [FromForm] string? email, [FromForm] string? code)
+    public async Task<IActionResult> EmailVerify(
+        [FromForm] string? pending, [FromForm] string? email, [FromForm] string? code, [FromForm] string? csrf = null)
     {
         if (!await PendingIsAliveAsync(pending))
             return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+        if (!_binding.IsBound(Request, pending) || !_binding.FormTokenValid(pending, csrf))
+            return WrongBrowser();
+        var token = _binding.FormToken(pending!);
         if (_emailCodes is null)
-            return LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now."));
+            return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "Email sign-in isn't available right now."));
 
         var address = (email ?? string.Empty).Trim();
         var verified = await _emailCodes.VerifyAsync(address, code);
@@ -182,13 +203,13 @@ public class OAuthController : ControllerBase
                 break;
             case VerifyOutcome.Mismatch:
                 var left = verified.AttemptsLeft;
-                return LinkingHtml(LinkingPage.EmailCode(pending!, address, left <= 0
+                return LinkingHtml(LinkingPage.EmailCode(pending!, address, token, left <= 0
                     ? "That code isn't right."
                     : $"That code isn't right. {left} {(left == 1 ? "try" : "tries")} left."));
             case VerifyOutcome.Expired:
-                return LinkingHtml(LinkingPage.EmailAddress(pending!, "That code has expired. Send a new one."));
+                return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "That code has expired. Send a new one."));
             default:
-                return LinkingHtml(LinkingPage.EmailAddress(pending!, "Email sign-in isn't available right now."));
+                return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "Email sign-in isn't available right now."));
         }
 
         var consumed = await _pendingAuthorizations.ConsumeAsync(pending!);
@@ -214,6 +235,8 @@ public class OAuthController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(pending))
             return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+        if (!_binding.IsBound(Request, pending))
+            return WrongBrowser();
 
         var googleRedirectUri = $"{_serverBaseUrl}/oauth/google-callback";
         var googleAuthorizeUrl =
@@ -233,7 +256,12 @@ public class OAuthController : ControllerBase
         [FromQuery] string? state,
         [FromQuery] string? error)
     {
-        var pending = state is null ? null : await _pendingAuthorizations.ConsumeAsync(state);
+        // Check the browser before consuming: a callback from another browser must not burn the session.
+        if (state is null || await _pendingAuthorizations.PeekAsync(state) is null)
+            return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
+        if (!_binding.IsBound(Request, state))
+            return WrongBrowser();
+        var pending = await _pendingAuthorizations.ConsumeAsync(state);
         if (pending is null)
             return Problem(title: "Unknown or expired linking session.", statusCode: StatusCodes.Status400BadRequest);
 

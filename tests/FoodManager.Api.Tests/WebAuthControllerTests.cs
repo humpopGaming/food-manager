@@ -43,6 +43,7 @@ public sealed class WebAuthControllerTests : IDisposable
     private readonly FakeWebProvider _amazon = new("amazon");
     private readonly FakeWebProvider _unconfigured = new("unconfigured", configured: false);
     private readonly WebAuthController _sut;
+    private readonly LinkingSessionBinding _binding = new("alexa-secret");
 
     public WebAuthControllerTests()
     {
@@ -54,7 +55,7 @@ public sealed class WebAuthControllerTests : IDisposable
         _sut = new WebAuthController(
             [_microsoft, _amazon, _unconfigured], _web,
             new SignInService(_accounts, _sessions, new SignInMethodService(_methods)),
-            _accounts, _pending, new AlexaLinkCompletion(_codes),
+            _accounts, _pending, new AlexaLinkCompletion(_codes), _binding,
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Server:BaseUrl"] = "https://api.example.com" }).Build(),
             NullLogger<WebAuthController>.Instance)
         {
@@ -265,6 +266,7 @@ public sealed class WebAuthControllerTests : IDisposable
     {
         var id = Guid.NewGuid().ToString("N");
         await _pending.SaveAsync(id, AmazonRedirect, amazonState);
+        LinkingBrowser.Hold(_sut, _binding, id); // the browser that started this linking session
         return id;
     }
 
@@ -285,6 +287,44 @@ public sealed class WebAuthControllerTests : IDisposable
         Assert.StartsWith("https://provider.example/amazon/authorize", redirect.Url);
         Assert.Equal(new WebAuthState("alexa", null, pending), await _web.ConsumeStateAsync(StateOf(redirect.Url)));
         Assert.NotNull(await _pending.PeekAsync(pending)); // start does not consume it
+    }
+
+    [Fact]
+    public async Task AlexaStart_FromAnotherBrowser_Is400_AndStoresNoState()
+    {
+        var pending = await PendingAsync();
+        var stranger = new WebAuthController(
+            [_microsoft, _amazon], _web, new SignInService(_accounts, _sessions, new SignInMethodService(_methods)),
+            _accounts, _pending, new AlexaLinkCompletion(_codes), _binding,
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Server:BaseUrl"] = "https://api.example.com" }).Build(),
+            NullLogger<WebAuthController>.Instance)
+        { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+
+        var started = await stranger.Start("amazon", "alexa", null, pending);
+
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(started).StatusCode);
+        Assert.NotNull(await _pending.PeekAsync(pending));
+    }
+
+    [Fact]
+    public async Task AlexaCallback_FromAnotherBrowser_Is400_DoesNotMintACode_AndKeepsTheSession()
+    {
+        var pending = await PendingAsync();
+        var state = await AlexaStateAsync("amazon", pending); // started in the right browser...
+        _amazon.Identity = new WebIdentity("amzn-victim", "v@example.com", "Vic");
+        var stranger = new WebAuthController(
+            [_microsoft, _amazon], _web, new SignInService(_accounts, _sessions, new SignInMethodService(_methods)),
+            _accounts, _pending, new AlexaLinkCompletion(_codes), _binding,
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Server:BaseUrl"] = "https://api.example.com" }).Build(),
+            NullLogger<WebAuthController>.Instance)
+        { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+
+        var result = await stranger.Callback("amazon", "provider-code", state, null); // ...but finished in another one
+
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+        Assert.NotNull(await _pending.PeekAsync(pending));
+        Assert.Empty(_amazon.Codes); // never even exchanged the code
+        Assert.Null(await _methods.FindAsync("amazon", "amzn-victim"));
     }
 
     [Fact]

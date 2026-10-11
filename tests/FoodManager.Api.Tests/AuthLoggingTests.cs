@@ -67,10 +67,12 @@ public sealed class AuthLoggingTests : IDisposable
         return new ControllerContext { HttpContext = ctx };
     }
 
+    private readonly LinkingSessionBinding _binding = new("alexa-secret");
+
     private AuthController Auth() => new(_signIn, _emailService, _google.Object, _authLog) { ControllerContext = Context(forwardedFor: Ip) };
 
     private WebAuthController WebController() => new(
-        [_provider], _web, _signIn, _accounts, new InMemoryPendingAuthorizationRepository(), new AlexaLinkCompletion(new SqliteAuthorizationCodeRepository(_dbPath)),
+        [_provider], _web, _signIn, _accounts, new InMemoryPendingAuthorizationRepository(), new AlexaLinkCompletion(new SqliteAuthorizationCodeRepository(_dbPath)), _binding,
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Server:BaseUrl"] = "https://api.example.com" }).Build(), _webLog)
     { ControllerContext = Context() };
 
@@ -81,7 +83,7 @@ public sealed class AuthLoggingTests : IDisposable
 
     private OAuthController OAuth(IPendingAuthorizationRepository pending) => new(
         _accounts, new SqliteAuthorizationCodeRepository(_dbPath), pending, _alexa, _google.Object,
-        "alexa-client", "alexa-secret", "google-client", "https://api.example.com", _oauthLog, [_provider], _emailService)
+        "alexa-client", "alexa-secret", "google-client", "https://api.example.com", _binding, _oauthLog, [_provider], _emailService)
     { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
 
     private void AssertNothingLeaked(params string[] extraSecrets)
@@ -180,15 +182,17 @@ public sealed class AuthLoggingTests : IDisposable
         var pending = new InMemoryPendingAuthorizationRepository();
         await pending.SaveAsync("corr-audit", "https://pitangui.amazon.com/api/skill/link/v", "amazon-state");
         var oauth = OAuth(pending);
+        LinkingBrowser.Hold(oauth, _binding, "corr-audit");
+        LinkingBrowser.Hold(oauth, _binding, "corr-audit-2");
 
-        await oauth.EmailSend("corr-audit", Address);
+        await oauth.EmailSend("corr-audit", Address, csrf: _binding.FormToken("corr-audit"));
         var code = _sender.Sent.Last().Code;
-        await oauth.EmailVerify("corr-audit", Address, code == "000000" ? "111111" : "000000");
-        await oauth.EmailVerify("corr-audit", Address, code);
+        await oauth.EmailVerify("corr-audit", Address, code == "000000" ? "111111" : "000000", csrf: _binding.FormToken("corr-audit"));
+        await oauth.EmailVerify("corr-audit", Address, code, csrf: _binding.FormToken("corr-audit"));
         _sender.Fail = true;
         _clock.Advance(TimeSpan.FromMinutes(2));
         await pending.SaveAsync("corr-audit-2", "https://pitangui.amazon.com/api/skill/link/v", "s2");
-        await oauth.EmailSend("corr-audit-2", Address);
+        await oauth.EmailSend("corr-audit-2", Address, csrf: _binding.FormToken("corr-audit-2"));
 
         AssertNothingLeaked(code, "corr-audit");
     }

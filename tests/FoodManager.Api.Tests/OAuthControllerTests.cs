@@ -23,6 +23,7 @@ public class OAuthControllerTests
     private readonly Mock<IAlexaOAuthTokenRepository> _mockAlexaTokens;
     private readonly Mock<IGoogleIdentityService> _mockGoogleIdentity;
     private readonly OAuthController _controller;
+    private readonly LinkingSessionBinding _binding = new(AlexaClientSecret);
 
     public OAuthControllerTests()
     {
@@ -42,6 +43,7 @@ public class OAuthControllerTests
             alexaClientSecret: AlexaClientSecret,
             googleClientId: GoogleClientId,
             serverBaseUrl: ServerBaseUrl,
+            binding: _binding,
             logger: NullLogger<OAuthController>.Instance);
 
         // Token() reads Request.Headers (Authorization) unconditionally to check for HTTP
@@ -355,6 +357,7 @@ public class OAuthControllerTests
     {
         var controller = EmailController();
         var html = Assert.IsType<ContentResult>(await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state")).Content!;
+        LinkingBrowser.HoldFromResponse(controller);
         return (controller, System.Text.RegularExpressions.Regex.Match(html, "pending=([0-9a-f]{32})").Groups[1].Value);
     }
 
@@ -393,7 +396,7 @@ public class OAuthControllerTests
     {
         var (controller, pending) = await EmailFlowAsync();
 
-        var result = await controller.EmailSend(pending, " Alice@Example.com ");
+        var result = await controller.EmailSend(pending, " Alice@Example.com ", csrf: _binding.FormToken(pending));
 
         var content = Assert.IsType<ContentResult>(result);
         Assert.Contains("action=\"/oauth/email/verify\"", content.Content);
@@ -408,8 +411,8 @@ public class OAuthControllerTests
     {
         var (controller, pending) = await EmailFlowAsync();
 
-        await controller.EmailSend(pending, "a@example.com");
-        var again = await controller.EmailSend(pending, "a@example.com");
+        await controller.EmailSend(pending, "a@example.com", csrf: _binding.FormToken(pending));
+        var again = await controller.EmailSend(pending, "a@example.com", csrf: _binding.FormToken(pending));
 
         Assert.Contains("action=\"/oauth/email/verify\"", Assert.IsType<ContentResult>(again).Content);
         Assert.Single(_emailSender.Sent);
@@ -420,7 +423,7 @@ public class OAuthControllerTests
     {
         var (controller, pending) = await EmailFlowAsync();
 
-        var invalid = Assert.IsType<ContentResult>(await controller.EmailSend(pending, "nope")).Content!;
+        var invalid = Assert.IsType<ContentResult>(await controller.EmailSend(pending, "nope", csrf: _binding.FormToken(pending))).Content!;
 
         Assert.Contains("doesn&#39;t look like an email address", invalid);
         Assert.Contains("action=\"/oauth/email/send\"", invalid);
@@ -431,12 +434,13 @@ public class OAuthControllerTests
     public async Task EmailSend_TooSoonForTheSameAddress_RendersTheRateLimitMessageAsHtml()
     {
         var (controller, pending) = await EmailFlowAsync();
-        await controller.EmailSend(pending, "a@example.com");
+        await controller.EmailSend(pending, "a@example.com", csrf: _binding.FormToken(pending));
         // A second linking session for the same address, inside the 60 s cooldown.
         var html = Assert.IsType<ContentResult>(await controller.Authorize(AlexaClientId, AmazonRedirectUri, "s2")).Content!;
         var second = System.Text.RegularExpressions.Regex.Match(html, "pending=([0-9a-f]{32})").Groups[1].Value;
+        LinkingBrowser.HoldFromResponse(controller);
 
-        var result = await controller.EmailSend(second, "a@example.com");
+        var result = await controller.EmailSend(second, "a@example.com", csrf: _binding.FormToken(second));
 
         var content = Assert.IsType<ContentResult>(result);
         Assert.Contains("class=\"error\"", content.Content);
@@ -448,9 +452,9 @@ public class OAuthControllerTests
     public async Task EmailSend_Resend_InsideTheCooldown_StaysOnTheCodePageWithTheWaitMessage()
     {
         var (controller, pending) = await EmailFlowAsync();
-        await controller.EmailSend(pending, "a@example.com");
+        await controller.EmailSend(pending, "a@example.com", csrf: _binding.FormToken(pending));
 
-        var result = await controller.EmailSend(pending, "a@example.com", resend: "1");
+        var result = await controller.EmailSend(pending, "a@example.com", resend: "1", csrf: _binding.FormToken(pending));
 
         var content = Assert.IsType<ContentResult>(result).Content!;
         Assert.Contains("Too many codes requested. Try again in", content);
@@ -462,10 +466,10 @@ public class OAuthControllerTests
     public async Task EmailSend_Resend_AfterTheCooldown_SendsAgainAndShowsTheCodePage()
     {
         var (controller, pending) = await EmailFlowAsync();
-        await controller.EmailSend(pending, "a@example.com");
+        await controller.EmailSend(pending, "a@example.com", csrf: _binding.FormToken(pending));
         _emailClock.Advance(TimeSpan.FromSeconds(61));
 
-        var result = await controller.EmailSend(pending, "a@example.com", resend: "1");
+        var result = await controller.EmailSend(pending, "a@example.com", resend: "1", csrf: _binding.FormToken(pending));
 
         Assert.Contains("action=\"/oauth/email/verify\"", Assert.IsType<ContentResult>(result).Content);
         Assert.Equal(2, _emailSender.Sent.Count);
@@ -475,7 +479,7 @@ public class OAuthControllerTests
     public async Task EmailVerify_RightCode_ResolvesTheAccountByEmailMethod_MintsTheCodeAndRedirectsToAmazon()
     {
         var (controller, pending) = await EmailFlowAsync();
-        await controller.EmailSend(pending, "alice@example.com");
+        await controller.EmailSend(pending, "alice@example.com", csrf: _binding.FormToken(pending));
         var account = new UserAccount { Id = Guid.NewGuid() };
         _mockUserAccounts.Setup(u => u.GetOrCreateBySignInAsync(
                 SignInProviders.Email, SignInMethod.SubjectForEmail("alice@example.com"), "alice@example.com", null))
@@ -483,7 +487,7 @@ public class OAuthControllerTests
         _mockAuthorizationCodes.Setup(a => a.GenerateAsync(account.Id, AmazonRedirectUri, null))
             .ReturnsAsync(new AuthorizationCode { Code = "our-code", UserAccountId = account.Id, RedirectUri = AmazonRedirectUri });
 
-        var result = await controller.EmailVerify(pending, "alice@example.com", _emailSender.Sent[0].Code);
+        var result = await controller.EmailVerify(pending, "alice@example.com", _emailSender.Sent[0].Code, csrf: _binding.FormToken(pending));
 
         var redirect = Assert.IsType<RedirectResult>(result);
         Assert.StartsWith(AmazonRedirectUri, redirect.Url);
@@ -496,10 +500,10 @@ public class OAuthControllerTests
     public async Task EmailVerify_WrongCode_ReRendersTheCodeFormWithTheError_AndKeepsThePendingAuthorization()
     {
         var (controller, pending) = await EmailFlowAsync();
-        await controller.EmailSend(pending, "alice@example.com");
+        await controller.EmailSend(pending, "alice@example.com", csrf: _binding.FormToken(pending));
         var wrong = _emailSender.Sent[0].Code == "000000" ? "111111" : "000000";
 
-        var result = await controller.EmailVerify(pending, "alice@example.com", wrong);
+        var result = await controller.EmailVerify(pending, "alice@example.com", wrong, csrf: _binding.FormToken(pending));
 
         var content = Assert.IsType<ContentResult>(result);
         Assert.Contains("isn&#39;t right. 4 tries left.", content.Content);
@@ -512,11 +516,11 @@ public class OAuthControllerTests
     public async Task EmailVerify_ExpiredCode_OffersToSendANewOne()
     {
         var (controller, pending) = await EmailFlowAsync();
-        await controller.EmailSend(pending, "alice@example.com");
+        await controller.EmailSend(pending, "alice@example.com", csrf: _binding.FormToken(pending));
         var code = _emailSender.Sent[0].Code;
         _emailClock.Advance(TimeSpan.FromMinutes(11));
 
-        var result = await controller.EmailVerify(pending, "alice@example.com", code);
+        var result = await controller.EmailVerify(pending, "alice@example.com", code, csrf: _binding.FormToken(pending));
 
         var content = Assert.IsType<ContentResult>(result);
         Assert.Contains("That code has expired. Send a new one.", content.Content);
@@ -528,15 +532,103 @@ public class OAuthControllerTests
     {
         var (controller, pending) = await EmailFlowAsync();
 
-        var result = await controller.EmailSend(pending, "\"><script>alert(1)</script>@example.com");
+        var result = await controller.EmailSend(pending, "\"><script>alert(1)</script>@example.com", csrf: _binding.FormToken(pending));
 
         var content = Assert.IsType<ContentResult>(result).Content!;
         Assert.DoesNotContain("<script>", content, StringComparison.OrdinalIgnoreCase);
     }
 
+    // ── Browser binding of the linking session (spec 030 review finding) ────────
+
+    [Fact]
+    public async Task Authorize_BindsTheSessionToTheBrowser_WithAnHttpOnlyLaxCookie()
+    {
+        var pending = await PendingFromAuthorizeAsync();
+
+        var setCookie = _controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+        Assert.Contains(LinkingSessionBinding.CookieName(pending), setCookie);
+        Assert.Contains(_binding.CookieValue(pending), setCookie);
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=lax", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("secure", setCookie, StringComparison.OrdinalIgnoreCase); // plain http in this test
+    }
+
+    [Fact]
+    public async Task Authorize_OverHttps_MarksTheBindingCookieSecure()
+    {
+        var controller = ControllerWith([], EmailService(configured: true));
+        controller.ControllerContext.HttpContext.Request.Scheme = "https";
+
+        await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state");
+
+        var setCookie = controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task EveryStep_FromAnotherBrowser_IsRefused_AndTheSessionSurvives()
+    {
+        var pending = await PendingFromAuthorizeAsync();
+        var other = ControllerWith([], EmailService(configured: true)); // a browser that never held the cookie
+
+        foreach (var result in new[]
+        {
+            await other.EmailForm(pending),
+            await other.EmailSend(pending, "a@example.com", csrf: _binding.FormToken(pending)),
+            await other.EmailVerify(pending, "a@example.com", "123456", csrf: _binding.FormToken(pending)),
+            other.GoogleStart(pending),
+            await other.GoogleCallback("google-code", pending, null),
+            await other.GoogleCallback(null, pending, "access_denied"),
+        })
+        {
+            Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
+        }
+        Assert.NotNull(await _pendingAuthorizations.PeekAsync(pending)); // not burned by the stranger
+        _mockAuthorizationCodes.Verify(a => a.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TimeSpan?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ACookieForADifferentSession_DoesNotBindThisOne()
+    {
+        var mine = await PendingFromAuthorizeAsync();
+        var victimBrowser = ControllerWith([], EmailService(configured: true));
+        await victimBrowser.Authorize(AlexaClientId, AmazonRedirectUri, "victim-state");
+        LinkingBrowser.HoldFromResponse(victimBrowser); // holds the victim's own session cookie only
+
+        var result = await victimBrowser.EmailForm(mine);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task EmailForms_RequireTheirAntiForgeryToken()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+
+        var noToken = await controller.EmailSend(pending, "a@example.com");
+        var badToken = await controller.EmailVerify(pending, "a@example.com", "123456", csrf: "forged");
+
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(noToken).StatusCode);
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(badToken).StatusCode);
+        Assert.Empty(_emailSender.Sent);
+    }
+
+    [Fact]
+    public async Task EmailForm_RendersTheTokenInEveryForm()
+    {
+        var (controller, pending) = await EmailFlowAsync();
+
+        var form = Assert.IsType<ContentResult>(await controller.EmailForm(pending)).Content!;
+        var code = Assert.IsType<ContentResult>(await controller.EmailSend(pending, "a@example.com", csrf: _binding.FormToken(pending))).Content!;
+
+        Assert.Contains($"name=\"csrf\" value=\"{_binding.FormToken(pending)}\"", form);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(code, $"name=\"csrf\" value=\"{_binding.FormToken(pending)}\"").Count); // verify + resend forms
+    }
+
     private async Task<string> PendingFromAuthorizeAsync()
     {
         var html = Assert.IsType<ContentResult>(await _controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state")).Content!;
+        LinkingBrowser.HoldFromResponse(_controller);
         return System.Text.RegularExpressions.Regex.Match(html, "pending=([0-9a-f]{32})").Groups[1].Value;
     }
 
@@ -545,7 +637,7 @@ public class OAuthControllerTests
         var controller = new OAuthController(
             _mockUserAccounts.Object, _mockAuthorizationCodes.Object, _pendingAuthorizations, _mockAlexaTokens.Object,
             _mockGoogleIdentity.Object, AlexaClientId, AlexaClientSecret, GoogleClientId, ServerBaseUrl,
-            NullLogger<OAuthController>.Instance, providers, emails);
+            _binding, NullLogger<OAuthController>.Instance, providers, emails);
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         return controller;
     }

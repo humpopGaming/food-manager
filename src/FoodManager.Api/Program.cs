@@ -200,6 +200,9 @@ builder.Services.AddSingleton<EmailCodeService>();
 builder.Services.AddSingleton<SignInMethodService>();
 builder.Services.AddSingleton<SignInService>();
 builder.Services.AddSingleton<AlexaLinkCompletion>();
+// Binds an Alexa linking session to the browser that started it. Keyed by the Alexa OAuth client
+// secret: every Lambda instance has it, so the cookie checks out wherever the next step lands.
+builder.Services.AddSingleton(new LinkingSessionBinding(builder.Configuration["Alexa:OAuthClientSecret"]));
 builder.Services.AddSingleton<AccountMergeService>();
 
 // OAuthController takes plain config strings alongside its DI services, so it's registered
@@ -218,6 +221,7 @@ builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OA
     alexaClientSecret: builder.Configuration["Alexa:OAuthClientSecret"] ?? string.Empty,
     googleClientId: builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
     serverBaseUrl: builder.Configuration["Server:BaseUrl"] ?? "https://localhost:5001",
+    binding: sp.GetRequiredService<LinkingSessionBinding>(),
     logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>(),
     webProviders: sp.GetServices<IWebIdentityProvider>(),
     emailCodes: sp.GetRequiredService<EmailCodeService>())));

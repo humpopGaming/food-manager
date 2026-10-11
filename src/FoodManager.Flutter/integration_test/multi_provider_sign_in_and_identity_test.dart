@@ -51,6 +51,10 @@ class _Response {
 class _Http {
   final HttpClient _client = HttpClient()..badCertificateCallback = (_, __, ___) => true;
 
+  /// The cookies the server set, sent back like a browser would: the Alexa linking session is
+  /// bound to the browser that opened `/oauth/authorize`.
+  final Map<String, String> _cookies = <String, String>{};
+
   Future<_Response> send(
     String method,
     String path, {
@@ -61,6 +65,9 @@ class _Http {
     final HttpClientRequest request = await _client.openUrl(method, Uri.parse('$_apiBaseUrl$path'));
     request.followRedirects = false;
     headers.forEach(request.headers.set);
+    if (_cookies.isNotEmpty) {
+      request.headers.set(HttpHeaders.cookieHeader, _cookies.entries.map((MapEntry<String, String> e) => '${e.key}=${e.value}').join('; '));
+    }
     if (jsonBody != null) {
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(jsonBody));
@@ -70,6 +77,9 @@ class _Http {
     }
     final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 20));
     final String text = await utf8.decodeStream(response);
+    for (final Cookie cookie in response.cookies) {
+      _cookies[cookie.name] = cookie.value;
+    }
     return _Response(response.statusCode, text, response.headers);
   }
 
@@ -371,12 +381,13 @@ void main() {
     final String pending = pendingRe.firstMatch(page.text)!.group(1)!;
     final _Response form = await http.send('GET', '/oauth/email?pending=$pending');
     expect(form.status, 200);
+    final String csrf = RegExp(r'name="csrf" value="([^"]+)"').firstMatch(form.text)!.group(1)!;
     final _Response sent = await http.send('POST', '/oauth/email/send',
-        formBody: 'pending=$pending&email=${Uri.encodeQueryComponent(z)}');
+        formBody: 'pending=$pending&csrf=${Uri.encodeQueryComponent(csrf)}&email=${Uri.encodeQueryComponent(z)}');
     expect(sent.status, 200);
     final String code = await http.latestCode(z);
     final _Response done = await http.send('POST', '/oauth/email/verify',
-        formBody: 'pending=$pending&email=${Uri.encodeQueryComponent(z)}&code=$code');
+        formBody: 'pending=$pending&csrf=${Uri.encodeQueryComponent(csrf)}&email=${Uri.encodeQueryComponent(z)}&code=$code');
     expect(done.status, 302);
     final Uri location = Uri.parse(done.headers.value('location')!);
     expect(location.host, 'pitangui.amazon.com');
