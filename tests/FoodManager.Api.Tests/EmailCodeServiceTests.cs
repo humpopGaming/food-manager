@@ -163,6 +163,42 @@ public sealed class EmailCodeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_RepeatedResends_NeverKeepOneCodeAliveBeyondTwiceTheLifetimeFromWhenItWasIssued()
+    {
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        var issued = _clock.GetUtcNow();
+        var code = _sender.Sent[0].Code;
+        _clock.Advance(TimeSpan.FromMinutes(9));
+        await _sut.StartAsync("a@example.com", "req-2", Ip);
+        Assert.Equal(_clock.GetUtcNow().AddMinutes(10), (await _repo.GetAsync(Hash("a@example.com")))!.ExpiresAt); // extended (19 min)
+
+        _clock.Advance(TimeSpan.FromMinutes(9));
+        await _sut.StartAsync("a@example.com", "req-3", Ip);
+
+        var state = (await _repo.GetAsync(Hash("a@example.com")))!;
+        Assert.Equal(issued.AddMinutes(20), state.ExpiresAt); // capped: not 18 + 10 = 28
+        Assert.Equal(issued, state.IssuedAt);
+        Assert.Equal(code, _sender.Sent[2].Code);
+
+        _clock.Advance(TimeSpan.FromMinutes(3)); // 21 minutes after issue
+        Assert.Equal(VerifyOutcome.Expired, (await _sut.VerifyAsync("a@example.com", code)).Outcome);
+    }
+
+    [Fact]
+    public async Task Start_AResendOfALegacyCodeWithNoIssueTime_DoesNotExtendIt()
+    {
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        var state = (await _repo.GetAsync(Hash("a@example.com")))!;
+        var issued = state.ExpiresAt.AddMinutes(-10);
+        state.IssuedAt = default; // issued before IssuedAt existed
+        await _repo.SaveAsync(state);
+        _clock.Advance(TimeSpan.FromMinutes(9));
+        await _sut.StartAsync("a@example.com", "req-2", Ip);
+
+        Assert.Equal(issued.AddMinutes(10), (await _repo.GetAsync(Hash("a@example.com")))!.ExpiresAt);
+    }
+
+    [Fact]
     public async Task Start_ASendThatFailsOnAResend_ReturnsTheQuotaItTook()
     {
         // Address quota 5: four ordinary sends, then a resend whose email fails, then one more must still fit.

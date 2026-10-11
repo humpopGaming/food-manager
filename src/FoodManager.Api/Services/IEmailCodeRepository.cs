@@ -27,6 +27,11 @@ public class EmailCodeState
     /// <summary>For the resend cooldown.</summary>
     public DateTimeOffset SentAt { get; set; }
 
+    /// <summary>When this code was first issued. A resend moves <see cref="SentAt"/> and
+    /// <see cref="ExpiresAt"/> but never this, so the service can cap how long repeated resends keep
+    /// one code alive. Unset (default) on codes issued before this existed.</summary>
+    public DateTimeOffset IssuedAt { get; set; }
+
     /// <summary>Random per-code value the code is derived from (with the server key and the
     /// address), so a resend while the code is still live can send the <em>same</em> code again
     /// without the code itself ever being stored. Empty on codes issued before this existed.</summary>

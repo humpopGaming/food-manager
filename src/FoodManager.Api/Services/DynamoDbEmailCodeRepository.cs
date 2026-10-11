@@ -37,6 +37,9 @@ public class DynamoDbEmailCodeRepository : IEmailCodeRepository
             RequestId = item["RequestId"].S,
             ExpiresAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["ExpiresAtUnix"].N)),
             SentAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["SentAtUnix"].N)),
+            IssuedAt = item.TryGetValue("IssuedAtUnix", out var issued) && issued.N is not null
+                ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(issued.N))
+                : default,
             Attempts = int.Parse(item["Attempts"].N),
             Used = item["Used"].BOOL == true,
             Salt = item.TryGetValue("Salt", out var salt) ? salt.S : string.Empty,
@@ -51,6 +54,7 @@ public class DynamoDbEmailCodeRepository : IEmailCodeRepository
         item["Salt"] = new AttributeValue(string.IsNullOrEmpty(state.Salt) ? "-" : state.Salt);
         item["ExpiresAtUnix"] = new AttributeValue { N = state.ExpiresAt.ToUnixTimeSeconds().ToString() };
         item["SentAtUnix"] = new AttributeValue { N = state.SentAt.ToUnixTimeSeconds().ToString() };
+        if (state.IssuedAt.Year >= 2000) item["IssuedAtUnix"] = new AttributeValue { N = state.IssuedAt.ToUnixTimeSeconds().ToString() };
         item["Attempts"] = new AttributeValue { N = "0" };
         item["Used"] = new AttributeValue { BOOL = false };
         // Kept an hour past expiry so a late guess still reads "expired" rather than "unknown".

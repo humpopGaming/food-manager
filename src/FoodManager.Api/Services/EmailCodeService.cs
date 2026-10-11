@@ -164,7 +164,10 @@ public sealed class EmailCodeService
         var reuse = existing is not null && !existing.Used && existing.ExpiresAt > now
             && existing.Attempts < _options.MaxAttempts && !string.IsNullOrEmpty(existing.Salt);
         string code;
-        if (reuse && await _repository.MarkResentAsync(emailHash, requestId ?? string.Empty, now, now + _options.CodeLifetime))
+        // The refreshed expiry is capped at twice the lifetime from when the code was first issued, so
+        // repeated resends cannot keep one code (and the old emails holding it) alive indefinitely.
+        var refreshedExpiry = reuse ? CappedExpiry(existing!, now) : default;
+        if (reuse && await _repository.MarkResentAsync(emailHash, requestId ?? string.Empty, now, refreshedExpiry))
         {
             code = DeriveCode(normalised, existing!.Salt);
         }
@@ -179,6 +182,7 @@ public sealed class EmailCodeService
                 CodeHmac = Hmac(normalised, code),
                 RequestId = requestId ?? string.Empty,
                 SentAt = now,
+                IssuedAt = now,
                 ExpiresAt = now + _options.CodeLifetime,
                 Salt = salt,
             });
@@ -315,6 +319,16 @@ public sealed class EmailCodeService
             return null;
         }
         return $"{prefix}#{SignInMethod.SubjectForEmail(bucket)}";
+    }
+
+    private DateTimeOffset CappedExpiry(EmailCodeState existing, DateTimeOffset now)
+    {
+        // A code issued before IssuedAt existed (only live for minutes around a deploy) has no known
+        // issue time to cap from, so it is not extended at all.
+        if (existing.IssuedAt.Year < 2000) return existing.ExpiresAt;
+        var cap = existing.IssuedAt + _options.CodeLifetime + _options.CodeLifetime;
+        var refreshed = now + _options.CodeLifetime;
+        return refreshed < cap ? refreshed : cap;
     }
 
     private static int CeilSeconds(TimeSpan span) => Math.Max(1, (int)Math.Ceiling(span.TotalSeconds));

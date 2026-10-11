@@ -61,6 +61,21 @@ public abstract class EmailCodeRepositoryContractTests
     }
 
     [Fact]
+    public async Task SaveAsync_ThenGet_RoundTripsTheIssueTime_AndAResendKeepsIt()
+    {
+        var repo = CreateRepository();
+        var hash = NewHash();
+        var state = State(hash);
+        var issued = new DateTimeOffset(2026, 10, 10, 9, 0, 0, TimeSpan.Zero);
+        state.IssuedAt = issued;
+        await repo.SaveAsync(state);
+
+        Assert.Equal(issued, (await repo.GetAsync(hash))!.IssuedAt);
+        Assert.True(await repo.MarkResentAsync(hash, "r2", issued.AddMinutes(2), issued.AddMinutes(12)));
+        Assert.Equal(issued, (await repo.GetAsync(hash))!.IssuedAt);
+    }
+
+    [Fact]
     public async Task SaveAsync_ThenGet_RoundTripsTheSalt()
     {
         var repo = CreateRepository();
