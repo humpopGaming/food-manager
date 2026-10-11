@@ -35,7 +35,10 @@ public class GoogleIdentityService : IGoogleIdentityService
     public async Task<(string Subject, string Email, string Name)> ValidateIdTokenAsync(string idToken)
     {
         var payload = await _validateIdToken(idToken);
-        return (payload.Subject, payload.Email, payload.Name);
+        // An address Google has not verified is not proof of anything: it must never be stored as a
+        // method's display address or shown to another user in the merge offer (spec 030). The identity
+        // itself is the subject, so sign-in is unaffected.
+        return (payload.Subject, payload.EmailVerified ? payload.Email : string.Empty, payload.Name);
     }
 
     public async Task<(string IdToken, string AccessToken, string? RefreshToken)> ExchangeAuthorizationCodeAsync(
