@@ -19,6 +19,12 @@ public interface IUserAccountRepository
 
     Task<UserAccount?> GetByIdAsync(Guid id);
 
+    /// <summary>The account that still holds this Google identity only as its legacy
+    /// <c>GoogleSubject</c> (created before spec 030), or null. Method rows are looked up through
+    /// <see cref="ISignInMethodRepository"/>; this is the read-through fallback for accounts the
+    /// backfill has not reached yet.</summary>
+    Task<UserAccount?> FindByLegacyGoogleSubjectAsync(string googleSubject);
+
     /// <summary>Sets the display address of the account (shown as "Signed in as"). Display only:
     /// never used to match accounts (spec 030, FR-011). No-op for an unknown account.</summary>
     Task SetEmailAsync(Guid userAccountId, string email);

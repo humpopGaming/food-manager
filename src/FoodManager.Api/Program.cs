@@ -127,12 +127,15 @@ if (string.Equals(storageBackend, "DynamoDb", StringComparison.OrdinalIgnoreCase
     builder.Services.AddSingleton<IHouseholdRepository>(sp => new DynamoDbHouseholdRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IMembershipRepository>(sp => new DynamoDbMembershipRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IInviteRepository>(sp => new DynamoDbInviteRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
-    builder.Services.AddSingleton<IUserAccountRepository>(sp => new DynamoDbUserAccountRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    // One sign-in method store: the account repository and every other caller share this instance.
+    builder.Services.AddSingleton(sp => new DynamoDbSignInMethodRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<ISignInMethodRepository>(sp => sp.GetRequiredService<DynamoDbSignInMethodRepository>());
+    builder.Services.AddSingleton<IUserAccountRepository>(sp => new DynamoDbUserAccountRepository(
+        sp.GetRequiredService<DynamoDbClientProvider>(), sp.GetRequiredService<DynamoDbSignInMethodRepository>()));
     builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(sp => new DynamoDbAlexaOAuthTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IAuthorizationCodeRepository>(sp => new DynamoDbAuthorizationCodeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IPendingAuthorizationRepository>(sp => new DynamoDbPendingAuthorizationRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IAppSessionTokenRepository>(sp => new DynamoDbAppSessionTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
-    builder.Services.AddSingleton<ISignInMethodRepository>(sp => new DynamoDbSignInMethodRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IEmailCodeRepository>(sp => new DynamoDbEmailCodeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IWebAuthRepository>(sp => new DynamoDbWebAuthRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
 }
@@ -149,14 +152,17 @@ else
     builder.Services.AddSingleton<IHouseholdRepository>(_ => new SqliteHouseholdRepository(householdsDbPath));
     builder.Services.AddSingleton<IMembershipRepository>(_ => new SqliteMembershipRepository(householdsDbPath));
     builder.Services.AddSingleton<IInviteRepository>(_ => new SqliteInviteRepository(householdsDbPath));
-    builder.Services.AddSingleton<IUserAccountRepository>(_ => new SqliteUserAccountRepository(householdsDbPath));
+    // The account repository owns the method store on its connection (one lock for account + method
+    // writes); the same instance is what ISignInMethodRepository resolves to.
+    builder.Services.AddSingleton(_ => new SqliteUserAccountRepository(householdsDbPath));
+    builder.Services.AddSingleton<IUserAccountRepository>(sp => sp.GetRequiredService<SqliteUserAccountRepository>());
+    builder.Services.AddSingleton<ISignInMethodRepository>(sp => sp.GetRequiredService<SqliteUserAccountRepository>().SignInMethods);
     builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(_ => new SqliteAlexaOAuthTokenRepository(householdsDbPath));
     builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAuthorizationCodeRepository(householdsDbPath));
     // Transient redirect-chain hand-off only — no durable value once the flow ends, so a
     // process-memory store is fine for the single-process Local backend (unlike DynamoDb/Lambda).
     builder.Services.AddSingleton<IPendingAuthorizationRepository, InMemoryPendingAuthorizationRepository>();
     builder.Services.AddSingleton<IAppSessionTokenRepository>(_ => new SqliteAppSessionTokenRepository(householdsDbPath));
-    builder.Services.AddSingleton<ISignInMethodRepository>(_ => new SqliteSignInMethodRepository(householdsDbPath));
     builder.Services.AddSingleton<IEmailCodeRepository>(_ => new SqliteEmailCodeRepository(householdsDbPath));
     builder.Services.AddSingleton<IWebAuthRepository>(_ => new SqliteWebAuthRepository(householdsDbPath));
 }

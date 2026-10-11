@@ -6,15 +6,21 @@ namespace FoodManager.Api.Services;
 public class SqliteUserAccountRepository : IUserAccountRepository
 {
     private readonly SQLiteAsyncConnection _db;
-    private readonly SqliteSignInMethodRepository _methods;
+    private readonly ISignInMethodRepository _methods;
     private bool _initialised;
 
-    public SqliteUserAccountRepository(string dbPath)
+    /// <param name="signInMethods">The sign-in method store to use. Left out, one is created on this
+    /// repository's own connection so account + method writes serialise through one lock; the API
+    /// registers that very instance (<see cref="SignInMethods"/>) for <see cref="ISignInMethodRepository"/>,
+    /// so there is one store, not two.</param>
+    public SqliteUserAccountRepository(string dbPath, ISignInMethodRepository? signInMethods = null)
     {
         _db = new SQLiteAsyncConnection(dbPath);
-        // Shares this connection so account + method writes serialise through one lock.
-        _methods = new SqliteSignInMethodRepository(_db);
+        _methods = signInMethods ?? new SqliteSignInMethodRepository(_db);
     }
+
+    /// <summary>The sign-in method store this repository resolves identities through.</summary>
+    public ISignInMethodRepository SignInMethods => _methods;
 
     public Task<UserAccount> GetOrCreateByGoogleSubjectAsync(string googleSubject, string email, string name) =>
         GetOrCreateBySignInAsync(SignInProviders.Google, googleSubject, email, name);
@@ -97,6 +103,12 @@ public class SqliteUserAccountRepository : IUserAccountRepository
         account.Name = newName;
         await _db.UpdateAsync(account);
         return account;
+    }
+
+    public async Task<UserAccount?> FindByLegacyGoogleSubjectAsync(string googleSubject)
+    {
+        await EnsureInitialisedAsync();
+        return await _db.Table<UserAccount>().Where(a => a.GoogleSubject == googleSubject).FirstOrDefaultAsync();
     }
 
     public async Task<UserAccount?> GetByIdAsync(Guid id)

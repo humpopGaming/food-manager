@@ -226,7 +226,7 @@ public sealed class DynamoDbUserAccountRepositoryContractTests : UserAccountRepo
 {
     private readonly DynamoDbTestFixture _fixture;
     public DynamoDbUserAccountRepositoryContractTests(DynamoDbTestFixture fixture) => _fixture = fixture;
-    protected override IUserAccountRepository CreateRepository() => new DynamoDbUserAccountRepository(_fixture.Provider);
+    protected override IUserAccountRepository CreateRepository() => new DynamoDbUserAccountRepository(_fixture.Provider, new DynamoDbSignInMethodRepository(_fixture.Provider));
     protected override ISignInMethodRepository CreateMethods() => new DynamoDbSignInMethodRepository(_fixture.Provider);
 
     protected override async Task<Guid> SeedLegacyGoogleAccountAsync(string googleSubject, string email, string name)

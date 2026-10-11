@@ -16,11 +16,13 @@ public class DynamoDbUserAccountRepository : IUserAccountRepository
     private readonly string _table;
     private readonly DynamoDbSignInMethodRepository _methods;
 
-    public DynamoDbUserAccountRepository(DynamoDbClientProvider provider)
+    /// <param name="signInMethods">The one registered sign-in method store (also what the API hands out
+    /// as <see cref="ISignInMethodRepository"/>), so account creation and every other caller share it.</param>
+    public DynamoDbUserAccountRepository(DynamoDbClientProvider provider, DynamoDbSignInMethodRepository signInMethods)
     {
         _db = provider.Client;
         _table = provider.TableName;
-        _methods = new DynamoDbSignInMethodRepository(provider);
+        _methods = signInMethods;
     }
 
     private static string Pk(Guid id) => $"USER#{id}";
@@ -43,7 +45,7 @@ public class DynamoDbUserAccountRepository : IUserAccountRepository
 
         if (provider == SignInProviders.Google)
         {
-            var legacy = await FindByGoogleSubjectAsync(subject);
+            var legacy = await FindByLegacyGoogleSubjectAsync(subject);
             if (legacy is not null)
             {
                 await _methods.TryAddAsync(NewMethod(legacy.Id, provider, subject, email ?? legacy.Email));
@@ -226,7 +228,7 @@ public class DynamoDbUserAccountRepository : IUserAccountRepository
         });
     }
 
-    private async Task<UserAccount?> FindByGoogleSubjectAsync(string googleSubject)
+    public async Task<UserAccount?> FindByLegacyGoogleSubjectAsync(string googleSubject)
     {
         var response = await _db.QueryAsync(new QueryRequest
         {
