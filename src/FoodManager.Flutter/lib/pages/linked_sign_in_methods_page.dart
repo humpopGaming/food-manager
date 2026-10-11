@@ -206,30 +206,38 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13, height: 1.4),
             ),
           ),
-        // The "Updating…" row always takes its space (a fixed 14 + 20 px slot), so the message and
-        // Retry below it do not jump when it appears or disappears. The spinner is decoration; the
-        // live-region text is what a screen reader announces.
-        SizedBox(
-          height: 34,
+        // The "Updating…" row always takes its space, so the message and Retry below it do not jump
+        // when it appears or disappears. The slot is the row itself (an invisible twin when idle), so
+        // it grows with the text scale instead of clipping at large text sizes. The spinner is
+        // decoration; the live-region text is what a screen reader announces.
+        Padding(
+          key: const Key('linked-methods-slot'),
+          padding: const EdgeInsets.only(top: 14),
           child: (_refreshing || _busy)
-              ? Padding(
+              ? Row(
                   key: const Key('linked-methods-refreshing'),
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Row(
-                    children: <Widget>[
-                      ExcludeSemantics(
-                        child: SizedBox(
-                            width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
-                      ),
-                      const SizedBox(width: 10),
-                      Semantics(
+                  children: <Widget>[
+                    ExcludeSemantics(
+                      child: SizedBox(
+                          width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Semantics(
                         liveRegion: true,
                         child: Text('Updating…', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14)),
                       ),
+                    ),
+                  ],
+                )
+              : ExcludeSemantics(
+                  child: Row(
+                    children: <Widget>[
+                      const SizedBox(width: 28, height: 18),
+                      Text(' ', style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant)),
                     ],
                   ),
-                )
-              : null,
+                ),
         ),
         if (_message != null)
           Padding(

@@ -16,7 +16,7 @@ class FmSubPageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
     return Container(
-      height: 64,
+      constraints: const BoxConstraints(minHeight: 64), // grows with the text scale rather than clipping
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest.withValues(alpha: 0.9),

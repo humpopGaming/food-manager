@@ -315,6 +315,36 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const Key('linked-methods-add'))), addWhileUpdating);
   });
 
+  testWidgets('at 200% text size the "Updating" row shows its whole text, and still reserves its space', (tester) async {
+    await service.verifyEmailCode('a@example.com', '123456');
+    api.listGate = Completer<void>();
+    await tester.binding.setSurfaceSize(const Size(400, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      theme: FmAppTheme.light(),
+      builder: (BuildContext context, Widget? child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
+        child: child!,
+      ),
+      home: LinkedSignInMethodsPage(authService: service),
+    ));
+    await tester.pump();
+
+    final Object? ex = tester.takeException(); expect(ex, isNull, reason: "$ex");
+    expect(find.text('Updating…'), findsOneWidget);
+    final Rect text = tester.getRect(find.text('Updating…'));
+    final Rect slot = tester.getRect(find.byKey(const Key('linked-methods-slot')));
+    expect(slot.height, greaterThan(34), reason: 'the slot grows with the text instead of clipping it');
+    expect(text.top, greaterThanOrEqualTo(slot.top));
+    expect(text.bottom, lessThanOrEqualTo(slot.bottom));
+    final Offset addWhileUpdating = tester.getTopLeft(find.byKey(const Key('linked-methods-add')));
+
+    api.listGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Updating…'), findsNothing);
+    expect(tester.getTopLeft(find.byKey(const Key('linked-methods-add'))), addWhileUpdating);
+  });
+
   testWidgets('the "Updating" spinner is hidden from screen readers; the live-region text announces it', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await service.verifyEmailCode('a@example.com', '123456');
