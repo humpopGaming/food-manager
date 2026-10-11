@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
 import 'package:food_manager/models/google_account.dart';
@@ -114,6 +115,17 @@ void main() {
 
     expect(find.text(_hint), findsOneWidget);
     expect(find.byKey(const Key('troubleshooting-different-sign-in-hint')), findsOneWidget);
+  });
+
+  testWidgets('the different-sign-in hint is announced as a live region', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final AlexaConnectionService svc = _service()..beginConnect(entryPoint: ConnectEntryPoint.settings);
+    await svc.confirmLink();
+    await pumpPage(tester, svc);
+
+    final SemanticsNode node = tester.getSemantics(find.text(_hint));
+    expect(node.getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+    handle.dispose();
   });
 
   testWidgets('the hint is not shown on the standalone help page, or when the failure was something else', (tester) async {

@@ -186,7 +186,8 @@ class _SettingsPageState extends State<SettingsPage> {
     HapticFeedback.selectionClick();
     final result = await widget.services.alexaConnectionService
         .signOut(disconnectAlexa: disconnectAlexa, from: AnalyticsEntryPoint.settings);
-    if (!mounted) return;
+    // The device must end up signed out even if the user left this page meanwhile: the session
+    // token and cached account are cleared regardless of `mounted`.
     await widget.services.authService.signOut();
     if (!mounted) return;
     setState(() => _googleAccount = null);
@@ -559,9 +560,11 @@ class _SettingsPageState extends State<SettingsPage> {
     final String? statusEmail = (_alexa?.email.isNotEmpty ?? false) ? _alexa!.email : null;
     final String email = statusEmail ?? account?.displayName ?? _googleAccount?.email ?? '';
     final List<SignInMethodInfo> methods = account?.methods ?? const <SignInMethodInfo>[];
-    final String methodCaption = methods.isEmpty
-        ? 'Google Account connected'
-        : 'Signed in with ${methods.map((SignInMethodInfo m) => SignInProvider.displayName(m.provider)).toSet().join(', ')}';
+    // Accounts can be signed in by Amazon, Microsoft or email too, so never assume Google. With no
+    // method list yet, only a restored Google session (pre-feature installs) can be named.
+    final String? methodCaption = methods.isNotEmpty
+        ? 'Signed in with ${methods.map((SignInMethodInfo m) => SignInProvider.displayName(m.provider)).toSet().join(', ')}'
+        : (_googleAccount != null ? 'Signed in with Google' : null);
     return _card(colors, children: <Widget>[
       Text('ACCOUNT',
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0, color: colors.primary)),
@@ -590,19 +593,21 @@ class _SettingsPageState extends State<SettingsPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(Icons.link, size: 14, color: colors.outline),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(methodCaption,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, color: colors.outline)),
-                      ),
-                    ],
-                  ),
+                  if (methodCaption != null)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(Icons.link, size: 14, color: colors.onSurfaceVariant),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(methodCaption,
+                              style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),

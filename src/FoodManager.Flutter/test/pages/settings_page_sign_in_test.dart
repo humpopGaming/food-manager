@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/models/signed_in_account.dart';
 import 'package:food_manager/pages/settings_page.dart';
@@ -44,13 +47,18 @@ class _FakeGoogle implements GoogleAuthClient {
 class _FakeHousehold extends HouseholdRepository {
   _FakeHousehold() : super();
   bool signOutCalled = false;
+  Completer<void>? signOutGate;
 
   @override
   Future<VoiceLinkStatus> fetchVoiceLinkStatus(String googleIdToken) async =>
       throw HouseholdRequestException(statusCode: 401, body: 'not signed in');
 
   @override
-  Future<void> signOut({bool disconnectAlexa = false, String? googleIdToken}) async => signOutCalled = true;
+  Future<void> signOut({bool disconnectAlexa = false, String? googleIdToken}) async {
+    final Completer<void>? gate = signOutGate;
+    if (gate != null) await gate.future;
+    signOutCalled = true;
+  }
 }
 
 class _FakeAuthApi extends AuthApi {
@@ -152,7 +160,8 @@ void main() {
 
     expect(find.text('Signed in as'), findsOneWidget);
     expect(find.text('alice@example.com'), findsOneWidget);
-    expect(find.text('Google Account connected'), findsOneWidget);
+    expect(find.text('Signed in with Google'), findsOneWidget);
+    expect(find.text('Google Account connected'), findsNothing);
     expect(find.byKey(const Key('settings-sign-in')), findsNothing);
   });
 
@@ -186,6 +195,40 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const Key('settings-sign-in')), -300.0,
         scrollable: find.byType(Scrollable).first);
     expect(find.byKey(const Key('settings-sign-in')), findsOneWidget);
+  });
+
+  testWidgets('the account caption wraps and is not in the muted outline colour', (tester) async {
+    final AppServices services = makeServices();
+    await tester.runAsync(() => authService.verifyEmailCode('zed@example.com', '123456'));
+    await pumpSettings(tester, services);
+
+    final Text caption = tester.widget<Text>(find.text('Signed in with Email'));
+    expect(caption.maxLines, isNull);
+    expect(caption.overflow, isNot(TextOverflow.ellipsis));
+    final Color? color = caption.style?.color;
+    expect(color, isNotNull);
+    expect(color, isNot(FmColorScheme.resolve(Brightness.light).outline));
+  });
+
+  testWidgets('leaving Settings mid sign-out still clears the session token and cached account', (tester) async {
+    final AppServices services = makeServices();
+    household.signOutGate = Completer<void>();
+    await tester.runAsync(() => authService.verifyEmailCode('zed@example.com', '123456'));
+    await pumpSettings(tester, services);
+
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.tap(find.text('Sign out'));
+    await tester.pump();
+    // The user leaves the page while the server is still being told.
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    await tester.runAsync(() async {
+      household.signOutGate!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+
+    expect(authService.account.value, isNull);
+    expect(secure.v, isEmpty);
   });
 
   testWidgets('the account card meets the accessibility guidelines', (tester) async {

@@ -110,10 +110,14 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    'Alexa may be linked to a different sign-in. Sign in to Food Manager with the method you '
-                    'used in the Alexa app, or add it in Settings > Linked sign-in methods.',
-                    style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.45, fontWeight: FontWeight.w600),
+                  // Appears after a failed check, so announce it (WCAG 4.1.3).
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Alexa may be linked to a different sign-in. Sign in to Food Manager with the method you '
+                      'used in the Alexa app, or add it in Settings > Linked sign-in methods.',
+                      style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.45, fontWeight: FontWeight.w600),
+                    ),
                   ),
                   if (widget.authService != null)
                     TextButton(
