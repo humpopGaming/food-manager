@@ -23,20 +23,32 @@ case "$ENV" in dev|prod) ;; *) echo "env must be dev or prod"; exit 1;; esac
 MODE="${2:-}"
 REGION="eu-west-1"
 
-push_json() { # secret-id, json
-  aws secretsmanager put-secret-value --region "$REGION" --secret-id "$1" --secret-string "$2" >/dev/null
+# Secret values must never appear on a command line (any local user can read the process list):
+# the JSON goes through a private temp file and aws-cli reads it with file://, and python gets the
+# client id/secret from the environment, not argv. (The PowerShell version does the same.)
+push_json() { # secret-id, json on stdin
+  local tmp rc=0
+  tmp="$(umask 077 && mktemp)"
+  cat > "$tmp"
+  aws secretsmanager put-secret-value --region "$REGION" --secret-id "$1" --secret-string "file://$tmp" >/dev/null || rc=$?
+  rm -f "$tmp"
+  return "$rc"
+}
+
+client_json() { # reads CLIENT_ID / CLIENT_SECRET from the environment
+  python -c 'import json,os;print(json.dumps({"client_id":os.environ["CLIENT_ID"],"client_secret":os.environ["CLIENT_SECRET"]}))'
 }
 
 if [ "$MODE" = "sign-in" ]; then
   if [ -n "${MICROSOFT_CLIENT_ID:-}" ] && [ -n "${MICROSOFT_CLIENT_SECRET:-}" ]; then
     echo "==> Writing secret-foodmgr-microsoft-oauth-$ENV"
-    push_json "secret-foodmgr-microsoft-oauth-$ENV" "$(python -c 'import json,sys;print(json.dumps({"client_id":sys.argv[1],"client_secret":sys.argv[2]}))' "$MICROSOFT_CLIENT_ID" "$MICROSOFT_CLIENT_SECRET")"
+    CLIENT_ID="$MICROSOFT_CLIENT_ID" CLIENT_SECRET="$MICROSOFT_CLIENT_SECRET" client_json | push_json "secret-foodmgr-microsoft-oauth-$ENV"
   else
     echo "==> Skipping Microsoft (MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET not set)"
   fi
   if [ -n "${AMAZON_LWA_CLIENT_ID:-}" ] && [ -n "${AMAZON_LWA_CLIENT_SECRET:-}" ]; then
     echo "==> Writing secret-foodmgr-amazon-lwa-$ENV"
-    push_json "secret-foodmgr-amazon-lwa-$ENV" "$(python -c 'import json,sys;print(json.dumps({"client_id":sys.argv[1],"client_secret":sys.argv[2]}))' "$AMAZON_LWA_CLIENT_ID" "$AMAZON_LWA_CLIENT_SECRET")"
+    CLIENT_ID="$AMAZON_LWA_CLIENT_ID" CLIENT_SECRET="$AMAZON_LWA_CLIENT_SECRET" client_json | push_json "secret-foodmgr-amazon-lwa-$ENV"
   else
     echo "==> Skipping Amazon (AMAZON_LWA_CLIENT_ID / AMAZON_LWA_CLIENT_SECRET not set)"
   fi
@@ -44,7 +56,7 @@ if [ "$MODE" = "sign-in" ]; then
     echo "==> Email-code HMAC key already set; leaving it (rotating it invalidates codes in flight)"
   else
     echo "==> Generating and writing secret-foodmgr-email-code-hmac-$ENV"
-    push_json "secret-foodmgr-email-code-hmac-$ENV" "$(python -c 'import json,secrets;print(json.dumps({"hmac_key":secrets.token_hex(32)}))')"
+    python -c 'import json,secrets;print(json.dumps({"hmac_key":secrets.token_hex(32)}))' | push_json "secret-foodmgr-email-code-hmac-$ENV"
   fi
   echo "==> Done (sign-in secrets for env=$ENV). The API reads them on its next cold start."
   exit 0
