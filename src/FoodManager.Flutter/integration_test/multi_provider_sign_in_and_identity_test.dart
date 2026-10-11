@@ -306,7 +306,9 @@ void main() {
     expect(find.text('Email · $x'), findsOneWidget);
     await binding.takeScreenshot('s3-merged');
 
-    // Signing in with Y now reaches the same account as X.
+    // Signing in with Y now reaches the same account as X. Y's code was requested through the UI a
+    // moment ago, so clear the resend cooldown first or the server rightly answers 429.
+    await http.resetEmailCodes();
     final Map<String, dynamic> viaY = await http.signInByEmail(y);
     final List<dynamic> methods = (viaY['account'] as Map<String, dynamic>)['methods'] as List<dynamic>;
     final Set<String?> addresses = methods.map((dynamic m) => (m as Map<String, dynamic>)['email'] as String?).toSet();
