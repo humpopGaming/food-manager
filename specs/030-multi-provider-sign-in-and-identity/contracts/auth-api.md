@@ -29,7 +29,7 @@ Common success body for every sign-in (`SignInResponse`):
 | POST | `/users/me/sign-in-methods/google` | `{idToken}` | 201 `{methods}`; 409 merge (below); 200 if already on this account |
 | POST | `/users/me/sign-in-methods/email/verify` | `{email, code}` (code from `/auth/email/start`) | 201 / 409 / 400 as above |
 | POST | `/users/me/sign-in-methods/web` | `{handoff, codeVerifier}` | 201 / 409 / 400 |
-| DELETE | `/users/me/sign-in-methods/{provider}/{methodId}` | — (`methodId` = opaque id from GET) | 204; 409 `{error: "last_method"}`; 404 unknown |
+| DELETE | `/users/me/sign-in-methods/{provider}/{methodId}` | — (`methodId` = opaque id from GET) | 204; 409 `{error: "last_method"}`; 404 unknown; 503 `{error: "try_again"}` (store contention, nothing removed, retry) |
 
 409 merge body:
 
@@ -58,3 +58,9 @@ Rule: keep the current account's Alexa link and voice list when it has them; oth
 ## Development only
 
 `GET /dev/email-codes/latest?email=…` → 200 `{code}` | 404. Registered only when `ASPNETCORE_ENVIRONMENT=Development` and the email sender is `DevCodeSink`. Absent (404 via routing) in every deployed environment; a unit test asserts it is not mapped outside Development.
+
+`POST /dev/email-codes/reset` → 204 | 404. Same guards. Clears every pending code, resend cooldown and rate counter (and the in-memory sink) so the device suite can run repeatedly from one emulator IP; only the local (SQLite) store supports it.
+
+## Configuration
+
+`EmailCode:PerAddressPerHour` (5), `EmailCode:PerIpPerHour` (20), `EmailCode:VerifyPerIpPerHour` (30), `EmailCode:ResendCooldownSeconds` (60), `EmailCode:MaxFailedVerifiesPerAddressPerDay` (15, wrong guesses across all codes of an address; at the cap even the right code answers 429 until the UTC day rolls over). Only positive values count (cooldown may be 0); in Development they default to 100000. IPv6 clients are limited per /64. `Network:TrustForwardedFor` (default false) lets the last `X-Forwarded-For` hop stand in for a missing or loopback connection address; with no client address the per-IP limits are skipped. `EmailCode:HmacKey` also keys the Alexa linking-session cookie; without it `/oauth/authorize` answers 503.
