@@ -26,12 +26,24 @@ REGION="eu-west-1"
 # Secret values must never appear on a command line (any local user can read the process list):
 # the JSON goes through a private temp file and aws-cli reads it with file://, and python gets the
 # client id/secret from the environment, not argv. (The PowerShell version does the same.)
+#
+# The temp file is removed however the script ends: on normal exit, and on Ctrl-C / a killed aws
+# process (INT/TERM), which would otherwise leave the secret JSON in the temp directory (under Git
+# Bash on Windows umask 077 does not restrict the NTFS ACLs). `tmp` is deliberately not local so the
+# traps can still see it after the function has returned.
+tmp=""
+cleanup_tmp() { if [ -n "$tmp" ]; then rm -f "$tmp"; fi; }
+trap cleanup_tmp EXIT
+trap 'cleanup_tmp; exit 130' INT
+trap 'cleanup_tmp; exit 143' TERM
+
 push_json() { # secret-id, json on stdin
-  local tmp rc=0
+  local rc=0
   tmp="$(umask 077 && mktemp)"
   cat > "$tmp"
   aws secretsmanager put-secret-value --region "$REGION" --secret-id "$1" --secret-string "file://$tmp" >/dev/null || rc=$?
-  rm -f "$tmp"
+  cleanup_tmp
+  tmp=""
   return "$rc"
 }
 
