@@ -73,7 +73,12 @@ class _MergeAccountsDialogState extends State<MergeAccountsDialog> {
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
     final MergeOffer offer = widget.offer;
-    final String who = (offer.otherEmail != null && offer.otherEmail!.isNotEmpty) ? offer.otherEmail! : 'the other account';
+    // The server only sends an address it has verified; otherwise say which provider it is.
+    final String who = (offer.otherEmail != null && offer.otherEmail!.isNotEmpty)
+        ? offer.otherEmail!
+        : (offer.otherProviders.isEmpty
+            ? 'the other account'
+            : 'the ${offer.otherProviders.map(SignInProvider.displayName).join(' / ')} account');
 
     final List<String> moves = <String>[
       'All of its sign-in methods (${_providers(offer.otherProviders)}) can then sign in to this account.',
@@ -95,6 +100,14 @@ class _MergeAccountsDialogState extends State<MergeAccountsDialog> {
             'Merge $who into the account you are signed in to? Afterwards there is one account with all of these:',
             style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),
           ),
+          if (offer.currentWins)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                "Both accounts have Alexa set up. This account's Alexa link and voice list are kept; the other account's are removed.",
+                style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.45, fontWeight: FontWeight.w700),
+              ),
+            ),
           const SizedBox(height: 12),
           for (final String line in moves)
             Padding(
@@ -109,15 +122,7 @@ class _MergeAccountsDialogState extends State<MergeAccountsDialog> {
                 ],
               ),
             ),
-          if (offer.currentWins)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 8),
-              child: Text(
-                "Both accounts have Alexa set up. This account's Alexa link and voice list are kept; the other account's are removed.",
-                style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.45, fontWeight: FontWeight.w700),
-              ),
-            ),
-          Text('Your lists stay on this device. Nothing changes until you tap Merge accounts.',
+          Text('Your Shopping Lists stay on this device. Nothing changes until you tap Merge accounts.',
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13, height: 1.4)),
           if (_message != null)
             Padding(
@@ -153,7 +158,11 @@ class _MergeAccountsDialogState extends State<MergeAccountsDialog> {
               foregroundColor: colors.onPrimary,
             ),
             child: _busy
-                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimary))
+                ? Semantics(
+                    label: 'Merging accounts…',
+                    liveRegion: true,
+                    child: SizedBox(
+                        width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimary)))
                 : const Text('Merge accounts', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
       ],

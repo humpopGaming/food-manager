@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
@@ -22,6 +24,7 @@ class _MemSecure implements SecureKeyValueStore {
 class _FakeApi extends AuthApi {
   _FakeApi() : super(baseUrl: 'http://127.0.0.1:1');
   Object? mergeError;
+  Completer<void>? mergeGate;
   int mergeCalls = 0;
   String? ticket;
 
@@ -29,6 +32,8 @@ class _FakeApi extends AuthApi {
   Future<List<SignInMethodInfo>> merge({required String sessionToken, required String mergeTicket}) async {
     mergeCalls++;
     ticket = mergeTicket;
+    final Completer<void>? gate = mergeGate;
+    if (gate != null) await gate.future;
     final Object? error = mergeError;
     if (error != null) throw error;
     return const <SignInMethodInfo>[
@@ -122,6 +127,48 @@ void main() {
     expect(find.textContaining("This account's Alexa link and voice list are kept"), findsOneWidget);
     expect(find.textContaining('Alexa link moves'), findsNothing);
     expect(api.mergeCalls, 0, reason: 'nothing happens until Merge accounts is tapped');
+  });
+
+  testWidgets('the "this account wins" notice leads the list of what moves', (tester) async {
+    await openDialog(
+        tester,
+        const MergeOffer(
+            ticket: 't',
+            otherProviders: <String>['amazon'],
+            otherAlexaLinked: true,
+            currentAlexaLinked: true));
+
+    final double notice = tester.getTopLeft(find.textContaining("This account's Alexa link and voice list are kept")).dy;
+    final double firstMove = tester.getTopLeft(find.textContaining('All of its sign-in methods')).dy;
+    expect(notice, lessThan(firstMove));
+  });
+
+  testWidgets('uses the CONTEXT.md term Shopping Lists', (tester) async {
+    await openDialog(tester, plain);
+
+    expect(find.textContaining('Your Shopping Lists stay on this device'), findsOneWidget);
+    expect(find.textContaining('Your lists'), findsNothing);
+  });
+
+  testWidgets('with no verified address it names the provider instead', (tester) async {
+    await openDialog(tester, const MergeOffer(ticket: 't', otherProviders: <String>['microsoft']));
+
+    expect(find.textContaining('Merge the Microsoft account'), findsOneWidget);
+    expect(find.textContaining('the other account'), findsNothing);
+  });
+
+  testWidgets('while merging, the progress spinner is announced', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    api.mergeGate = Completer<void>();
+    await openDialog(tester, plain);
+
+    await tester.tap(find.byKey(const Key('merge-confirm')));
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Merging accounts…'), findsOneWidget);
+    api.mergeGate!.complete();
+    await tester.pumpAndSettle();
+    handle.dispose();
   });
 
   testWidgets('Cancel changes nothing', (tester) async {
