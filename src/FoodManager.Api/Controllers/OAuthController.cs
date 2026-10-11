@@ -83,6 +83,14 @@ public class OAuthController : ControllerBase
             return Problem(title: "Unrecognized redirect_uri.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        // No server key for the browser binding (deployed without EmailCode:HmacKey): refuse rather
+        // than run an unbound linking session.
+        if (!_binding.IsConfigured)
+        {
+            _logger.LogError("Alexa linking refused: the linking-session binding key (EmailCode:HmacKey) is not configured.");
+            return Refusal("Linking is temporarily unavailable. Please try again later.", StatusCodes.Status503ServiceUnavailable);
+        }
+
         var correlationId = Guid.NewGuid().ToString("N");
         await _pendingAuthorizations.SaveAsync(correlationId, redirect_uri, state);
         // Bind the session to this browser: every later step checks the cookie before it can finish.
@@ -146,10 +154,10 @@ public class OAuthController : ControllerBase
 
     /// <summary>A refusal a person in a browser sees: the styled page (not raw problem JSON) with a
     /// way to start again, and the same 400 status as before.</summary>
-    private ContentResult Refusal(string message)
+    private ContentResult Refusal(string message, int status = StatusCodes.Status400BadRequest)
     {
         var page = LinkingHtml(LinkingPage.Refusal(message));
-        page.StatusCode = StatusCodes.Status400BadRequest;
+        page.StatusCode = status;
         return page;
     }
 

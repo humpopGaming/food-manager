@@ -206,9 +206,11 @@ builder.Services.AddSingleton<EmailCodeService>();
 builder.Services.AddSingleton<SignInMethodService>();
 builder.Services.AddSingleton<SignInService>();
 builder.Services.AddSingleton<AlexaLinkCompletion>();
-// Binds an Alexa linking session to the browser that started it. Keyed by the Alexa OAuth client
-// secret: every Lambda instance has it, so the cookie checks out wherever the next step lands.
-builder.Services.AddSingleton(new LinkingSessionBinding(builder.Configuration["Alexa:OAuthClientSecret"]));
+// Binds an Alexa linking session to the browser that started it. Keyed (via a derived, labelled key)
+// from the server-only EmailCode:HmacKey, which every Lambda instance has, so the cookie checks out
+// wherever the next step lands. Not the Alexa OAuth client secret: Amazon holds that too. With no
+// key (a deployed environment without the secret) the binding fails closed and linking refuses.
+builder.Services.AddSingleton(sp => new LinkingSessionBinding(sp.GetRequiredService<EmailCodeOptions>().HmacKey));
 builder.Services.AddSingleton<AccountMergeService>();
 
 // OAuthController takes plain config strings alongside its DI services, so it's registered

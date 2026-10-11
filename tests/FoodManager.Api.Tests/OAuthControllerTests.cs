@@ -540,28 +540,60 @@ public class OAuthControllerTests
     // ── Browser binding of the linking session (spec 030 review finding) ────────
 
     [Fact]
-    public async Task Authorize_BindsTheSessionToTheBrowser_WithAnHttpOnlyLaxCookie()
+    public async Task Authorize_BindsTheSessionToTheBrowser_WithAHostPrefixedSecureHttpOnlyLaxCookie()
     {
         var pending = await PendingFromAuthorizeAsync();
 
         var setCookie = _controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+        Assert.StartsWith("__Host-fm_link_", LinkingSessionBinding.CookieName(pending));
         Assert.Contains(LinkingSessionBinding.CookieName(pending), setCookie);
         Assert.Contains(_binding.CookieValue(pending), setCookie);
         Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=lax", setCookie, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("secure", setCookie, StringComparison.OrdinalIgnoreCase); // plain http in this test
+        // __Host- rules: Secure (even when the request looks like plain http behind API Gateway),
+        // Path=/ and no Domain, so a sibling host cannot plant a cookie of its own.
+        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("domain=", setCookie, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task Authorize_OverHttps_MarksTheBindingCookieSecure()
+    public void TheBindingKey_IsDerivedWithItsOwnLabel_NotTheRawSecret()
     {
-        var controller = ControllerWith([], EmailService(configured: true));
-        controller.ControllerContext.HttpContext.Request.Scheme = "https";
+        const string secret = "email-code-hmac-key";
+        const string pending = "abc";
+        using var raw = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(secret));
+        var naive = Convert.ToBase64String(raw.ComputeHash(System.Text.Encoding.UTF8.GetBytes($"cookie|{pending}")))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-        await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state");
+        var binding = new LinkingSessionBinding(secret);
 
-        var setCookie = controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
-        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEqual(naive, binding.CookieValue(pending));
+        Assert.Equal(binding.CookieValue(pending), new LinkingSessionBinding(secret).CookieValue(pending)); // stable across instances
+        Assert.NotEqual(binding.CookieValue(pending), new LinkingSessionBinding(secret + "x").CookieValue(pending));
+        Assert.NotEqual(binding.CookieValue(pending), binding.FormToken(pending)); // distinct purposes
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task WithoutAKey_TheBindingFailsClosed_AndTheLinkingPageRefuses(string? key)
+    {
+        var binding = new LinkingSessionBinding(key);
+        var controller = new OAuthController(
+            _mockUserAccounts.Object, _mockAuthorizationCodes.Object, _pendingAuthorizations, _mockAlexaTokens.Object,
+            _mockGoogleIdentity.Object, AlexaClientId, AlexaClientSecret, GoogleClientId, ServerBaseUrl,
+            binding, NullLogger<OAuthController>.Instance);
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        var result = await controller.Authorize(AlexaClientId, AmazonRedirectUri, "amazon-state");
+
+        Assert.False(binding.IsConfigured);
+        var content = Assert.IsType<ContentResult>(result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, content.StatusCode);
+        Assert.Equal(0, controller.ControllerContext.HttpContext.Response.Headers.SetCookie.Count);
+        Assert.False(binding.FormTokenValid("p", binding.FormToken("p")));
+        Assert.False(binding.IsBound(new DefaultHttpContext().Request, "p"));
     }
 
     [Fact]
