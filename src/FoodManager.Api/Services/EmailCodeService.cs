@@ -28,6 +28,13 @@ public sealed class EmailCodeOptions
     public int VerifyPerIpPerHour { get; set; } = 30;
     public TimeSpan ResendCooldown { get; set; } = TimeSpan.FromSeconds(60);
 
+    /// <summary>Wrong guesses one address can take per UTC day, across all its codes and every caller.
+    /// Five attempts per code and five codes an hour would otherwise allow ~25 guesses an hour,
+    /// indefinitely, for anyone able to rotate IP addresses; this caps a targeted address at 15 a
+    /// day (about 0.5% a year to guess a six-digit code), while a person who mistypes a few times
+    /// is nowhere near it. At the cap even the right code is refused until the day rolls over.</summary>
+    public int MaxFailedVerifiesPerAddressPerDay { get; set; } = 15;
+
     /// <summary>Development-only key so the local API signs in with no secret provisioned.</summary>
     public const string DevelopmentHmacKey = "development-only-email-code-hmac-key";
 
@@ -46,8 +53,11 @@ public sealed class EmailCodeOptions
             options.PerAddressPerHour = 100_000;
             options.PerIpPerHour = 100_000;
             options.VerifyPerIpPerHour = 100_000;
+            options.MaxFailedVerifiesPerAddressPerDay = 100_000;
         }
 
+        options.MaxFailedVerifiesPerAddressPerDay =
+            Positive(configuration, "MaxFailedVerifiesPerAddressPerDay") ?? options.MaxFailedVerifiesPerAddressPerDay;
         options.PerAddressPerHour = Positive(configuration, "PerAddressPerHour") ?? options.PerAddressPerHour;
         options.PerIpPerHour = Positive(configuration, "PerIpPerHour") ?? options.PerIpPerHour;
         options.VerifyPerIpPerHour = Positive(configuration, "VerifyPerIpPerHour") ?? options.VerifyPerIpPerHour;
@@ -82,6 +92,7 @@ public readonly record struct VerifyResult(VerifyOutcome Outcome, int AttemptsLe
 public sealed class EmailCodeService
 {
     private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
+    private static readonly TimeSpan Day = TimeSpan.FromDays(1);
 
     private readonly IEmailCodeRepository _repository;
     private readonly IEmailCodeSender _sender;
@@ -139,13 +150,13 @@ public sealed class EmailCodeService
         if (await _repository.TryIncrementRateAsync(addressKey, now, Hour, _options.PerAddressPerHour) is null)
         {
             _logger.LogInformation("Email code start: rate limited.");
-            return new StartResult(StartOutcome.RateLimited, SecondsToNextHour(now));
+            return new StartResult(StartOutcome.RateLimited, SecondsToNextWindow(now, Hour));
         }
         if (ipKey is not null && await _repository.TryIncrementRateAsync(ipKey, now, Hour, _options.PerIpPerHour) is null)
         {
             await _repository.ReleaseRateAsync(addressKey, now, Hour); // refused as a whole: the address keeps its slot
             _logger.LogInformation("Email code start: rate limited.");
-            return new StartResult(StartOutcome.RateLimited, SecondsToNextHour(now));
+            return new StartResult(StartOutcome.RateLimited, SecondsToNextWindow(now, Hour));
         }
 
         // A code that is still live is re-sent as it is: asking for another must never kill the one
@@ -201,7 +212,7 @@ public sealed class EmailCodeService
         if (ipKey is not null && await _repository.TryIncrementRateAsync(ipKey, now, Hour, _options.VerifyPerIpPerHour) is null)
         {
             _logger.LogInformation("Email code verify: rate limited.");
-            return new VerifyResult(VerifyOutcome.RateLimited, RetryAfterSeconds: SecondsToNextHour(now));
+            return new VerifyResult(VerifyOutcome.RateLimited, RetryAfterSeconds: SecondsToNextWindow(now, Hour));
         }
 
         var normalised = SignInMethod.NormaliseEmail(email ?? string.Empty);
@@ -211,11 +222,23 @@ public sealed class EmailCodeService
         if (state is null || state.Used || state.ExpiresAt <= now || state.Attempts >= _options.MaxAttempts)
             return new VerifyResult(VerifyOutcome.Expired);
 
+        // The address's daily wrong-guess budget: a slot is taken before the comparison (so parallel
+        // guesses cannot overshoot) and given back when the guess turns out right.
+        var failKey = $"FAIL#{emailHash}";
+        if (await _repository.TryIncrementRateAsync(failKey, now, Day, _options.MaxFailedVerifiesPerAddressPerDay) is null)
+        {
+            _logger.LogInformation("Email code verify: address locked for the day.");
+            return new VerifyResult(VerifyOutcome.RateLimited, RetryAfterSeconds: SecondsToNextWindow(now, Day));
+        }
+
         // Take the attempt slot first, atomically, then compare: parallel guesses each need a slot,
         // so no burst can make more than MaxAttempts guesses at one code.
         var attempts = await _repository.TryTakeAttemptAsync(emailHash, _options.MaxAttempts);
         if (attempts is null)
+        {
+            await _repository.ReleaseRateAsync(failKey, now, Day); // nothing was guessed
             return new VerifyResult(VerifyOutcome.Expired);
+        }
 
         var supplied = (code ?? string.Empty).Trim();
         var matches = supplied.Length == 6 && supplied.All(char.IsAsciiDigit)
@@ -227,6 +250,9 @@ public sealed class EmailCodeService
             _logger.LogInformation("Email code verify: mismatch.");
             return new VerifyResult(VerifyOutcome.Mismatch, Math.Max(0, _options.MaxAttempts - attempts.Value));
         }
+
+        // Right code: this was not a wrong guess, so it must not count against the daily budget.
+        await _repository.ReleaseRateAsync(failKey, now, Day);
 
         if (!await _repository.MarkUsedAsync(emailHash))
             return new VerifyResult(VerifyOutcome.Expired); // lost a race to another verify of the same code
@@ -282,9 +308,9 @@ public sealed class EmailCodeService
 
     private static int CeilSeconds(TimeSpan span) => Math.Max(1, (int)Math.Ceiling(span.TotalSeconds));
 
-    private static int SecondsToNextHour(DateTimeOffset now)
+    private static int SecondsToNextWindow(DateTimeOffset now, TimeSpan window)
     {
-        var next = new DateTimeOffset((now.UtcTicks / Hour.Ticks + 1) * Hour.Ticks, TimeSpan.Zero);
+        var next = new DateTimeOffset((now.UtcTicks / window.Ticks + 1) * window.Ticks, TimeSpan.Zero);
         return CeilSeconds(next - now);
     }
 }

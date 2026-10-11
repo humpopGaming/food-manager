@@ -302,7 +302,9 @@ public sealed class EmailCodeServiceTests : IDisposable
         var results = await Task.WhenAll(Enumerable.Range(0, 25).Select(_ => _sut.VerifyAsync("a@example.com", wrong, Ip)));
 
         Assert.Equal(5, results.Count(r => r.Outcome == VerifyOutcome.Mismatch));
-        Assert.Equal(20, results.Count(r => r.Outcome == VerifyOutcome.Expired));
+        // The rest are refused: by the code's attempt limit, or (the daily wrong-guess budget of 15
+        // being shared by the burst) by the address cap. Either way none of them is a sixth guess.
+        Assert.Equal(20, results.Count(r => r.Outcome is VerifyOutcome.Expired or VerifyOutcome.RateLimited));
         Assert.Equal(5, (await _repo.GetAsync(Hash("a@example.com")))!.Attempts);
         Assert.Equal(VerifyOutcome.Expired, (await _sut.VerifyAsync("a@example.com", right, Ip)).Outcome);
     }
@@ -370,6 +372,99 @@ public sealed class EmailCodeServiceTests : IDisposable
 
         Assert.Equal(VerifyOutcome.RateLimited, same.Outcome);
         Assert.Equal(VerifyOutcome.Expired, other.Outcome);
+    }
+
+    // ── Per-address cap on wrong guesses (spec 030 review: ~25 guesses/hour was a brute-force budget) ──
+
+    private EmailCodeService WithFailedGuessCap(int cap) => new(
+        _repo, _sender, new EmailCodeOptions { HmacKey = "test-hmac-key", MaxFailedVerifiesPerAddressPerDay = cap }, _clock, _logger);
+
+    private static string WrongFor(string right) => right == "000000" ? "111111" : "000000";
+
+    [Fact]
+    public async Task Verify_TheDefaultCap_IsFifteenWrongGuessesPerAddressPerDay()
+    {
+        Assert.Equal(15, new EmailCodeOptions().MaxFailedVerifiesPerAddressPerDay);
+
+        // Three codes' worth of wrong guesses (5 each) use the whole budget...
+        for (var round = 0; round < 3; round++)
+        {
+            await _sut.StartAsync("a@example.com", $"r{round}", Ip);
+            var wrong = WrongFor(_sender.Sent[^1].Code);
+            for (var i = 0; i < 5; i++) Assert.Equal(VerifyOutcome.Mismatch, (await _sut.VerifyAsync("a@example.com", wrong, Ip)).Outcome);
+            _clock.Advance(TimeSpan.FromSeconds(61));
+        }
+        await _sut.StartAsync("a@example.com", "r9", Ip);
+
+        // ...so even the right code is refused now, and it says when to come back.
+        var locked = await _sut.VerifyAsync("a@example.com", _sender.Sent[^1].Code, Ip);
+
+        Assert.Equal(VerifyOutcome.RateLimited, locked.Outcome);
+        Assert.InRange(locked.RetryAfterSeconds, 1, 86400);
+    }
+
+    [Fact]
+    public async Task Verify_ALockedAddress_IsAvailableAgainAfterTheDay()
+    {
+        var sut = WithFailedGuessCap(2);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var wrong = WrongFor(_sender.Sent[0].Code);
+        await sut.VerifyAsync("a@example.com", wrong, Ip);
+        await sut.VerifyAsync("a@example.com", wrong, Ip);
+        Assert.Equal(VerifyOutcome.RateLimited, (await sut.VerifyAsync("a@example.com", _sender.Sent[0].Code, Ip)).Outcome);
+
+        _clock.Advance(TimeSpan.FromHours(25));
+        await sut.StartAsync("a@example.com", "r2", Ip);
+
+        Assert.Equal(VerifyOutcome.Success, (await sut.VerifyAsync("a@example.com", _sender.Sent[^1].Code, Ip)).Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_ARightCode_DoesNotUseUpTheWrongGuessBudget()
+    {
+        var sut = WithFailedGuessCap(3);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var wrong = WrongFor(_sender.Sent[0].Code);
+        await sut.VerifyAsync("a@example.com", wrong, Ip);
+        await sut.VerifyAsync("a@example.com", wrong, Ip);
+        Assert.Equal(VerifyOutcome.Success, (await sut.VerifyAsync("a@example.com", _sender.Sent[0].Code, Ip)).Outcome);
+        _clock.Advance(TimeSpan.FromSeconds(61));
+        await sut.StartAsync("a@example.com", "r2", Ip);
+        var wrong2 = WrongFor(_sender.Sent[^1].Code);
+
+        // One slot is left (2 used of 3), so one more wrong guess is judged, then the cap bites.
+        Assert.Equal(VerifyOutcome.Mismatch, (await sut.VerifyAsync("a@example.com", wrong2, Ip)).Outcome);
+        Assert.Equal(VerifyOutcome.RateLimited, (await sut.VerifyAsync("a@example.com", wrong2, Ip)).Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_TheCap_IsPerAddress_AndANoCodeAttemptDoesNotCountAgainstIt()
+    {
+        var sut = WithFailedGuessCap(2);
+        for (var i = 0; i < 5; i++) // no code exists for this address: nothing was guessed
+            Assert.Equal(VerifyOutcome.Expired, (await sut.VerifyAsync("nocode@example.com", "123456", Ip)).Outcome);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var wrong = WrongFor(_sender.Sent[^1].Code);
+        await sut.VerifyAsync("a@example.com", wrong, Ip);
+        await sut.VerifyAsync("a@example.com", wrong, Ip);
+        await sut.StartAsync("b@example.com", "r2", Ip);
+
+        Assert.Equal(VerifyOutcome.RateLimited, (await sut.VerifyAsync("a@example.com", wrong, Ip)).Outcome);
+        Assert.Equal(VerifyOutcome.Success, (await sut.VerifyAsync("b@example.com", _sender.Sent[^1].Code, Ip)).Outcome);
+        Assert.Equal(VerifyOutcome.Expired, (await sut.VerifyAsync("nocode@example.com", "123456", Ip)).Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_ALockedGuess_DoesNotUseUpAnAttemptOnTheLiveCode()
+    {
+        var sut = WithFailedGuessCap(1);
+        await sut.StartAsync("a@example.com", "r1", Ip);
+        var wrong = WrongFor(_sender.Sent[0].Code);
+        await sut.VerifyAsync("a@example.com", wrong, Ip);
+
+        await sut.VerifyAsync("a@example.com", wrong, Ip); // refused by the cap
+
+        Assert.Equal(1, (await _repo.GetAsync(Hash("a@example.com")))!.Attempts);
     }
 
     [Fact]
