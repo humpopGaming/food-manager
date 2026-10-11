@@ -49,7 +49,7 @@ public abstract class EmailCodeRepositoryContractTests
         var repo = CreateRepository();
         var hash = NewHash();
         await repo.SaveAsync(State(hash, "old"));
-        await repo.IncrementAttemptsAsync(hash);
+        await repo.TryTakeAttemptAsync(hash, 5);
         await repo.MarkUsedAsync(hash);
 
         await repo.SaveAsync(State(hash, "new"));
@@ -61,16 +61,93 @@ public abstract class EmailCodeRepositoryContractTests
     }
 
     [Fact]
-    public async Task IncrementAttemptsAsync_CountsUpAtomically()
+    public async Task SaveAsync_ThenGet_RoundTripsTheSalt()
+    {
+        var repo = CreateRepository();
+        var hash = NewHash();
+        var state = State(hash);
+        state.Salt = "salt-123";
+
+        await repo.SaveAsync(state);
+
+        Assert.Equal("salt-123", (await repo.GetAsync(hash))!.Salt);
+    }
+
+    [Fact]
+    public async Task TryTakeAttemptAsync_CountsUp_AndNeverGoesPastTheMaximum()
     {
         var repo = CreateRepository();
         var hash = NewHash();
         await repo.SaveAsync(State(hash));
 
-        var counts = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => repo.IncrementAttemptsAsync(hash)));
+        var taken = new List<int?>();
+        for (var i = 0; i < 7; i++) taken.Add(await repo.TryTakeAttemptAsync(hash, 5));
 
-        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, counts.OrderBy(c => c).ToArray());
+        Assert.Equal(new int?[] { 1, 2, 3, 4, 5, null, null }, taken);
         Assert.Equal(5, (await repo.GetAsync(hash))!.Attempts);
+    }
+
+    [Fact]
+    public async Task TryTakeAttemptAsync_IsAtomicUnderConcurrency_ExactlyMaxSlotsAreGranted()
+    {
+        var repo = CreateRepository();
+        var hash = NewHash();
+        await repo.SaveAsync(State(hash));
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => repo.TryTakeAttemptAsync(hash, 5)));
+
+        Assert.Equal(5, results.Count(r => r is not null));
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, results.Where(r => r is not null).Select(r => r!.Value).OrderBy(c => c).ToArray());
+        Assert.Equal(5, (await repo.GetAsync(hash))!.Attempts);
+    }
+
+    [Fact]
+    public async Task TryTakeAttemptAsync_NoCodeOrAUsedCode_GetsNoSlot()
+    {
+        var repo = CreateRepository();
+        var hash = NewHash();
+        Assert.Null(await repo.TryTakeAttemptAsync(hash, 5));
+
+        await repo.SaveAsync(State(hash));
+        await repo.MarkUsedAsync(hash);
+
+        Assert.Null(await repo.TryTakeAttemptAsync(hash, 5));
+    }
+
+    [Fact]
+    public async Task MarkResentAsync_UpdatesOnlyTheRequestIdAndSendTime_NeverTheAttempts()
+    {
+        var repo = CreateRepository();
+        var hash = NewHash();
+        var sentAt = new DateTimeOffset(2026, 10, 10, 10, 0, 0, TimeSpan.Zero);
+        var state = State(hash, "hmac-1", "req-1", sentAt);
+        state.Salt = "salt-1";
+        await repo.SaveAsync(state);
+        await repo.TryTakeAttemptAsync(hash, 5);
+        await repo.TryTakeAttemptAsync(hash, 5);
+
+        Assert.True(await repo.MarkResentAsync(hash, "req-2", sentAt.AddSeconds(90)));
+
+        var read = (await repo.GetAsync(hash))!;
+        Assert.Equal("req-2", read.RequestId);
+        Assert.Equal(sentAt.AddSeconds(90).ToUnixTimeSeconds(), read.SentAt.ToUnixTimeSeconds());
+        Assert.Equal(2, read.Attempts);
+        Assert.Equal("hmac-1", read.CodeHmac);
+        Assert.Equal("salt-1", read.Salt);
+        Assert.Equal(state.ExpiresAt.ToUnixTimeSeconds(), read.ExpiresAt.ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public async Task MarkResentAsync_NoCodeOrAUsedCode_ReturnsFalse()
+    {
+        var repo = CreateRepository();
+        var hash = NewHash();
+        Assert.False(await repo.MarkResentAsync(hash, "r", DateTimeOffset.UtcNow));
+
+        await repo.SaveAsync(State(hash));
+        await repo.MarkUsedAsync(hash);
+
+        Assert.False(await repo.MarkResentAsync(hash, "r", DateTimeOffset.UtcNow));
     }
 
     [Fact]
@@ -106,29 +183,63 @@ public abstract class EmailCodeRepositoryContractTests
     }
 
     [Fact]
-    public async Task IncrementRateAsync_CountsPerKeyWithinTheWindow_AndResetsInTheNext()
+    public async Task TryIncrementRateAsync_CountsPerKeyWithinTheWindow_AndResetsInTheNext()
     {
         var repo = CreateRepository();
         var key = $"EMAIL#{Guid.NewGuid():N}";
         var now = new DateTimeOffset(2026, 10, 10, 10, 30, 0, TimeSpan.Zero);
         var hour = TimeSpan.FromHours(1);
 
-        Assert.Equal(1, await repo.IncrementRateAsync(key, now, hour));
-        Assert.Equal(2, await repo.IncrementRateAsync(key, now.AddMinutes(5), hour));
-        Assert.Equal(1, await repo.IncrementRateAsync($"{key}-other", now, hour));
-        Assert.Equal(1, await repo.IncrementRateAsync(key, now.AddHours(1), hour));
+        Assert.Equal(1, await repo.TryIncrementRateAsync(key, now, hour, 5));
+        Assert.Equal(2, await repo.TryIncrementRateAsync(key, now.AddMinutes(5), hour, 5));
+        Assert.Equal(1, await repo.TryIncrementRateAsync($"{key}-other", now, hour, 5));
+        Assert.Equal(1, await repo.TryIncrementRateAsync(key, now.AddHours(1), hour, 5));
     }
 
     [Fact]
-    public async Task IncrementRateAsync_IsAtomicUnderConcurrency()
+    public async Task TryIncrementRateAsync_AtTheLimit_RefusesWithoutIncrementing()
+    {
+        var repo = CreateRepository();
+        var key = $"EMAIL#{Guid.NewGuid():N}";
+        var now = new DateTimeOffset(2026, 10, 10, 10, 30, 0, TimeSpan.Zero);
+        var hour = TimeSpan.FromHours(1);
+        Assert.Equal(1, await repo.TryIncrementRateAsync(key, now, hour, 2));
+        Assert.Equal(2, await repo.TryIncrementRateAsync(key, now, hour, 2));
+
+        for (var i = 0; i < 5; i++) Assert.Null(await repo.TryIncrementRateAsync(key, now, hour, 2));
+
+        // Refused calls took nothing: after one release the next call is allowed again.
+        await repo.ReleaseRateAsync(key, now, hour);
+        Assert.Equal(2, await repo.TryIncrementRateAsync(key, now, hour, 2));
+    }
+
+    [Fact]
+    public async Task TryIncrementRateAsync_IsAtomicUnderConcurrency_ExactlyLimitCallsSucceed()
     {
         var repo = CreateRepository();
         var key = $"IP#{Guid.NewGuid():N}";
         var now = DateTimeOffset.UtcNow;
 
-        var counts = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => repo.IncrementRateAsync(key, now, TimeSpan.FromHours(1))));
+        var results = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => repo.TryIncrementRateAsync(key, now, TimeSpan.FromHours(1), 8)));
 
-        Assert.Equal(Enumerable.Range(1, 8), counts.OrderBy(c => c));
+        Assert.Equal(Enumerable.Range(1, 8), results.Where(r => r is not null).Select(r => r!.Value).OrderBy(c => c));
+        Assert.Equal(4, results.Count(r => r is null));
+    }
+
+    [Fact]
+    public async Task ReleaseRateAsync_NeverGoesBelowZero_AndIsHarmlessWithNoCounter()
+    {
+        var repo = CreateRepository();
+        var key = $"EMAIL#{Guid.NewGuid():N}";
+        var now = DateTimeOffset.UtcNow;
+        var hour = TimeSpan.FromHours(1);
+
+        await repo.ReleaseRateAsync(key, now, hour); // no counter yet
+        Assert.Equal(1, await repo.TryIncrementRateAsync(key, now, hour, 5));
+        await repo.ReleaseRateAsync(key, now, hour);
+        await repo.ReleaseRateAsync(key, now, hour);
+
+        Assert.Equal(1, await repo.TryIncrementRateAsync(key, now, hour, 5));
     }
 }
 

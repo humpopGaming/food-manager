@@ -41,7 +41,8 @@ public class EmailCodeSenderTests
         Assert.Contains("123456", captured.Content.Simple.Body.Text.Data);
         Assert.Contains("Your Food Manager code is 123456. It expires in 10 minutes.", captured.Content.Simple.Body.Text.Data);
         Assert.Contains("123456", captured.Content.Simple.Body.Html.Data);
-        Assert.Contains("123456", captured.Content.Simple.Subject.Data);
+        // Subjects show on lock screens and in notification previews: the code is in the body only.
+        Assert.DoesNotContain("123456", captured.Content.Simple.Subject.Data);
     }
 
     [Fact]

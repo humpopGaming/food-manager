@@ -57,7 +57,8 @@ public sealed class SesEmailCodeSender : IEmailCodeSender
             {
                 Simple = new Message
                 {
-                    Subject = new Content { Data = $"{code} is your Food Manager code", Charset = "UTF-8" },
+                    // No code in the subject: subjects show on lock screens and in notification previews.
+                    Subject = new Content { Data = "Your Food Manager sign-in code", Charset = "UTF-8" },
                     Body = new Body
                     {
                         Text = new Content { Data = text, Charset = "UTF-8" },

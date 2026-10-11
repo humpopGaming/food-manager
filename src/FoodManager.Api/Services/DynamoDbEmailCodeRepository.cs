@@ -39,6 +39,7 @@ public class DynamoDbEmailCodeRepository : IEmailCodeRepository
             SentAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["SentAtUnix"].N)),
             Attempts = int.Parse(item["Attempts"].N),
             Used = item["Used"].BOOL == true,
+            Salt = item.TryGetValue("Salt", out var salt) ? salt.S : string.Empty,
         };
     }
 
@@ -47,6 +48,7 @@ public class DynamoDbEmailCodeRepository : IEmailCodeRepository
         var item = CodeKey(state.EmailHash);
         item["CodeHmac"] = new AttributeValue(state.CodeHmac);
         item["RequestId"] = new AttributeValue(state.RequestId);
+        item["Salt"] = new AttributeValue(string.IsNullOrEmpty(state.Salt) ? "-" : state.Salt);
         item["ExpiresAtUnix"] = new AttributeValue { N = state.ExpiresAt.ToUnixTimeSeconds().ToString() };
         item["SentAtUnix"] = new AttributeValue { N = state.SentAt.ToUnixTimeSeconds().ToString() };
         item["Attempts"] = new AttributeValue { N = "0" };
@@ -56,24 +58,56 @@ public class DynamoDbEmailCodeRepository : IEmailCodeRepository
         await _db.PutItemAsync(new PutItemRequest { TableName = _table, Item = item });
     }
 
-    public async Task<int> IncrementAttemptsAsync(string emailHash)
+    public async Task<int?> TryTakeAttemptAsync(string emailHash, int maxAttempts)
     {
         try
         {
+            // One conditional update: the slot is taken only while Attempts is under the maximum,
+            // so parallel guesses can never get past it.
             var response = await _db.UpdateItemAsync(new UpdateItemRequest
             {
                 TableName = _table,
                 Key = CodeKey(emailHash),
                 UpdateExpression = "ADD Attempts :one",
-                ConditionExpression = "attribute_exists(PK)",
-                ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":one"] = new AttributeValue { N = "1" } },
+                ConditionExpression = "attribute_exists(PK) AND Used = :f AND Attempts < :max",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":one"] = new AttributeValue { N = "1" },
+                    [":f"] = new AttributeValue { BOOL = false },
+                    [":max"] = new AttributeValue { N = maxAttempts.ToString() },
+                },
                 ReturnValues = ReturnValue.UPDATED_NEW,
             });
             return int.Parse(response.Attributes["Attempts"].N);
         }
         catch (ConditionalCheckFailedException)
         {
-            return 0;
+            return null;
+        }
+    }
+
+    public async Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt)
+    {
+        try
+        {
+            await _db.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = _table,
+                Key = CodeKey(emailHash),
+                UpdateExpression = "SET RequestId = :r, SentAtUnix = :s",
+                ConditionExpression = "attribute_exists(PK) AND Used = :f",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":r"] = new AttributeValue(requestId),
+                    [":s"] = new AttributeValue { N = sentAt.ToUnixTimeSeconds().ToString() },
+                    [":f"] = new AttributeValue { BOOL = false },
+                },
+            });
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
         }
     }
 
@@ -106,27 +140,63 @@ public class DynamoDbEmailCodeRepository : IEmailCodeRepository
         await _db.DeleteItemAsync(new DeleteItemRequest { TableName = _table, Key = CodeKey(emailHash) });
     }
 
-    public async Task<int> IncrementRateAsync(string key, DateTimeOffset now, TimeSpan window)
+    private static Dictionary<string, AttributeValue> RateKey(string key, DateTimeOffset now, TimeSpan window) => new()
+    {
+        ["PK"] = new AttributeValue($"RATE#{key}#{now.UtcTicks / window.Ticks}"),
+        ["SK"] = new AttributeValue("META"),
+    };
+
+    public async Task<int?> TryIncrementRateAsync(string key, DateTimeOffset now, TimeSpan window, int limit)
     {
         var bucket = now.UtcTicks / window.Ticks;
         var expiresAt = new DateTimeOffset((bucket + 2) * window.Ticks, TimeSpan.Zero);
-        var response = await _db.UpdateItemAsync(new UpdateItemRequest
+        try
         {
-            TableName = _table,
-            Key = new Dictionary<string, AttributeValue>
+            var response = await _db.UpdateItemAsync(new UpdateItemRequest
             {
-                ["PK"] = new AttributeValue($"RATE#{key}#{bucket}"),
-                ["SK"] = new AttributeValue("META"),
-            },
-            UpdateExpression = "ADD #c :one SET ExpiresAtEpoch = :ttl",
-            ExpressionAttributeNames = new Dictionary<string, string> { ["#c"] = "Count" },
-            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                TableName = _table,
+                Key = RateKey(key, now, window),
+                UpdateExpression = "ADD #c :one SET ExpiresAtEpoch = :ttl",
+                // Refused requests never reach the ADD, so they use up no quota.
+                ConditionExpression = "attribute_not_exists(#c) OR #c < :limit",
+                ExpressionAttributeNames = new Dictionary<string, string> { ["#c"] = "Count" },
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":one"] = new AttributeValue { N = "1" },
+                    [":ttl"] = new AttributeValue { N = expiresAt.ToUnixTimeSeconds().ToString() },
+                    [":limit"] = new AttributeValue { N = limit.ToString() },
+                },
+                ReturnValues = ReturnValue.UPDATED_NEW,
+            });
+            return int.Parse(response.Attributes["Count"].N);
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return null;
+        }
+    }
+
+    public async Task ReleaseRateAsync(string key, DateTimeOffset now, TimeSpan window)
+    {
+        try
+        {
+            await _db.UpdateItemAsync(new UpdateItemRequest
             {
-                [":one"] = new AttributeValue { N = "1" },
-                [":ttl"] = new AttributeValue { N = expiresAt.ToUnixTimeSeconds().ToString() },
-            },
-            ReturnValues = ReturnValue.UPDATED_NEW,
-        });
-        return int.Parse(response.Attributes["Count"].N);
+                TableName = _table,
+                Key = RateKey(key, now, window),
+                UpdateExpression = "ADD #c :minus",
+                ConditionExpression = "#c > :zero",
+                ExpressionAttributeNames = new Dictionary<string, string> { ["#c"] = "Count" },
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":minus"] = new AttributeValue { N = "-1" },
+                    [":zero"] = new AttributeValue { N = "0" },
+                },
+            });
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            // already at zero (or the bucket is gone): nothing to give back
+        }
     }
 }

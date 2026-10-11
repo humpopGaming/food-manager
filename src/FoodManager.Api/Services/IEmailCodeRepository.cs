@@ -26,6 +26,11 @@ public class EmailCodeState
 
     /// <summary>For the resend cooldown.</summary>
     public DateTimeOffset SentAt { get; set; }
+
+    /// <summary>Random per-code value the code is derived from (with the server key and the
+    /// address), so a resend while the code is still live can send the <em>same</em> code again
+    /// without the code itself ever being stored. Empty on codes issued before this existed.</summary>
+    public string Salt { get; set; } = string.Empty;
 }
 
 /// <summary>Storage for email codes and the rate counters that protect sending (spec 030, R7).
@@ -37,8 +42,15 @@ public interface IEmailCodeRepository
     /// <summary>Stores a freshly sent code, replacing any prior state for the address (attempts reset, unused).</summary>
     Task SaveAsync(EmailCodeState state);
 
-    /// <summary>Atomically adds one wrong attempt and returns the new count (0 when there is no code).</summary>
-    Task<int> IncrementAttemptsAsync(string emailHash);
+    /// <summary>Atomically takes one attempt slot <em>before</em> the guess is compared, so a burst of
+    /// parallel guesses can never exceed <paramref name="maxAttempts"/>. Returns the number of
+    /// attempts used including this one, or null when there is no live code or the limit is
+    /// already reached (conditional update under the maximum).</summary>
+    Task<int?> TryTakeAttemptAsync(string emailHash, int maxAttempts);
+
+    /// <summary>Records a resend of the still-live code: only the request id and send time change
+    /// (attempts are never reset). False when there is no unused code.</summary>
+    Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt);
 
     /// <summary>Atomically marks the code used. True only for the one call that did it; false when
     /// there is no code or it was already used.</summary>
@@ -47,7 +59,12 @@ public interface IEmailCodeRepository
     Task DeleteAsync(string emailHash);
 
     /// <summary>Atomically increments the counter for <paramref name="key"/> in the
-    /// <paramref name="window"/>-sized bucket containing <paramref name="now"/> and returns the new count.
-    /// Buckets expire on their own.</summary>
-    Task<int> IncrementRateAsync(string key, DateTimeOffset now, TimeSpan window);
+    /// <paramref name="window"/>-sized bucket containing <paramref name="now"/> and returns the new
+    /// count, or null, <em>without incrementing</em>, when the counter is already at
+    /// <paramref name="limit"/>: a refused request never uses up quota. Buckets expire on their own.</summary>
+    Task<int?> TryIncrementRateAsync(string key, DateTimeOffset now, TimeSpan window, int limit);
+
+    /// <summary>Gives back one count taken by <see cref="TryIncrementRateAsync"/> (never below zero),
+    /// for when a later check refused the same request.</summary>
+    Task ReleaseRateAsync(string key, DateTimeOffset now, TimeSpan window);
 }

@@ -34,16 +34,29 @@ public class SqliteEmailCodeRepository : IEmailCodeRepository
         await _db.InsertOrReplaceAsync(state);
     }
 
-    public async Task<int> IncrementAttemptsAsync(string emailHash)
+    public async Task<int?> TryTakeAttemptAsync(string emailHash, int maxAttempts)
     {
         await EnsureInitialisedAsync();
-        var count = 0;
+        int? taken = null;
         await _db.RunInTransactionAsync(conn =>
         {
-            conn.Execute("UPDATE EmailCodeState SET Attempts = Attempts + 1 WHERE EmailHash = ?", emailHash);
-            count = conn.ExecuteScalar<int?>("SELECT Attempts FROM EmailCodeState WHERE EmailHash = ?", emailHash) ?? 0;
+            // The limit is part of the UPDATE's WHERE, so the check and the increment are one step.
+            var changed = conn.Execute(
+                "UPDATE EmailCodeState SET Attempts = Attempts + 1 WHERE EmailHash = ? AND Used = 0 AND Attempts < ?",
+                emailHash, maxAttempts);
+            if (changed > 0)
+                taken = conn.ExecuteScalar<int>("SELECT Attempts FROM EmailCodeState WHERE EmailHash = ?", emailHash);
         });
-        return count;
+        return taken;
+    }
+
+    public async Task<bool> MarkResentAsync(string emailHash, string requestId, DateTimeOffset sentAt)
+    {
+        await EnsureInitialisedAsync();
+        var changed = await _db.ExecuteAsync(
+            "UPDATE EmailCodeState SET RequestId = ?, SentAt = ? WHERE EmailHash = ? AND Used = 0",
+            requestId, sentAt.UtcTicks, emailHash);
+        return changed > 0;
     }
 
     public async Task<bool> MarkUsedAsync(string emailHash)
@@ -67,23 +80,28 @@ public class SqliteEmailCodeRepository : IEmailCodeRepository
         await _db.ExecuteAsync("DELETE FROM EmailCodeState WHERE EmailHash = ?", emailHash);
     }
 
-    public async Task<int> IncrementRateAsync(string key, DateTimeOffset now, TimeSpan window)
+    public async Task<int?> TryIncrementRateAsync(string key, DateTimeOffset now, TimeSpan window, int limit)
     {
         await EnsureInitialisedAsync();
         var bucket = now.UtcTicks / window.Ticks;
         var rowKey = $"{key}#{bucket}";
         var expiresAt = new DateTimeOffset((bucket + 2) * window.Ticks, TimeSpan.Zero);
-        var count = 0;
+        int? count = null;
         await _db.RunInTransactionAsync(conn =>
         {
             conn.Execute("DELETE FROM RateCounterRow WHERE ExpiresAt < ?", now.UtcTicks - window.Ticks * 2);
-            conn.Execute(
-                "INSERT INTO RateCounterRow (Key, Count, ExpiresAt) VALUES (?, 1, ?) " +
-                "ON CONFLICT(Key) DO UPDATE SET Count = Count + 1",
-                rowKey, expiresAt);
-            count = conn.ExecuteScalar<int>("SELECT Count FROM RateCounterRow WHERE Key = ?", rowKey);
+            conn.Execute("INSERT OR IGNORE INTO RateCounterRow (Key, Count, ExpiresAt) VALUES (?, 0, ?)", rowKey, expiresAt);
+            var changed = conn.Execute("UPDATE RateCounterRow SET Count = Count + 1 WHERE Key = ? AND Count < ?", rowKey, limit);
+            if (changed > 0) count = conn.ExecuteScalar<int>("SELECT Count FROM RateCounterRow WHERE Key = ?", rowKey);
         });
         return count;
+    }
+
+    public async Task ReleaseRateAsync(string key, DateTimeOffset now, TimeSpan window)
+    {
+        await EnsureInitialisedAsync();
+        var rowKey = $"{key}#{now.UtcTicks / window.Ticks}";
+        await _db.ExecuteAsync("UPDATE RateCounterRow SET Count = Count - 1 WHERE Key = ? AND Count > 0", rowKey);
     }
 
     private async Task EnsureInitialisedAsync()

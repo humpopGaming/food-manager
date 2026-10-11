@@ -118,7 +118,7 @@ public class SignInMethodsController : ControllerBase
         if (_emailCodes is null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "provider_unavailable" });
 
-        var verified = await _emailCodes.VerifyAsync(request.Email ?? string.Empty, request.Code);
+        var verified = await _emailCodes.VerifyAsync(request.Email ?? string.Empty, request.Code, RequestClientIp.From(HttpContext));
         switch (verified.Outcome)
         {
             case VerifyOutcome.Success:
@@ -127,6 +127,9 @@ public class SignInMethodsController : ControllerBase
                 return BadRequest(new { error = "code_mismatch", attemptsLeft = verified.AttemptsLeft });
             case VerifyOutcome.Expired:
                 return BadRequest(new { error = "code_expired" });
+            case VerifyOutcome.RateLimited:
+                return StatusCode(StatusCodes.Status429TooManyRequests,
+                    new { error = "rate_limited", retryAfterSeconds = verified.RetryAfterSeconds });
             default:
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "provider_unavailable" });
         }

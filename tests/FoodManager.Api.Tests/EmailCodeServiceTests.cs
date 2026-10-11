@@ -116,18 +116,111 @@ public sealed class EmailCodeServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Start_AfterCooldown_SendsANewCodeAndOldOneStopsWorking()
+    public async Task Start_ResendAfterCooldownWhileTheCodeIsLive_SendsTheSameCode_SoNobodyCanInvalidateIt()
     {
         await _sut.StartAsync("a@example.com", "req-1", Ip);
         var first = _sender.Sent[0].Code;
         _clock.Advance(TimeSpan.FromSeconds(61));
 
-        var second = await _sut.StartAsync("a@example.com", "req-2", Ip);
+        var second = await _sut.StartAsync("a@example.com", "req-2", "198.51.100.9"); // e.g. someone else asking
 
         Assert.Equal(StartOutcome.Sent, second.Outcome);
         Assert.Equal(2, _sender.Sent.Count);
-        if (_sender.Sent[1].Code != first)
-            Assert.Equal(VerifyOutcome.Mismatch, (await _sut.VerifyAsync("a@example.com", first)).Outcome);
+        Assert.Equal(first, _sender.Sent[1].Code);
+        Assert.Equal(VerifyOutcome.Success, (await _sut.VerifyAsync("a@example.com", first)).Outcome);
+    }
+
+    [Fact]
+    public async Task Start_Resend_DoesNotResetTheAttemptCounter_OrExtendTheExpiry()
+    {
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        var right = _sender.Sent[0].Code;
+        var wrong = right == "000000" ? "111111" : "000000";
+        for (var i = 0; i < 3; i++) await _sut.VerifyAsync("a@example.com", wrong);
+        var expiresAt = (await _repo.GetAsync(Hash("a@example.com")))!.ExpiresAt;
+        _clock.Advance(TimeSpan.FromSeconds(61));
+
+        await _sut.StartAsync("a@example.com", "req-2", Ip);
+
+        var state = (await _repo.GetAsync(Hash("a@example.com")))!;
+        Assert.Equal(3, state.Attempts);
+        Assert.Equal(expiresAt, state.ExpiresAt);
+        Assert.Equal(1, (await _sut.VerifyAsync("a@example.com", wrong)).AttemptsLeft);
+    }
+
+    [Fact]
+    public async Task Start_AfterTheCodeExpired_IssuesANewCode()
+    {
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        var first = _sender.Sent[0].Code;
+        _clock.Advance(TimeSpan.FromMinutes(11));
+
+        var second = await _sut.StartAsync("a@example.com", "req-2", Ip);
+
+        Assert.Equal(StartOutcome.Sent, second.Outcome);
+        Assert.Equal(VerifyOutcome.Success, (await _sut.VerifyAsync("a@example.com", _sender.Sent[1].Code)).Outcome);
+        Assert.NotNull(first);
+    }
+
+    [Fact]
+    public async Task Start_AfterTheAttemptsWereUsedUp_IssuesANewCode()
+    {
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        var wrong = _sender.Sent[0].Code == "000000" ? "111111" : "000000";
+        for (var i = 0; i < 5; i++) await _sut.VerifyAsync("a@example.com", wrong);
+        _clock.Advance(TimeSpan.FromSeconds(61));
+
+        await _sut.StartAsync("a@example.com", "req-2", Ip);
+
+        var state = (await _repo.GetAsync(Hash("a@example.com")))!;
+        Assert.Equal(0, state.Attempts);
+        Assert.Equal(VerifyOutcome.Success, (await _sut.VerifyAsync("a@example.com", _sender.Sent[1].Code)).Outcome);
+    }
+
+    [Fact]
+    public async Task Start_ASendThatFailsOnAResend_LeavesTheLiveCodeWorking()
+    {
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        var live = _sender.Sent[0].Code;
+        _clock.Advance(TimeSpan.FromSeconds(61));
+        _sender.Fail = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.StartAsync("a@example.com", "req-2", Ip));
+
+        _sender.Fail = false;
+        Assert.Equal(VerifyOutcome.Success, (await _sut.VerifyAsync("a@example.com", live)).Outcome);
+    }
+
+    [Fact]
+    public async Task Start_RefusedRequests_DoNotUseUpTheAddressOrIpQuota()
+    {
+        // 5 sends to one address use its whole hourly quota...
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(StartOutcome.Sent, (await _sut.StartAsync("victim@example.com", $"r{i}", Ip)).Outcome);
+            _clock.Advance(TimeSpan.FromSeconds(61));
+        }
+        // ...then a flood of refused requests for it must not eat into the IP's own quota (20/h).
+        for (var i = 0; i < 30; i++)
+            Assert.Equal(StartOutcome.RateLimited, (await _sut.StartAsync("victim@example.com", $"f{i}", Ip)).Outcome);
+
+        for (var i = 0; i < 15; i++)
+            Assert.Equal(StartOutcome.Sent, (await _sut.StartAsync($"other{i}@example.com", "r", Ip)).Outcome);
+    }
+
+    [Fact]
+    public async Task Start_ARequestRefusedByTheIpLimit_GivesTheAddressItsSlotBack()
+    {
+        for (var i = 0; i < 20; i++) await _sut.StartAsync($"user{i}@example.com", "r", Ip);
+
+        Assert.Equal(StartOutcome.RateLimited, (await _sut.StartAsync("target@example.com", "r", Ip)).Outcome);
+
+        // The same address from another IP still has its whole quota of 5.
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(StartOutcome.Sent, (await _sut.StartAsync("target@example.com", $"q{i}", "198.51.100.2")).Outcome);
+            _clock.Advance(TimeSpan.FromSeconds(61));
+        }
     }
 
     [Fact]
@@ -197,6 +290,35 @@ public sealed class EmailCodeServiceTests : IDisposable
         }
 
         Assert.Equal(VerifyOutcome.Expired, (await _sut.VerifyAsync("a@example.com", right)).Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_ParallelGuesses_NeverMakeMoreThanFiveAttempts()
+    {
+        await _sut.StartAsync("a@example.com", "req-1", Ip);
+        var right = _sender.Sent[0].Code;
+        var wrong = right == "000000" ? "111111" : "000000";
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 25).Select(_ => _sut.VerifyAsync("a@example.com", wrong, Ip)));
+
+        Assert.Equal(5, results.Count(r => r.Outcome == VerifyOutcome.Mismatch));
+        Assert.Equal(20, results.Count(r => r.Outcome == VerifyOutcome.Expired));
+        Assert.Equal(5, (await _repo.GetAsync(Hash("a@example.com")))!.Attempts);
+        Assert.Equal(VerifyOutcome.Expired, (await _sut.VerifyAsync("a@example.com", right, Ip)).Outcome);
+    }
+
+    [Fact]
+    public async Task Verify_PerIpLimit_StopsGuessingAcrossManyAddresses_ButNotAnotherIp()
+    {
+        for (var i = 0; i < 30; i++)
+            Assert.Equal(VerifyOutcome.Expired, (await _sut.VerifyAsync($"nobody{i}@example.com", "123456", Ip)).Outcome);
+
+        var limited = await _sut.VerifyAsync("nobody31@example.com", "123456", Ip);
+        var otherIp = await _sut.VerifyAsync("nobody31@example.com", "123456", "198.51.100.3");
+
+        Assert.Equal(VerifyOutcome.RateLimited, limited.Outcome);
+        Assert.InRange(limited.RetryAfterSeconds, 1, 3600);
+        Assert.Equal(VerifyOutcome.Expired, otherIp.Outcome);
     }
 
     [Fact]

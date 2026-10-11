@@ -99,7 +99,7 @@ public class AuthController : ControllerBase
     [HttpPost("/auth/email/verify")]
     public async Task<IActionResult> EmailVerify([FromBody] EmailVerifyRequest request)
     {
-        var verified = await _emailCodes.VerifyAsync(request.Email ?? string.Empty, request.Code);
+        var verified = await _emailCodes.VerifyAsync(request.Email ?? string.Empty, request.Code, RequestClientIp.From(HttpContext));
         switch (verified.Outcome)
         {
             case VerifyOutcome.Success:
@@ -108,6 +108,9 @@ public class AuthController : ControllerBase
                 return BadRequest(new { error = "code_mismatch", attemptsLeft = verified.AttemptsLeft });
             case VerifyOutcome.Expired:
                 return BadRequest(new { error = "code_expired" });
+            case VerifyOutcome.RateLimited:
+                return StatusCode(StatusCodes.Status429TooManyRequests,
+                    new { error = "rate_limited", retryAfterSeconds = verified.RetryAfterSeconds });
             default:
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "provider_unavailable" });
         }

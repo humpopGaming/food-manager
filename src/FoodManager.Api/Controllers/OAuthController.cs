@@ -196,7 +196,7 @@ public class OAuthController : ControllerBase
             return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "Email sign-in isn't available right now."));
 
         var address = (email ?? string.Empty).Trim();
-        var verified = await _emailCodes.VerifyAsync(address, code);
+        var verified = await _emailCodes.VerifyAsync(address, code, RequestClientIp.From(HttpContext));
         switch (verified.Outcome)
         {
             case VerifyOutcome.Success:
@@ -208,6 +208,9 @@ public class OAuthController : ControllerBase
                     : $"That code isn't right. {left} {(left == 1 ? "try" : "tries")} left."));
             case VerifyOutcome.Expired:
                 return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "That code has expired. Send a new one."));
+            case VerifyOutcome.RateLimited:
+                return LinkingHtml(LinkingPage.EmailCode(pending!, address, token,
+                    $"Too many tries. Try again in {WaitText(verified.RetryAfterSeconds)}."));
             default:
                 return LinkingHtml(LinkingPage.EmailAddress(pending!, token, "Email sign-in isn't available right now."));
         }

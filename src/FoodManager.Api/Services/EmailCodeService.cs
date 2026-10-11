@@ -22,6 +22,10 @@ public sealed class EmailCodeOptions
     public int MaxAttempts { get; set; } = 5;
     public int PerAddressPerHour { get; set; } = 5;
     public int PerIpPerHour { get; set; } = 20;
+
+    /// <summary>Verify attempts one client IP may make per hour, across all addresses. Generous for a
+    /// person (a handful of tries), tight for someone guessing codes for many addresses.</summary>
+    public int VerifyPerIpPerHour { get; set; } = 30;
     public TimeSpan ResendCooldown { get; set; } = TimeSpan.FromSeconds(60);
 }
 
@@ -29,15 +33,21 @@ public enum StartOutcome { Sent, AlreadySent, RateLimited, InvalidAddress, Unava
 
 public readonly record struct StartResult(StartOutcome Outcome, int RetryAfterSeconds = 0);
 
-public enum VerifyOutcome { Success, Mismatch, Expired, Unavailable }
+public enum VerifyOutcome { Success, Mismatch, Expired, Unavailable, RateLimited }
 
-public readonly record struct VerifyResult(VerifyOutcome Outcome, int AttemptsLeft = 0);
+public readonly record struct VerifyResult(VerifyOutcome Outcome, int AttemptsLeft = 0, int RetryAfterSeconds = 0);
 
 /// <summary>Email one-time-code sign-in logic (spec 030, research.md R7): a 6-digit CSPRNG code,
 /// stored only as an HMAC keyed by a server secret, 10 minute expiry, single use, 5 attempts, and
 /// rate limits per address (5/hour), per client IP (20/hour) and a 60 second resend cooldown. The
 /// same client request id inside the expiry window sends nothing more, which makes a retry over a
-/// slow network safe. Neither the address, the code nor the IP is ever written to a log (FR-022).</summary>
+/// slow network safe. Neither the address, the code nor the IP is ever written to a log (FR-022).
+///
+/// Hardening from the spec 030 review: an attempt slot is taken atomically <em>before</em> a guess
+/// is compared (parallel guesses cannot exceed the limit) and verify has a per-IP limit; a refused
+/// request never uses up quota; and a resend while a code is still live re-sends that same code
+/// (derived from a stored salt, never stored itself), so nobody can invalidate a code in flight or
+/// reset its attempt counter by asking for another.</summary>
 public sealed class EmailCodeService
 {
     private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
@@ -91,23 +101,46 @@ public sealed class EmailCodeService
             }
         }
 
-        var perAddress = await _repository.IncrementRateAsync($"EMAIL#{emailHash}", now, Hour);
-        var perIp = await _repository.IncrementRateAsync($"IP#{SignInMethod.SubjectForEmail(clientIp ?? "unknown")}", now, Hour);
-        if (perAddress > _options.PerAddressPerHour || perIp > _options.PerIpPerHour)
+        // Conditional increments: a refused request takes nothing, so a flood of refused requests
+        // cannot use up the quota of the address (or of a shared IP) it is aimed at.
+        var addressKey = $"EMAIL#{emailHash}";
+        var ipKey = $"IP#{SignInMethod.SubjectForEmail(clientIp ?? "unknown")}";
+        if (await _repository.TryIncrementRateAsync(addressKey, now, Hour, _options.PerAddressPerHour) is null)
         {
             _logger.LogInformation("Email code start: rate limited.");
             return new StartResult(StartOutcome.RateLimited, SecondsToNextHour(now));
         }
-
-        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-        await _repository.SaveAsync(new EmailCodeState
+        if (await _repository.TryIncrementRateAsync(ipKey, now, Hour, _options.PerIpPerHour) is null)
         {
-            EmailHash = emailHash,
-            CodeHmac = Hmac(normalised, code),
-            RequestId = requestId ?? string.Empty,
-            SentAt = now,
-            ExpiresAt = now + _options.CodeLifetime,
-        });
+            await _repository.ReleaseRateAsync(addressKey, now, Hour); // refused as a whole: the address keeps its slot
+            _logger.LogInformation("Email code start: rate limited.");
+            return new StartResult(StartOutcome.RateLimited, SecondsToNextHour(now));
+        }
+
+        // A code that is still live is re-sent as it is: asking for another must never kill the one
+        // in flight, nor reset its attempt counter.
+        var reuse = existing is not null && !existing.Used && existing.ExpiresAt > now
+            && existing.Attempts < _options.MaxAttempts && !string.IsNullOrEmpty(existing.Salt);
+        string code;
+        if (reuse && await _repository.MarkResentAsync(emailHash, requestId ?? string.Empty, now))
+        {
+            code = DeriveCode(normalised, existing!.Salt);
+        }
+        else
+        {
+            reuse = false;
+            var salt = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+            code = DeriveCode(normalised, salt);
+            await _repository.SaveAsync(new EmailCodeState
+            {
+                EmailHash = emailHash,
+                CodeHmac = Hmac(normalised, code),
+                RequestId = requestId ?? string.Empty,
+                SentAt = now,
+                ExpiresAt = now + _options.CodeLifetime,
+                Salt = salt,
+            });
+        }
 
         try
         {
@@ -117,7 +150,7 @@ public sealed class EmailCodeService
         {
             // Type only: a provider's exception message can echo the address.
             _logger.LogWarning("Email code start: sender failed ({ErrorType}).", ex.GetType().Name);
-            await _repository.DeleteAsync(emailHash);
+            if (!reuse) await _repository.DeleteAsync(emailHash); // a resend leaves the live code alone
             throw;
         }
 
@@ -126,16 +159,31 @@ public sealed class EmailCodeService
     }
 
     /// <summary>Checks the code and, when right, consumes it (single use).</summary>
-    public async Task<VerifyResult> VerifyAsync(string email, string? code)
+    public async Task<VerifyResult> VerifyAsync(string email, string? code, string? clientIp = null)
     {
         if (!IsConfigured) return new VerifyResult(VerifyOutcome.Unavailable);
+
+        var now = _clock.GetUtcNow();
+
+        // Per-IP limit across every address: someone guessing codes for many addresses runs out.
+        var ipKey = $"VIP#{SignInMethod.SubjectForEmail(clientIp ?? "unknown")}";
+        if (await _repository.TryIncrementRateAsync(ipKey, now, Hour, _options.VerifyPerIpPerHour) is null)
+        {
+            _logger.LogInformation("Email code verify: rate limited.");
+            return new VerifyResult(VerifyOutcome.RateLimited, RetryAfterSeconds: SecondsToNextHour(now));
+        }
 
         var normalised = SignInMethod.NormaliseEmail(email ?? string.Empty);
         var emailHash = SignInMethod.SubjectForEmail(normalised);
         var state = await _repository.GetAsync(emailHash);
-        var now = _clock.GetUtcNow();
 
         if (state is null || state.Used || state.ExpiresAt <= now || state.Attempts >= _options.MaxAttempts)
+            return new VerifyResult(VerifyOutcome.Expired);
+
+        // Take the attempt slot first, atomically, then compare: parallel guesses each need a slot,
+        // so no burst can make more than MaxAttempts guesses at one code.
+        var attempts = await _repository.TryTakeAttemptAsync(emailHash, _options.MaxAttempts);
+        if (attempts is null)
             return new VerifyResult(VerifyOutcome.Expired);
 
         var supplied = (code ?? string.Empty).Trim();
@@ -145,9 +193,8 @@ public sealed class EmailCodeService
 
         if (!matches)
         {
-            var attempts = await _repository.IncrementAttemptsAsync(emailHash);
             _logger.LogInformation("Email code verify: mismatch.");
-            return new VerifyResult(VerifyOutcome.Mismatch, Math.Max(0, _options.MaxAttempts - attempts));
+            return new VerifyResult(VerifyOutcome.Mismatch, Math.Max(0, _options.MaxAttempts - attempts.Value));
         }
 
         if (!await _repository.MarkUsedAsync(emailHash))
@@ -160,6 +207,15 @@ public sealed class EmailCodeService
     /// <summary>Drops any live code for the address (account deletion, FR-020).</summary>
     public Task DeleteForAddressAsync(string email) =>
         _repository.DeleteAsync(SignInMethod.SubjectForEmail(email));
+
+    /// <summary>The 6-digit code for an address and salt: a keyed hash, so it cannot be worked out
+    /// without the server key, yet can be re-derived (for a resend) from the stored salt.</summary>
+    private string DeriveCode(string normalisedEmail, string salt)
+    {
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(_options.HmacKey!));
+        var bytes = hmac.ComputeHash(Encoding.UTF8.GetBytes($"code|{normalisedEmail}|{salt}"));
+        return (BitConverter.ToUInt32(bytes, 0) % 1_000_000).ToString("D6");
+    }
 
     private string Hmac(string normalisedEmail, string code)
     {
