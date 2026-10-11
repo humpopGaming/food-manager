@@ -214,6 +214,32 @@ void main() {
     expect(find.text('Amazon'), findsOneWidget);
   });
 
+  testWidgets('a busy server says so, is not reported, and Remove is offered again after the Retry-After', (tester) async {
+    await openPage(tester, methods: <SignInMethodInfo>[emailA, amazon]);
+    api.removeError = const AuthBusyException(retryAfterSeconds: 2);
+
+    await tester.tap(find.byKey(const Key('linked-method-remove-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('linked-method-remove-confirm')));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Busy right now. Try again in a moment.'), findsOneWidget);
+    expect(find.text('Something went wrong. Try again.'), findsNothing);
+    expect(reports, isEmpty);
+    expect(tester.widget<TextButton>(find.byKey(const Key('linked-method-remove-1'))).onPressed, isNull);
+
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.widget<TextButton>(find.byKey(const Key('linked-method-remove-1'))).onPressed, isNotNull);
+
+    api.removeError = null;
+    await tester.tap(find.byKey(const Key('linked-method-remove-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('linked-method-remove-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Amazon'), findsNothing);
+  });
+
   testWidgets('"Add a sign-in method" opens the sign-in page in add mode', (tester) async {
     await openPage(tester);
 

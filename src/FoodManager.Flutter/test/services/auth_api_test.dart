@@ -23,6 +23,7 @@ void main() {
   Object? responseBody = <String, dynamic>{};
   Duration? delay;
   String? redirectTo;
+  String? retryAfterHeader;
 
   // TestWidgetsFlutterBinding installs a global HttpOverrides that returns a canned 400 for every
   // dart:io HttpClient; lift it for a real loopback call (same as household_repository_test).
@@ -33,6 +34,7 @@ void main() {
     responseBody = <String, dynamic>{};
     delay = null;
     redirectTo = null;
+    retryAfterHeader = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((HttpRequest request) async {
       final String raw = await utf8.decoder.bind(request).join();
@@ -42,6 +44,7 @@ void main() {
       if (delay != null) await Future<void>.delayed(delay!);
       request.response.statusCode = status;
       if (redirectTo != null) request.response.headers.set(HttpHeaders.locationHeader, redirectTo!);
+      if (retryAfterHeader != null) request.response.headers.set(HttpHeaders.retryAfterHeader, retryAfterHeader!);
       request.response.headers.contentType = ContentType.json;
       request.response.write(responseBody is String ? responseBody : jsonEncode(responseBody));
       await request.response.close();
@@ -275,6 +278,28 @@ void main() {
       await api.addWebMethod(sessionToken: 'tok', handoff: 'h', codeVerifier: 'v');
       expect(seen.single.path, '/users/me/sign-in-methods/web');
       expect(seen.single.body, <String, dynamic>{'handoff': 'h', 'codeVerifier': 'v'});
+    });
+
+    test('removeMethod maps a 503 try_again to AuthBusyException with the Retry-After seconds, not unavailable', () async {
+      status = 503;
+      retryAfterHeader = '2';
+      responseBody = <String, dynamic>{'error': 'try_again'};
+
+      await expectLater(
+        api.removeMethod(sessionToken: 'tok', provider: 'email', methodId: 'm1'),
+        throwsA(isA<AuthBusyException>().having((AuthBusyException e) => e.retryAfterSeconds, 'retryAfter', 2)),
+      );
+    });
+
+    test('a 503 try_again without a usable Retry-After falls back to a few seconds', () async {
+      status = 503;
+      retryAfterHeader = 'soon';
+      responseBody = <String, dynamic>{'error': 'try_again'};
+
+      await expectLater(
+        api.removeMethod(sessionToken: 'tok', provider: 'email', methodId: 'm1'),
+        throwsA(isA<AuthBusyException>().having((AuthBusyException e) => e.retryAfterSeconds, 'retryAfter', 5)),
+      );
     });
 
     test('removeMethod deletes by provider and id; 409 last_method is typed', () async {

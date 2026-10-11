@@ -21,6 +21,10 @@ enum AuthFailure {
   /// Too many codes asked for, or the resend cooldown is running. See [AuthResult.retryAfterSeconds].
   rateLimited,
 
+  /// The server was briefly too busy and changed nothing (503 `try_again`): the same action can be
+  /// repeated after [AuthResult.retryAfterSeconds]. Not an error; never reported.
+  busy,
+
   /// The address was not accepted.
   invalidAddress,
 
@@ -396,6 +400,9 @@ class AuthService {
   /// server answers are not errors; anything else is reported with [area].
   AuthResult _mapError(Object error, StackTrace stack, String area) {
     if (_isConnectivity(error)) return const AuthResult.failure(AuthFailure.offline);
+    if (error is AuthBusyException) {
+      return AuthResult.failure(AuthFailure.busy, retryAfterSeconds: error.retryAfterSeconds);
+    }
     if (error is AuthUnavailableException) return const AuthResult.failure(AuthFailure.unavailable);
     if (error is AuthRateLimitedException) {
       return AuthResult.failure(AuthFailure.rateLimited, retryAfterSeconds: error.retryAfterSeconds);

@@ -61,6 +61,9 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
   bool _refreshing = false;
   String? _message;
   bool _offlineList = false;
+  // Set when the server said it was busy: Remove is offered again once the Retry-After has passed.
+  bool _coolingDown = false;
+  Timer? _coolDownTimer;
 
   static const String _offlineListMessage = 'No connection. Showing your last known list.';
 
@@ -68,6 +71,12 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
   void initState() {
     super.initState();
     unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    _coolDownTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -103,11 +112,21 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
         AuthFailure.offline => 'No connection. Removing a sign-in method needs the internet.',
         AuthFailure.lastMethod => "This is your only sign-in method, so it can't be removed.",
         AuthFailure.signedOut => null,
+        AuthFailure.busy => 'Busy right now. Try again in a moment.',
         _ => 'Something went wrong. Try again.',
       };
     });
+    if (result.failure == AuthFailure.busy) _startCoolDown(result.retryAfterSeconds ?? 5);
     if (result.ok) widget.onChanged?.call();
     if (result.failure == AuthFailure.signedOut) unawaited(Navigator.of(context).maybePop());
+  }
+
+  void _startCoolDown(int seconds) {
+    _coolDownTimer?.cancel();
+    setState(() => _coolingDown = true);
+    _coolDownTimer = Timer(Duration(seconds: seconds.clamp(1, 30)), () {
+      if (mounted) setState(() => _coolingDown = false);
+    });
   }
 
   Future<void> _add() => startAddSignInMethodFlow(context, widget.authService, onChanged: widget.onChanged);
@@ -306,7 +325,7 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
           ),
           TextButton(
             key: Key('linked-method-remove-$index'),
-            onPressed: (!canRemove || _busy) ? null : () => _remove(method),
+            onPressed: (!canRemove || _busy || _coolingDown) ? null : () => _remove(method),
             style: TextButton.styleFrom(minimumSize: const Size(64, 48), foregroundColor: colors.red),
             // "Remove" alone is identical on every row: name the method for screen readers.
             child: Semantics(

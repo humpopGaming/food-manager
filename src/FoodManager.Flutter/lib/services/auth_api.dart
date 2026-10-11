@@ -77,6 +77,13 @@ class AuthUnavailableException extends AuthApiException {
   const AuthUnavailableException({super.error, super.body}) : super(statusCode: 503);
 }
 
+/// 503 `try_again`: the server was briefly too busy and changed nothing, so the same request can
+/// simply be repeated. [retryAfterSeconds] is the server's `Retry-After` (a few seconds if absent).
+class AuthBusyException extends AuthApiException {
+  const AuthBusyException({this.retryAfterSeconds = 5, super.body}) : super(statusCode: 503, error: 'try_again');
+  final int retryAfterSeconds;
+}
+
 /// 400 `code_mismatch` or `code_expired` on an email code check.
 class AuthCodeException extends AuthApiException {
   const AuthCodeException({required this.expired, this.attemptsLeft = 0, super.body})
@@ -240,7 +247,7 @@ class AuthApi {
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return text.isEmpty ? <String, dynamic>{} : jsonDecode(text) as Map<String, dynamic>;
       }
-      throw _errorFor(response.statusCode, text);
+      throw _errorFor(response.statusCode, text, retryAfter: response.headers.value(HttpHeaders.retryAfterHeader));
     } on SocketException catch (e) {
       throw AuthOfflineException(e);
     } on TimeoutException catch (e) {
@@ -254,7 +261,7 @@ class AuthApi {
     }
   }
 
-  Object _errorFor(int status, String text) {
+  Object _errorFor(int status, String text, {String? retryAfter}) {
     Map<String, dynamic>? json;
     try {
       final Object? decoded = jsonDecode(text);
@@ -270,6 +277,10 @@ class AuthApi {
       case 429:
         return AuthRateLimitedException(retryAfterSeconds: (json?['retryAfterSeconds'] as num?)?.toInt() ?? 60, body: text);
       case 503:
+        if (error == 'try_again') {
+          final int? seconds = int.tryParse(retryAfter ?? '');
+          return AuthBusyException(retryAfterSeconds: seconds != null && seconds > 0 ? seconds : 5, body: text);
+        }
         return AuthUnavailableException(error: error, body: text);
       case 400:
         if (error == 'code_mismatch') {

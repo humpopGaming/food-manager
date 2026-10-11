@@ -153,6 +153,8 @@ class _SignInPageState extends State<SignInPage> {
         return verifying
             ? 'Too many tries. Try again in ${_waitText(result.retryAfterSeconds ?? 60)}.'
             : 'Too many codes requested. Try again in ${_waitText(result.retryAfterSeconds ?? 60)}.';
+      case AuthFailure.busy:
+        return 'Busy right now. Try again in a moment.';
       case AuthFailure.invalidAddress:
         return "That doesn't look like an email address.";
       case AuthFailure.unavailable:
