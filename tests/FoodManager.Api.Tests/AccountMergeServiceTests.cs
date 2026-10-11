@@ -48,6 +48,22 @@ public sealed class AccountMergeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Merge_ASourceThatOnlyHoldsItsGoogleIdentityAsTheLegacySubject_StillBringsThatIdentityToTheTarget()
+    {
+        var target = await Account("email", SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        var db = new SQLite.SQLiteAsyncConnection(_dbPath);
+        await db.CreateTableAsync<UserAccount>();
+        var legacy = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "legacy-sub", Email = "old@example.com", Name = "Old", CreatedAt = DateTimeOffset.UtcNow };
+        await db.InsertAsync(legacy);
+        Assert.Null(await _methods.FindAsync("google", "legacy-sub")); // no method row yet
+
+        await _sut.MergeAsync(target.Id, legacy.Id);
+
+        Assert.Equal(target.Id, (await _methods.FindAsync("google", "legacy-sub"))!.UserAccountId);
+        Assert.Equal(target.Id, (await _accounts.GetOrCreateBySignInAsync("google", "legacy-sub", null, null)).Id);
+    }
+
+    [Fact]
     public async Task Merge_MovesSessionTokens_SoTheOtherDeviceStaysSignedIn_NowAsTheTarget()
     {
         var target = await Account("email", SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");

@@ -86,6 +86,49 @@ public class DynamoDbSignInMethodRepository : ISignInMethodRepository
         return true;
     }
 
+    public async Task<RemoveSignInMethodOutcome> TryRemoveKeepingOneAsync(Guid userAccountId, Guid methodId)
+    {
+        // The delete and a condition check that ANOTHER method of the account still exists commit in
+        // one transaction. Two concurrent removals on a two-method account each check the other's
+        // method: transactions are serialisable, so the second sees the first's delete, is cancelled,
+        // re-reads, and finds it is now removing the last one.
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var methods = (await QueryListingItemsAsync(userAccountId)).Select(FromItem).ToList();
+            var target = methods.FirstOrDefault(m => m.Id == methodId);
+            if (target is null) return RemoveSignInMethodOutcome.NotFound;
+            var survivor = methods.FirstOrDefault(m => m.Id != methodId);
+            if (survivor is null) return RemoveSignInMethodOutcome.LastMethod;
+
+            try
+            {
+                await _db.TransactWriteItemsAsync(new TransactWriteItemsRequest
+                {
+                    TransactItems =
+                    [
+                        new TransactWriteItem { Delete = new Delete { TableName = _table, Key = Key(LookupPk(target.Provider, target.Subject), "META") } },
+                        new TransactWriteItem { Delete = new Delete { TableName = _table, Key = Key(UserPk(userAccountId), ListingSk(target.Provider, target.Subject)) } },
+                        new TransactWriteItem
+                        {
+                            ConditionCheck = new ConditionCheck
+                            {
+                                TableName = _table,
+                                Key = Key(UserPk(userAccountId), ListingSk(survivor.Provider, survivor.Subject)),
+                                ConditionExpression = "attribute_exists(PK)",
+                            },
+                        },
+                    ],
+                });
+                return RemoveSignInMethodOutcome.Removed;
+            }
+            catch (TransactionCanceledException)
+            {
+                // The account changed under us: read it again and decide on the new state.
+            }
+        }
+        throw new InvalidOperationException("Could not remove the sign-in method because the account kept changing.");
+    }
+
     public async Task DeleteAllForAccountAsync(Guid userAccountId)
     {
         foreach (var item in await QueryListingItemsAsync(userAccountId))

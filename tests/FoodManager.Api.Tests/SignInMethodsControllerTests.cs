@@ -251,6 +251,102 @@ public sealed class SignInMethodsControllerTests : IDisposable
         Assert.True(await _memberships.ExistsAsync(householdId, $"account:{account.Id}"));
     }
 
+    [Fact]
+    public async Task Remove_TwoConcurrentRemovalsOnATwoMethodAccount_LeaveExactlyOneMethod()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var (account, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail($"r{round}@example.com"), $"r{round}@example.com");
+            var second = await AddMethodAsync(account.Id, SignInProviders.Amazon, $"amzn-{round}", null);
+            var first = (await _methods.ListForAccountAsync(account.Id)).First(m => m.Provider == "email");
+
+            var results = await Task.WhenAll(
+                _sut.Remove("email", first.Id.ToString("N")),
+                _sut.Remove("amazon", second.Id.ToString("N")));
+
+            Assert.Equal(1, results.Count(r => r is NoContentResult));
+            Assert.Equal(1, results.Count(r => r is ConflictObjectResult));
+            Assert.Single(await _methods.ListForAccountAsync(account.Id)); // never zero: the account can still sign in
+        }
+    }
+
+    private SignInMethodsController ControllerWith(IMembershipRepository memberships, EmailCodeService? emailCodes = null, string? bearer = null)
+    {
+        var controller = new SignInMethodsController(_sessions, _accounts, _methods, _methodService, memberships,
+            NullLogger<SignInMethodsController>.Instance, emailCodes ?? _emailService, _google.Object, _web, _alexa,
+            new AccountMergeService(_accounts, _methods, _sessions, _alexa, memberships));
+        var ctx = new DefaultHttpContext();
+        if (bearer is not null) ctx.Request.Headers.Authorization = $"Bearer {bearer}";
+        controller.ControllerContext = new ControllerContext { HttpContext = ctx };
+        return controller;
+    }
+
+    [Fact]
+    public async Task Remove_TheGoogleMethod_WhenTheVoiceListRekeyFails_ChangesNothing_AndARetryCompletes()
+    {
+        var householdId = Guid.NewGuid();
+        var (account, token) = await SignedInAsync(SignInProviders.Google, "g-sub", "g@example.com");
+        await AddMethodAsync(account.Id, SignInProviders.Amazon, "amzn-1", null);
+        await _accounts.SetDesignatedHouseholdAsync(account.Id, householdId);
+        await _memberships.CreateAsync(householdId, "google:g-sub", "G");
+        var google = (await _methods.ListForAccountAsync(account.Id)).First(m => m.Provider == "google");
+
+        var failing = true;
+        var flaky = new Mock<IMembershipRepository>();
+        flaky.Setup(m => m.RekeyAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Returns((Guid h, string o, string n) => failing ? throw new InvalidOperationException("simulated outage") : _memberships.RekeyAsync(h, o, n));
+        var controller = ControllerWith(flaky.Object, bearer: token);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.Remove("google", google.Id.ToString("N")));
+
+        // The failed attempt left a consistent account: Google method and legacy subject intact.
+        Assert.NotNull(await _methods.FindAsync("google", "g-sub"));
+        Assert.Equal("g-sub", (await _accounts.GetByIdAsync(account.Id))!.GoogleSubject);
+        Assert.True(await _memberships.ExistsAsync(householdId, "google:g-sub"));
+
+        failing = false;
+        Assert.IsType<NoContentResult>(await controller.Remove("google", google.Id.ToString("N")));
+
+        Assert.Null(await _methods.FindAsync("google", "g-sub"));
+        Assert.Null((await _accounts.GetByIdAsync(account.Id))!.GoogleSubject);
+        Assert.False(await _memberships.ExistsAsync(householdId, "google:g-sub"));
+        Assert.True(await _memberships.ExistsAsync(householdId, $"account:{account.Id}"));
+    }
+
+    [Fact]
+    public async Task Remove_TheGoogleMethod_WhenARetryFindsTheMembershipAlreadyRekeyed_JustFinishes()
+    {
+        // The state a request that died between "re-key" and "clear the legacy subject" leaves behind.
+        var householdId = Guid.NewGuid();
+        var (account, _) = await SignedInAsync(SignInProviders.Google, "g-sub", "g@example.com");
+        await AddMethodAsync(account.Id, SignInProviders.Amazon, "amzn-1", null);
+        await _accounts.SetDesignatedHouseholdAsync(account.Id, householdId);
+        await _memberships.CreateAsync(householdId, $"account:{account.Id}", "G");
+        var google = (await _methods.ListForAccountAsync(account.Id)).First(m => m.Provider == "google");
+
+        Assert.IsType<NoContentResult>(await _sut.Remove("google", google.Id.ToString("N")));
+
+        Assert.Null((await _accounts.GetByIdAsync(account.Id))!.GoogleSubject);
+        Assert.True(await _memberships.ExistsAsync(householdId, $"account:{account.Id}"));
+    }
+
+    [Fact]
+    public async Task Remove_AnEmailMethod_WhenTidyingFailsAfterwards_StillSucceeds()
+    {
+        var (account, token) = await SignedInAsync(SignInProviders.Amazon, "amzn-1", null);
+        var email = await AddMethodAsync(account.Id, SignInProviders.Email, SignInMethod.SubjectForEmail("b@example.com"), "b@example.com");
+        var brokenCodes = new Mock<IEmailCodeRepository>();
+        brokenCodes.Setup(r => r.DeleteAsync(It.IsAny<string>())).ThrowsAsync(new InvalidOperationException("simulated outage"));
+        var emailService = new EmailCodeService(brokenCodes.Object, _sender, new EmailCodeOptions { HmacKey = "k" }, _clock,
+            NullLogger<EmailCodeService>.Instance);
+        var controller = ControllerWith(_memberships, emailService, token);
+
+        var result = await controller.Remove("email", email.Id.ToString("N"));
+
+        Assert.IsType<NoContentResult>(result); // the removal is what the user asked for, and it happened
+        Assert.Null(await _methods.FindAsync("email", SignInMethod.SubjectForEmail("b@example.com")));
+    }
+
     // ── POST /users/me/sign-in-methods/{google,email/verify,web} (T036) ──────
 
     private static object Prop(object body, string name) => body.GetType().GetProperty(name)!.GetValue(body)!;
@@ -393,7 +489,9 @@ public sealed class SignInMethodsControllerTests : IDisposable
         var ticket = (string)Prop(body, "mergeTicket");
         Assert.Equal(new MergeTicket(current.Id, other.Id), await _web.ConsumeMergeTicketAsync(ticket));
         var otherSummary = Prop(body, "otherAccount");
-        Assert.Equal("y@example.com", Prop(otherSummary, "email"));
+        // Amazon's profile address is whatever that profile says, so it is not shown: the app names
+        // the providers instead.
+        Assert.Null(Prop(otherSummary, "email"));
         Assert.Equal(new[] { "amazon", "google" }, ((List<string>)Prop(otherSummary, "providers")).Order().ToArray());
         Assert.True((bool)Prop(otherSummary, "alexaLinked"));
         Assert.True((bool)Prop(otherSummary, "hasVoiceList"));
@@ -403,6 +501,99 @@ public sealed class SignInMethodsControllerTests : IDisposable
         // Nothing moved.
         Assert.Equal(other.Id, (await _methods.FindAsync("google", "g-other"))!.UserAccountId);
         Assert.Single(await _methods.ListForAccountAsync(current.Id));
+    }
+
+    [Fact]
+    public async Task TheMergeOffer_ShowsAnAddressOnlyWhenItWasProved()
+    {
+        var (current, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        // Another account: Microsoft (profile address, unproved) plus an emailed-code method.
+        var other = await _accounts.GetOrCreateBySignInAsync(SignInProviders.Microsoft, "ms-other", "claimed@example.com", "Y");
+        await _methods.TryAddAsync(new SignInMethod { Id = Guid.NewGuid(), Provider = "email", Subject = SignInMethod.SubjectForEmail("proved@example.com"), UserAccountId = other.Id, Email = "proved@example.com", AddedAt = DateTimeOffset.UtcNow });
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("g-other", "g@example.com", "G"));
+        await _methods.TryAddAsync(new SignInMethod { Id = Guid.NewGuid(), Provider = "google", Subject = "g-other", UserAccountId = other.Id, AddedAt = DateTimeOffset.UtcNow });
+        UseBearer(await _sessions.IssueAsync(current.Id, "d"));
+
+        var body = Assert.IsType<ConflictObjectResult>(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" })).Value!;
+
+        Assert.Equal("proved@example.com", Prop(Prop(body, "otherAccount"), "email"));
+    }
+
+    [Fact]
+    public async Task AMicrosoftOnlyOtherAccount_IsOfferedWithNoAddress_OnlyTheProvider()
+    {
+        var (current, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        await _accounts.GetOrCreateBySignInAsync(SignInProviders.Microsoft, "ms-other", "victim-lookalike@example.com", "Y");
+        var (verifier, challenge) = Pkce();
+        var handoff = await _web.SaveHandoffAsync(new WebAuthHandoff("microsoft", "ms-other", null, null, challenge));
+        UseBearer(await _sessions.IssueAsync(current.Id, "d"));
+
+        var body = Assert.IsType<ConflictObjectResult>(await _sut.AddWeb(new AddWebMethodRequest { Handoff = handoff, CodeVerifier = verifier })).Value!;
+
+        var other = Prop(body, "otherAccount");
+        Assert.Null(Prop(other, "email"));
+        Assert.Equal(new[] { "microsoft" }, ((List<string>)Prop(other, "providers")).ToArray());
+    }
+
+    // ── A Google identity held only as another account's legacy GoogleSubject ─────────
+
+    private async Task<UserAccount> LegacyOnlyGoogleAccountAsync(string subject)
+    {
+        var db = new SQLiteAsyncConnection(_dbPath);
+        await db.CreateTableAsync<UserAccount>();
+        var legacy = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = subject, Email = "old@example.com", Name = "Old", CreatedAt = DateTimeOffset.UtcNow };
+        await db.InsertAsync(legacy);
+        Assert.Null(await _methods.FindAsync(SignInProviders.Google, subject)); // no method row: the backfill has not run
+        return legacy;
+    }
+
+    [Fact]
+    public async Task AddGoogle_HeldOnlyAsAnotherAccountsLegacySubject_Is409WithAMergeTicket_NotAPlainAttach()
+    {
+        var legacy = await LegacyOnlyGoogleAccountAsync("legacy-sub");
+        await _alexa.IssueAsync(legacy.Id);
+        var (current, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("legacy-sub", "old@example.com", "Old"));
+
+        var result = await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" });
+
+        var body = Assert.IsType<ConflictObjectResult>(result).Value!;
+        Assert.Equal("belongs_to_other_account", Prop(body, "error"));
+        Assert.Equal(new MergeTicket(current.Id, legacy.Id), await _web.ConsumeMergeTicketAsync((string)Prop(body, "mergeTicket")));
+        Assert.True((bool)Prop(Prop(body, "otherAccount"), "alexaLinked"));
+        // Nothing moved: the legacy account keeps its identity, the current one has no Google method.
+        Assert.Equal("legacy-sub", (await _accounts.GetByIdAsync(legacy.Id))!.GoogleSubject);
+        Assert.DoesNotContain(await _methods.ListForAccountAsync(current.Id), m => m.Provider == "google");
+    }
+
+    [Fact]
+    public async Task ConfirmingTheMergeOfALegacyOnlyGoogleAccount_KeepsThatGoogleIdentityOnTheTarget()
+    {
+        var legacy = await LegacyOnlyGoogleAccountAsync("legacy-sub");
+        var (current, _) = await SignedInAsync(SignInProviders.Email, SignInMethod.SubjectForEmail("x@example.com"), "x@example.com");
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("legacy-sub", "old@example.com", "Old"));
+        var conflict = Assert.IsType<ConflictObjectResult>(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" }));
+        var ticket = (string)Prop(conflict.Value!, "mergeTicket");
+
+        Assert.IsType<OkObjectResult>(await _sut.Merge(new MergeRequest { MergeTicket = ticket }));
+
+        Assert.Null(await _accounts.GetByIdAsync(legacy.Id));
+        Assert.Equal(current.Id, (await _accounts.GetOrCreateBySignInAsync(SignInProviders.Google, "legacy-sub", "old@example.com", "Old")).Id);
+    }
+
+    [Fact]
+    public async Task AddGoogle_TheCallersOwnLegacySubject_StillJustAttaches()
+    {
+        var db = new SQLiteAsyncConnection(_dbPath);
+        await db.CreateTableAsync<UserAccount>();
+        var mine = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "my-legacy", Email = "me@example.com", Name = "Me", CreatedAt = DateTimeOffset.UtcNow };
+        await db.InsertAsync(mine);
+        UseBearer(await _sessions.IssueAsync(mine.Id, "d"));
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("my-legacy", "me@example.com", "Me"));
+
+        var result = Assert.IsAssignableFrom<ObjectResult>(await _sut.AddGoogle(new AddGoogleMethodRequest { IdToken = "id-tok" }));
+
+        Assert.Equal(201, result.StatusCode);
     }
 
     [Fact]

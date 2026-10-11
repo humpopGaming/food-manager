@@ -106,6 +106,74 @@ public abstract class SignInMethodRepositoryContractTests
     }
 
     [Fact]
+    public async Task TryRemoveKeepingOneAsync_RemovesAMethodWhileAnotherRemains()
+    {
+        var repo = CreateRepository();
+        var account = Guid.NewGuid();
+        var keep = Method(account, SignInProviders.Email, $"k-{Guid.NewGuid():N}");
+        var drop = Method(account, SignInProviders.Amazon, $"d-{Guid.NewGuid():N}");
+        await repo.TryAddAsync(keep);
+        await repo.TryAddAsync(drop);
+
+        var outcome = await repo.TryRemoveKeepingOneAsync(account, drop.Id);
+
+        Assert.Equal(RemoveSignInMethodOutcome.Removed, outcome);
+        Assert.Null(await repo.FindAsync(drop.Provider, drop.Subject));
+        Assert.Equal(keep.Id, Assert.Single(await repo.ListForAccountAsync(account)).Id);
+    }
+
+    [Fact]
+    public async Task TryRemoveKeepingOneAsync_TheLastMethod_IsRefusedAndNothingChanges()
+    {
+        var repo = CreateRepository();
+        var account = Guid.NewGuid();
+        var only = Method(account);
+        await repo.TryAddAsync(only);
+
+        Assert.Equal(RemoveSignInMethodOutcome.LastMethod, await repo.TryRemoveKeepingOneAsync(account, only.Id));
+
+        Assert.NotNull(await repo.FindAsync(only.Provider, only.Subject));
+        Assert.Single(await repo.ListForAccountAsync(account));
+    }
+
+    [Fact]
+    public async Task TryRemoveKeepingOneAsync_UnknownOrAnotherAccountsMethod_IsNotFound()
+    {
+        var repo = CreateRepository();
+        var owner = Guid.NewGuid();
+        var mine = Method(owner);
+        var extra = Method(owner);
+        await repo.TryAddAsync(mine);
+        await repo.TryAddAsync(extra);
+
+        Assert.Equal(RemoveSignInMethodOutcome.NotFound, await repo.TryRemoveKeepingOneAsync(owner, Guid.NewGuid()));
+        Assert.Equal(RemoveSignInMethodOutcome.NotFound, await repo.TryRemoveKeepingOneAsync(Guid.NewGuid(), mine.Id));
+        Assert.Equal(2, (await repo.ListForAccountAsync(owner)).Count);
+    }
+
+    [Fact]
+    public async Task TryRemoveKeepingOneAsync_TwoConcurrentRemovalsOnATwoMethodAccount_LeaveExactlyOne()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var repo = CreateRepository();
+            var account = Guid.NewGuid();
+            var a = Method(account, SignInProviders.Email, $"a-{Guid.NewGuid():N}");
+            var b = Method(account, SignInProviders.Amazon, $"b-{Guid.NewGuid():N}");
+            await repo.TryAddAsync(a);
+            await repo.TryAddAsync(b);
+
+            var outcomes = await Task.WhenAll(
+                repo.TryRemoveKeepingOneAsync(account, a.Id),
+                repo.TryRemoveKeepingOneAsync(account, b.Id));
+
+            Assert.Equal(1, outcomes.Count(o => o == RemoveSignInMethodOutcome.Removed));
+            Assert.Equal(1, outcomes.Count(o => o == RemoveSignInMethodOutcome.LastMethod));
+            Assert.Single(await repo.ListForAccountAsync(account)); // never zero
+        }
+    }
+
+    [Fact]
     public async Task DeleteAsync_OtherAccountsMethodOrUnknown_ReturnsFalseAndChangesNothing()
     {
         var repo = CreateRepository();

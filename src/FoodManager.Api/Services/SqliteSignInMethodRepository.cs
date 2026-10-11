@@ -62,6 +62,20 @@ public class SqliteSignInMethodRepository : ISignInMethodRepository
         return rows > 0;
     }
 
+    public async Task<RemoveSignInMethodOutcome> TryRemoveKeepingOneAsync(Guid userAccountId, Guid methodId)
+    {
+        await EnsureInitialisedAsync();
+        // One statement: the "is it the last?" count is evaluated inside the DELETE itself.
+        var rows = await _db.ExecuteAsync(
+            "DELETE FROM SignInMethod WHERE Id = ? AND UserAccountId = ? " +
+            "AND (SELECT COUNT(*) FROM SignInMethod WHERE UserAccountId = ?) > 1",
+            methodId, userAccountId, userAccountId);
+        if (rows > 0) return RemoveSignInMethodOutcome.Removed;
+
+        var exists = await _db.Table<SignInMethod>().Where(m => m.Id == methodId && m.UserAccountId == userAccountId).CountAsync() > 0;
+        return exists ? RemoveSignInMethodOutcome.LastMethod : RemoveSignInMethodOutcome.NotFound;
+    }
+
     public async Task DeleteAllForAccountAsync(Guid userAccountId)
     {
         await EnsureInitialisedAsync();

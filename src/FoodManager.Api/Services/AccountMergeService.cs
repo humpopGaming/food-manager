@@ -50,7 +50,10 @@ public sealed class AccountMergeService
 
         if (source is not null)
         {
-            // 1. Sign-in methods and session tokens: both accounts' ways in now reach the target.
+            // 1. Sign-in methods and session tokens: both accounts' ways in now reach the target. A
+            // source that only holds its Google identity as the legacy GoogleSubject gets that
+            // method row written first, or the identity would vanish with the source account.
+            await new SignInMethodService(_methods).ListAsync(source);
             await _methods.ReassignAsync(source.Id, target.Id);
             await _sessions.ReassignAccountAsync(source.Id, target.Id);
 

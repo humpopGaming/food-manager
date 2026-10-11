@@ -9,5 +9,8 @@ namespace FoodManager.Api.Services;
 public static class MembershipKeys
 {
     public static string ForAccount(UserAccount account) =>
-        string.IsNullOrEmpty(account.GoogleSubject) ? $"account:{account.Id}" : $"google:{account.GoogleSubject}";
+        string.IsNullOrEmpty(account.GoogleSubject) ? ForAccountId(account.Id) : $"google:{account.GoogleSubject}";
+
+    /// <summary>The key of an account with no Google subject.</summary>
+    public static string ForAccountId(Guid userAccountId) => $"account:{userAccountId}";
 }
