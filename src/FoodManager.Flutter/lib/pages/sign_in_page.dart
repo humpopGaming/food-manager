@@ -107,12 +107,12 @@ class _SignInPageState extends State<SignInPage> {
     final String code = _codeCtrl.text.trim();
     await _run(() => widget.authService.verifyEmailCode(_address, code, addToAccount: widget.addMode), onOk: () {
       if (mounted) Navigator.of(context).pop(true);
-    }, retry: _verify);
+    }, retry: _verify, verifying: true);
   }
 
   /// Runs one network action: busy flag held and always released, result mapped to a message.
   Future<void> _run(Future<AuthResult> Function() action,
-      {required VoidCallback onOk, required VoidCallback retry}) async {
+      {required VoidCallback onOk, required VoidCallback retry, bool verifying = false}) async {
     setState(() {
       _busy = true;
       _message = null;
@@ -139,17 +139,20 @@ class _SignInPageState extends State<SignInPage> {
       return;
     }
     setState(() {
-      _message = _messageFor(result);
+      _message = _messageFor(result, verifying: verifying);
       _retry = result.failure == AuthFailure.offline ? retry : null;
     });
   }
 
-  String _messageFor(AuthResult result) {
+  String _messageFor(AuthResult result, {bool verifying = false}) {
     switch (result.failure!) {
       case AuthFailure.offline:
         return _offlineMessage;
       case AuthFailure.rateLimited:
-        return 'Too many codes requested. Try again in ${_waitText(result.retryAfterSeconds ?? 60)}.';
+        // Entering a code has its own limit, worded like the linking page; sending has another.
+        return verifying
+            ? 'Too many tries. Try again in ${_waitText(result.retryAfterSeconds ?? 60)}.'
+            : 'Too many codes requested. Try again in ${_waitText(result.retryAfterSeconds ?? 60)}.';
       case AuthFailure.invalidAddress:
         return "That doesn't look like an email address.";
       case AuthFailure.unavailable:

@@ -418,6 +418,23 @@ void main() {
     expect(find.text('Too many codes requested. Try again in 45 seconds.'), findsOneWidget);
   });
 
+  testWidgets('rate limiting while entering the code says "Too many tries", not the sending wording',
+      (WidgetTester tester) async {
+    await openPage(tester);
+    await goToEmailStep(tester);
+    await sendCode(tester);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('email-code-field')), '000000');
+
+    api.verifyError = const AuthRateLimitedException(retryAfterSeconds: 90);
+    await tester.tap(find.byKey(const Key('email-verify')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Too many tries. Try again in 90 seconds.'), findsOneWidget);
+    expect(find.textContaining('Too many codes'), findsNothing);
+    expect(reports, isEmpty);
+  });
+
   group('offline', () {
     testWidgets('sending shows the offline message with Retry, and Retry tries again', (WidgetTester tester) async {
       api.startError = const AuthOfflineException();
