@@ -206,21 +206,31 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13, height: 1.4),
             ),
           ),
-        if (_refreshing || _busy)
-          Padding(
-            key: const Key('linked-methods-refreshing'),
-            padding: const EdgeInsets.only(top: 14),
-            child: Row(
-              children: <Widget>[
-                SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
-                const SizedBox(width: 10),
-                Semantics(
-                  liveRegion: true,
-                  child: Text('Updating…', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14)),
-                ),
-              ],
-            ),
-          ),
+        // The "Updating…" row always takes its space (a fixed 14 + 20 px slot), so the message and
+        // Retry below it do not jump when it appears or disappears. The spinner is decoration; the
+        // live-region text is what a screen reader announces.
+        SizedBox(
+          height: 34,
+          child: (_refreshing || _busy)
+              ? Padding(
+                  key: const Key('linked-methods-refreshing'),
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Row(
+                    children: <Widget>[
+                      ExcludeSemantics(
+                        child: SizedBox(
+                            width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
+                      ),
+                      const SizedBox(width: 10),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text('Updating…', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14)),
+                      ),
+                    ],
+                  ),
+                )
+              : null,
+        ),
         if (_message != null)
           Padding(
             padding: const EdgeInsets.only(top: 14),

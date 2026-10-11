@@ -298,6 +298,40 @@ void main() {
     expect(find.text('Updating…'), findsNothing);
   });
 
+  testWidgets('the "Updating" row reserves its space, so nothing moves when it appears or goes', (tester) async {
+    await service.verifyEmailCode('a@example.com', '123456');
+    api.listGate = Completer<void>();
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(theme: FmAppTheme.light(), home: LinkedSignInMethodsPage(authService: service)));
+    await tester.pump();
+    expect(find.byKey(const Key('linked-methods-refreshing')), findsOneWidget);
+    final Offset addWhileUpdating = tester.getTopLeft(find.byKey(const Key('linked-methods-add')));
+
+    api.listGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('linked-methods-refreshing')), findsNothing);
+    expect(tester.getTopLeft(find.byKey(const Key('linked-methods-add'))), addWhileUpdating);
+  });
+
+  testWidgets('the "Updating" spinner is hidden from screen readers; the live-region text announces it', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await service.verifyEmailCode('a@example.com', '123456');
+    api.listGate = Completer<void>();
+    await tester.pumpWidget(MaterialApp(theme: FmAppTheme.light(), home: LinkedSignInMethodsPage(authService: service)));
+    await tester.pump();
+
+    expect(
+      find.ancestor(of: find.byType(CircularProgressIndicator), matching: find.byType(ExcludeSemantics)),
+      findsWidgets,
+    );
+    expect(find.bySemanticsLabel('Updating…'), findsOneWidget);
+    api.listGate!.complete();
+    await tester.pumpAndSettle();
+    handle.dispose();
+  });
+
   testWidgets('each Remove button says which method it removes', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await openPage(tester, methods: <SignInMethodInfo>[emailA, amazon]);
