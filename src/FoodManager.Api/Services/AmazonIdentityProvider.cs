@@ -28,28 +28,32 @@ public sealed class AmazonIdentityProvider : IWebIdentityProvider
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_clientId) && !string.IsNullOrWhiteSpace(_clientSecret);
 
-    public string BuildAuthorizeUrl(string state, string redirectUri) =>
+    public string BuildAuthorizeUrl(string state, string redirectUri, ProviderFlow flow) =>
         $"{AuthorizeEndpoint}?client_id={Uri.EscapeDataString(_clientId ?? string.Empty)}" +
         "&scope=profile" +
         "&response_type=code" +
         $"&redirect_uri={Uri.EscapeDataString(redirectUri)}" +
-        $"&state={Uri.EscapeDataString(state)}";
+        $"&state={Uri.EscapeDataString(state)}" +
+        $"&code_challenge={Uri.EscapeDataString(flow.CodeChallenge)}" +
+        "&code_challenge_method=S256";
 
-    public async Task<WebIdentity> ExchangeCodeAsync(string code, string redirectUri, CancellationToken cancellationToken = default)
+    public async Task<WebIdentity> ExchangeCodeAsync(string code, string redirectUri, ProviderFlow? flow, CancellationToken cancellationToken = default)
     {
         if (!IsConfigured) throw new WebIdentityException("Amazon sign-in is not configured.");
 
         try
         {
             string accessToken;
-            using (var tokenResponse = await _http.PostAsync(TokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
+            var form = new Dictionary<string, string>
             {
                 ["grant_type"] = "authorization_code",
                 ["code"] = code,
                 ["redirect_uri"] = redirectUri,
                 ["client_id"] = _clientId!,
                 ["client_secret"] = _clientSecret!,
-            }), cancellationToken))
+            };
+            if (flow is not null) form["code_verifier"] = flow.CodeVerifier;
+            using (var tokenResponse = await _http.PostAsync(TokenEndpoint, new FormUrlEncodedContent(form), cancellationToken))
             {
                 if (!tokenResponse.IsSuccessStatusCode)
                     throw new WebIdentityException($"Amazon token endpoint answered {(int)tokenResponse.StatusCode}.");

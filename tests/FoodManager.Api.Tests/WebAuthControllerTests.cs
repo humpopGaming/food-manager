@@ -19,12 +19,18 @@ internal sealed class FakeWebProvider : IWebIdentityProvider
     public WebIdentity Identity { get; set; } = new("subject-1", "p@example.com", "Pat");
     public bool Fail { get; set; }
     public List<string> Codes { get; } = [];
+    public List<ProviderFlow?> Flows { get; } = [];
+    public ProviderFlow? LastAuthorizeFlow { get; private set; }
 
-    public string BuildAuthorizeUrl(string state, string redirectUri) =>
-        $"https://provider.example/{Name}/authorize?state={Uri.EscapeDataString(state)}&redirect_uri={Uri.EscapeDataString(redirectUri)}";
-
-    public Task<WebIdentity> ExchangeCodeAsync(string code, string redirectUri, CancellationToken cancellationToken = default)
+    public string BuildAuthorizeUrl(string state, string redirectUri, ProviderFlow flow)
     {
+        LastAuthorizeFlow = flow;
+        return $"https://provider.example/{Name}/authorize?state={Uri.EscapeDataString(state)}&redirect_uri={Uri.EscapeDataString(redirectUri)}&code_challenge={flow.CodeChallenge}";
+    }
+
+    public Task<WebIdentity> ExchangeCodeAsync(string code, string redirectUri, ProviderFlow? flow, CancellationToken cancellationToken = default)
+    {
+        Flows.Add(flow);
         Codes.Add(code);
         return Fail ? throw new WebIdentityException("simulated") : Task.FromResult(Identity);
     }
@@ -95,7 +101,37 @@ public sealed class WebAuthControllerTests : IDisposable
         Assert.StartsWith("https://provider.example/microsoft/authorize", redirect.Url);
         Assert.Contains(Uri.EscapeDataString("https://api.example.com/auth/web/microsoft/callback"), redirect.Url);
         var stored = await _web.ConsumeStateAsync(StateOf(redirect.Url));
-        Assert.Equal(new WebAuthState("app", challenge, null), stored);
+        Assert.Equal("app", stored!.Purpose);
+        Assert.Equal(challenge, stored.CodeChallenge);
+        Assert.Null(stored.AlexaCorrelationId);
+    }
+
+    [Fact]
+    public async Task Start_SendsTheProviderAPkceChallenge_AndKeepsTheVerifierAndNonceServerSide()
+    {
+        var (_, challenge) = Pkce();
+
+        var redirect = Assert.IsType<RedirectResult>(await _sut.Start("microsoft", "app", challenge));
+
+        var flow = _microsoft.LastAuthorizeFlow!;
+        Assert.Contains($"code_challenge={flow.CodeChallenge}", redirect.Url);
+        var stored = await _web.ConsumeStateAsync(StateOf(redirect.Url));
+        Assert.Equal(flow.CodeVerifier, stored!.ProviderCodeVerifier);
+        Assert.Equal(flow.Nonce, stored.ProviderNonce);
+        Assert.DoesNotContain(flow.CodeVerifier, redirect.Url); // the verifier never leaves the server
+    }
+
+    [Fact]
+    public async Task Callback_RedeemsTheCodeWithTheVerifierAndNonceStoredAtStart()
+    {
+        var (_, challenge) = Pkce();
+        var state = await StartAsync("microsoft", challenge);
+        var started = _microsoft.LastAuthorizeFlow!;
+
+        await _sut.Callback("microsoft", "provider-code", state, null);
+
+        var redeemed = Assert.Single(_microsoft.Flows);
+        Assert.Equal(started, redeemed);
     }
 
     [Fact]
@@ -285,7 +321,10 @@ public sealed class WebAuthControllerTests : IDisposable
 
         var redirect = Assert.IsType<RedirectResult>(started);
         Assert.StartsWith("https://provider.example/amazon/authorize", redirect.Url);
-        Assert.Equal(new WebAuthState("alexa", null, pending), await _web.ConsumeStateAsync(StateOf(redirect.Url)));
+        var stored = await _web.ConsumeStateAsync(StateOf(redirect.Url));
+        Assert.Equal("alexa", stored!.Purpose);
+        Assert.Equal(pending, stored.AlexaCorrelationId);
+        Assert.NotNull(stored.ProviderCodeVerifier);
         Assert.NotNull(await _pending.PeekAsync(pending)); // start does not consume it
     }
 

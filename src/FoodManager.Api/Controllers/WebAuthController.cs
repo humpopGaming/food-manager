@@ -88,8 +88,11 @@ public class WebAuthController : ControllerBase
                 return Problem(title: "Unsupported purpose.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var state = await _web.SaveStateAsync(webState);
-        return Redirect(identityProvider.BuildAuthorizeUrl(state, CallbackUri(identityProvider.Name)));
+        // PKCE + nonce for the provider round trip: the provider gets the challenge, the server keeps
+        // the verifier with the state, so a stolen or injected authorization code is useless.
+        var flow = ProviderFlow.Create();
+        var state = await _web.SaveStateAsync(webState with { ProviderCodeVerifier = flow.CodeVerifier, ProviderNonce = flow.Nonce });
+        return Redirect(identityProvider.BuildAuthorizeUrl(state, CallbackUri(identityProvider.Name), flow));
     }
 
     [HttpGet("/auth/web/{provider}/callback")]
@@ -118,7 +121,7 @@ public class WebAuthController : ControllerBase
         WebIdentity identity;
         try
         {
-            identity = await identityProvider.ExchangeCodeAsync(code, CallbackUri(identityProvider.Name), HttpContext.RequestAborted);
+            identity = await identityProvider.ExchangeCodeAsync(code, CallbackUri(identityProvider.Name), FlowOf(stored), HttpContext.RequestAborted);
         }
         catch (WebIdentityException ex)
         {
@@ -151,7 +154,7 @@ public class WebAuthController : ControllerBase
         WebIdentity identity;
         try
         {
-            identity = await identityProvider.ExchangeCodeAsync(code, CallbackUri(identityProvider.Name), HttpContext.RequestAborted);
+            identity = await identityProvider.ExchangeCodeAsync(code, CallbackUri(identityProvider.Name), FlowOf(stored), HttpContext.RequestAborted);
         }
         catch (WebIdentityException ex)
         {
@@ -182,6 +185,11 @@ public class WebAuthController : ControllerBase
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(computed), Encoding.ASCII.GetBytes(challenge));
     }
+
+    private static ProviderFlow? FlowOf(WebAuthState stored) =>
+        stored.ProviderCodeVerifier is { Length: > 0 } verifier && stored.ProviderNonce is { Length: > 0 } nonce
+            ? new ProviderFlow(verifier, nonce)
+            : null; // a sign-in that started before PKCE existed and is still in flight
 
     private ObjectResult WrongBrowser() => Problem(
         title: "This sign-in has to be finished in the browser where it was started. Go back to the Alexa app and try again.",

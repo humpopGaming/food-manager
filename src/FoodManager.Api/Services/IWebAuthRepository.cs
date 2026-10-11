@@ -6,8 +6,12 @@ namespace FoodManager.Api.Services;
 
 /// <summary>What the server remembers across the browser round trip of a Microsoft/Amazon sign-in
 /// (the OAuth <c>state</c> value): why it started and, for the app, the PKCE challenge the final
-/// handoff must be redeemed with.</summary>
-public sealed record WebAuthState(string Purpose, string? CodeChallenge, string? AlexaCorrelationId);
+/// handoff must be redeemed with. <see cref="ProviderCodeVerifier"/> and <see cref="ProviderNonce"/> are
+/// this server's own PKCE verifier and OIDC nonce for the provider round trip (never sent to it; it
+/// gets only the challenge); null on a state saved before they existed.</summary>
+public sealed record WebAuthState(
+    string Purpose, string? CodeChallenge, string? AlexaCorrelationId,
+    string? ProviderCodeVerifier = null, string? ProviderNonce = null);
 
 /// <summary>A completed server-side provider sign-in waiting to be redeemed by the app. Single use,
 /// short lived, and only redeemable with the PKCE verifier matching <see cref="CodeChallenge"/>.</summary>
