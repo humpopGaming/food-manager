@@ -233,6 +233,7 @@ builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OA
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
 var app = builder.Build();
+StartupChecks.LogMissingLinkingKey(app.Logger, app.Services.GetRequiredService<EmailCodeOptions>(), app.Environment.IsDevelopment());
 
 // Global error handling — RFC 7807 problem details
 app.UseExceptionHandler(errorApp =>
