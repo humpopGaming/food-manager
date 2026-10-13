@@ -88,6 +88,7 @@ class AppServices {
         AuthService(
           api: AuthApi(baseUrl: authBaseUrl ?? apiBaseUrl),
           sessionTokenStore: this.sessionTokenStore,
+          googleSignIn: this.googleSignInService,
           accountStore: SignedInAccountStore(),
           deviceId: () async => (await householdRepository.read()).deviceId,
           onError: errorReportingService.report,
