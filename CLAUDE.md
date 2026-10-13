@@ -62,6 +62,7 @@ Secrets the pipeline uses: `ANDROID_KEYSTORE_BASE64`/`ANDROID_KEY_ALIAS`/`ANDROI
 
 (The same items appear in `RELEASE-CHECKLIST.md` §1; keep the two in step.)
 
+0. **Every automated test must be runnable on this machine.** If a test needs a tool (e.g. DynamoDB Local via Docker), `deploy/test-all.ps1` starts it. A test failing because a local dependency isn't running is a setup gap to fix (install/start it, and make the script do so) — never skip it, never call it an "environment limit", and never report a run with those failures as passing.
 1. `dotnet test FoodManager.slnx` and `flutter test` must pass. If the change touches `.claude/skills/feature-factory/ff/`, `dart test` there must pass too.
 2. If the change touches the categorisation pipeline, the Alexa/voice path, sync, or the Alexa connect flow, the relevant `integration_test/` suites MUST be run on the `FoodManager_API35` emulator (and, for the connect flow, verified against the real Alexa app on a connected device).
 3. If you CANNOT run the emulator / device suites in your environment, do NOT call the work PR-ready — state explicitly, in both your summary to the user and the PR description, exactly which suites were not run and why, so a human runs them before merge.
