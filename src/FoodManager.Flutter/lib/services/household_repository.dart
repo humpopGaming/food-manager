@@ -222,18 +222,41 @@ class HouseholdRepository {
       'deviceId': (await read()).deviceId,
     };
     try {
-      final Map<String, dynamic> j = await _send('POST', '$_baseUrl/link-status/poll', body: body);
-      final String status = (j['status'] as String?) ?? 'not_linked';
-      return LinkStatusResult(
-        status: status,
-        sessionToken: j['sessionToken'] as String?,
-        voiceListSet: j['voiceListSet'] as String?,
-        designationSkipped: j['designationSkipped'] as String?,
-        voiceLinkStatus: status == 'linked' ? VoiceLinkStatus.fromJson(j) : null,
-      );
+      return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll', body: body));
     } on HouseholdRequestException catch (_) {
       return LinkStatusResult(status: 'error');
     }
+  }
+
+  /// The same Alexa link check as [linkStatus], but by *account*: the caller is identified by the
+  /// stored app session token (`Authorization: Bearer`), so it works for a user who signed in with
+  /// any method, not just Google (spec 030, `POST /link-status/poll` bearer path). A `401` — the
+  /// token was revoked server-side — wipes the stored token and reports `error`, like [linkStatus].
+  Future<LinkStatusResult> linkStatusByAccount({String? originatingListId, String? originatingListName}) async {
+    final String? bearer = await _sessionTokenStore?.readSessionToken();
+    if (bearer == null) return LinkStatusResult(status: 'error');
+    final Map<String, dynamic> body = <String, dynamic>{
+      if (originatingListId != null) 'originatingListId': originatingListId,
+      if (originatingListName != null) 'originatingListName': originatingListName,
+      'deviceId': (await read()).deviceId,
+    };
+    try {
+      return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll', body: body, bearerToken: bearer));
+    } on HouseholdRequestException catch (e) {
+      if (e.statusCode == 401) await _sessionTokenStore?.clearSessionToken();
+      return LinkStatusResult(status: 'error');
+    }
+  }
+
+  LinkStatusResult _linkStatusResult(Map<String, dynamic> j) {
+    final String status = (j['status'] as String?) ?? 'not_linked';
+    return LinkStatusResult(
+      status: status,
+      sessionToken: j['sessionToken'] as String?,
+      voiceListSet: j['voiceListSet'] as String?,
+      designationSkipped: j['designationSkipped'] as String?,
+      voiceLinkStatus: status == 'linked' ? VoiceLinkStatus.fromJson(j) : null,
+    );
   }
 
   /// Signs the calling device out (spec 012, contracts/session-token-auth.md `POST

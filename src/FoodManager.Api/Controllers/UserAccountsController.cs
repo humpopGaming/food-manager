@@ -1,5 +1,6 @@
 using FoodManager.Api.Services;
 using FoodManager.Shared.Dtos;
+using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FoodManager.Api.Controllers;
@@ -47,6 +48,8 @@ public class UserAccountsController : ControllerBase
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
     private readonly IAppSessionTokenRepository _sessionTokens;
+    private readonly ISignInMethodRepository? _signInMethods;
+    private readonly EmailCodeService? _emailCodes;
     private readonly ILogger<UserAccountsController> _logger;
 
     public UserAccountsController(
@@ -57,7 +60,9 @@ public class UserAccountsController : ControllerBase
         IGoogleIdentityService googleIdentity,
         IAlexaOAuthTokenRepository alexaTokens,
         ILogger<UserAccountsController> logger,
-        IAppSessionTokenRepository sessionTokens)
+        IAppSessionTokenRepository sessionTokens,
+        ISignInMethodRepository? signInMethods = null,
+        EmailCodeService? emailCodes = null)
     {
         _userAccounts = userAccounts;
         _households = households;
@@ -66,6 +71,8 @@ public class UserAccountsController : ControllerBase
         _googleIdentity = googleIdentity;
         _alexaTokens = alexaTokens;
         _sessionTokens = sessionTokens;
+        _signInMethods = signInMethods;
+        _emailCodes = emailCodes;
         _logger = logger;
     }
 
@@ -108,7 +115,7 @@ public class UserAccountsController : ControllerBase
                 (IReadOnlyList<CategoryDto>?)request.Categories ?? []);
         }
 
-        await EnsureGoogleMembershipAsync(household.Id, account!);
+        await EnsureAccountMembershipAsync(household.Id, account!);
         await _userAccounts.SetDesignatedHouseholdAsync(account!.Id, household.Id);
 
         return Ok(new DesignateVoiceListResponse(household.Id, household.Name));
@@ -203,7 +210,21 @@ public class UserAccountsController : ControllerBase
 
         await _alexaTokens.DeleteAllForAccountAsync(account!.Id);
         if (account.DesignatedHouseholdId is Guid householdId)
-            await _memberships.DeleteAsync(householdId, $"google:{account.GoogleSubject}");
+            await _memberships.DeleteAsync(householdId, MembershipKeys.ForAccount(account));
+        // Sign-in methods go with the account (spec 030, FR-020): the same method signs in to a
+        // fresh account afterwards. Before the session tokens so a failure here can retry with the
+        // same credential.
+        if (_signInMethods is not null)
+        {
+            // A live email code outlives its method otherwise: drop it with the account.
+            if (_emailCodes is not null)
+            {
+                foreach (var method in await _signInMethods.ListForAccountAsync(account.Id))
+                    if (method.Provider == SignInProviders.Email && !string.IsNullOrEmpty(method.Email))
+                        await _emailCodes.DeleteForAddressAsync(method.Email);
+            }
+            await _signInMethods.DeleteAllForAccountAsync(account.Id);
+        }
         await _userAccounts.DeleteAsync(account.Id);
         await _sessionTokens.DeleteAllForAccountAsync(account.Id);
 
@@ -257,13 +278,13 @@ public class UserAccountsController : ControllerBase
             : null;
     }
 
-    private async Task EnsureGoogleMembershipAsync(Guid householdId, FoodManager.Shared.Models.UserAccount account)
+    private async Task EnsureAccountMembershipAsync(Guid householdId, FoodManager.Shared.Models.UserAccount account)
     {
-        var googleDeviceId = $"google:{account.GoogleSubject}";
-        var alreadyMember = await _memberships.ExistsAsync(householdId, googleDeviceId);
+        var membershipKey = MembershipKeys.ForAccount(account);
+        var alreadyMember = await _memberships.ExistsAsync(householdId, membershipKey);
         if (alreadyMember) return;
 
         var label = string.IsNullOrWhiteSpace(account.Name) ? account.Email : account.Name;
-        await _memberships.CreateAsync(householdId, googleDeviceId, label);
+        await _memberships.CreateAsync(householdId, membershipKey, label);
     }
 }

@@ -228,6 +228,21 @@ data "aws_iam_policy_document" "lambda_runtime_permissions" {
     actions   = ["cloudwatch:PutMetricData", "sns:Publish"]
     resources = ["*"]
   }
+
+  # Email sign-in codes (spec 030): send only, only from the one verified identity and through
+  # its configuration set. Absent while email sign-in is disabled (no from-address).
+  dynamic "statement" {
+    for_each = local.email_sign_in_enabled ? [1] : []
+    content {
+      sid     = "SesSendSignInCodes"
+      effect  = "Allow"
+      actions = ["ses:SendEmail"]
+      resources = [
+        aws_sesv2_email_identity.from_address[0].arn,
+        aws_sesv2_configuration_set.sign_in[0].arn,
+      ]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "lambda_runtime_permissions" {

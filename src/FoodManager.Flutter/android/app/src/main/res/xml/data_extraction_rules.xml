@@ -13,11 +13,13 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="app_flutter/voice_link_status.json" />
+        <exclude domain="root" path="app_flutter/signed_in_account.json" />
         <exclude domain="root" path="app_flutter/membership_cache.json" />
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="app_flutter/voice_link_status.json" />
+        <exclude domain="root" path="app_flutter/signed_in_account.json" />
         <exclude domain="root" path="app_flutter/membership_cache.json" />
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
     </device-transfer>

@@ -18,6 +18,15 @@ public class InMemoryPendingAuthorizationRepository : IPendingAuthorizationRepos
         return Task.CompletedTask;
     }
 
+    public Task<PendingAuthorization?> PeekAsync(string correlationId)
+    {
+        if (!_pending.TryGetValue(correlationId, out var entry) || entry.ExpiresAt <= DateTimeOffset.UtcNow)
+            return Task.FromResult<PendingAuthorization?>(null);
+
+        return Task.FromResult<PendingAuthorization?>(
+            new PendingAuthorization(correlationId, entry.RedirectUri, entry.State));
+    }
+
     public Task<PendingAuthorization?> ConsumeAsync(string correlationId)
     {
         if (!_pending.TryRemove(correlationId, out var entry) || entry.ExpiresAt <= DateTimeOffset.UtcNow)

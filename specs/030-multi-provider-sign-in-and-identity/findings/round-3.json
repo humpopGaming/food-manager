@@ -1,0 +1,65 @@
+[
+ {
+  "source": "ux",
+  "severity": "medium",
+  "summary": "The reserved 'Updating…' slot is a fixed 34 px SizedBox (14 px top padding plus a 20 px row). At 200% text scale the 14 px 'Updating…' text needs about 34 px of line height on its own, so it is clipped or overflows. The live-region message is then cut off for large-text users.",
+  "file": "src/FoodManager.Flutter/lib/pages/linked_sign_in_methods_page.dart",
+  "rule": "WCAG 1.4.4 Resize Text / 1.4.10 Reflow; use a minHeight constraint or scale the slot with the text scaler instead of a fixed height",
+  "triage": "fix-now",
+  "triageReason": "Consequence of the round-2 fix for 49cf3be65d7bbaf0: linked_sign_in_methods_page.dart reserves the 'Updating…' row with SizedBox(height: 34) (14 px padding + ~20 px row), which cannot grow with the text scaler, so at 200% the 14 px live-region text is clipped. Fix: replace the fixed height with ConstrainedBox(minHeight: 34) (or scale the slot with MediaQuery.textScalerOf) so it still reserves space but grows, and add a widget test at textScaler 2.0 asserting no overflow and the full 'Updating…' text visible. Different defect from 49cf3be65d7bbaf0 (semantics, now fixed), so no sameAs."
+ },
+ {
+  "source": "code-quality",
+  "severity": "medium",
+  "summary": "The new daily wrong-guess cap (FAIL#<emailHash>, 15/day) is keyed only by the target address and is spent by anyone, so an unauthenticated caller can lock a victim out of email sign-in (even the correct code is refused) for the rest of the UTC day by sending 15 wrong codes to the address's live code. The cost is one email start and 15 verifies. This is the stated design, but it trades brute-force resistance for a targeted denial of service. Consider also counting the cap per IP, or only locking once a code has been issued to that address recently and telling the user.",
+  "file": "src/FoodManager.Api/Services/EmailCodeService.cs",
+  "rule": "abuse resistance / availability",
+  "triage": "fix-now",
+  "triageReason": "Consequence of the round-2 fix for 2a5d3d4c5b3a6877: EmailCodeService.VerifyAsync takes a FAIL#{emailHash} slot (15/day) before comparing and refuses even the right code once spent, keyed only by address, so one IP can lock a victim out of email sign-in (app and Alexa linking page) for the UTC day. Same defect as the security finding below (deduped there). Fix (more contained than an issued-recently condition, which an attacker satisfies anyway since /auth/email/start is unauthenticated): count wrong guesses per (address, client IP or /64) at 15/day so one source can only lock itself, keep a higher per-address backstop (e.g. 50/day) so the overall brute-force bound stays tiny (also bounded by 5 attempts/code and 5 codes/h), make both limits configurable via EmailCode:*, and show a clear 'Too many tries. Try again tomorrow, or use another sign-in method.' message on both the app code step and the LinkingPage email step. Record the residual risk (a distributed attacker can still hit the backstop) as an accepted trade-off in research.md/spec.md and in RELEASE-CHECKLIST.md, with tests for the per-source lock and the backstop."
+ },
+ {
+  "source": "code-quality",
+  "severity": "medium",
+  "summary": "LinkingSessionBinding now fails closed without EmailCode:HmacKey, so /oauth/authorize answers 503 and all Alexa linking (Google included, which worked before this feature) is down in any environment where that optional secret has not been pushed. CLAUDE.md still says the optional secrets are folded in best-effort so a missing one never stops 'the API (and Alexa)'. That is now false for this one secret. Only RELEASE-CHECKLIST.md guards it, so a deploy-order slip breaks existing Alexa users. Make the sentence precise in CLAUDE.md and consider having the Promote/Deploy smoke check or startup log fail loudly when the key is absent.",
+  "file": "CLAUDE.md",
+  "rule": "stale docs / deploy safety",
+  "triage": "fix-now",
+  "triageReason": "Confirmed: CLAUDE.md line 80 still says the optional secrets are folded in best-effort 'so a missing one never stops the API (and Alexa) starting', while LinkingSessionBinding (Program.cs:209) is built from EmailCode:HmacKey and fails closed, so /oauth/authorize answers 503 for all Alexa linking (Google included) without it; the change introduced this dependency. Fix: make the CLAUDE.md sentence precise (Microsoft/Amazon secrets are best-effort; EmailCode:HmacKey is required for email sign-in and all Alexa linking); log a loud startup error (LogCritical, in the logged-event shape so the server-error alarm fires) when the key is absent outside Development; move the existing RELEASE-CHECKLIST.md item (line 197) to the top of its pre-deploy section in bold so the secret is pushed before the first deploy of this code to each env; optionally have the smoke test hit /oauth/authorize and fail on 503. Related to -3fa0bfc417f16796 (the key change) but a different defect; no sameAs."
+ },
+ {
+  "source": "code-quality",
+  "severity": "low",
+  "summary": "The DELETE sign-in-method 503 try_again is mapped by AuthApi to AuthUnavailableException and then AuthFailure.unavailable. LinkedSignInMethodsPage falls through to its generic 'Something went wrong' text, rather than saying 'busy, try again' (the sign-in wording for unavailable is 'This sign-in method isn't available right now'). The retryable outcome is not distinguished on the client, and the Retry-After: 2 header is ignored.",
+  "file": "src/FoodManager.Flutter/lib/pages/linked_sign_in_methods_page.dart",
+  "rule": "graceful failure messaging",
+  "triage": "fix-now",
+  "triageReason": "Confirmed: LinkedSignInMethodsPage._remove maps every failure other than offline/lastMethod/signedOut to 'Something went wrong. Try again.', so the server's deliberate retryable 503 try_again (introduced by this change's contention handling) is indistinguishable from a real error. Fix: give the remove path a distinct AuthFailure (e.g. busy, from 503 try_again, honouring Retry-After) and show 'Busy right now. Try again in a moment.'; widget test for the wording and an AuthApi test for the mapping."
+ },
+ {
+  "source": "security",
+  "severity": "low",
+  "summary": "The new per-address daily failed-verify cap is checked before the code is compared and refuses even the right code once reached, so anyone can lock a victim out of email sign-in for the rest of the UTC day, every day, by asking for codes to the victim's address and making 15 wrong guesses. One IP is enough (15 is inside the 30/h per-IP verify limit), and the app and the Alexa linking page are both affected. Nothing mitigates it (for example, a freshly sent code is not exempt and the victim gets no notice); the trade-off should at least be documented as accepted.",
+  "file": "src/FoodManager.Api/Services/EmailCodeService.cs",
+  "rule": "otp-lockout-dos",
+  "triage": "fix-now",
+  "triageReason": "Duplicate of the code-quality finding above (same FAIL#{emailHash} lockout in EmailCodeService.VerifyAsync); round-3 raw findings carry no fingerprint so sameAs cannot be set, and it is fixed by the same change: per-source wrong-guess cap plus higher per-address backstop, clear 'try again tomorrow or use another sign-in method' message on both surfaces, and the residual risk documented as accepted in research.md/spec.md and RELEASE-CHECKLIST.md."
+ },
+ {
+  "source": "security",
+  "severity": "low",
+  "summary": "MarkResentAsync now resets ExpiresAt to now + CodeLifetime on every resend while re-sending the same salt-derived code, so repeated resends keep one code alive indefinitely. That breaks the spec's 10-minute code lifetime: a code in an old email stays usable for as long as resends continue. The guess budget is unchanged because attempts are not reset.",
+  "file": "src/FoodManager.Api/Services/EmailCodeService.cs",
+  "rule": "otp-lifetime",
+  "triage": "fix-now",
+  "triageReason": "Consequence of the round-2 fix for -3d4390cf987826c0: the reuse branch calls MarkResentAsync(..., now + CodeLifetime) (EmailCodeService.cs:164-167), so each resend slides ExpiresAt forward with the same salt-derived code and the code can live indefinitely, breaking the 10-minute lifetime. Fix: store the code's original IssuedAt and cap the refreshed expiry at IssuedAt + 2 x CodeLifetime (after which a resend issues a new code), with tests for both the extension and the cap. Different defect from -3d4390cf987826c0 (that one was too little extension), so no sameAs."
+ },
+ {
+  "source": "security",
+  "severity": "low",
+  "summary": "The email_verified fix only covers new ID tokens. SignInMethodService.ListAsync, the GetOrCreateBySignIn read-through and tools/backfill-sign-in-methods still copy the legacy UserAccount.Email, which was captured before email_verified was checked, into Google method rows. VerifiedAddress then treats it as proved, so for pre-feature accounts an unverified address can still be shown to another user in the 409 merge offer.",
+  "file": "src/FoodManager.Api/Services/SignInMethodService.cs",
+  "rule": "unverified-email-display",
+  "triage": "fix-now",
+  "triageReason": "Confirmed residue of the email_verified fix (-781cc83a73c6a6fa, fix-now in rounds 1 and 2): SignInMethodService.ListAsync (line 36), SignInMethodBackfill.cs:48 (tools/backfill-sign-in-methods) and the GetOrCreateBySignIn legacy read-through copy the pre-feature UserAccount.Email, never checked for email_verified, into Google method rows, and SignInMethodsController.VerifiedAddress treats every Google method email as proved, so it can surface in the 409 merge offer. Fix: leave Email null on Google method rows created from the legacy GoogleSubject in all three paths (account display address unchanged), with tests that a legacy-created Google row has no Email and VerifiedAddress returns null for it. Not marked sameAs: the remaining paths are a narrower follow-on, and sameAs on a fingerprint already fix-now in two rounds would stall ff."
+ }
+]

@@ -97,6 +97,40 @@ public class DynamoDbMembershipRepository : IMembershipRepository
         });
     }
 
+    public async Task RekeyAsync(Guid householdId, string oldKey, string newKey)
+    {
+        if (oldKey == newKey) return;
+        var old = await _db.GetItemAsync(new GetItemRequest
+        {
+            TableName = _table,
+            Key = new Dictionary<string, AttributeValue> { ["PK"] = new AttributeValue(Pk(householdId)), ["SK"] = new AttributeValue(Sk(oldKey)) },
+            ConsistentRead = true,
+        });
+        if (!old.IsItemSet) return;
+
+        var moved = new Dictionary<string, AttributeValue>(old.Item)
+        {
+            ["SK"] = new AttributeValue(Sk(newKey)),
+            ["DeviceId"] = new AttributeValue(newKey),
+        };
+        try
+        {
+            await _db.TransactWriteItemsAsync(new TransactWriteItemsRequest
+            {
+                TransactItems =
+                [
+                    new TransactWriteItem { Put = new Put { TableName = _table, Item = moved, ConditionExpression = "attribute_not_exists(PK)" } },
+                    new TransactWriteItem { Delete = new Delete { TableName = _table, Key = new Dictionary<string, AttributeValue> { ["PK"] = old.Item["PK"], ["SK"] = old.Item["SK"] } } },
+                ],
+            });
+        }
+        catch (TransactionCanceledException)
+        {
+            // The new key already exists: just drop the old row.
+            await DeleteAsync(householdId, oldKey);
+        }
+    }
+
     private static Membership FromItem(Dictionary<string, AttributeValue> item) => new()
     {
         Id = Guid.Parse(item["Id"].S),

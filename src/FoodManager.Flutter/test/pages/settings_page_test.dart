@@ -122,14 +122,14 @@ void main() {
     );
   }
 
-  testWidgets('not connected shows "Connect to Alexa" and a "Sign in with Google" account row', (tester) async {
+  testWidgets('not connected shows "Connect to Alexa" and a "Sign in" account row', (tester) async {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
     await tester.pumpAndSettle();
     // "Send feedback" now sits above the other cards, pushing later ones below the fold.
     await tester.scrollUntilVisible(find.text('Connect to Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
 
     expect(find.text('Connect to Alexa'), findsOneWidget);
-    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Disconnect Alexa'), findsNothing);
   });
 
@@ -360,12 +360,12 @@ void main() {
 
     // Scroll the (now shorter) list back to the top so the ACCOUNT / ALEXA sections rebuild
     // (this sliver-backed ListView only builds children that intersect the viewport).
-    await tester.scrollUntilVisible(find.text('Sign in with Google'), -300.0,
+    await tester.scrollUntilVisible(find.text('Sign in'), -300.0,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
 
     expect(find.text('Connected'), findsNothing);
-    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Connect to Alexa'), 300.0,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();

@@ -101,6 +101,12 @@ public class SqliteAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
         return match is not null;
     }
 
+    public async Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("UPDATE AlexaOAuthToken SET UserAccountId = ? WHERE UserAccountId = ?", toAccountId, fromAccountId);
+    }
+
     private async Task EnsureInitialisedAsync()
     {
         if (_initialised) return;

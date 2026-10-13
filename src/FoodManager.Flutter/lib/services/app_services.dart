@@ -6,6 +6,8 @@ import 'account_deletion_service.dart';
 import 'alexa_connection_service.dart';
 import 'analytics_service.dart';
 import 'api_config.dart';
+import 'auth_api.dart';
+import 'auth_service.dart';
 import 'category_repository.dart';
 import 'connectivity_service.dart';
 import 'correction_service.dart';
@@ -23,6 +25,7 @@ import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
 import 'session_token_store.dart';
 import 'settings_service.dart';
+import 'signed_in_account_store.dart';
 import 'shopping_list_repository.dart';
 import 'voice_link_status_store.dart';
 
@@ -49,6 +52,8 @@ class AppServices {
     VoiceLinkStatusStore? voiceLinkStatusStore,
     MembershipService? membershipService,
     HouseholdSyncService? householdSyncServiceOverride,
+    AuthService? authService,
+    String? authBaseUrl,
   })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
@@ -76,6 +81,18 @@ class AppServices {
           categoryRepository: categoryRepository,
           sessionTokenStore: this.sessionTokenStore,
         );
+    // Sign-in (spec 030). [authBaseUrl] is a test seam: pointing it at a closed port makes every
+    // sign-in call fail like a phone with no signal (the app uses dart:io HttpClient, not an
+    // injectable http.Client, so the base URL is the seam).
+    this.authService = authService ??
+        AuthService(
+          api: AuthApi(baseUrl: authBaseUrl ?? apiBaseUrl),
+          sessionTokenStore: this.sessionTokenStore,
+          googleSignIn: this.googleSignInService,
+          accountStore: SignedInAccountStore(),
+          deviceId: () async => (await householdRepository.read()).deviceId,
+          onError: errorReportingService.report,
+        );
     aiCategorizationService = AiCategorizationService(
       _embedder,
       correctionService: correctionService,
@@ -102,6 +119,7 @@ class AppServices {
           sessionTokenStore: this.sessionTokenStore,
           analytics: this.analyticsService,
           googleSignInService: this.googleSignInService,
+          authService: this.authService,
           voiceLinkStatusStore: voiceLinkStatusStore ?? VoiceLinkStatusStore(),
           onError: errorReportingService.report,
         );
@@ -112,6 +130,8 @@ class AppServices {
     // record still queued because that immediate attempt failed while offline).
     this.connectivityService = connectivityService ??
         ConnectivityService(onBackOnline: () async {
+          // An existing Google user who could not get a session token while offline gets it now.
+          await this.authService.restoreExistingGoogleSession();
           await this.alexaConnectionService.maybeRefresh();
           await householdSyncService.flush();
         });
@@ -138,6 +158,7 @@ class AppServices {
         await this.googleSignInService.signOut();
         // markSignedOut (not refresh): refresh() would hit /users/me with no token and 401.
         this.alexaConnectionService.markSignedOut();
+        await this.authService.signOut();
       },
       isOffline: () => this.connectivityService.isOffline.value,
       onError: errorReportingService.report,
@@ -159,6 +180,7 @@ class AppServices {
   late final OnboardingMilestoneTracker onboardingMilestoneTracker;
   late final CategorisationOutcomeTracker categorisationOutcomeTracker;
   late final AlexaConnectionService alexaConnectionService;
+  late final AuthService authService;
   late final ConnectivityService connectivityService;
   late final InviteService inviteService;
   late final MembershipService membershipService;

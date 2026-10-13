@@ -40,6 +40,8 @@ Future<void> main() async {
   // Assume the last-known Alexa link status immediately on cold start, so the Lists Home drawer
   // renders the right state without waiting on the background refresh below (spec 012 follow-up).
   await services.alexaConnectionService.hydrate();
+  // The signed-in account (any sign-in method), from the local cache, before the first frame.
+  await services.authService.hydrate();
 
   // Firebase Analytics (spec 012, FR-036). Guarded: without
   // android/app/google-services.json (T003, maintainer-manual) initializeApp
@@ -51,6 +53,10 @@ Future<void> main() async {
   unawaited(services.onboardingMilestoneTracker.recordFirstLaunch());
 
   runApp(FoodManagerApp(services: services, analyticsObserver: analyticsObserver));
+
+  // Existing Google users get a session token quietly, once online (spec 030). Never blocks the
+  // first frame; offline it simply tries again on the next start or when the connection returns.
+  unawaited(services.authService.restoreExistingGoogleSession());
 }
 
 Future<FirebaseAnalyticsObserver?> _initFirebase(AppServices services) async {

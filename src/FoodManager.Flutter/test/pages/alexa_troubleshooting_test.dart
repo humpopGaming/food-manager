@@ -64,12 +64,12 @@ class _MapSecure implements SecureKeyValueStore {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  testWidgets('covers the skill name, same-Google-account, region and contact support (FR-021)', (tester) async {
+  testWidgets('covers the skill name, same-sign-in-method, region and contact support (FR-021)', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: AlexaTroubleshootingPage()));
 
     expect(find.text('Check the skill name'), findsOneWidget);
     expect(find.textContaining('Food Manager'), findsWidgets);
-    expect(find.text('Use the same Google account'), findsOneWidget);
+    expect(find.text('Use the same sign-in method'), findsOneWidget);
     expect(find.text('Check your region'), findsOneWidget);
     expect(find.textContaining('Contact support'), findsOneWidget);
   });
@@ -125,6 +125,10 @@ void main() {
   });
 
   testWidgets('Try again that fails again leaves the page open, button re-enabled', (tester) async {
+    // The failed check adds the "different sign-in" hint above the tips (spec 030), so the list is
+    // taller than the default test surface; give it room so Try again is built.
+    await tester.binding.setSurfaceSize(const Size(400, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final house = _FakeHousehold();
     final svc = AlexaConnectionService(
       householdRepository: house,

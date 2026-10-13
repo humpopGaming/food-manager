@@ -194,6 +194,9 @@ public class DynamoDbAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
         return response.Items.Any(item => !item.ContainsKey("RevokedAt"));
     }
 
+    public Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId) =>
+        DynamoItemMover.MoveAsync(_db, _table, fromAccountId, toAccountId, "ALEXATOKEN#");
+
     private static string GenerateToken()
     {
         var bytes = RandomNumberGenerator.GetBytes(32);

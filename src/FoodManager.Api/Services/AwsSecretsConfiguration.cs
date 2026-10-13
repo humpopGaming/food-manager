@@ -20,7 +20,8 @@ public static class AwsSecretsConfiguration
     {
         var googleSecretId = builder.Configuration["Secrets:GoogleOAuthSecretId"];
         var alexaSecretId = builder.Configuration["Secrets:AlexaOAuthSecretId"];
-        if (string.IsNullOrWhiteSpace(googleSecretId) && string.IsNullOrWhiteSpace(alexaSecretId))
+        var hasSignInSecrets = SignInSecretKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k.SecretIdKey]));
+        if (string.IsNullOrWhiteSpace(googleSecretId) && string.IsNullOrWhiteSpace(alexaSecretId) && !hasSignInSecrets)
             return;
 
         using var client = new AmazonSecretsManagerClient();
@@ -40,7 +41,59 @@ public static class AwsSecretsConfiguration
             overrides["Alexa:OAuthClientSecret"] = secret;
         }
 
+        // Spec 030 sign-in secrets are optional and best-effort (below), so a secret the maintainer
+        // has not provisioned yet can never stop the API (and with it Alexa) from starting.
+        foreach (var pair in BuildSignInOverrides(
+                     builder.Configuration,
+                     secretId => client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = secretId })
+                         .GetAwaiter().GetResult().SecretString,
+                     message => Console.Error.WriteLine(message)))
+        {
+            overrides[pair.Key] = pair.Value;
+        }
+
         builder.Configuration.AddInMemoryCollection(overrides);
+    }
+
+    /// <summary>How each optional spec 030 secret maps onto configuration. Microsoft and Amazon
+    /// secrets are <c>{ "client_id", "client_secret" }</c>; the email-code key is <c>{ "hmac_key" }</c>.</summary>
+    public static readonly (string SecretIdKey, (string JsonField, string ConfigKey)[] Fields)[] SignInSecretKeys =
+    [
+        ("Secrets:MicrosoftOAuthSecretId", [("client_id", "Microsoft:ClientId"), ("client_secret", "Microsoft:ClientSecret")]),
+        ("Secrets:AmazonLwaSecretId", [("client_id", "Amazon:LwaClientId"), ("client_secret", "Amazon:LwaClientSecret")]),
+        ("Secrets:EmailCodeHmacSecretId", [("hmac_key", "EmailCode:HmacKey")]),
+    ];
+
+    /// <summary>Reads the optional sign-in secrets through <paramref name="readSecret"/> and returns the
+    /// configuration overrides. A secret that is not set, cannot be read, or is malformed is skipped
+    /// (with a message that names only the secret setting, never a value) and the matching method
+    /// stays unavailable.</summary>
+    public static Dictionary<string, string?> BuildSignInOverrides(
+        IConfiguration configuration, Func<string, string?> readSecret, Action<string> warn)
+    {
+        var overrides = new Dictionary<string, string?>();
+        foreach (var (secretIdKey, fields) in SignInSecretKeys)
+        {
+            var secretId = configuration[secretIdKey];
+            if (string.IsNullOrWhiteSpace(secretId)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(readSecret(secretId) ?? throw new InvalidOperationException("empty secret"));
+                var values = new List<(string ConfigKey, string Value)>();
+                foreach (var (jsonField, configKey) in fields)
+                {
+                    var value = doc.RootElement.GetProperty(jsonField).GetString();
+                    if (string.IsNullOrWhiteSpace(value)) throw new InvalidOperationException($"missing {jsonField}");
+                    values.Add((configKey, value));
+                }
+                foreach (var (configKey, value) in values) overrides[configKey] = value;
+            }
+            catch (Exception ex)
+            {
+                warn($"{secretIdKey} could not be read ({ex.GetType().Name}); that sign-in method stays unavailable.");
+            }
+        }
+        return overrides;
     }
 
     private static (string ClientId, string ClientSecret) ReadClientCredentials(

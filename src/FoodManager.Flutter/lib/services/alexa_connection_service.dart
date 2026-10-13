@@ -4,11 +4,18 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'analytics_service.dart';
+import 'auth_service.dart';
 import 'error_reporting_service.dart' show ErrorReporter;
 import 'google_sign_in_service.dart';
 import 'household_repository.dart';
 import 'session_token_store.dart';
 import 'voice_link_status_store.dart';
+
+/// Starts a one-shot timer. A seam so tests fire the background retry by hand.
+typedef RetryTimerFactory = Timer Function(Duration delay, void Function() callback);
+
+bool _isConnectivityError(Object error) =>
+    error is SocketException || error is TimeoutException || error is HandshakeException;
 
 /// The states the guided connect journey can be in. There is no in-app launch of Alexa any more —
 /// the user enables the skill themselves in the Alexa app, then taps the check-connection action,
@@ -88,7 +95,7 @@ class AlexaNotSignedInException implements Exception {
 String friendlyAlexaError(Object error, {String where = 'Alexa'}) {
   debugPrint('[$where] $error');
   if (error is AlexaNotSignedInException) {
-    return 'Sign in with Google first to use Alexa.';
+    return 'Sign in first to use Alexa.';
   }
   if (error is SocketException || error is HandshakeException) {
     return "Can't reach the Food Manager server. Check your connection and try again.";
@@ -150,7 +157,11 @@ class AlexaConnectionService {
     GoogleSignInService? googleSignInService,
     VoiceLinkStatusStore? voiceLinkStatusStore,
     ErrorReporter? onError,
+    AuthService? authService,
+    RetryTimerFactory? retryTimer,
   })  : _onError = onError,
+        _auth = authService,
+        _retryTimerFactory = retryTimer ?? Timer.new,
         _household = householdRepository,
         _store = sessionTokenStore,
         _analytics = analytics,
@@ -158,6 +169,8 @@ class AlexaConnectionService {
         _voiceStore = voiceLinkStatusStore ?? VoiceLinkStatusStore();
 
   final HouseholdRepository _household;
+  final AuthService? _auth;
+  final RetryTimerFactory _retryTimerFactory;
   final ErrorReporter? _onError;
   final SessionTokenStore _store;
   final AnalyticsService _analytics;
@@ -213,17 +226,63 @@ class AlexaConnectionService {
       idToken = await _idTokenOrEmpty();
       status.value = await _household.fetchVoiceLinkStatus(idToken);
       unawaited(_persistStatus());
+      _retryAttempt = 0;
+      _retry?.cancel();
     } catch (error, stack) {
-      // A 401 with no id token is just "not signed in" — an expected state, not a fault.
+      final bool connectivity = _isConnectivityError(error);
+      // A 401 with no id token is just "not signed in" — an expected state, not a fault. A
+      // connectivity failure is expected on a phone and never reported.
       final bool notSignedIn = idToken.isEmpty && error is HouseholdRequestException && error.statusCode == 401;
-      if (!notSignedIn) _onError?.call(error, stack, 'alexa.refresh_status');
+      if (!notSignedIn && !connectivity) _onError?.call(error, stack, 'alexa.refresh_status');
       final VoiceLinkStatus? previous = status.value;
       if (previous != null) {
         status.value = previous.copyWith(isStale: true);
       }
+      if (connectivity) await _scheduleRetry();
     } finally {
       _lastRefreshAt = DateTime.now();
     }
+  }
+
+  // ── Background retry (spec 030, FR: slow or no connection fails gracefully) ──
+
+  Timer? _retry;
+  int _retryAttempt = 0;
+
+  static const Duration _firstRetry = Duration(seconds: 5);
+  static const Duration _maxRetry = Duration(minutes: 5);
+
+  /// After a background refresh fails for lack of a connection, quietly try again: 5 s, then 10 s,
+  /// doubling to a 5 minute ceiling, until one succeeds. Never shows a message. Only for someone
+  /// who is signed in with a session token (a signed-out user has nothing to refresh), and only one
+  /// retry is ever pending. A user-initiated check ([confirmLink]) is not retried: it shows the failure instead.
+  Future<void> _scheduleRetry() async {
+    if (_retry?.isActive ?? false) return;
+    // Only someone signed in with an app session token. A legacy Google-only install is picked up
+    // by the connectivity listener when the network returns (`AppServices`), and a signed-out
+    // user has nothing to refresh.
+    try {
+      final String? token = await _store.readSessionToken();
+      if (token == null || token.isEmpty) return;
+    } catch (_) {
+      return;
+    }
+    final int seconds = _firstRetry.inSeconds * (1 << _retryAttempt.clamp(0, 10));
+    final Duration delay = Duration(seconds: seconds) > _maxRetry ? _maxRetry : Duration(seconds: seconds);
+    _retryAttempt++;
+    _retry = _retryTimerFactory(delay, () => unawaited(refresh()));
+  }
+
+  /// Whether this device has something to authenticate with: an app session token (any sign-in
+  /// method) or a Google identity (an existing install that has not obtained a token yet).
+  Future<bool> hasCredential() async {
+    try {
+      final String? token = await _store.readSessionToken();
+      if (token != null && token.isNotEmpty) return true;
+    } catch (_) {
+      /* unreadable secure storage: fall through to Google */
+    }
+    return (await _idTokenOrEmpty()).isNotEmpty;
   }
 
   /// Refreshes only if the last refresh was more than [minInterval] ago — the app-foreground hook
@@ -331,31 +390,54 @@ class AlexaConnectionService {
     _setState(ConnectFlowState.confirming);
     await _analytics.connectStarted(_analyticsEntryPoint);
 
-    // The connect flow is the one place an in-app Google sign-in is still required: the app needs
-    // an identity to poll the link against, and it must be the same Google account the user picks
-    // on the skill's account-linking screen.
-    if (!await _ensureSignedIn()) {
-      await _fail(ConnectFailureReason.signInFailed);
-      return false;
-    }
-
-    final String idToken = await _idTokenOrEmpty();
-    if (idToken.isEmpty) {
-      await _fail(ConnectFailureReason.signInFailed);
-      return false;
-    }
+    // Signed in by any method: check by account with the app session token. No Google sign-in.
+    final String? sessionToken = await _store.readSessionToken();
+    final bool byAccount = sessionToken != null && sessionToken.isNotEmpty;
 
     LinkStatusResult result;
-    try {
-      result = await _household.linkStatus(
-        googleIdToken: idToken,
-        originatingListId: _originatingListId,
-        originatingListName: _originatingListName,
-      );
-    } catch (error, stack) {
-      _onError?.call(error, stack, 'alexa.link_status');
-      await _fail(ConnectFailureReason.network);
-      return false;
+    if (byAccount) {
+      try {
+        result = await _household.linkStatusByAccount(
+          originatingListId: _originatingListId,
+          originatingListName: _originatingListName,
+        );
+      } catch (error, stack) {
+        if (!_isConnectivityError(error)) _onError?.call(error, stack, 'alexa.link_status');
+        await _fail(ConnectFailureReason.network);
+        return false;
+      }
+    } else {
+      // No session token. With the sign-in service wired (the app), the page asks the user to sign
+      // in first, so being here with no Google identity either means the sign-in did not happen:
+      // never sign in with Google behind the user's back. An existing Google user who has not got a
+      // token yet (they were offline) polls by Google identity as before. Without a sign-in
+      // service (legacy wiring) the old in-app Google sign-in still applies.
+      if (_auth != null && (await _idTokenOrEmpty()).isEmpty) {
+        await _fail(ConnectFailureReason.signInFailed);
+        return false;
+      }
+      if (!await _ensureSignedIn()) {
+        await _fail(ConnectFailureReason.signInFailed);
+        return false;
+      }
+
+      final String idToken = await _idTokenOrEmpty();
+      if (idToken.isEmpty) {
+        await _fail(ConnectFailureReason.signInFailed);
+        return false;
+      }
+
+      try {
+        result = await _household.linkStatus(
+          googleIdToken: idToken,
+          originatingListId: _originatingListId,
+          originatingListName: _originatingListName,
+        );
+      } catch (error, stack) {
+        if (!_isConnectivityError(error)) _onError?.call(error, stack, 'alexa.link_status');
+        await _fail(ConnectFailureReason.network);
+        return false;
+      }
     }
 
     if (!result.isLinked) {
@@ -473,6 +555,7 @@ class AlexaConnectionService {
   Future<String> _idTokenOrEmpty() async => (await _googleSignIn?.idToken()) ?? '';
 
   void dispose() {
+    _retry?.cancel();
     status.dispose();
     _flow.dispose();
   }

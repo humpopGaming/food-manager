@@ -98,6 +98,23 @@ void main() {
     expect(find.byKey(const Key('connect-flow-confirm')), findsOneWidget);
   });
 
+  // Spec 030: Alexa can be linked with any sign-in method, so the instructions no longer tell the
+  // user to use "the same Google account".
+  testWidgets('the instructions name every sign-in method and no longer insist on a Google account', (tester) async {
+    await tester.pumpWidget(harness());
+
+    expect(find.textContaining('same Google account'), findsNothing);
+    expect(
+      find.textContaining(
+        'In the Alexa app, search Skills for "Food Manager", enable it, and sign in with the same method '
+        'you use in Food Manager (Amazon, Google, Microsoft or email). Used a different one? You can add '
+        'it here afterwards. Then tap below to check the connection.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('When it works, this list becomes your Alexa voice list.'), findsOneWidget);
+  });
+
   testWidgets('tapping check connection shows a spinner then the connected state on success', (tester) async {
     await tester.pumpWidget(harness());
     house.statusToReturn = VoiceLinkStatus(
@@ -160,6 +177,10 @@ void main() {
   });
 
   testWidgets('failed pushes the troubleshooting page and leaves nothing connected/designated', (tester) async {
+    // The troubleshooting page now leads with the "different sign-in" hint (spec 030), so its list
+    // is taller than the default test surface; give it room so Try again is built.
+    await tester.binding.setSurfaceSize(const Size(400, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(harness());
     house.queue.add(LinkStatusResult(status: 'not_linked'));
 
