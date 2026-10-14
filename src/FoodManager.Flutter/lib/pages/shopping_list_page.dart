@@ -15,6 +15,7 @@ import '../services/analytics_service.dart'
     show AnalyticsEntryPoint, SubmitMethod;
 import '../services/app_services.dart';
 import '../services/duplicate_item_exception.dart';
+import '../services/entitlement_service.dart' show Feature;
 import '../services/household_repository.dart';
 import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart';
@@ -146,6 +147,13 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   Timer? _toastTimer;
   String? _toastMessage;
 
+  // Premium smart item suggestions (#77): chips above the add field, from the on-device add
+  // history. Empty for a free user, with suggestions switched off, or while the field is unfocused.
+  List<String> _suggestions = <String>[];
+  String _addQuery = '';
+  bool _addFocused = false;
+  int _suggestionLookup = 0;
+
   Timer? _undoTimer;
   ShoppingItem? _pendingUndoItem;
   late final AnimationController _undoCountdownController;
@@ -181,7 +189,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     // local-first CRUD flow above, not a hard dependency — offline/unreachable
     // shouldn't surface as an unhandled async exception.
     unawaited(_syncWithServer());
-    _syncTimer = Timer.periodic(_syncInterval, (_) => unawaited(_syncWithServer()));
+    _syncTimer =
+        Timer.periodic(_syncInterval, (_) => unawaited(_syncWithServer()));
   }
 
   @override
@@ -217,14 +226,17 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     // joined since this page was pushed with its snapshot.
     final String? householdId;
     try {
-      householdId = (await widget.services.listRepository.getById(widget.list.id)).householdId;
+      householdId =
+          (await widget.services.listRepository.getById(widget.list.id))
+              .householdId;
     } catch (_) {
       return;
     }
     if (householdId == null) return;
     final bool accessRevoked;
     try {
-      accessRevoked = await widget.services.syncListWithServer(householdId, _shoppingListRepository);
+      accessRevoked = await widget.services
+          .syncListWithServer(householdId, _shoppingListRepository);
     } catch (_) {
       return;
     }
@@ -255,7 +267,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     // re-fetch, returning from Manage Categories after a reorder left the
     // shopping list showing the stale order until a full app restart
     // (spec 015, US1).
-    final ShoppingList freshList = await widget.services.listRepository.getById(widget.list.id);
+    final ShoppingList freshList =
+        await widget.services.listRepository.getById(widget.list.id);
     final List<String> categoryOrder = freshList.categoryOrder;
     final String? householdId = freshList.householdId ?? _householdId;
 
@@ -603,6 +616,63 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     return counts;
   }
 
+  void _onAddQueryChanged(String text, {required bool focused}) {
+    _addQuery = text;
+    _addFocused = focused;
+    unawaited(_refreshSuggestions());
+  }
+
+  /// Looks up the chips for the current add-field text. Fully on-device, so there is no connection
+  /// to wait for; if anything goes wrong the add bar simply shows no chips. A newer lookup
+  /// supersedes an older one still in flight.
+  Future<void> _refreshSuggestions() async {
+    final int lookup = ++_suggestionLookup;
+    List<String> next = const <String>[];
+    try {
+      final SettingsService settings = widget.services.settingsService;
+      if (_addFocused &&
+          widget.services.entitlementService.has(Feature.listPrediction) &&
+          await settings.getSuggestionsEnabled()) {
+        next = await widget.services.purchaseHistoryService.suggest(
+          prefix: _addQuery,
+          exclude: _allItems.map((ShoppingItem i) => i.name).toSet(),
+          limit: await settings.getSuggestionCount(),
+        );
+      }
+    } catch (error, stack) {
+      widget.services.errorReportingService
+          .report(error, stack, 'shopping_list.suggest');
+    }
+    if (!mounted || lookup != _suggestionLookup) {
+      return;
+    }
+    if (next.length != _suggestions.length || !_sameNames(next, _suggestions)) {
+      setState(() => _suggestions = next);
+    }
+  }
+
+  static bool _sameNames(List<String> a, List<String> b) {
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Every add counts towards the history, however it was entered — unless the user has switched
+  /// suggestions off, in which case nothing more is remembered.
+  Future<void> _recordPurchaseHistory(String name) async {
+    try {
+      if (await widget.services.settingsService.getSuggestionsEnabled()) {
+        await widget.services.purchaseHistoryService.record(name);
+      }
+    } catch (error, stack) {
+      widget.services.errorReportingService
+          .report(error, stack, 'shopping_list.record_history');
+    }
+  }
+
   void _showToast(String message) {
     _toastTimer?.cancel();
     setState(() => _toastMessage = message);
@@ -648,6 +718,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
           updatedAt: addedAt,
         ),
       );
+      unawaited(_recordPurchaseHistory(name));
       unawaited(widget.services.onboardingMilestoneTracker.recordItemAdded());
       unawaited(widget.services.analyticsService
           .itemAdded(submitMethod, quantity != 1));
@@ -657,6 +728,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         return;
       }
       setState(() => _allItems.add(added));
+      unawaited(_refreshSuggestions());
       final String categoryName = _categories
           .firstWhere((Category c) => c.id == categoryId,
               orElse: () => _categories.first)
@@ -950,7 +1022,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
             Navigator.of(context)
                 .push<void>(
                   MaterialPageRoute<void>(
-                    settings: const RouteSettings(name: '/shopping-list/manage-categories'),
+                    settings: const RouteSettings(
+                        name: '/shopping-list/manage-categories'),
                     builder: (_) => CategoryManagementPage(
                         services: widget.services, list: widget.list),
                   ),
@@ -1757,6 +1830,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// is needed here for keyboard anchoring (FR-011).
   Widget _addItemBar() {
     return FmAddItemBar(
+      suggestions: _suggestions,
+      onQueryChanged: _onAddQueryChanged,
       onSubmit: (String name, int quantity, {required bool viaKeyboard}) =>
           unawaited(_commitAddItem(
         name,

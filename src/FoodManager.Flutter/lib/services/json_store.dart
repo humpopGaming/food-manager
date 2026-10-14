@@ -44,7 +44,9 @@ class JsonStore {
 
   /// Serializes [mutate] against the current document and writes the result,
   /// queuing behind any writes already in flight.
-  Future<T> update<T>(Future<T> Function(Map<String, dynamic> document) mutate) {
+  Future<T> update<T>(
+    Future<T> Function(Map<String, dynamic> document) mutate,
+  ) {
     final Future<T> result = _writeChain.then((_) => _readMutateWrite(mutate));
     // Keep the chain moving even if this update fails — only `result` (the
     // Future returned to this call's caller) should surface the error.
@@ -64,7 +66,9 @@ class JsonStore {
     return result;
   }
 
-  Future<T> _readMutateWrite<T>(Future<T> Function(Map<String, dynamic> document) mutate) async {
+  Future<T> _readMutateWrite<T>(
+    Future<T> Function(Map<String, dynamic> document) mutate,
+  ) async {
     final Map<String, dynamic> document = await read();
     final T value = await mutate(document);
     await _writeAtomically(await _resolveFile(), const JsonEncoder.withIndent('  ').convert(document));
@@ -92,7 +96,7 @@ class JsonStore {
   // open, and to open one mid-rename, so retry briefly there. Android, the only
   // shipping target, never hits this.
   static Future<T> _onWindowsRetry<T>(Future<T> Function() action) async {
-    for (int attempt = 0; ; attempt++) {
+    for (int attempt = 0;; attempt++) {
       try {
         return await action();
       } on FileSystemException {

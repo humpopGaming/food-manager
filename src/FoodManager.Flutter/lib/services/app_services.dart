@@ -22,6 +22,7 @@ import 'membership_service.dart';
 import 'onboarding_milestone_tracker.dart';
 import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
+import 'purchase_history_service.dart';
 import 'session_token_store.dart';
 import 'settings_service.dart';
 import 'shopping_list_repository.dart';
@@ -51,14 +52,14 @@ class AppServices {
     MembershipService? membershipService,
     HouseholdSyncService? householdSyncServiceOverride,
     EntitlementService? entitlementService,
+    PurchaseHistoryService? purchaseHistoryService,
   })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
         outboxRepository = OutboxRepository(),
         sessionTokenStore = sessionTokenStore ?? SessionTokenStore(),
         googleSignInService = googleSignInService ?? GoogleSignInService() {
-    this.analyticsService =
-        analyticsService ?? AnalyticsService(settingsService: settingsService);
+    this.analyticsService = analyticsService ?? AnalyticsService(settingsService: settingsService);
     onboardingMilestoneTracker = OnboardingMilestoneTracker(settingsService, this.analyticsService);
     categorisationOutcomeTracker = CategorisationOutcomeTracker(this.analyticsService);
     // Built first so every service below can be handed `errorReportingService.report` for the
@@ -76,6 +77,8 @@ class AppServices {
           settings: settingsService,
           onError: errorReportingService.report,
         );
+    this.purchaseHistoryService =
+        purchaseHistoryService ?? PurchaseHistoryService(onError: errorReportingService.report);
     // _embedder must be constructed before correctionService, and
     // AiCategorizationService after both (research.md §9).
     correctionService = CorrectionService(_embedder);
@@ -163,6 +166,9 @@ class AppServices {
   final OutboxRepository outboxRepository;
   late final ErrorReportingService errorReportingService;
   late final EntitlementService entitlementService;
+
+  /// On-device add history behind the premium smart item suggestions (#77). Never leaves the device.
+  late final PurchaseHistoryService purchaseHistoryService;
   late final HouseholdRepository householdRepository;
   final GoogleSignInService googleSignInService;
   final SessionTokenStore sessionTokenStore;
