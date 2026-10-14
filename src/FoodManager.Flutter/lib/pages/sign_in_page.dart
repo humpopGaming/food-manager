@@ -161,6 +161,8 @@ class _SignInPageState extends State<SignInPage> {
         return "That doesn't look like an email address.";
       case AuthFailure.unavailable:
         return "This sign-in method isn't available right now.";
+      case AuthFailure.sendFailed:
+        return "We couldn't send a code to that address. Check it, or use another sign-in method.";
       case AuthFailure.codeMismatch:
         final int left = result.attemptsLeft ?? 0;
         return left <= 0

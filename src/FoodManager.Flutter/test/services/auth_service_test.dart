@@ -292,6 +292,16 @@ void main() {
       expect(reports, isEmpty);
     });
 
+    test('an email that could not be sent says so, instead of "not available"', () async {
+      final AuthService service = build();
+      api.startError = const AuthUnavailableException(error: 'send_failed');
+
+      final AuthResult result = await service.startEmailCode('a@example.com');
+
+      expect(result.failure, AuthFailure.sendFailed);
+      expect(reports, isEmpty);
+    });
+
     test('connectivity failures are not reported; unexpected ones are, with an auth.* area', () async {
       final AuthService service = build();
 

@@ -32,8 +32,13 @@ enum AuthFailure {
   /// The address was not accepted.
   invalidAddress,
 
-  /// This method is not available right now (not set up on the server, or the email could not be sent).
+  /// This method is not available right now (not set up on the server).
   unavailable,
+
+  /// The server could not email a code to this address (503 `send_failed`). Distinct from
+  /// [unavailable] so the user is told it is about this address, and can pick another method.
+  /// Not reported here: the server logs and alarms on it.
+  sendFailed,
 
   /// The code is wrong; see [AuthResult.attemptsLeft].
   codeMismatch,
@@ -199,8 +204,8 @@ class AuthService {
       return const AuthResult.failure(AuthFailure.offline);
     } on AuthRateLimitedException catch (e) {
       return AuthResult.failure(AuthFailure.rateLimited, retryAfterSeconds: e.retryAfterSeconds);
-    } on AuthUnavailableException {
-      return const AuthResult.failure(AuthFailure.unavailable);
+    } on AuthUnavailableException catch (e) {
+      return AuthResult.failure(e.error == 'send_failed' ? AuthFailure.sendFailed : AuthFailure.unavailable);
     } on AuthApiException catch (e) {
       if (e.statusCode == 400 && e.error == null) return const AuthResult.failure(AuthFailure.invalidAddress);
       return _mapError(e, StackTrace.current, 'auth.email_code');
