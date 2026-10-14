@@ -9,6 +9,7 @@ import 'design/theme.dart';
 import 'pages/analytics_disclosure.dart';
 import 'pages/root_shell_page.dart';
 import 'services/app_services.dart';
+import 'services/firebase_bootstrap.dart';
 import 'services/list_migration.dart';
 import 'services/settings_service.dart' show kDarkModeEnabled;
 
@@ -61,7 +62,22 @@ Future<void> main() async {
 
 Future<FirebaseAnalyticsObserver?> _initFirebase(AppServices services) async {
   try {
-    await Firebase.initializeApp();
+    await initialiseFirebase(
+      initDefault: () async {
+        await Firebase.initializeApp();
+      },
+      initWithOptions: (FirebaseOptions options) async {
+        await Firebase.initializeApp(options: options);
+      },
+      fallback: bakedInFirebaseOptions,
+      // The Android resources did not load on this device but the baked-in options may rescue it:
+      // still report it, so we can see how many devices need the fallback.
+      onDefaultFailed: (Object error, StackTrace stackTrace) {
+        if (!kDebugMode) {
+          unawaited(services.errorReportingService.captureError(error, stackTrace, screen: 'firebase_init_resource'));
+        }
+      },
+    );
     await services.analyticsService.initialise();
     return FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance);
   } catch (error, stackTrace) {
