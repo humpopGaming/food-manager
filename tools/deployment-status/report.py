@@ -115,6 +115,11 @@ def play_tracks() -> dict:
     return {"ok": "_error" not in tracks, "tracks": tracks}
 
 
+# Row levels. Red is reserved for FAIL (something is broken or could not be read);
+# DRIFT (prod behind dev, an unpromoted build) is expected between promotions and is amber.
+OK, DRIFT, FAIL = 0, 1, 2
+
+
 def _fn(frag: dict | None, key: str) -> dict:
     if not frag or not frag.get("functions"):
         return {}
@@ -133,16 +138,16 @@ def build_rows(frags: dict, play: dict, git: dict) -> list[dict]:
         if key == "api":
             dcell = f"{dv}  ·  {(d.get('lastModified') or '')[:10]}"
             pcell = f"{pv}  ·  {(p.get('lastModified') or '')[:10]}"
-            status = "OK"
+            status, level = "OK", OK
             if d.get("version") and p.get("version") and d["version"] != p["version"]:
-                status = f"prod v{p['version']} vs dev v{d['version']}"
+                status, level = f"prod v{p['version']} vs dev v{d['version']}", DRIFT
         else:
             dcell = (d.get("lastModified") or d.get("error") or "?")[:19]
             pcell = (p.get("lastModified") or p.get("error") or "?")[:19]
-            status = "OK"
+            status, level = "OK", OK
         if d.get("error") or p.get("error"):
-            status = "query failed"
-        rows.append({"component": label, "dev": dcell, "prod": pcell, "baseline": "—", "status": status})
+            status, level = "query failed", FAIL
+        rows.append({"component": label, "dev": dcell, "prod": pcell, "baseline": "—", "status": status, "level": level})
 
     # --- Alexa skill ---
     ad, ap = frags.get("alexa-dev", {}), frags.get("alexa-prod", {})
@@ -154,12 +159,15 @@ def build_rows(frags: dict, play: dict, git: dict) -> list[dict]:
             return f"error: {(x.get('error') or '')[:40]}"
         return x.get("manifestStatus", "UNKNOWN")
 
-    astatus = "OK"
+    astatus, alevel = "OK", OK
     for x in (ad, ap):
         if x.get("ok") and x.get("manifestStatus") not in ("SUCCEEDED", "UNKNOWN"):
+            # FAILED is a broken skill build; anything else (IN_PROGRESS) is just not finished yet.
+            failed = x.get("manifestStatus") == "FAILED"
             astatus = f"{x.get('env')}: {x.get('manifestStatus')}"
+            alevel = max(alevel, FAIL if failed else DRIFT)
         if x and not x.get("ok"):
-            astatus = "query failed"
+            astatus, alevel = "query failed", FAIL
     rows.append(
         {
             "component": "Alexa skill",
@@ -167,6 +175,7 @@ def build_rows(frags: dict, play: dict, git: dict) -> list[dict]:
             "prod": alexa_cell(ap),
             "baseline": "—",
             "status": astatus,
+            "level": alevel,
         }
     )
 
@@ -183,14 +192,14 @@ def build_rows(frags: dict, play: dict, git: dict) -> list[dict]:
 
     internal = tracks.get("internal")
     production = tracks.get("production")
-    pstatus = "OK"
+    pstatus, plevel = "OK", OK
     if not play.get("ok"):
-        pstatus = f"query failed: {(play.get('error') or '')[:50]}"
+        pstatus, plevel = f"query failed: {(play.get('error') or '')[:50]}", FAIL
     elif internal and production and internal.get("versionCodes") and production.get("versionCodes"):
         hi_i = max(internal["versionCodes"])
         hi_p = max(production["versionCodes"])
         if hi_i > hi_p:
-            pstatus = f"build {hi_i} on internal not yet promoted (prod {hi_p})"
+            pstatus, plevel = f"build {hi_i} on internal not yet promoted (prod {hi_p})", DRIFT
     rows.append(
         {
             "component": "Android app",
@@ -198,6 +207,7 @@ def build_rows(frags: dict, play: dict, git: dict) -> list[dict]:
             "prod": track_cell(production) + "  ·  production",
             "baseline": git.get("pubspecVersion", "—"),
             "status": pstatus,
+            "level": plevel,
         }
     )
 
@@ -205,8 +215,8 @@ def build_rows(frags: dict, play: dict, git: dict) -> list[dict]:
 
 
 def render(rows: list[dict], git: dict, play: dict) -> str:
-    def badge(s: str) -> str:
-        return "✅" if s == "OK" else "⚠️"
+    def badge(level: int) -> str:
+        return {OK: "✅", DRIFT: "⚠️", FAIL: "❌"}[level]
 
     lines = [
         "# Deployment status",
@@ -221,13 +231,13 @@ def render(rows: list[dict], git: dict, play: dict) -> str:
     ]
     for r in rows:
         lines.append(
-            f"| {r['component']} | {r['dev']} | {r['prod']} | {r['baseline']} | {badge(r['status'])} {r['status'] if r['status'] != 'OK' else ''} |"
+            f"| {r['component']} | {r['dev']} | {r['prod']} | {r['baseline']} | {badge(r['level'])} {r['status'] if r['status'] != 'OK' else ''} |"
         )
 
-    # Mermaid topology — mark drifting nodes
-    def drifting(name: str) -> bool:
+    # Mermaid topology — amber for drift, red for failure
+    def level_of(name: str) -> int:
         r = next((x for x in rows if x["component"] == name), None)
-        return bool(r and r["status"] != "OK")
+        return r["level"] if r else OK
 
     node_map = {
         "APIL": "API · Api",
@@ -236,7 +246,8 @@ def render(rows: list[dict], git: dict, play: dict) -> str:
         "ALEXA": "Alexa skill",
         "APP": "Android app",
     }
-    drift_nodes = [nid for nid, comp in node_map.items() if drifting(comp)]
+    drift_nodes = [nid for nid, comp in node_map.items() if level_of(comp) == DRIFT]
+    fail_nodes = [nid for nid, comp in node_map.items() if level_of(comp) == FAIL]
 
     lines += [
         "",
@@ -253,16 +264,20 @@ def render(rows: list[dict], git: dict, play: dict) -> str:
         '  ALEXA(["Alexa skill"]) --> ALX',
         '  PLAY(["Play Store"]) --> APP["Android app"]',
         "  APP --> APIGW",
-        "  classDef drift fill:#fdd,stroke:#c00,stroke-width:2px;",
+        "  classDef drift fill:#fff4cc,stroke:#b58105,stroke-width:2px;",
+        "  classDef fail fill:#fdd,stroke:#c00,stroke-width:2px;",
     ]
     if drift_nodes:
         lines.append(f"  class {','.join(drift_nodes)} drift")
+    if fail_nodes:
+        lines.append(f"  class {','.join(fail_nodes)} fail")
     lines += [
         "```",
         "",
-        "<sub>Cells show what is live now. ⚠️ marks drift (prod behind dev, an unpromoted build, "
-        "a failed skill build, or a query that could not run). This file is regenerated daily — "
-        "do not edit by hand.</sub>",
+        "<sub>Cells show what is live now. ⚠️ / amber marks drift (prod behind dev, an unpromoted "
+        "build, a skill build still in progress) — expected until the next Promote to Prod. "
+        "❌ / red marks a failure (a failed skill build, or a query that could not run). "
+        "This file is regenerated daily — do not edit by hand.</sub>",
         "",
     ]
     return "\n".join(lines)
