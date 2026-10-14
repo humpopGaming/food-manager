@@ -160,28 +160,48 @@ class HouseholdRepository {
   Future<String> designateVoiceList(String googleIdToken, String listId) async {
     final HouseholdInfo info = await read();
     final ShoppingList list = await _listRepository!.getById(listId);
-    final Map<String, dynamic> body = <String, dynamic>{
-      'googleIdToken': googleIdToken,
-      'deviceId': info.deviceId,
-    };
+    final String? bearer = await _sessionTokenStore?.readSessionToken();
 
-    if (list.householdId != null) {
-      body['householdId'] = list.householdId;
-    } else {
-      body['listName'] = list.name;
-      final List<Category> categories = await _categoryRepository!.getAll();
-      final Map<String, String> categoryNames = <String, String>{
-        for (final Category c in categories) c.id: c.name,
+    Future<Map<String, dynamic>> designate({required bool seedFromLocal}) async {
+      final Map<String, dynamic> body = <String, dynamic>{
+        'googleIdToken': googleIdToken,
+        'deviceId': info.deviceId,
       };
-      body['items'] = list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList();
-      body['categories'] = categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList();
+      if (!seedFromLocal) {
+        body['householdId'] = list.householdId;
+      } else {
+        body['listName'] = list.name;
+        final List<Category> categories = await _categoryRepository!.getAll();
+        final Map<String, String> categoryNames = <String, String>{
+          for (final Category c in categories) c.id: c.name,
+        };
+        body['items'] = list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList();
+        body['categories'] = categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList();
+      }
+      return _send('POST', '$_baseUrl/users/me/voice-list', body: body, bearerToken: bearer);
     }
 
-    final Map<String, dynamic> response = await _send('POST', '$_baseUrl/users/me/voice-list',
-        body: body, bearerToken: await _sessionTokenStore?.readSessionToken());
+    Map<String, dynamic> response;
+    bool recreated = false;
+    if (list.householdId == null) {
+      response = await designate(seedFromLocal: true);
+    } else {
+      try {
+        response = await designate(seedFromLocal: false);
+      } on HouseholdRequestException catch (e) {
+        // 404: this server has no household with that id. The list says it is shared, but its copy
+        // lives somewhere else or is gone (local data carried over from another environment, or the
+        // household was deleted), so there is nothing here to point Alexa at. Create it afresh from
+        // the local list, exactly as for a never-shared one. Any other failure (403: not the
+        // owner) is a real answer and surfaces.
+        if (e.statusCode != 404) rethrow;
+        response = await designate(seedFromLocal: true);
+        recreated = true;
+      }
+    }
     final String householdId = response['householdId'] as String;
 
-    if (list.householdId == null) {
+    if (list.householdId == null || recreated) {
       await _listRepository.setHouseholdId(listId, householdId, info.deviceId);
     }
 
