@@ -149,6 +149,23 @@ void main() {
     expect(find.text('Disconnect Alexa'), findsOneWidget);
   });
 
+  testWidgets('connected with no list chosen says so (like the list sheet does) and offers Choose, not Change',
+      (tester) async {
+    final services = makeServices(
+      status: _linked(),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.text('Not yet chosen — pick a list for Alexa to add items to'), findsOneWidget);
+    expect(find.text('Spoken items land here'), findsNothing);
+    expect(find.text('Choose'), findsOneWidget);
+    expect(find.text('Change'), findsNothing);
+  });
+
   testWidgets('Change re-points the designation without re-linking (FR-025)', (tester) async {
     final household = _FakeHouseholdRepository(status: _linked(listName: 'My List', listId: 'h1'));
     final services = AppServices(

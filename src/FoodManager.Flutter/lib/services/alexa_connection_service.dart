@@ -104,8 +104,11 @@ String friendlyAlexaError(Object error, {String where = 'Alexa'}) {
     return 'The Food Manager server took too long to respond. Try again.';
   }
   if (error is HouseholdRequestException) {
-    if (error.statusCode == 401 || error.statusCode == 403) {
-      return 'Your Google sign-in was not accepted by the server. Try signing in again.';
+    if (error.statusCode == 401) {
+      return 'Your sign-in was not accepted by the server. Try signing in again.';
+    }
+    if (error.statusCode == 403) {
+      return 'Only the list owner can do that.';
     }
     return 'The Food Manager server returned an error (${error.statusCode}). Try again later.';
   }
