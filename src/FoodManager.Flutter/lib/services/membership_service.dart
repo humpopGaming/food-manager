@@ -170,4 +170,7 @@ class MembershipRequestException implements Exception {
   MembershipRequestException({required this.statusCode, required this.body});
   final int statusCode;
   final String body;
+
+  @override
+  String toString() => 'MembershipRequestException($statusCode)';
 }
