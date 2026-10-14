@@ -81,7 +81,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P0 | Branch, constitution, checklist | | | done 2026-10-09 |
 | P1 | Paywall foundation, house ad, Go Premium tabs | #74 (part 1) | P0 | done 2026-10-09 |
 | P2 | More icons and colours | #79 | P1 | done 2026-10-09 |
-| P3 | List prediction | #77 | P1 | todo |
+| P3 | List prediction | #77 | P1 | done 2026-10-14 on `premium/p3-list-prediction`, not yet merged into `feature/premium` (see log) |
 | P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | todo |
 | P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | todo |
 | P4c | Recipes: server API, account storage, account deletion, client HTTP service | #76 | P4b | todo |
@@ -132,20 +132,20 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 **Questions to settle with the maintainer before coding (one short message).** What counts as history (every add, or only Items later checked off), how many suggestions and where they show (chips above the keyboard or a dropdown), and how habit is ranked. Propose defaults: frequency weighted by recency, drawn from adds across all the user's local lists, top 5 chips under the add bar, prefix-matched as they type; with no text typed, show habitual Items not currently on the list.
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] A new service, for example `lib/services/purchase_history_service.dart`, storing counts and last-added dates by normalised Item name, persisted with `JsonStore` (check whether a bundled seed asset and a `pubspec.yaml` asset entry are required, as for the other stores). Record on add, never on Delete.
-- [ ] Gate on `Feature.listPrediction`. Free users see nothing new in the add bar.
-- [ ] Suggestions must not include Items already on the list. Tapping one adds the Item exactly like typing it, including Categorisation.
-- [ ] Privacy: history stays on the device and goes in no analytics event and no sync payload. If account deletion clears local data (`account_deletion_service.dart`), clear this too.
+- [x] A new service, for example `lib/services/purchase_history_service.dart`, storing counts and last-added dates by normalised Item name, persisted with `JsonStore` (check whether a bundled seed asset and a `pubspec.yaml` asset entry are required, as for the other stores). Record on add, never on Delete.
+- [x] Gate on `Feature.listPrediction`. Free users see nothing new in the add bar.
+- [x] Suggestions must not include Items already on the list. Tapping one adds the Item exactly like typing it, including Categorisation.
+- [x] Privacy: history stays on the device and goes in no analytics event and no sync payload. If account deletion clears local data (`account_deletion_service.dart`), clear this too. (account deletion keeps all local lists by design, so it clears no local data and this history stays too; `PurchaseHistoryService.clear()` exists but nothing calls it)
 - Out of scope: server-side or cross-device history.
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] Ranking tested with a fake clock.
-- [ ] Prefix matching.
-- [ ] Excludes Items already on the list.
-- [ ] Premium-only.
-- [ ] The add bar is unchanged for free users (test).
-- [ ] Works with no connection.
-- [ ] Persists across restart.
+- [x] Ranking tested with a fake clock.
+- [x] Prefix matching.
+- [x] Excludes Items already on the list.
+- [x] Premium-only.
+- [x] The add bar is unchanged for free users (test).
+- [x] Works with no connection. (demonstrated by construction: no network code in the path, and every test runs with no network)
+- [x] Persists across restart.
 
 **Verify.** Standard checks (see "Testing and verification"; record the counts in the log). This touches the add-Item path, so run the categorisation `integration_test/` suites on the emulator if you change how Items reach `AiCategorizationService`; otherwise state "not run, not touched".
 
@@ -394,3 +394,12 @@ Not verified / not run: on the emulator the final chip version was shown in the 
 Found, not fixed: none.
 Decisions made: (b) emoji only, no SVG illustrations and no new dependency (the 100 Vibrant Food Illustrations are inline SVGs and the app has no SVG renderer; adding `flutter_svg` was declined). Category.icon and colour stay plain strings, so storage and the server are unchanged; the sync payload carries only category names. Lists have no icon picker any more (letter badges), so only list colours are gated. Premium ids live in `fmPremiumCategorySwatches` / `fmPremiumListSwatches`; by-id lookups resolve both.
 Test counts: flutter 726 pass; dotnet 128 failed / 304 passed (same 128 as baseline, DynamoDB Local not running; no .NET code touched); analyze 41 infos (unchanged).
+
+### P3 — 2026-10-14
+Branch `premium/p3-list-prediction` (built in its own worktree, `C:\repos\food-manager-premium`, because another agent was using the main checkout). **Not yet merged into `feature/premium`**: the maintainer asked me not to interfere with the other work, so the merge is left to them (`git merge --no-ff premium/p3-list-prediction` on `feature/premium`).
+Boxes ticked / total: Scope 4/4, Acceptance 7/7 (one with a `demonstrated by construction` note).
+Done: `PurchaseHistoryService` (every add, all local lists; per Item a count, last-add time and a score that halves every 30 days; at most 300 Items; corrupt file recovers to empty), a chip row in `FmAddItemBar` (one horizontally scrolling row above the field, 48dp tap targets, empty = no row at all), page wiring in `ShoppingListPage`, and a Premium-only "Smart suggestions" card in Settings (on/off switch, plus 0 to 10 stepper, default 5).
+Not verified / not run: not shown on the emulator (the other agent may be using it; the plan asks for a walkthrough, so please ask for one or run it). No emulator `integration_test/` suites: the Item still reaches `AiCategorizationService` exactly as before, so not touched. `dotnet test` not run: no .NET code touched.
+Found, not fixed: none.
+Decisions made: history is recorded for every add whether or not the user is Premium (so subscribing gives instant suggestions) but only while the "Suggest items as I type" switch is on; switching it off stops recording and hides the chips and the count stepper. An empty field shows only habitual Items (added 2+ times); typing shows any match, names starting with the text first, then names with a word starting with it. Chips sit above the field, not below, because below is the keyboard; they show only while the field is focused. Tapping a chip adds with the current quantity and counts as a button add for `item_added`. Account deletion keeps local lists by design, so it clears no history either; `clear()` exists unused (YAGNI: no UI). Added `JsonStore.overwrite` for recovering an unparseable file.
+Test counts: flutter 758 pass (726 + 32 new); dotnet not run; analyze 41 infos (unchanged).

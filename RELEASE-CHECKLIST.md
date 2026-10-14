@@ -239,6 +239,7 @@ Plan and decisions: `docs/premium-delivery-plan.md`. Nothing on this branch is p
 - [ ] **Real ads and billing (phase 7):** needs maintainer-supplied AdMob app/unit IDs and a Play subscription product; the stub purchase provider and house-ad banner must be replaced, and the stub must not ship
 - [ ] Premium features need a connection: confirm each shows a plain message + retry offline and that the free Shopping List is unaffected offline
 - [ ] Recipes server API, scraper output and any new DynamoDB access patterns deployed to dev via Terraform/Deploy to Dev, then prod (infra applied by hand)
+- [ ] List prediction (#77): Smart suggestions only exist as an on-device add history (`purchase_history.json`), never sent anywhere; say so in the privacy policy / Data safety answers, and walk the add-Item flow with suggestions on the emulator (not done in P3)
 - [ ] Account deletion removes account-stored recipes and favourites (server + client)
 - [ ] Scraping legality / robots.txt review before populating the recipe index (not legal advice, per #76)
 - [ ] Play Console: subscription listing, pricing, Data safety form (purchases, recipe data), and privacy policy updated for ads (AdMob) and purchases
