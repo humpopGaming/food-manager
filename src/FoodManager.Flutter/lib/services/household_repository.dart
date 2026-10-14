@@ -87,10 +87,15 @@ class LinkStatusResult {
     this.voiceLinkStatus,
     this.voiceListSet,
     this.designationSkipped,
+    this.httpStatus,
   });
 
   /// `linked` | `not_linked` | `error`.
   final String status;
+
+  /// The HTTP status behind a `status == 'error'` result (null for any other result), so the caller
+  /// can tell a rejected sign-in (401) from a server fault instead of treating every failure alike.
+  final int? httpStatus;
   final String? sessionToken;
   final VoiceLinkStatus? voiceLinkStatus;
 
@@ -223,8 +228,8 @@ class HouseholdRepository {
     };
     try {
       return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll', body: body));
-    } on HouseholdRequestException catch (_) {
-      return LinkStatusResult(status: 'error');
+    } on HouseholdRequestException catch (e) {
+      return LinkStatusResult(status: 'error', httpStatus: e.statusCode);
     }
   }
 
@@ -244,7 +249,7 @@ class HouseholdRepository {
       return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll', body: body, bearerToken: bearer));
     } on HouseholdRequestException catch (e) {
       if (e.statusCode == 401) await _sessionTokenStore?.clearSessionToken();
-      return LinkStatusResult(status: 'error');
+      return LinkStatusResult(status: 'error', httpStatus: e.statusCode);
     }
   }
 

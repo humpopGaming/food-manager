@@ -239,6 +239,40 @@ void main() {
       expect(svc.flow.value.state, ConnectFlowState.failed);
     });
 
+    test('a server fault while polling is reported with its status and shown as a server problem, '
+        'not as "not linked"', () async {
+      final List<String> reported = <String>[];
+      final ctx = signedIn();
+      ctx.household.linkStatusQueue.add(LinkStatusResult(status: 'error', httpStatus: 500));
+      final svc = ctx.build(onError: (Object e, StackTrace? s, String context) {
+        reported.add('$context: $e');
+      });
+      svc.beginConnect(entryPoint: ConnectEntryPoint.list);
+
+      final bool ok = await svc.confirmLink();
+
+      expect(ok, isFalse);
+      expect(svc.flow.value.state, ConnectFlowState.failed);
+      expect(svc.flow.value.failureReason, ConnectFailureReason.server);
+      expect(reported, hasLength(1));
+      expect(reported.single, contains('alexa.link_status'));
+      expect(reported.single, contains('500'));
+    });
+
+    test('a rejected sign-in (401) while polling asks the user to sign in again and is not reported '
+        'as a server fault', () async {
+      final List<String> reported = <String>[];
+      final ctx = signedIn();
+      ctx.household.linkStatusQueue.add(LinkStatusResult(status: 'error', httpStatus: 401));
+      final svc = ctx.build(onError: (Object e, StackTrace? s, String context) => reported.add(context));
+      svc.beginConnect(entryPoint: ConnectEntryPoint.list);
+
+      await svc.confirmLink();
+
+      expect(svc.flow.value.failureReason, ConnectFailureReason.signInFailed);
+      expect(reported, isEmpty);
+    });
+
     test('pending_local: a designate failure never fails the connect itself', () async {
       final ctx = signedIn();
       ctx.household

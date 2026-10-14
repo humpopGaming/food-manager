@@ -436,6 +436,40 @@ void main() {
     await server.close(force: true);
   });
 
+  test('linkStatus keeps the HTTP status of a failed poll so the caller can tell a server fault '
+      'from a rejected sign-in', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 401;
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+    final result = await withRealHttp(() => repo.linkStatus(googleIdToken: 'id-tok'));
+
+    expect(result.status, 'error');
+    expect(result.httpStatus, 401);
+
+    await server.close(force: true);
+  });
+
+  test('linkStatusByAccount keeps the HTTP status of a failed poll', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 503;
+      await request.response.close();
+    });
+    final SessionTokenStore store = SessionTokenStore(store: _MapSecureStore());
+    await store.writeSessionToken('tok');
+
+    final HouseholdRepository repo =
+        HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}', sessionTokenStore: store);
+    final result = await withRealHttp(() => repo.linkStatusByAccount());
+
+    expect(result.status, 'error');
+    expect(result.httpStatus, 503);
+
+    await server.close(force: true);
+  });
+
   test('linkStatus POSTs the id token in the body, never the query string (F5)', () async {
     String? method;
     String? path;

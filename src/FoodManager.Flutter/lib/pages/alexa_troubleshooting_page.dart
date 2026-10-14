@@ -92,6 +92,42 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
       service.flow.value.state == ConnectFlowState.failed &&
       service.flow.value.failureReason == ConnectFailureReason.notLinked;
 
+  /// A check that failed because the service itself failed (not because Alexa is unlinked) says so,
+  /// rather than leaving the generic tips to imply the user did something wrong.
+  bool _showServiceProblemHint(AlexaConnectionService? service) =>
+      service != null &&
+      service.flow.value.state == ConnectFlowState.failed &&
+      service.flow.value.failureReason == ConnectFailureReason.server;
+
+  Widget _serviceProblemHint(FmColorScheme colors) => Container(
+        key: const Key('troubleshooting-service-problem-hint'),
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+          border: Border.all(color: colors.primary, width: 1.5),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(Icons.info_outline, color: colors.primary, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              // Appears after a failed check, so announce it (WCAG 4.1.3).
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  'Food Manager had a problem checking your connection. This is not caused by anything you '
+                  'did — try again in a moment.',
+                  style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.45, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
   Widget _differentSignInHint(FmColorScheme colors) => Container(
         key: const Key('troubleshooting-different-sign-in-hint'),
         margin: const EdgeInsets.only(bottom: 14),
@@ -159,6 +195,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: <Widget>[
                         if (_showDifferentSignInHint(service)) _differentSignInHint(colors),
+                        if (_showServiceProblemHint(service)) _serviceProblemHint(colors),
                         for (final (String title, String body) in AlexaTroubleshootingPage._tips)
                           Container(
                             margin: const EdgeInsets.only(bottom: 14),

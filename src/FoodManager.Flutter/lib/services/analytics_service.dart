@@ -35,7 +35,7 @@ enum AnalyticsEntryPoint { listDrawer, settings }
 enum VoiceListMode { auto, manual }
 
 /// Why a connect attempt failed — a closed set, no free text, no PII.
-enum ConnectFailureReason { signInFailed, network, notLinked }
+enum ConnectFailureReason { signInFailed, network, notLinked, server }
 
 /// The four one-time onboarding milestones (spec 018 FR-009).
 enum AnalyticsMilestone { firstLaunch, firstList, firstItem, fifthItem }

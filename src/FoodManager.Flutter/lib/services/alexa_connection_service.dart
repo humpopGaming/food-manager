@@ -440,6 +440,25 @@ class AlexaConnectionService {
       }
     }
 
+    if (result.status == 'error') {
+      // The poll got an HTTP error back. A 401 is the server refusing the sign-in (the session was
+      // revoked, or the Google token expired): ask to sign in again. Anything else is the service
+      // failing, which says nothing about whether Alexa is linked, so it must not look like
+      // "not linked" — and it is a fault worth knowing about, so it is reported.
+      final int? httpStatus = result.httpStatus;
+      if (httpStatus == 401) {
+        await _fail(ConnectFailureReason.signInFailed);
+      } else {
+        _onError?.call(
+          HouseholdRequestException(statusCode: httpStatus ?? 0, body: ''),
+          StackTrace.current,
+          'alexa.link_status',
+        );
+        await _fail(ConnectFailureReason.server);
+      }
+      return false;
+    }
+
     if (!result.isLinked) {
       await _analytics.connectFailed(ConnectFailureReason.notLinked);
       _setState(ConnectFlowState.failed, reason: ConnectFailureReason.notLinked);
