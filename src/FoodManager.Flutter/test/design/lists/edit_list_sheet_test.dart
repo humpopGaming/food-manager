@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,6 +22,7 @@ Future<void> _open(
   VoidCallback? onConnectToAlexa,
   VoidCallback? onUseThisListForAlexa,
   VoidCallback? onStopUsingThisListForAlexa,
+  ValueListenable<FmEditListAlexaView>? alexaView,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -47,6 +49,7 @@ Future<void> _open(
                 onConnectToAlexa: onConnectToAlexa,
                 onUseThisListForAlexa: onUseThisListForAlexa,
                 onStopUsingThisListForAlexa: onStopUsingThisListForAlexa,
+                alexaView: alexaView,
               ),
               child: const Text('open'),
             ),
@@ -338,6 +341,74 @@ void main() {
       await _open(tester, alexaState: FmEditListAlexaState.notConnected, offline: true);
 
       expect(find.text('No network connection'), findsOneWidget);
+    });
+  });
+
+  group('FmEditListSheet — Alexa card follows live state', () {
+    const Key toggleKey = Key('fm-edit-list-alexa-toggle');
+
+    testWidgets('turning the toggle on flips it and shows the new state once the caller reports it', (tester) async {
+      final ValueNotifier<FmEditListAlexaView> view = ValueNotifier<FmEditListAlexaView>(
+        const FmEditListAlexaView(state: FmEditListAlexaState.noListChosen),
+      );
+      addTearDown(view.dispose);
+      await _open(
+        tester,
+        alexaView: view,
+        onUseThisListForAlexa: () => view.value = const FmEditListAlexaView(
+          state: FmEditListAlexaState.thisList,
+          email: 'alice@example.com',
+        ),
+      );
+      expect(tester.widget<Switch>(find.byKey(toggleKey)).value, isFalse);
+      expect(find.text('Connected — not yet chosen as your Alexa list.'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(toggleKey));
+      await tester.tap(find.byKey(toggleKey));
+      await tester.pump();
+
+      expect(tester.widget<Switch>(find.byKey(toggleKey)).value, isTrue);
+      expect(find.text('Synced via alice@example.com.'), findsOneWidget);
+    });
+
+    testWidgets('while the caller is working, the switch is disabled and shows progress', (tester) async {
+      final ValueNotifier<FmEditListAlexaView> view = ValueNotifier<FmEditListAlexaView>(
+        const FmEditListAlexaView(state: FmEditListAlexaState.noListChosen),
+      );
+      addTearDown(view.dispose);
+      await _open(tester, alexaView: view);
+      expect(tester.widget<Switch>(find.byKey(toggleKey)).onChanged, isNotNull);
+      expect(find.byKey(const Key('fm-edit-list-alexa-busy')), findsNothing);
+
+      view.value = const FmEditListAlexaView(state: FmEditListAlexaState.noListChosen, busy: true);
+      await tester.pump();
+
+      expect(tester.widget<Switch>(find.byKey(toggleKey)).onChanged, isNull);
+      expect(find.byKey(const Key('fm-edit-list-alexa-busy')), findsOneWidget);
+    });
+
+    testWidgets('a failure is shown inside the sheet (a snackbar would sit behind it) and the switch stays off',
+        (tester) async {
+      final ValueNotifier<FmEditListAlexaView> view = ValueNotifier<FmEditListAlexaView>(
+        const FmEditListAlexaView(state: FmEditListAlexaState.noListChosen),
+      );
+      addTearDown(view.dispose);
+      await _open(
+        tester,
+        alexaView: view,
+        onUseThisListForAlexa: () => view.value = const FmEditListAlexaView(
+          state: FmEditListAlexaState.noListChosen,
+          errorMessage: "Couldn't use this list for Alexa. Try again.",
+        ),
+      );
+
+      await tester.ensureVisible(find.byKey(toggleKey));
+      await tester.tap(find.byKey(toggleKey));
+      await tester.pump();
+
+      expect(find.byKey(const Key('fm-edit-list-alexa-error')), findsOneWidget);
+      expect(find.text("Couldn't use this list for Alexa. Try again."), findsOneWidget);
+      expect(tester.widget<Switch>(find.byKey(toggleKey)).value, isFalse);
     });
   });
 

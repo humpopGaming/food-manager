@@ -243,4 +243,7 @@ class InviteRequestException implements Exception {
   InviteRequestException({required this.statusCode, required this.body});
   final int statusCode;
   final String body;
+
+  @override
+  String toString() => 'InviteRequestException($statusCode)';
 }

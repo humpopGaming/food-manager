@@ -407,6 +407,19 @@ void main() {
     expect(find.text("That doesn't look like an email address."), findsOneWidget);
   });
 
+  testWidgets('a code that could not be sent says so and points to another sign-in method', (WidgetTester tester) async {
+    api.startError = const AuthUnavailableException(error: 'send_failed');
+    await openPage(tester);
+    await goToEmailStep(tester, 'someone@example.com');
+
+    await sendCode(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining("couldn't send a code to that address"), findsOneWidget);
+    expect(find.textContaining('another sign-in method'), findsOneWidget);
+    expect(find.textContaining("isn't available"), findsNothing);
+  });
+
   testWidgets('rate limiting says when to try again', (WidgetTester tester) async {
     api.startError = const AuthRateLimitedException(retryAfterSeconds: 45);
     await openPage(tester);

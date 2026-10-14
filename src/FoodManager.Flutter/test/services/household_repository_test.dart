@@ -125,6 +125,82 @@ void main() {
     await server.close(force: true);
   });
 
+  test('designateVoiceList on a list whose server copy no longer exists (404) re-creates it from the local '
+      'list and records the new household', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    final HouseholdRepository seedRepo = HouseholdRepository(listRepository: listRepository);
+    final String deviceId = (await seedRepo.read()).deviceId;
+    // A list shared against a different server (a prod list opened in a dev build): the id is unknown here.
+    await listRepository.setHouseholdId(list.id, 'household-from-elsewhere', deviceId);
+
+    final List<Map<String, dynamic>> received = <Map<String, dynamic>>[];
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      received.add(body);
+      request.response.headers.contentType = ContentType.json;
+      if (body['householdId'] != null) {
+        request.response.statusCode = 404;
+        request.response.write(jsonEncode(<String, dynamic>{'title': 'Household not found.', 'status': 404}));
+      } else {
+        request.response.statusCode = 200;
+        request.response.write(jsonEncode(<String, dynamic>{'householdId': 'household-new', 'name': list.name}));
+      }
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(
+      listRepository: listRepository,
+      categoryRepository: categoryRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    final String householdId = await withRealHttp(() => repo.designateVoiceList('id-token', list.id));
+
+    expect(householdId, 'household-new');
+    expect(received, hasLength(2));
+    expect(received.first['householdId'], 'household-from-elsewhere');
+    expect(received.last['householdId'], isNull);
+    expect(received.last['listName'], list.name);
+    expect(received.last['items'], isA<List<dynamic>>());
+    expect(received.last['categories'], isNotEmpty);
+    expect((await listRepository.getById(list.id)).householdId, 'household-new');
+
+    await server.close(force: true);
+  });
+
+  test('designateVoiceList by a non-owner (403) is not "healed": the error surfaces and the list is untouched',
+      () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    final HouseholdRepository seedRepo = HouseholdRepository(listRepository: listRepository);
+    final String deviceId = (await seedRepo.read()).deviceId;
+    await listRepository.setHouseholdId(list.id, 'someone-elses-household', deviceId);
+
+    int calls = 0;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      calls++;
+      request.response.statusCode = 403;
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(
+      listRepository: listRepository,
+      categoryRepository: categoryRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await expectLater(
+      withRealHttp(() => repo.designateVoiceList('id-token', list.id)),
+      throwsA(isA<HouseholdRequestException>().having((HouseholdRequestException e) => e.statusCode, 'status', 403)),
+    );
+    expect(calls, 1);
+    expect((await listRepository.getById(list.id)).householdId, 'someone-elses-household');
+
+    await server.close(force: true);
+  });
+
   test('fetchVoiceLinkStatus returns the parsed status', () async {
     final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
       request.response.statusCode = 200;
@@ -432,6 +508,40 @@ void main() {
 
     expect(result.status, 'error');
     expect(result.isLinked, isFalse);
+
+    await server.close(force: true);
+  });
+
+  test('linkStatus keeps the HTTP status of a failed poll so the caller can tell a server fault '
+      'from a rejected sign-in', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 401;
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+    final result = await withRealHttp(() => repo.linkStatus(googleIdToken: 'id-tok'));
+
+    expect(result.status, 'error');
+    expect(result.httpStatus, 401);
+
+    await server.close(force: true);
+  });
+
+  test('linkStatusByAccount keeps the HTTP status of a failed poll', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 503;
+      await request.response.close();
+    });
+    final SessionTokenStore store = SessionTokenStore(store: _MapSecureStore());
+    await store.writeSessionToken('tok');
+
+    final HouseholdRepository repo =
+        HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}', sessionTokenStore: store);
+    final result = await withRealHttp(() => repo.linkStatusByAccount());
+
+    expect(result.status, 'error');
+    expect(result.httpStatus, 503);
 
     await server.close(force: true);
   });

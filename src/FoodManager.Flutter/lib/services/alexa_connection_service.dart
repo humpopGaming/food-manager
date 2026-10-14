@@ -104,8 +104,11 @@ String friendlyAlexaError(Object error, {String where = 'Alexa'}) {
     return 'The Food Manager server took too long to respond. Try again.';
   }
   if (error is HouseholdRequestException) {
-    if (error.statusCode == 401 || error.statusCode == 403) {
-      return 'Your Google sign-in was not accepted by the server. Try signing in again.';
+    if (error.statusCode == 401) {
+      return 'Your sign-in was not accepted by the server. Try signing in again.';
+    }
+    if (error.statusCode == 403) {
+      return 'Only the list owner can do that.';
     }
     return 'The Food Manager server returned an error (${error.statusCode}). Try again later.';
   }
@@ -438,6 +441,25 @@ class AlexaConnectionService {
         await _fail(ConnectFailureReason.network);
         return false;
       }
+    }
+
+    if (result.status == 'error') {
+      // The poll got an HTTP error back. A 401 is the server refusing the sign-in (the session was
+      // revoked, or the Google token expired): ask to sign in again. Anything else is the service
+      // failing, which says nothing about whether Alexa is linked, so it must not look like
+      // "not linked" — and it is a fault worth knowing about, so it is reported.
+      final int? httpStatus = result.httpStatus;
+      if (httpStatus == 401) {
+        await _fail(ConnectFailureReason.signInFailed);
+      } else {
+        _onError?.call(
+          HouseholdRequestException(statusCode: httpStatus ?? 0, body: ''),
+          StackTrace.current,
+          'alexa.link_status',
+        );
+        await _fail(ConnectFailureReason.server);
+      }
+      return false;
     }
 
     if (!result.isLinked) {

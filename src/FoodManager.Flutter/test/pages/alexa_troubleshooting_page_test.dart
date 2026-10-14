@@ -38,7 +38,8 @@ class _FakeGoogle implements GoogleAuthClient {
 }
 
 class _FakeHousehold extends HouseholdRepository {
-  _FakeHousehold() : super();
+  _FakeHousehold({this.pollResult}) : super();
+  final LinkStatusResult? pollResult;
   @override
   Future<HouseholdInfo> read() async => HouseholdInfo(deviceId: 'device-1');
   @override
@@ -50,7 +51,7 @@ class _FakeHousehold extends HouseholdRepository {
     String? originatingListId,
     String? originatingListName,
   }) async =>
-      LinkStatusResult(status: 'not_linked');
+      pollResult ?? LinkStatusResult(status: 'not_linked');
 }
 
 class _NullSink implements AnalyticsSink {
@@ -70,8 +71,8 @@ class _MapSecure implements SecureKeyValueStore {
   Future<void> delete(String key) async => v.remove(key);
 }
 
-AlexaConnectionService _service() => AlexaConnectionService(
-      householdRepository: _FakeHousehold(),
+AlexaConnectionService _service({LinkStatusResult? pollResult}) => AlexaConnectionService(
+      householdRepository: _FakeHousehold(pollResult: pollResult),
       sessionTokenStore: SessionTokenStore(store: _MapSecure()),
       analytics: AnalyticsService(settingsService: SettingsService(), sink: _NullSink(), enabled: false),
       googleSignInService: GoogleSignInService(client: _FakeGoogle()),
@@ -115,6 +116,20 @@ void main() {
 
     expect(find.text(_hint), findsOneWidget);
     expect(find.byKey(const Key('troubleshooting-different-sign-in-hint')), findsOneWidget);
+  });
+
+  testWidgets('after a server fault, the page says Food Manager had a problem and does not blame the '
+      'sign-in method', (tester) async {
+    final AlexaConnectionService svc = _service(pollResult: LinkStatusResult(status: 'error', httpStatus: 500))
+      ..beginConnect(entryPoint: ConnectEntryPoint.settings);
+    await svc.confirmLink();
+    expect(svc.flow.value.failureReason, ConnectFailureReason.server);
+
+    await pumpPage(tester, svc);
+
+    expect(find.byKey(const Key('troubleshooting-service-problem-hint')), findsOneWidget);
+    expect(find.textContaining('had a problem'), findsOneWidget);
+    expect(find.byKey(const Key('troubleshooting-different-sign-in-hint')), findsNothing);
   });
 
   testWidgets('the different-sign-in hint is announced as a live region', (tester) async {

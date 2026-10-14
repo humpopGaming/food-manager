@@ -876,7 +876,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text('Default Voice List', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-                  Text('Spoken items land here', style: TextStyle(fontSize: 13, color: colors.outline)),
+                  Text(
+                      alexa?.designatedListName == null
+                          ? 'Not yet chosen — pick a list for Alexa to add items to'
+                          : 'Spoken items land here',
+                      style: TextStyle(fontSize: 13, color: colors.outline)),
                 ],
               ),
               Row(
@@ -906,7 +910,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
-                    child: const Text('Change'),
+                    child: Text(alexa?.designatedListName == null ? 'Choose' : 'Change'),
                   ),
                 ],
               ),

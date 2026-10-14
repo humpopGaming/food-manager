@@ -151,6 +151,19 @@ jobs:
           echo "$firebase" | base64 -d > android/app/src/${{ inputs.env }}/google-services.json
           echo "api=$api" >> "$GITHUB_OUTPUT"
           echo "package=$package" >> "$GITHUB_OUTPUT"
+          # The same Firebase values the google-services plugin turns into Android resources, also
+          # baked in as dart-defines: some devices fail to read those resources ("Failed to load
+          # FirebaseOptions from resource"), and the app then falls back to these (firebase_bootstrap.dart).
+          # Pick the client for THIS package — the file can also hold other packages' entries.
+          fb=android/app/src/${{ inputs.env }}/google-services.json
+          client='.client[] | select(.client_info.android_client_info.package_name == "'"$package"'")'
+          for pair in             "firebase_api_key|$client | .api_key[0].current_key"             "firebase_app_id|$client | .client_info.mobilesdk_app_id"             "firebase_sender_id|.project_info.project_number"             "firebase_project_id|.project_info.project_id"; do
+            value=$(jq -r "${pair#*|}" "$fb")
+            if [ -z "$value" ] || [ "$value" = "null" ]; then
+              echo "::error::Could not read ${pair%%|*} for $package from google-services.json"; exit 1
+            fi
+            echo "${pair%%|*}=$value" >> "$GITHUB_OUTPUT"
+          done
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -183,6 +196,10 @@ jobs:
           --flavor ${{ inputs.env }}
           --build-number=${{ inputs.build_number }}
           --dart-define=API_BASE_URL=${{ steps.cfg.outputs.api }}
+          --dart-define=FIREBASE_API_KEY=${{ steps.cfg.outputs.firebase_api_key }}
+          --dart-define=FIREBASE_APP_ID=${{ steps.cfg.outputs.firebase_app_id }}
+          --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ steps.cfg.outputs.firebase_sender_id }}
+          --dart-define=FIREBASE_PROJECT_ID=${{ steps.cfg.outputs.firebase_project_id }}
 
       - name: Keep the app bundle with this run
         uses: actions/upload-artifact@v7
