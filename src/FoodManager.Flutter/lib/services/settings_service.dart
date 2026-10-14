@@ -79,6 +79,9 @@ class SettingsService {
   /// what the purchase provider last confirmed, so ads stay hidden offline for a paying user.
   static const String _premiumUntilKey = 'premium_until';
 
+  static const String _suggestionsEnabledKey = 'suggestions_enabled';
+  static const String _suggestionCountKey = 'suggestion_count';
+
   /// Anonymous usage analytics (spec 012, FR-038/FR-039). Collection defaults **on**; the
   /// first-run one-line disclosure is shown once, tracked by [_analyticsDisclosureSeenKey].
   static const String _analyticsEnabledKey = 'analytics_enabled';
@@ -196,6 +199,31 @@ class SettingsService {
   Future<void> setOnboardingTotalItemsAdded(int value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_onboardingTotalItemsAddedKey, value);
+  }
+
+  /// Smart item suggestions in the add bar (premium `Feature.listPrediction`, #77). On by default;
+  /// the user can switch them off, or choose how many chips to show (0 to [maxSuggestionCount]).
+  static const int defaultSuggestionCount = 5;
+  static const int maxSuggestionCount = 10;
+
+  Future<bool> getSuggestionsEnabled() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_suggestionsEnabledKey) ?? true;
+  }
+
+  Future<void> setSuggestionsEnabled(bool value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_suggestionsEnabledKey, value);
+  }
+
+  Future<int> getSuggestionCount() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return (prefs.getInt(_suggestionCountKey) ?? defaultSuggestionCount).clamp(0, maxSuggestionCount);
+  }
+
+  Future<void> setSuggestionCount(int value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_suggestionCountKey, value.clamp(0, maxSuggestionCount));
   }
 
   Future<DateTime?> getPremiumUntil() async {

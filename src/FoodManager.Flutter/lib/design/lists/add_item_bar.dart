@@ -57,7 +57,23 @@ import '../tokens/typography.dart';
 /// compact quantity stepper (enabled once a name is typed), and a submit
 /// button.
 class FmAddItemBar extends StatefulWidget {
-  const FmAddItemBar({required this.onSubmit, this.onAbandon, super.key});
+  const FmAddItemBar({
+    required this.onSubmit,
+    this.onAbandon,
+    this.suggestions = const <String>[],
+    this.onQueryChanged,
+    super.key,
+  });
+
+  /// Item names to offer as one-tap chips above the name field (premium smart suggestions, #77).
+  /// Empty — always, for a free user — draws no suggestion row at all, so the bar is exactly as
+  /// before. Tapping a chip adds that Item with the current quantity, as if it had been typed and
+  /// the submit button pressed. Which names to offer is the caller's decision.
+  final List<String> suggestions;
+
+  /// Invoked whenever the name field's text or focus changes, so the caller can look up
+  /// [suggestions] for what is being typed. Not invoked for selection-only changes.
+  final void Function(String text, {required bool focused})? onQueryChanged;
 
   /// Invoked with the trimmed item name, the current quantity (`newItemQty`,
   /// default `1`, floored at `0`), and which control triggered the submit —
@@ -105,6 +121,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
   }
 
   void _onFocusChanged() {
+    _reportQuery();
     if (_nameFocusNode.hasFocus) {
       _submittedThisFocusSession = false;
       return;
@@ -114,7 +131,24 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
     }
   }
 
-  void _onChanged() => setState(() {});
+  void _onChanged() {
+    _reportQuery();
+    setState(() {});
+  }
+
+  String? _lastReportedText;
+  bool? _lastReportedFocus;
+
+  void _reportQuery() {
+    final String text = _nameController.text;
+    final bool focused = _nameFocusNode.hasFocus;
+    if (text == _lastReportedText && focused == _lastReportedFocus) {
+      return;
+    }
+    _lastReportedText = text;
+    _lastReportedFocus = focused;
+    widget.onQueryChanged?.call(text, focused: focused);
+  }
 
   bool get _canSubmit => _nameController.text.trim().isNotEmpty;
 
@@ -152,6 +186,14 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
     final bool canSubmit = _canSubmit;
+    final Widget fields = Row(
+      spacing: 8,
+      children: [
+        Expanded(child: _nameField(colors)),
+        _qtyStepper(colors, canSubmit),
+        _submitButton(colors, canSubmit),
+      ],
+    );
 
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -162,15 +204,66 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         border: Border.all(color: colors.outlineVariant),
         boxShadow: FmShadow.subtle,
       ),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(child: _nameField(colors)),
-          _qtyStepper(colors, canSubmit),
-          _submitButton(colors, canSubmit),
-        ],
+      child: widget.suggestions.isEmpty
+          ? fields
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [_suggestionRow(colors), fields],
+            ),
+    );
+  }
+
+  /// One horizontally scrolling row, so any number of suggestions takes the same height.
+  /// Each chip is 36dp drawn inside a 48dp tap target.
+  Widget _suggestionRow(FmColorScheme colors) {
+    return SizedBox(
+      key: const Key('fm-add-item-bar-suggestions'),
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: widget.suggestions.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, int i) {
+          final String name = widget.suggestions[i];
+          return Semantics(
+            button: true,
+            label: 'Add $name',
+            excludeSemantics: true,
+            onTap: () => _addSuggestion(name),
+            child: GestureDetector(
+              key: Key('fm-add-item-bar-suggestion-$name'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _addSuggestion(name),
+              child: Container(
+                height: 48,
+                alignment: Alignment.center,
+                child: Container(
+                  height: 36,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    style: FmTypography.addBarInput.copyWith(color: colors.onSurface),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
+  }
+
+  void _addSuggestion(String name) {
+    _nameController.text = name;
+    _submit(viaKeyboard: false);
   }
 
   Widget _nameField(FmColorScheme colors) {
