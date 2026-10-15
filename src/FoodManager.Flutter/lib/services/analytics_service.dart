@@ -36,7 +36,7 @@ enum VoiceListMode { auto, manual }
 
 /// Why a connect attempt failed — a closed set, no free text, no PII. [relinkInAlexa]: not linked,
 /// but this account's link was removed here before, so Alexa still shows the skill as enabled and
-/// the user has to use "Link Account" in the skill's settings.
+/// the user has to disable and re-enable the skill there.
 enum ConnectFailureReason { signInFailed, network, notLinked, relinkInAlexa, server }
 
 /// The four one-time onboarding milestones (spec 018 FR-009).

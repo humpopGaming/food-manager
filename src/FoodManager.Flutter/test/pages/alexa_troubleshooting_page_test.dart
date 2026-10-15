@@ -119,8 +119,8 @@ void main() {
     expect(find.byKey(const Key('troubleshooting-different-sign-in-hint')), findsOneWidget);
   });
 
-  testWidgets('after a check that found the link was removed here, the page says to use Link Account in the '
-      'Alexa app, not to sign in with another method', (tester) async {
+  testWidgets('after a check that found the link was removed here, the page says to disable and re-enable the '
+      'skill in the Alexa app, not to sign in with another method', (tester) async {
     final AlexaConnectionService svc =
         _service(pollResult: LinkStatusResult(status: 'not_linked', alexaPreviouslyLinked: true))
           ..beginConnect(entryPoint: ConnectEntryPoint.settings);
@@ -130,7 +130,7 @@ void main() {
     await pumpPage(tester, svc);
 
     expect(find.byKey(const Key('troubleshooting-relink-hint')), findsOneWidget);
-    expect(find.textContaining('tap Settings, then Link Account'), findsWidgets);
+    expect(find.textContaining('tap Disable Skill, then Enable to Use'), findsWidgets);
     expect(find.textContaining('the method you use in Food Manager'), findsOneWidget);
     expect(find.byKey(const Key('troubleshooting-different-sign-in-hint')), findsNothing);
   });

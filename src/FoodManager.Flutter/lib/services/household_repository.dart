@@ -107,7 +107,7 @@ class LinkStatusResult {
   final String? designationSkipped;
 
   /// On `not_linked`: this account's Alexa link was removed here (Disconnect). Alexa still shows the
-  /// skill as enabled then, so reconnecting means "Link Account" in the skill's settings.
+  /// skill as enabled then, so reconnecting means disabling and re-enabling it there.
   final bool alexaPreviouslyLinked;
 
   bool get isLinked => status == 'linked';

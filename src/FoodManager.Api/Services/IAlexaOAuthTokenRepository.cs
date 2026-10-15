@@ -31,8 +31,8 @@ public interface IAlexaOAuthTokenRepository
     /// <summary>Whether the given account has ever had a token row, revoked or not. Read together
     /// with <see cref="HasActiveTokenAsync"/>: a revoked link with no active one means Alexa most
     /// likely still shows the skill as enabled and linked (revoking here cannot unlink it on
-    /// Amazon's side), so reconnecting needs "Link Account" in the skill's settings, not a fresh
-    /// enable.</summary>
+    /// Amazon's side), so reconnecting means disabling and re-enabling the skill there, not just
+    /// enabling it.</summary>
     Task<bool> WasEverLinkedAsync(Guid userAccountId);
 
     /// <summary>Ties the given token row to the Alexa user it was linked by, and revokes any other
