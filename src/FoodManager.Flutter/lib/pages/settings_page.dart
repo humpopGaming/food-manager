@@ -259,8 +259,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _disconnectAlexa() async {
     final bool? ok = await _confirm(
       'Disconnect Alexa?',
-      "This fully unlinks your Alexa account — voice restock stops working until you reconnect by "
-          "re-enabling the skill in the Alexa app. You'll stay signed in to Food Manager and your "
+      'Alexa stops adding to your lists. The skill stays enabled in the Alexa app: to reconnect, open '
+          "it there, tap Settings, then Link Account. You'll stay signed in to Food Manager and your "
           'lists are unaffected.',
       confirmLabel: 'Disconnect',
     );

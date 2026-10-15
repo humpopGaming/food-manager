@@ -88,6 +88,7 @@ class LinkStatusResult {
     this.voiceListSet,
     this.designationSkipped,
     this.httpStatus,
+    this.alexaPreviouslyLinked = false,
   });
 
   /// `linked` | `not_linked` | `error`.
@@ -104,6 +105,10 @@ class LinkStatusResult {
 
   /// `not_owner` | null.
   final String? designationSkipped;
+
+  /// On `not_linked`: this account's Alexa link was removed here (Disconnect). Alexa still shows the
+  /// skill as enabled then, so reconnecting means "Link Account" in the skill's settings.
+  final bool alexaPreviouslyLinked;
 
   bool get isLinked => status == 'linked';
 }
@@ -280,6 +285,7 @@ class HouseholdRepository {
       sessionToken: j['sessionToken'] as String?,
       voiceListSet: j['voiceListSet'] as String?,
       designationSkipped: j['designationSkipped'] as String?,
+      alexaPreviouslyLinked: (j['alexaPreviouslyLinked'] as bool?) ?? false,
       voiceLinkStatus: status == 'linked' ? VoiceLinkStatus.fromJson(j) : null,
     );
   }

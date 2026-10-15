@@ -299,7 +299,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
-    final Text dialogBody = tester.widget(find.textContaining('This fully unlinks your Alexa account'));
+    final Text dialogBody = tester.widget(find.textContaining('The skill stays enabled in the Alexa app'));
     expect(dialogBody.style!.color, colors.onSurfaceVariant);
   });
 

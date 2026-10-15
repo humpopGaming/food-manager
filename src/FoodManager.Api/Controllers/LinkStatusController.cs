@@ -14,6 +14,11 @@ public sealed record LinkStatusResponse
     public bool AlexaLinked { get; init; }
     public bool SignedIn { get; init; }
 
+    /// <summary>Set on <c>not_linked</c>: this account had an Alexa link that was revoked (the app's
+    /// Disconnect, or sign-out-and-disconnect). Alexa still shows the skill as enabled then, so the
+    /// app tells the user to use "Link Account" in the skill's settings rather than to enable it.</summary>
+    public bool AlexaPreviouslyLinked { get; init; }
+
     /// <summary>Returned exactly once, at consumption. Null on idempotent re-reads and on
     /// not-linked responses.</summary>
     public string? SessionToken { get; init; }
@@ -123,7 +128,7 @@ public class LinkStatusController : ControllerBase
             return Problem(title: "Invalid or revoked session token.", statusCode: StatusCodes.Status401Unauthorized);
 
         if (!await _alexaTokens.HasActiveTokenAsync(account.Id))
-            return Ok(new LinkStatusResponse { Status = "not_linked", Email = account.Email, Name = account.Name, SignedIn = true, AlexaLinked = false, Via = "identity_poll" });
+            return Ok(await NotLinkedAsync(account));
 
         // The caller already holds a session token, so none is minted here.
         return Ok(await BuildLinkedResponseAsync(account, originatingListId, originatingDeviceId, sessionToken: null,
@@ -155,12 +160,23 @@ public class LinkStatusController : ControllerBase
 
         var alexaLinked = await _alexaTokens.HasActiveTokenAsync(account.Id);
         if (!alexaLinked)
-            return Ok(new LinkStatusResponse { Status = "not_linked", Email = account.Email, Name = account.Name, SignedIn = true, AlexaLinked = false, Via = "identity_poll" });
+            return Ok(await NotLinkedAsync(account));
 
         var sessionToken = await _sessionTokens.IssueAsync(account.Id, originatingDeviceId);
         return Ok(await BuildLinkedResponseAsync(account, originatingListId, originatingDeviceId, sessionToken,
             applyDesignation: originatingListId is not null));
     }
+
+    private async Task<LinkStatusResponse> NotLinkedAsync(UserAccount account) => new()
+    {
+        Status = "not_linked",
+        Email = account.Email,
+        Name = account.Name,
+        SignedIn = true,
+        AlexaLinked = false,
+        AlexaPreviouslyLinked = await _alexaTokens.WasEverLinkedAsync(account.Id),
+        Via = "identity_poll",
+    };
 
     private async Task<LinkStatusResponse> BuildLinkedResponseAsync(
         UserAccount account,

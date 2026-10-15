@@ -50,7 +50,7 @@ const Set<String> _allEventNames = <String>{
 const Map<String, Set<String>> _closedEnums = <String, Set<String>>{
   'entry_point': <String>{'list_drawer', 'settings'},
   'mode': <String>{'auto', 'manual'},
-  'reason': <String>{'sign_in_failed', 'network', 'not_linked'},
+  'reason': <String>{'sign_in_failed', 'network', 'not_linked', 'relink_in_alexa', 'server'},
   'from': <String>{'list_drawer', 'settings'},
   'milestone': <String>{'first_launch', 'first_list', 'first_item', 'fifth_item'},
   'outcome': <String>{'accepted', 'corrected'},

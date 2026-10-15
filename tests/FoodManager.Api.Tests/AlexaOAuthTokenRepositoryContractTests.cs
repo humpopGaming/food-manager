@@ -78,6 +78,20 @@ public abstract class AlexaOAuthTokenRepositoryContractTests
     }
 
     [Fact]
+    public async Task WasEverLinkedAsync_IsTrueAfterARevokedLink_AndFalseForAnAccountNeverLinked()
+    {
+        // A revoked link means Alexa may still hold the skill as linked on its side (our Disconnect
+        // cannot unlink it there), so the connect flow must tell the user to re-link in the Alexa app.
+        var repo = CreateRepository();
+        var linkedThenRevoked = Guid.NewGuid();
+        await repo.IssueAsync(linkedThenRevoked);
+        await repo.RevokeAllForAccountAsync(linkedThenRevoked);
+
+        Assert.True(await repo.WasEverLinkedAsync(linkedThenRevoked));
+        Assert.False(await repo.WasEverLinkedAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
     public async Task HasActiveTokenAsync_IgnoresAccessTokenExpiry()
     {
         // A real link's access token is routinely expired (Amazon refreshes lazily) — HasActiveTokenAsync

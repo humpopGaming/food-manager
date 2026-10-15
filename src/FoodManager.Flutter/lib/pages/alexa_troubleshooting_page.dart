@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../design/design.dart';
 import '../services/alexa_connection_service.dart';
 import '../services/analytics_service.dart';
+import '../models/signed_in_account.dart';
 import '../services/auth_service.dart';
 import 'linked_sign_in_methods_page.dart';
 
@@ -25,11 +26,17 @@ class AlexaTroubleshootingPage extends StatefulWidget {
   /// When given, the "different sign-in" hint offers an "Add a sign-in method" button.
   final AuthService? authService;
 
+  static const String _linkAccountSteps = 'tap Settings, then Link Account';
+
   static const List<(String, String)> _tips = <(String, String)>[
     (
       'Check the skill name',
       'In the Alexa app, search the Skills store for "Food Manager" and make sure it shows as '
           'Enabled.',
+    ),
+    (
+      'Skill already enabled?',
+      'Open the Food Manager skill in the Alexa app (More > Skills & Games > Your Skills), $_linkAccountSteps.',
     ),
     (
       'Use the same sign-in method',
@@ -91,6 +98,54 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
       service != null &&
       service.flow.value.state == ConnectFlowState.failed &&
       service.flow.value.failureReason == ConnectFailureReason.notLinked;
+
+  /// A check that found this account's link was removed here (Disconnect): Alexa still shows the
+  /// skill as enabled, so the way back is "Link Account" in its settings, not another sign-in.
+  bool _showRelinkHint(AlexaConnectionService? service) =>
+      service != null &&
+      service.flow.value.state == ConnectFlowState.failed &&
+      service.flow.value.failureReason == ConnectFailureReason.relinkInAlexa;
+
+  /// The sign-in methods on this account, by name ("Amazon", "Amazon or Google"), for the re-link
+  /// hint; a general phrase when they are not known.
+  String _methodNames() {
+    final List<String> names = <String>{
+      for (final SignInMethodInfo m in widget.authService?.account.value?.methods ?? const <SignInMethodInfo>[])
+        SignInProvider.displayName(m.provider),
+    }.toList();
+    return names.isEmpty ? 'the method you use in Food Manager' : names.join(' or ');
+  }
+
+  Widget _relinkHint(FmColorScheme colors) => Container(
+        key: const Key('troubleshooting-relink-hint'),
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+          border: Border.all(color: colors.primary, width: 1.5),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(Icons.info_outline, color: colors.primary, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              // Appears after a failed check, so announce it (WCAG 4.1.3).
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  'Alexa was disconnected from Food Manager, but the skill is still enabled in the Alexa app. '
+                  'Open the Food Manager skill there (More > Skills & Games > Your Skills), '
+                  '${AlexaTroubleshootingPage._linkAccountSteps}, and sign in with ${_methodNames()}. '
+                  'Then tap Try again.',
+                  style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.45, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 
   /// A check that failed because the service itself failed (not because Alexa is unlinked) says so,
   /// rather than leaving the generic tips to imply the user did something wrong.
@@ -194,6 +249,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: <Widget>[
+                        if (_showRelinkHint(service)) _relinkHint(colors),
                         if (_showDifferentSignInHint(service)) _differentSignInHint(colors),
                         if (_showServiceProblemHint(service)) _serviceProblemHint(colors),
                         for (final (String title, String body) in AlexaTroubleshootingPage._tips)
