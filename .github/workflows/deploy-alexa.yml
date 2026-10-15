@@ -75,14 +75,14 @@ jobs:
             $apiUrl = 'https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com'
           }
 
+          # The script needs the API URL even when account linking is skipped (the dev manifest's
+          # privacy-policy link is built from it), so pass it whenever it is known.
           $splat = @{ Env = '${{ inputs.env }}' }
+          if ($apiUrl) { $splat.ApiBaseUrl = $apiUrl }
           if ($skip) {
             $splat.SkipAccountLinking = $true
           }
-          elseif ($apiUrl) {
-            $splat.ApiBaseUrl = $apiUrl
-          }
-          else {
+          elseif (-not $apiUrl) {
             throw "No API base URL. Set the ALEXA_API_BASE_URL variable on the alexa-${{ inputs.env }} environment, pass api_base_url, or run with skip_account_linking."
           }
 

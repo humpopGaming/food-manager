@@ -403,7 +403,7 @@ void main() {
 
     // In the app: Connect to Alexa -> instructions -> Check connection -> Connected.
     await _tap(tester, find.text('Connect to Alexa'));
-    await _waitFor(tester, find.textContaining('sign in with the same method'));
+    await _waitFor(tester, find.textContaining('with the same method you use in Food Manager'));
     expect(find.textContaining('same Google account'), findsNothing);
     await binding.takeScreenshot('s5-instructions');
     await _tap(tester, find.byKey(const Key('connect-flow-confirm')));
