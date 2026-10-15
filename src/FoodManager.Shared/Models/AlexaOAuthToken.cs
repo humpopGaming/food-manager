@@ -25,4 +25,10 @@ public class AlexaOAuthToken
     /// <summary>Set on explicit disconnect (FR-008) or superseded by a new link for the same
     /// UserAccountId (FR-005 — "replaced, not duplicated").</summary>
     public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>The Alexa user (<c>context.System.user.userId</c>) this link belongs to, once Alexa
+    /// has used it or reported linking it. Alexa keeps one link per Alexa user, so a newer link for
+    /// the same Alexa user supersedes this one.</summary>
+    [Indexed]
+    public string? AlexaUserId { get; set; }
 }

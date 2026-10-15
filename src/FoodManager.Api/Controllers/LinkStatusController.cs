@@ -16,7 +16,7 @@ public sealed record LinkStatusResponse
 
     /// <summary>Set on <c>not_linked</c>: this account had an Alexa link that was revoked (the app's
     /// Disconnect, or sign-out-and-disconnect). Alexa still shows the skill as enabled then, so the
-    /// app tells the user to use "Link Account" in the skill's settings rather than to enable it.</summary>
+    /// app tells the user to disable and re-enable the skill rather than just to enable it.</summary>
     public bool AlexaPreviouslyLinked { get; init; }
 
     /// <summary>Returned exactly once, at consumption. Null on idempotent re-reads and on

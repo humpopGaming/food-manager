@@ -26,7 +26,10 @@ class AlexaTroubleshootingPage extends StatefulWidget {
   /// When given, the "different sign-in" hint offers an "Add a sign-in method" button.
   final AuthService? authService;
 
-  static const String _linkAccountSteps = 'tap Settings, then Link Account';
+  // Not "Settings > Link Account": Alexa only offers that once it has been refused with the old
+  // link, and shows "Linked" (not tappable) until then. Disabling and re-enabling always leads to
+  // the sign-in page (checked on a Pixel 8 Pro, 2026-10-15).
+  static const String _relinkSteps = 'tap Disable Skill, then Enable to Use';
 
   static const List<(String, String)> _tips = <(String, String)>[
     (
@@ -36,7 +39,8 @@ class AlexaTroubleshootingPage extends StatefulWidget {
     ),
     (
       'Skill already enabled?',
-      'Open the Food Manager skill in the Alexa app (More > Skills & Games > Your Skills), $_linkAccountSteps.',
+      'Open the Food Manager skill in the Alexa app (More > Skills & Games > Your Skills), $_relinkSteps, '
+          'and sign in again.',
     ),
     (
       'Use the same sign-in method',
@@ -100,7 +104,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
       service.flow.value.failureReason == ConnectFailureReason.notLinked;
 
   /// A check that found this account's link was removed here (Disconnect): Alexa still shows the
-  /// skill as enabled, so the way back is "Link Account" in its settings, not another sign-in.
+  /// skill as enabled, so the way back is disabling and re-enabling it there, not another sign-in.
   bool _showRelinkHint(AlexaConnectionService? service) =>
       service != null &&
       service.flow.value.state == ConnectFlowState.failed &&
@@ -137,7 +141,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
                 child: Text(
                   'Alexa was disconnected from Food Manager, but the skill is still enabled in the Alexa app. '
                   'Open the Food Manager skill there (More > Skills & Games > Your Skills), '
-                  '${AlexaTroubleshootingPage._linkAccountSteps}, and sign in with ${_methodNames()}. '
+                  '${AlexaTroubleshootingPage._relinkSteps}, and sign in with ${_methodNames()}. '
                   'Then tap Try again.',
                   style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.45, fontWeight: FontWeight.w600),
                 ),

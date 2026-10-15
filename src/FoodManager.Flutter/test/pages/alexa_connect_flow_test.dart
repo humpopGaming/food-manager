@@ -106,10 +106,10 @@ void main() {
     expect(find.textContaining('same Google account'), findsNothing);
     expect(
       find.textContaining(
-        'In the Alexa app, find the "Food Manager" skill. Enable it, or if it is already enabled, open its '
-        'Settings and tap Link Account. Sign in there with the same method you use in Food Manager (Amazon, '
-        'Google, Microsoft or email). Used a different one? You can add it here afterwards. Then tap below '
-        'to check the connection.',
+        'In the Alexa app, find the "Food Manager" skill and enable it. If it is already enabled, disable it '
+        'and enable it again. Sign in there with the same method you use in Food Manager (Amazon, Google, '
+        'Microsoft or email). Used a different one? You can add it here afterwards. Then tap below to check '
+        'the connection.',
       ),
       findsOneWidget,
     );

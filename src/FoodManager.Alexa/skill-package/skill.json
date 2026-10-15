@@ -73,6 +73,15 @@
         "isAmazonAssociatesOnAlexaEnabled": false
       },
       "usesPersonalInfo": true
+    },
+    "events": {
+      "endpoint": {
+        "uri": "${SKILL_ENDPOINT_URI}"
+      },
+      "subscriptions": [
+        { "eventName": "SKILL_ACCOUNT_LINKED" },
+        { "eventName": "SKILL_DISABLED" }
+      ]
     }
   }
 }
