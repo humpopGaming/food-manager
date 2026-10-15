@@ -80,6 +80,10 @@ void main() {
   });
 
   testWidgets('Try again re-polls and pops on success', (tester) async {
+    // The tips (including "Skill already enabled?") are taller than the default test surface; give
+    // the list room so Try again is built, as on a phone where the page scrolls.
+    await tester.binding.setSurfaceSize(const Size(400, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final house = _FakeHousehold();
     final svc = AlexaConnectionService(
       householdRepository: house,
