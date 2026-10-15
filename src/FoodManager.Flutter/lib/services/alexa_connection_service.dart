@@ -463,8 +463,10 @@ class AlexaConnectionService {
     }
 
     if (!result.isLinked) {
-      await _analytics.connectFailed(ConnectFailureReason.notLinked);
-      _setState(ConnectFlowState.failed, reason: ConnectFailureReason.notLinked);
+      final ConnectFailureReason reason =
+          result.alexaPreviouslyLinked ? ConnectFailureReason.relinkInAlexa : ConnectFailureReason.notLinked;
+      await _analytics.connectFailed(reason);
+      _setState(ConnectFlowState.failed, reason: reason);
       return false;
     }
 

@@ -204,6 +204,19 @@ void main() {
       expect(svc.flow.value.failureReason, ConnectFailureReason.notLinked);
     });
 
+    test('not linked but previously linked fails as relinkInAlexa: Alexa still holds the old link', () async {
+      secure.v['alexa_session_token'] = 'existing-token';
+      household.byAccountQueue.add(LinkStatusResult(status: 'not_linked', alexaPreviouslyLinked: true));
+      final AlexaConnectionService svc = build();
+      svc.beginConnect(entryPoint: ConnectEntryPoint.settings);
+
+      final bool ok = await svc.confirmLink();
+
+      expect(ok, isFalse);
+      expect(svc.flow.value.state, ConnectFlowState.failed);
+      expect(svc.flow.value.failureReason, ConnectFailureReason.relinkInAlexa);
+    });
+
     test('a user-initiated failure with no connection lands in troubleshooting as a network failure, not silently', () async {
       secure.v['alexa_session_token'] = 'existing-token';
       household.byAccountError = const SocketException('offline');

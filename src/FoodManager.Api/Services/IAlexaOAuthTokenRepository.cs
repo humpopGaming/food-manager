@@ -28,6 +28,13 @@ public interface IAlexaOAuthTokenRepository
     /// routinely expired. Backs GET /users/me's `alexaLinked` and the by-identity poll.</summary>
     Task<bool> HasActiveTokenAsync(Guid userAccountId);
 
+    /// <summary>Whether the given account has ever had a token row, revoked or not. Read together
+    /// with <see cref="HasActiveTokenAsync"/>: a revoked link with no active one means Alexa most
+    /// likely still shows the skill as enabled and linked (revoking here cannot unlink it on
+    /// Amazon's side), so reconnecting needs "Link Account" in the skill's settings, not a fresh
+    /// enable.</summary>
+    Task<bool> WasEverLinkedAsync(Guid userAccountId);
+
     /// <summary>Permanently deletes every token row for the account, revoked or not (spec 020,
     /// account deletion) — <see cref="RevokeAllForAccountAsync"/> only marks them revoked and keeps
     /// the hashes. Idempotent.</summary>

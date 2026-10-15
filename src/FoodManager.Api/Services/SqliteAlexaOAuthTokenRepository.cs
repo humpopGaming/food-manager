@@ -84,6 +84,15 @@ public class SqliteAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
         await _db.ExecuteAsync("DELETE FROM AlexaOAuthToken WHERE UserAccountId = ?", userAccountId);
     }
 
+    public async Task<bool> WasEverLinkedAsync(Guid userAccountId)
+    {
+        await EnsureInitialisedAsync();
+        var match = await _db.Table<AlexaOAuthToken>()
+            .Where(t => t.UserAccountId == userAccountId)
+            .FirstOrDefaultAsync();
+        return match is not null;
+    }
+
     public async Task<bool> HasActiveTokenAsync(Guid userAccountId)
     {
         await EnsureInitialisedAsync();

@@ -4,7 +4,7 @@
 > connect funnel drops `alexa_connect_intro_continued` and `alexa_connect_handoff_launched` and the
 > `launch_failed` failure reason. It is now: `alexa_connect_started`, `alexa_link_confirmed`,
 > `alexa_voice_list_set` (`mode`), `alexa_connect_completed`, `alexa_connect_failed` (`reason`:
-> `sign_in_failed`|`network`|`not_linked`), `alexa_connect_abandoned`, `alexa_disconnected`,
+> `sign_in_failed`|`network`|`not_linked`|`relink_in_alexa`|`server`), `alexa_connect_abandoned`, `alexa_disconnected`,
 > `alexa_voice_list_changed`. See spec.md "Revision 2026-09-04".
 >
 > **REVISED 2026-09-01.** With App-to-App removed the connect funnel was (superseded above):

@@ -194,6 +194,23 @@ public class DynamoDbAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
         return response.Items.Any(item => !item.ContainsKey("RevokedAt"));
     }
 
+    public async Task<bool> WasEverLinkedAsync(Guid userAccountId)
+    {
+        var response = await _db.QueryAsync(new QueryRequest
+        {
+            TableName = _table,
+            KeyConditionExpression = "PK = :pk AND begins_with(SK, :skPrefix)",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":pk"] = new AttributeValue(Pk(userAccountId)),
+                [":skPrefix"] = new AttributeValue("ALEXATOKEN#"),
+            },
+            ProjectionExpression = "PK",
+            Limit = 1,
+        });
+        return response.Items.Count > 0;
+    }
+
     public Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId) =>
         DynamoItemMover.MoveAsync(_db, _table, fromAccountId, toAccountId, "ALEXATOKEN#");
 

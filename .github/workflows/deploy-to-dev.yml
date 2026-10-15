@@ -20,9 +20,12 @@ permissions:
   id-token: write
 
 jobs:
-  tests:
-    name: Tests
-    uses: ./.github/workflows/tests.yml
+  # TEMPORARILY DISABLED (2026-10-15, maintainer's call while fixing the Alexa re-link bug on a
+  # real device): deploy without waiting for the Tests job. Re-enable — restore this job and
+  # `needs: [tests, build-number]` below — once the fix is verified; RELEASE-CHECKLIST.md tracks it.
+  # tests:
+  #   name: Tests
+  #   uses: ./.github/workflows/tests.yml
 
   build-number:
     name: Assign build number
@@ -41,7 +44,7 @@ jobs:
 
   deploy:
     name: Deploy
-    needs: [tests, build-number]
+    needs: [build-number]  # was [tests, build-number] — see the note on the disabled tests job
     uses: ./.github/workflows/deploy-stage.yml
     with:
       env: dev

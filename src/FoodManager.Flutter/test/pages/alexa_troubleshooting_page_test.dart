@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/models/household_info.dart';
+import 'package:food_manager/models/signed_in_account.dart';
 import 'package:food_manager/pages/alexa_troubleshooting_page.dart';
 import 'package:food_manager/services/alexa_connection_service.dart';
 import 'package:food_manager/services/analytics_service.dart';
@@ -116,6 +117,50 @@ void main() {
 
     expect(find.text(_hint), findsOneWidget);
     expect(find.byKey(const Key('troubleshooting-different-sign-in-hint')), findsOneWidget);
+  });
+
+  testWidgets('after a check that found the link was removed here, the page says to use Link Account in the '
+      'Alexa app, not to sign in with another method', (tester) async {
+    final AlexaConnectionService svc =
+        _service(pollResult: LinkStatusResult(status: 'not_linked', alexaPreviouslyLinked: true))
+          ..beginConnect(entryPoint: ConnectEntryPoint.settings);
+    await svc.confirmLink();
+    expect(svc.flow.value.failureReason, ConnectFailureReason.relinkInAlexa);
+
+    await pumpPage(tester, svc);
+
+    expect(find.byKey(const Key('troubleshooting-relink-hint')), findsOneWidget);
+    expect(find.textContaining('tap Settings, then Link Account'), findsWidgets);
+    expect(find.textContaining('the method you use in Food Manager'), findsOneWidget);
+    expect(find.byKey(const Key('troubleshooting-different-sign-in-hint')), findsNothing);
+  });
+
+  testWidgets('the re-link hint names the sign-in method used here', (tester) async {
+    final AlexaConnectionService svc =
+        _service(pollResult: LinkStatusResult(status: 'not_linked', alexaPreviouslyLinked: true))
+          ..beginConnect(entryPoint: ConnectEntryPoint.settings);
+    await svc.confirmLink();
+    final _MapSecure secure = _MapSecure()..v['alexa_session_token'] = 'tok';
+    final InMemorySignedInAccountStore cache = InMemorySignedInAccountStore();
+    await cache.write(const SignedInAccount(
+        email: 'a@b.c', methods: <SignInMethodInfo>[SignInMethodInfo(provider: 'amazon', id: 'm1')]));
+    final AuthService auth = AuthService(
+      api: AuthApi(baseUrl: 'http://127.0.0.1:1'),
+      sessionTokenStore: SessionTokenStore(store: secure),
+      accountStore: cache,
+      deviceId: () async => 'device-1',
+    );
+    await tester.runAsync(auth.hydrate);
+
+    await pumpPage(tester, svc, authService: auth);
+
+    expect(find.textContaining('and sign in with Amazon.'), findsOneWidget);
+  });
+
+  testWidgets('the tips say what to do when the skill is already enabled', (tester) async {
+    await pumpPage(tester, null);
+
+    expect(find.text('Skill already enabled?'), findsOneWidget);
   });
 
   testWidgets('after a server fault, the page says Food Manager had a problem and does not blame the '

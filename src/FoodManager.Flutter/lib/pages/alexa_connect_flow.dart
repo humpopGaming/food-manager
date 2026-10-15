@@ -190,9 +190,10 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
             style: TextStyle(color: colors.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
         Text(
-          'In the Alexa app, search Skills for "Food Manager", enable it, and sign in with the '
-          'same method you use in Food Manager (Amazon, Google, Microsoft or email). Used a different '
-          'one? You can add it here afterwards. Then tap below to check the connection.'
+          'In the Alexa app, find the "Food Manager" skill. Enable it, or if it is already enabled, open its '
+          'Settings and tap Link Account. Sign in there with the same method you use in Food Manager (Amazon, '
+          'Google, Microsoft or email). Used a different one? You can add it here afterwards. Then tap below '
+          'to check the connection.'
           '\n\n'
           'When it works, this list becomes your Alexa voice list.',
           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),

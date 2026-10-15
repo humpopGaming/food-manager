@@ -49,7 +49,7 @@ Rule: keep the current account's Alexa link and voice list when it has them; oth
 
 ## Link status (extended, additive)
 
-`POST /link-status/poll` — unchanged when the body has `googleIdToken`. New: when `googleIdToken` is absent and `Authorization: Bearer <session token>` is present, the account comes from the token; response is the same `LinkStatusResponse` (`not_linked` | `linked`, `sessionToken` minted only on the Google path as today; on the bearer path `sessionToken` is null because the caller already has one). No bearer and no `googleIdToken` → 400 as today.
+`POST /link-status/poll` — unchanged when the body has `googleIdToken`. New: when `googleIdToken` is absent and `Authorization: Bearer <session token>` is present, the account comes from the token; response is the same `LinkStatusResponse` (`not_linked` | `linked`, `sessionToken` minted only on the Google path as today; on the bearer path `sessionToken` is null because the caller already has one). No bearer and no `googleIdToken` → 400 as today. A `not_linked` response (either path) also carries `alexaPreviouslyLinked`: true when the account had an Alexa link that was revoked here (Disconnect), so the app tells the user to use "Link Account" in the skill's settings — Alexa still shows the skill as enabled — instead of suggesting a different sign-in (added 2026-10-15).
 
 ## Alexa-facing (behaviour change behind an unchanged contract)
 

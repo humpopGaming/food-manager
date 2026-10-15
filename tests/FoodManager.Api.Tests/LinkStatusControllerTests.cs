@@ -155,6 +155,21 @@ public class LinkStatusControllerTests
     }
 
     [Fact]
+    public async Task ByIdentity_NoLinkButARevokedOne_SaysItWasPreviouslyLinked()
+    {
+        var accountId = Guid.NewGuid();
+        _google.Setup(g => g.ValidateIdTokenAsync("id-tok")).ReturnsAsync(("sub-1", "alice@example.com", "Alice"));
+        _accounts.Setup(a => a.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(false);
+        _alexaTokens.Setup(t => t.WasEverLinkedAsync(accountId)).ReturnsAsync(true);
+
+        var body = Linked(await _sut.Poll(new LinkStatusController.PollRequest { GoogleIdToken = "id-tok" }));
+
+        Assert.Equal("not_linked", body.Status);
+        Assert.True(body.AlexaPreviouslyLinked);
+    }
+
+    [Fact]
     public async Task ByIdentity_InvalidToken_Returns401()
     {
         _google.Setup(g => g.ValidateIdTokenAsync("bad")).ThrowsAsync(new InvalidOperationException("nope"));
@@ -231,6 +246,26 @@ public class LinkStatusControllerTests
         Assert.Equal("not_linked", body.Status);
         Assert.False(body.AlexaLinked);
         Assert.True(body.SignedIn);
+    }
+
+    [Fact]
+    public async Task ByBearer_NotLinked_SaysWhetherAlexaWasPreviouslyLinked()
+    {
+        var revoked = Guid.NewGuid();
+        var never = Guid.NewGuid();
+        _sessions.Setup(s => s.ResolveAccountAsync("bearer-revoked")).ReturnsAsync(revoked);
+        _sessions.Setup(s => s.ResolveAccountAsync("bearer-never")).ReturnsAsync(never);
+        _accounts.Setup(a => a.GetByIdAsync(revoked)).ReturnsAsync(Account(revoked));
+        _accounts.Setup(a => a.GetByIdAsync(never)).ReturnsAsync(Account(never));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(It.IsAny<Guid>())).ReturnsAsync(false);
+        _alexaTokens.Setup(t => t.WasEverLinkedAsync(revoked)).ReturnsAsync(true);
+        _alexaTokens.Setup(t => t.WasEverLinkedAsync(never)).ReturnsAsync(false);
+
+        UseBearer("bearer-revoked");
+        Assert.True(Linked(await _sut.Poll(new LinkStatusController.PollRequest())).AlexaPreviouslyLinked);
+
+        UseBearer("bearer-never");
+        Assert.False(Linked(await _sut.Poll(new LinkStatusController.PollRequest())).AlexaPreviouslyLinked);
     }
 
     [Fact]

@@ -334,6 +334,23 @@ void main() {
     await server.close(force: true);
   });
 
+  test('linkStatus reads whether Alexa was previously linked (the user disconnected it)', () async {
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(
+          <String, dynamic>{'status': 'not_linked', 'signedIn': true, 'alexaLinked': false, 'alexaPreviouslyLinked': true}));
+      await request.response.close();
+    });
+
+    final HouseholdRepository repo = HouseholdRepository(baseUrl: 'http://127.0.0.1:${server.port}');
+    final result = await withRealHttp(() => repo.linkStatus(googleIdToken: 'id-tok'));
+
+    expect(result.isLinked, isFalse);
+    expect(result.alexaPreviouslyLinked, isTrue);
+    await server.close(force: true);
+  });
+
   test('linkStatus by identity returns not_linked, then linked with a session token', () async {
     bool linked = false;
     final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
@@ -357,6 +374,7 @@ void main() {
     expect(second.sessionToken, 'tok-1');
     expect(second.voiceListSet, 'auto');
     expect(second.voiceLinkStatus!.alexaLinked, isTrue);
+    expect(first.alexaPreviouslyLinked, isFalse);
 
     await server.close(force: true);
   });
