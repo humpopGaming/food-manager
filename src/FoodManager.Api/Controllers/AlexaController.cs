@@ -35,6 +35,19 @@ public class AlexaController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Post([FromBody] SkillRequest skillRequest)
     {
+        // Skill events (manifest `events.subscriptions`) keep the server's idea of which account
+        // Alexa is linked to true: Alexa keeps one link per Alexa user.
+        switch (skillRequest?.Request)
+        {
+            case AccountLinkSkillEventRequest linked:
+                await TieLinkToAlexaUserAsync(linked.Body?.AccessToken, AlexaUserId(skillRequest));
+                return Ok(ResponseBuilder.Empty());
+            case SkillEnablementSkillEventRequest { Type: "AlexaSkillEvent.SkillDisabled" }:
+                if (AlexaUserId(skillRequest) is { } disabledBy)
+                    await _alexaTokens.RevokeForAlexaUserAsync(disabledBy);
+                return Ok(ResponseBuilder.Empty());
+        }
+
         if (skillRequest?.Request is not IntentRequest intentRequest)
             return Ok(BuildSpeechResponse("Welcome to your shopping list."));
 
@@ -64,6 +77,20 @@ public class AlexaController : ControllerBase
         };
     }
 
+    private static string? AlexaUserId(SkillRequest skillRequest)
+    {
+        var id = skillRequest.Session?.User?.UserId ?? skillRequest.Context?.System?.User?.UserId;
+        return string.IsNullOrWhiteSpace(id) ? null : id;
+    }
+
+    private async Task TieLinkToAlexaUserAsync(string? accessToken, string? alexaUserId)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken) || alexaUserId is null) return;
+        var token = await _alexaTokens.FindByAccessTokenAsync(accessToken);
+        if (token is not null)
+            await _alexaTokens.BindAlexaUserAsync(token.Id, token.UserAccountId, alexaUserId);
+    }
+
     private async Task<UserAccount?> ResolveLinkedUserAccountAsync(SkillRequest skillRequest)
     {
         var accessToken = skillRequest.Session?.User?.AccessToken;
@@ -73,6 +100,11 @@ public class AlexaController : ControllerBase
         var token = await _alexaTokens.FindByAccessTokenAsync(accessToken);
         if (token is null)
             return null;
+
+        // Links made before the skill subscribed to AccountLinked events, and any event Alexa did not
+        // deliver, are tied to their Alexa user on first use.
+        if (AlexaUserId(skillRequest) is { } alexaUserId && token.AlexaUserId != alexaUserId)
+            await _alexaTokens.BindAlexaUserAsync(token.Id, token.UserAccountId, alexaUserId);
 
         return await _userAccounts.GetByIdAsync(token.UserAccountId);
     }

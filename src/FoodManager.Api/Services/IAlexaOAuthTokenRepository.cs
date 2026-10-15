@@ -35,6 +35,15 @@ public interface IAlexaOAuthTokenRepository
     /// enable.</summary>
     Task<bool> WasEverLinkedAsync(Guid userAccountId);
 
+    /// <summary>Ties the given token row to the Alexa user it was linked by, and revokes any other
+    /// live link held for that Alexa user: Alexa keeps one link per user, so linking the skill under
+    /// another account ends the old account's link on Amazon's side. Idempotent.</summary>
+    Task BindAlexaUserAsync(Guid tokenId, Guid userAccountId, string alexaUserId);
+
+    /// <summary>Revokes the link held for the given Alexa user (the skill was disabled in the Alexa
+    /// app). No error when there is none.</summary>
+    Task RevokeForAlexaUserAsync(string alexaUserId);
+
     /// <summary>Permanently deletes every token row for the account, revoked or not (spec 020,
     /// account deletion) — <see cref="RevokeAllForAccountAsync"/> only marks them revoked and keeps
     /// the hashes. Idempotent.</summary>

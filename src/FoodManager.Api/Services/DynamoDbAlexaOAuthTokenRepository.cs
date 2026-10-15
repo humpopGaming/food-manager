@@ -32,6 +32,14 @@ public class DynamoDbAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
     private static string Pk(Guid userAccountId) => $"USER#{userAccountId}";
     private static string Sk(Guid id) => $"ALEXATOKEN#{id}";
 
+    // Which link an Alexa user currently holds: one pointer item per Alexa user (the id hashed, as
+    // tokens are), so finding the link it supersedes needs no extra index.
+    private static Dictionary<string, AttributeValue> AlexaUserKey(string alexaUserId) => new()
+    {
+        ["PK"] = new AttributeValue($"ALEXAUSER#{Hash(alexaUserId)}"),
+        ["SK"] = new AttributeValue("LINK"),
+    };
+
     public async Task<(string AccessToken, string RefreshToken, DateTimeOffset AccessTokenExpiresAt)> IssueAsync(Guid userAccountId)
     {
         await RevokeAllForAccountAsync(userAccountId);
@@ -194,6 +202,73 @@ public class DynamoDbAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
         return response.Items.Any(item => !item.ContainsKey("RevokedAt"));
     }
 
+    public async Task BindAlexaUserAsync(Guid tokenId, Guid userAccountId, string alexaUserId)
+    {
+        var current = await _db.GetItemAsync(new GetItemRequest { TableName = _table, Key = AlexaUserKey(alexaUserId), ConsistentRead = true });
+        if (current.Item is { Count: > 0 } item && item["TokenId"].S != tokenId.ToString())
+            await RevokeRowAsync(Guid.Parse(item["UserAccountId"].S), Guid.Parse(item["TokenId"].S));
+
+        var pointer = AlexaUserKey(alexaUserId);
+        pointer["UserAccountId"] = new AttributeValue(userAccountId.ToString());
+        pointer["TokenId"] = new AttributeValue(tokenId.ToString());
+        await _db.PutItemAsync(new PutItemRequest { TableName = _table, Item = pointer });
+
+        try
+        {
+            await _db.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = _table,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["PK"] = new AttributeValue(Pk(userAccountId)),
+                    ["SK"] = new AttributeValue(Sk(tokenId)),
+                },
+                UpdateExpression = "SET AlexaUserId = :u",
+                ConditionExpression = "attribute_exists(PK)",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":u"] = new AttributeValue(alexaUserId) },
+            });
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            // The row was deleted or moved (account deleted or merged) since it was read.
+        }
+    }
+
+    public async Task RevokeForAlexaUserAsync(string alexaUserId)
+    {
+        var current = await _db.GetItemAsync(new GetItemRequest { TableName = _table, Key = AlexaUserKey(alexaUserId), ConsistentRead = true });
+        if (current.Item is not { Count: > 0 } item) return;
+
+        await RevokeRowAsync(Guid.Parse(item["UserAccountId"].S), Guid.Parse(item["TokenId"].S));
+        await _db.DeleteItemAsync(new DeleteItemRequest { TableName = _table, Key = AlexaUserKey(alexaUserId) });
+    }
+
+    private async Task RevokeRowAsync(Guid userAccountId, Guid tokenId)
+    {
+        try
+        {
+            await _db.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = _table,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["PK"] = new AttributeValue(Pk(userAccountId)),
+                    ["SK"] = new AttributeValue(Sk(tokenId)),
+                },
+                UpdateExpression = "SET RevokedAt = :now",
+                ConditionExpression = "attribute_exists(PK) AND attribute_not_exists(RevokedAt)",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":now"] = new AttributeValue(DateTimeOffset.UtcNow.ToString("O")),
+                },
+            });
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            // Already revoked, or the row is gone: nothing left to end.
+        }
+    }
+
     public async Task<bool> WasEverLinkedAsync(Guid userAccountId)
     {
         var response = await _db.QueryAsync(new QueryRequest
@@ -235,5 +310,6 @@ public class DynamoDbAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
         AccessTokenExpiresAt = DateTimeOffset.Parse(item["AccessTokenExpiresAt"].S),
         CreatedAt = DateTimeOffset.Parse(item["CreatedAt"].S),
         RevokedAt = item.TryGetValue("RevokedAt", out var revokedAt) ? DateTimeOffset.Parse(revokedAt.S) : null,
+        AlexaUserId = item.TryGetValue("AlexaUserId", out var alexaUserId) ? alexaUserId.S : null,
     };
 }

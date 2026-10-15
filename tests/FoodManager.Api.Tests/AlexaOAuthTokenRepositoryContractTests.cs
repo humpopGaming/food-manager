@@ -92,6 +92,64 @@ public abstract class AlexaOAuthTokenRepositoryContractTests
     }
 
     [Fact]
+    public async Task BindAlexaUserAsync_ReLinkingTheSameAlexaUserToAnotherAccount_RevokesTheOldAccountsLink()
+    {
+        // Alexa keeps one link per Alexa user: linking it to account B ends A's link on Amazon's
+        // side, so A must stop reading as linked.
+        var repo = CreateRepository();
+        var accountA = Guid.NewGuid();
+        var accountB = Guid.NewGuid();
+        var (accessA, _, _) = await repo.IssueAsync(accountA);
+        var tokenA = (await repo.FindByAccessTokenAsync(accessA))!;
+        await repo.BindAlexaUserAsync(tokenA.Id, accountA, "alexa-user-1");
+
+        var (accessB, _, _) = await repo.IssueAsync(accountB);
+        var tokenB = (await repo.FindByAccessTokenAsync(accessB))!;
+        await repo.BindAlexaUserAsync(tokenB.Id, accountB, "alexa-user-1");
+
+        Assert.False(await repo.HasActiveTokenAsync(accountA));
+        Assert.True(await repo.HasActiveTokenAsync(accountB));
+        Assert.Equal("alexa-user-1", (await repo.FindByAccessTokenAsync(accessB))!.AlexaUserId);
+    }
+
+    [Fact]
+    public async Task BindAlexaUserAsync_DifferentAlexaUsers_LeavesBothLinked_AndRebindingIsIdempotent()
+    {
+        var repo = CreateRepository();
+        var accountA = Guid.NewGuid();
+        var accountB = Guid.NewGuid();
+        var (accessA, _, _) = await repo.IssueAsync(accountA);
+        var (accessB, _, _) = await repo.IssueAsync(accountB);
+        var tokenA = (await repo.FindByAccessTokenAsync(accessA))!;
+        var tokenB = (await repo.FindByAccessTokenAsync(accessB))!;
+
+        await repo.BindAlexaUserAsync(tokenA.Id, accountA, "alexa-user-1");
+        await repo.BindAlexaUserAsync(tokenB.Id, accountB, "alexa-user-2");
+        await repo.BindAlexaUserAsync(tokenA.Id, accountA, "alexa-user-1");
+
+        Assert.True(await repo.HasActiveTokenAsync(accountA));
+        Assert.True(await repo.HasActiveTokenAsync(accountB));
+    }
+
+    [Fact]
+    public async Task RevokeForAlexaUserAsync_RevokesThatAlexaUsersLinkOnly()
+    {
+        var repo = CreateRepository();
+        var accountA = Guid.NewGuid();
+        var accountB = Guid.NewGuid();
+        var (accessA, _, _) = await repo.IssueAsync(accountA);
+        var (accessB, _, _) = await repo.IssueAsync(accountB);
+        await repo.BindAlexaUserAsync((await repo.FindByAccessTokenAsync(accessA))!.Id, accountA, "alexa-user-1");
+        await repo.BindAlexaUserAsync((await repo.FindByAccessTokenAsync(accessB))!.Id, accountB, "alexa-user-2");
+
+        await repo.RevokeForAlexaUserAsync("alexa-user-1");
+        await repo.RevokeForAlexaUserAsync("alexa-user-unknown");
+
+        Assert.False(await repo.HasActiveTokenAsync(accountA));
+        Assert.True(await repo.HasActiveTokenAsync(accountB));
+    }
+
+    [Fact]
     public async Task HasActiveTokenAsync_IgnoresAccessTokenExpiry()
     {
         // A real link's access token is routinely expired (Amazon refreshes lazily) — HasActiveTokenAsync
