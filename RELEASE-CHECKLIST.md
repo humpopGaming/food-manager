@@ -274,9 +274,9 @@ Reproduced on the Pixel 8 Pro (build 123) with the Alexa app, CloudWatch and the
 - [x] Add Flutter to `pr-check.yml` (part of spec 019). **Done 2026-09-30:** `pr-check.yml` is now `tests.yml` ("Tests") and runs `flutter analyze --no-fatal-infos` + `flutter test` (41 pre-existing analyzer infos, none warnings/errors — mostly vendored onnxruntime code and `widgetbook` imports)
 - [ ] Cost check about one week after cutover (AWS Cost Explorer vs the last Azure bill)
 
-## 7. Premium / paywall (long-running branch `feature/premium`, local only until the maintainer says otherwise)
+## 7. Premium / paywall (long-running branch `feature/premium`, never merged to `main` except by the maintainer)
 
-Plan and decisions: `docs/premium-delivery-plan.md`. Nothing on this branch is pushed or merged to `main` until every phase is done.
+Plan and decisions: `docs/premium-delivery-plan.md`. The branch may be pushed, and `main` is merged into it regularly, but it is merged to `main` only by the maintainer.
 
 - [ ] Phases 1-4 and 6 of the plan built, each checked by the maintainer (Fridge & Pantry #78 was dropped 2026-10-09)
 - [ ] **Real ads and billing (phase 7):** needs maintainer-supplied AdMob app/unit IDs and a Play subscription product; the stub purchase provider and house-ad banner must be replaced, and the stub must not ship

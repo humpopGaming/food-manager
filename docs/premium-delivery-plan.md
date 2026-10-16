@@ -21,7 +21,7 @@ The maintainer checks each phase before triggering the next. Never start a phase
 6. **Tick as you go.** Each phase has Scope and Acceptance checkboxes. Change `- [ ]` to `- [x]` in this file the moment an item is finished (Scope) or proven (Acceptance), and commit that edit with the work. Never tick an item you did not demonstrate; leave it `- [ ]` and list it under "Not verified" in your log entry. If you deliberately skip or change an item, leave it unticked and write `(skipped: reason)` or `(changed: how)` on the same line. A phase may be marked `done` in the status table only when every box is ticked or carries such a note.
 
 **Git (non-negotiable)**
-- Long-running branch: `feature/premium`. **Never merge to `main`. Never push** (no `git push`, no remote branches, no PRs). Local commits only. No version bump, no deploy, no Terraform/AWS commands.
+- Long-running branch: `feature/premium`. **Never merge `feature/premium` (or any phase branch) into `main`, and never open a PR to `main`: only the maintainer does that.** Pushing `feature/premium` and phase branches to `origin` is fine. Keep `feature/premium` up to date by merging `origin/main` into it (never the other way round) whenever `main` moves, because `main` is being released and gets bug fixes. No version bump, no deploy to dev/prod, no Terraform/AWS commands. Installing a debug build on the maintainer's phone is fine when they ask, against the dev API only.
 - Start: `git checkout feature/premium && git status` must be clean. Then `git checkout -b premium/<phase-id>-<slug>`.
 - Commit each logical unit as you go (one task or red-green-refactor cycle). End every commit message with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 - Finish: when every check below is green, `git checkout feature/premium && git merge --no-ff premium/<phase-id>-<slug>`. Leave the phase branch in place. The maintainer then checks the result and may ask for fixes on top.
@@ -35,7 +35,7 @@ The maintainer checks each phase before triggering the next. Never start a phase
 - UI: follow `DESIGN.md` and the existing `lib/design/` components and tokens (`context.fmColors`). Wrap a new page in `Theme(data: FmAppTheme.of(...))` like the existing pages. 48dp minimum tap targets. If a Stitch design exists for the screen, build from its **HTML** (fetch via the Stitch MCP), not just the screenshot.
 - YAGNI: no dependency without a present need. Say so in your report if you add one, and ask first when the brief says to.
 - Format at the repo's width: `dart format -l 120 <files>` (the default 80 reflows whole files).
-- Do not edit the `+N` build number or bump the version name (local-only branch).
+- Do not edit the `+N` build number or bump the version name (this branch is never released from).
 
 **Testing and verification (run at the end of every phase)**
 - `flutter test` from `src/FoodManager.Flutter` — all green. Baseline at the end of P1: **708 passing**.
@@ -81,7 +81,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P0 | Branch, constitution, checklist | | | done 2026-10-09 |
 | P1 | Paywall foundation, house ad, Go Premium tabs | #74 (part 1) | P0 | done 2026-10-09 |
 | P2 | More icons and colours | #79 | P1 | done 2026-10-09 |
-| P3 | List prediction | #77 | P1 | done 2026-10-14 on `premium/p3-list-prediction`, not yet merged into `feature/premium` (see log) |
+| P3 | List prediction | #77 | P1 | done 2026-10-14, merged into `feature/premium` 2026-10-16 |
 | P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | todo |
 | P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | todo |
 | P4c | Recipes: server API, account storage, account deletion, client HTTP service | #76 | P4b | todo |
