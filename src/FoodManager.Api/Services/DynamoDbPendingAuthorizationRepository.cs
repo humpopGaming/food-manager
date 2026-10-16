@@ -45,6 +45,34 @@ public class DynamoDbPendingAuthorizationRepository : IPendingAuthorizationRepos
         await _db.PutItemAsync(new PutItemRequest { TableName = _table, Item = item });
     }
 
+    public async Task<PendingAuthorization?> PeekAsync(string correlationId)
+    {
+        var response = await _db.GetItemAsync(new GetItemRequest
+        {
+            TableName = _table,
+            Key = new Dictionary<string, AttributeValue>
+            {
+                ["PK"] = new AttributeValue(Pk(correlationId)),
+                ["SK"] = new AttributeValue(Sk),
+            },
+            ConsistentRead = true,
+        });
+        if (!response.IsItemSet) return null;
+
+        var item = response.Item;
+        if (item.TryGetValue("ExpiresAt", out var expiresAt)
+            && DateTimeOffset.TryParse(expiresAt.S, out var deadline)
+            && deadline <= DateTimeOffset.UtcNow)
+        {
+            return null;
+        }
+
+        return new PendingAuthorization(
+            CorrelationId: item.TryGetValue("CorrelationId", out var cid) ? cid.S : correlationId,
+            RedirectUri: item["RedirectUri"].S,
+            State: item.TryGetValue("State", out var state) ? state.S : null);
+    }
+
     public async Task<PendingAuthorization?> ConsumeAsync(string correlationId)
     {
         DeleteItemResponse response;

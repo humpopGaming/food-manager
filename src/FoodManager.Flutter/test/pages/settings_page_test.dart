@@ -122,14 +122,14 @@ void main() {
     );
   }
 
-  testWidgets('not connected shows "Connect to Alexa" and a "Sign in with Google" account row', (tester) async {
+  testWidgets('not connected shows "Connect to Alexa" and a "Sign in" account row', (tester) async {
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
     await tester.pumpAndSettle();
     // "Send feedback" now sits above the other cards, pushing later ones below the fold.
     await tester.scrollUntilVisible(find.text('Connect to Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
 
     expect(find.text('Connect to Alexa'), findsOneWidget);
-    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Disconnect Alexa'), findsNothing);
   });
 
@@ -147,6 +147,23 @@ void main() {
     expect(find.text('My List'), findsOneWidget);
     expect(find.text('Change'), findsOneWidget);
     expect(find.text('Disconnect Alexa'), findsOneWidget);
+  });
+
+  testWidgets('connected with no list chosen says so (like the list sheet does) and offers Choose, not Change',
+      (tester) async {
+    final services = makeServices(
+      status: _linked(),
+      account: const GoogleAccount(email: 'alice@example.com', name: 'Alice'),
+    );
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Disconnect Alexa'), 300.0, scrollable: find.byType(Scrollable).first);
+
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.text('Not yet chosen — pick a list for Alexa to add items to'), findsOneWidget);
+    expect(find.text('Spoken items land here'), findsNothing);
+    expect(find.text('Choose'), findsOneWidget);
+    expect(find.text('Change'), findsNothing);
   });
 
   testWidgets('Change re-points the designation without re-linking (FR-025)', (tester) async {
@@ -282,7 +299,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect Alexa'));
     await tester.pumpAndSettle();
-    final Text dialogBody = tester.widget(find.textContaining('This fully unlinks your Alexa account'));
+    final Text dialogBody = tester.widget(find.textContaining('The skill stays enabled in the Alexa app'));
     expect(dialogBody.style!.color, colors.onSurfaceVariant);
   });
 
@@ -360,12 +377,12 @@ void main() {
 
     // Scroll the (now shorter) list back to the top so the ACCOUNT / ALEXA sections rebuild
     // (this sliver-backed ListView only builds children that intersect the viewport).
-    await tester.scrollUntilVisible(find.text('Sign in with Google'), -300.0,
+    await tester.scrollUntilVisible(find.text('Sign in'), -300.0,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
 
     expect(find.text('Connected'), findsNothing);
-    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Connect to Alexa'), 300.0,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();

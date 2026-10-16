@@ -1,0 +1,254 @@
+[
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "Screenshot/a11y evidence is missing or incomplete because the evidence run timed out (only partial 1.0 and 2.0 light/dark captures exist), so contrast, 200% scale, tap targets and focus order were reviewed from code alone and are not verified on a device.",
+    "file": "specs/030-multi-provider-sign-in-and-identity/evidence/",
+    "rule": "evidence-missing",
+    "triage": "fix-now",
+    "triageReason": "Consequence of the change: the missing captures are exactly the screens driven by device-suite scenarios 1-3 (chooser/email/code, add method, merge), which fail on this branch (see the tests finding); once the suite is fixed the evidence run must be repeated for all four scale/theme sets, so it is not an independent environment issue."
+  },
+  {
+    "source": "ux",
+    "severity": "medium",
+    "summary": "Linking page error banner uses #C0473B text on #F6E3E0 wash, about 4.0:1 contrast for 15px semi-bold text, below the WCAG AA 4.5:1 minimum; darken the error text colour.",
+    "file": "src/FoodManager.Api/Services/LinkingPage.cs",
+    "rule": "WCAG 1.4.3 contrast",
+    "triage": "fix-now",
+    "triageReason": "Confirmed in LinkingPage.cs: --error #C0473B on --error-wash #F6E3E0 is below 4.5:1; the linking page is new in this change, darken the error token."
+  },
+  {
+    "source": "ux",
+    "severity": "medium",
+    "summary": "Every Remove button on the Linked sign-in methods page is announced just as 'Remove' with no provider or address, so screen-reader users cannot tell which method each one removes; add a per-row semantic label such as 'Remove Google, name@example.com'.",
+    "file": "src/FoodManager.Flutter/lib/pages/linked_sign_in_methods_page.dart",
+    "rule": "WCAG 2.4.6 / 4.1.2 labels",
+    "triage": "fix-now",
+    "triageReason": "New page in this change; FR-025 requires every control to have an accessible label, and identical 'Remove' labels fail WCAG 2.4.6/4.1.2."
+  },
+  {
+    "source": "ux",
+    "severity": "medium",
+    "summary": "Linked sign-in methods page shows no loading indicator while refreshing (only the buttons disable), so a slow connection looks frozen; add a progress row or indicator with a live-region 'Updating...' label.",
+    "file": "src/FoodManager.Flutter/lib/pages/linked_sign_in_methods_page.dart",
+    "rule": "loading state",
+    "triage": "fix-now",
+    "triageReason": "New page in this change; CLAUDE.md requires slow-connection states with a message the user can understand, and a disabled-only state reads as frozen."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "Settings account caption is 11px, maxLines 1 with ellipsis, in the outline colour; 'Signed in with Amazon, Google, Microsoft, email' will clip at 200% text scale and the muted colour may miss 4.5:1; allow wrapping and use onSurfaceVariant.",
+    "file": "src/FoodManager.Flutter/lib/pages/settings_page.dart",
+    "rule": "WCAG 1.4.4 resize text / 1.4.3 contrast",
+    "triage": "fix-now",
+    "triageReason": "The 'Signed in with ...' caption is new in this change and can now list four providers, so maxLines 1 at 11px in the outline colour clips at 200% scale and risks contrast; allow wrapping and use onSurfaceVariant."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "Linked method labels (often an email address) are limited to 2 lines with ellipsis, so long addresses clip at large text scale; let them wrap fully.",
+    "file": "src/FoodManager.Flutter/lib/pages/linked_sign_in_methods_page.dart",
+    "rule": "WCAG 1.4.4 resize text",
+    "triage": "fix-now",
+    "triageReason": "New page in this change; email addresses are the common label and must wrap fully at large text scale (WCAG 1.4.4)."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "Merge dialog swaps the Merge accounts label for a bare spinner while busy, with no semantic label announcing progress; the 'this account wins' notice sits below the bullet list instead of leading it, and 'Your lists' should use the CONTEXT.md term 'Shopping Lists'.",
+    "file": "src/FoodManager.Flutter/lib/pages/merge_accounts_dialog.dart",
+    "rule": "states / ubiquitous language",
+    "triage": "fix-now",
+    "triageReason": "New dialog in this change: busy state needs a semantic progress label, the 'signed-in account wins' notice should lead, and CONTEXT.md mandates 'Shopping Lists' over 'lists'."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "Provider buttons use generic Material icons (shopping bag, grid, account circle) rather than recognisable provider marks, and add mode still offers methods already linked to the account.",
+    "file": "src/FoodManager.Flutter/lib/pages/sign_in_page.dart",
+    "rule": "component clarity",
+    "triage": "false-positive",
+    "triageReason": "Spec FR-025 makes provider logos optional and requires the provider name in text (which the buttons have), and add mode must keep offering an already-linked provider because an account can hold several identities of one provider (unique on Provider+Subject; device scenario 3 adds a second email address)."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "Server-rendered email code step has no Resend code action (a user whose code did not arrive must go back and re-enter the address), unlike the app's code step.",
+    "file": "src/FoodManager.Api/Services/LinkingPage.cs",
+    "rule": "error recovery",
+    "triage": "fix-now",
+    "triageReason": "The server-rendered email code step is new in this change; the spec's code step has a 'Resend code' control with a 60 s cooldown and the app has one, so the linking page should offer the same recovery."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The troubleshooting 'different sign-in' hint card is not a live region, so it appears silently to screen-reader users after a failed check, and the settings fallback caption 'Google Account connected' still names one provider.",
+    "file": "src/FoodManager.Flutter/lib/pages/alexa_troubleshooting_page.dart",
+    "rule": "WCAG 4.1.3 status messages",
+    "triage": "fix-now",
+    "triageReason": "The 'different sign-in method' hint is new in this change and appears after a failed check without a live region (WCAG 4.1.3); the stale 'Google Account connected' caption part is the same issue as the later code-quality finding (no fingerprints exist yet in round 1)."
+  },
+  {
+    "source": "code-quality",
+    "severity": "medium",
+    "summary": "Sign-out in Settings returns early when the page is unmounted after alexaConnectionService.signOut, so authService.signOut() (session token and cached account clear) is skipped and the device stays signed in locally.",
+    "file": "src/FoodManager.Flutter/lib/pages/settings_page.dart",
+    "rule": "async-race / mounted-guard skips required side effect",
+    "triage": "fix-now",
+    "triageReason": "Confirmed in settings_page.dart _signOutWith: `if (!mounted) return;` sits between alexaConnectionService.signOut and authService.signOut(), so leaving the page mid sign-out leaves the session token and cached account in place; authService.signOut() must run regardless of mounted."
+  },
+  {
+    "source": "code-quality",
+    "severity": "medium",
+    "summary": "DELETE /users/me/sign-in-methods checks 'methods.Count <= 1' then deletes non-atomically, so two concurrent removals of different methods can both pass the check and leave the account with zero sign-in methods (and the Google/email cleanup steps afterwards are also unguarded against partial failure).",
+    "file": "src/FoodManager.Api/Controllers/SignInMethodsController.cs",
+    "rule": "last-method invariant / race",
+    "triage": "fix-now",
+    "triageReason": "Confirmed in SignInMethodsController.Remove: `methods.Count <= 1` is read, then DeleteAsync runs separately, so concurrent removals can leave zero methods; the last-method guard is new in this change and needs an atomic/conditional delete. The security finding 'last-method-guard-race' later in this round is the same issue (no fingerprints exist yet)."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "Remove does multi-step cleanup (method delete, ClearGoogleSubject, membership rekey, email-code delete, display-email update) with no retry/ordering safety, so a failure mid-way leaves GoogleSubject or voice-list membership key inconsistent; there is no test for partial failure.",
+    "file": "src/FoodManager.Api/Controllers/SignInMethodsController.cs",
+    "rule": "partial failure",
+    "triage": "fix-now",
+    "triageReason": "The multi-step remove (delete method, ClearGoogleSubject, membership rekey, email-code delete, display email) is new in this change; order it so each step is idempotent/retry-safe (e.g. rekey before clearing GoogleSubject) and add a partial-failure test."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "Settings account card still falls back to the hard-coded 'Google Account connected' caption and the _googleAccount-only signed-in path, now stale because accounts can be signed in by Amazon, Microsoft or email; the legacy Google-only branches are partly unreachable/misleading.",
+    "file": "src/FoodManager.Flutter/lib/pages/settings_page.dart",
+    "rule": "obsolete fallback / stale copy",
+    "triage": "fix-now",
+    "triageReason": "Consequence of the change: before spec 030 every account had a Google identity, now accounts can be Amazon/Microsoft/email only, so the 'Google Account connected' fallback and _googleAccount-only paths are stale; same issue as the ux troubleshooting/caption finding earlier in this round (no fingerprints exist yet)."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "DynamoDbUserAccountRepository (and likely the SQLite one) constructs its own private DynamoDbSignInMethodRepository instead of taking the DI-registered ISignInMethodRepository, creating two instances of one repository with no shared contract and making substitution in tests impossible.",
+    "file": "src/FoodManager.Api/Services/DynamoDbUserAccountRepository.cs",
+    "rule": "duplication / YAGNI-DI inconsistency",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: DynamoDbUserAccountRepository and SqliteUserAccountRepository each `new` a private sign-in method repository while Program.cs registers a singleton ISignInMethodRepository; added in this change and cheap to fix by injecting the registered instance."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "A bundled seed asset signed_in_account.json containing only '{}' is registered in pubspec just to seed JsonStore; an empty-store default would avoid shipping a placeholder asset.",
+    "file": "src/FoodManager.Flutter/assets/data/signed_in_account.json",
+    "rule": "YAGNI",
+    "triage": "false-positive",
+    "triageReason": "signed_in_account.json follows the existing JsonStore convention (seedAssetPath is how every store, e.g. voice_link_status.json with its 'null' seed, gets its initial content), so it is not a new placeholder pattern."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "No root cause for the missing 'sign-in-email' key found in SignInPage (the key is on the chooser button and the chooser is inside a plain SingleChildScrollView), so the failure most likely occurs before the chooser is shown: the 'settings-sign-in' tap in the device suite probably does not open SignInPage (e.g. the button is disabled while _alexaBusy is true or the tab/scroll position is wrong); verify the push actually happens.",
+    "file": "src/FoodManager.Flutter/integration_test/multi_provider_sign_in_and_identity_test.dart",
+    "rule": "test reliability",
+    "triage": "fix-now",
+    "triageReason": "Real reliability problem in the new device suite and the probable root cause of the failing scenarios 1-3; same issue as the later tests finding on multi_provider_sign_in_and_identity_test.dart (no fingerprints exist yet in round 1, so not marked sameAs)."
+  },
+  {
+    "source": "security",
+    "severity": "medium",
+    "summary": "Email-code verification checks the attempt limit before it adds to the counter (it reads `state.Attempts`, compares the HMAC, then runs `IncrementAttemptsAsync` separately), so a burst of parallel `POST /auth/email/verify`, `/users/me/sign-in-methods/email/verify` or `/oauth/email/verify` requests against an address the attacker has just sent a code to can all pass the 5-attempt check and make far more than 5 guesses per code, which weakens the brute-force protection on account sign-in. Fix: take an attempt slot before comparing, with a conditional `ADD Attempts` under `Attempts < :max`, and add a per-IP limit on verify.",
+    "file": "src/FoodManager.Api/Services/EmailCodeService.cs",
+    "rule": "otp-attempt-limit-race (TOCTOU)",
+    "triage": "fix-now",
+    "triageReason": "Confirmed in EmailCodeService.VerifyAsync: state.Attempts is checked, the HMAC compared, then IncrementAttemptsAsync runs separately, so parallel verifies exceed 5 guesses; medium security on new auth code, take a conditional attempt slot before comparing and add a per-IP verify limit."
+  },
+  {
+    "source": "security",
+    "severity": "medium",
+    "summary": "Nothing ties the Alexa linking session to the browser that started it: the `pending` id in the URL or form field is the only binding (no cookie set at `/oauth/authorize` and checked at `/oauth/email/send|verify`, `/auth/web/{provider}/start?purpose=alexa` or the callback). An attacker who starts linking from their own Alexa account can send a victim the `/oauth/email?pending=…` or Microsoft/Amazon start link, and the victim's Food Manager account is then issued the authorization code for the attacker's linking session. Whether Amazon accepts that redirect depends on Amazon's own `state` check. The Google path already worked this way before this change; the new methods extend it. There is no CSRF token on the email form either.",
+    "file": "src/FoodManager.Api/Controllers/OAuthController.cs",
+    "rule": "oauth-login-csrf / session-fixation (state not browser-bound)",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: no cookie or CSRF token anywhere in the API, so `pending` alone binds the Alexa linking session; the new email/Microsoft/Amazon linking routes extend the pre-existing Google path, making this a consequence of the change and a contained fix (set an HttpOnly SameSite=Lax cookie at /oauth/authorize, check it before AlexaLinkCompletion, and a form token on the email step)."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The server-side Microsoft (OIDC) and Login with Amazon code flows send no PKCE `code_challenge` to the provider, and Microsoft gets no OIDC `nonce`. They rely only on the confidential client secret and the single-use state, so they are not protected against authorization-code injection as OAuth 2.1 / OIDC best practice recommends.",
+    "file": "src/FoodManager.Api/Services/MicrosoftIdentityProvider.cs",
+    "rule": "oauth-pkce-nonce-missing",
+    "triage": "fix-now",
+    "triageReason": "The server-side Microsoft and Amazon flows are new in this change and send no code_challenge (and Microsoft no nonce); PKCE S256 and an OIDC nonce need only SHA-256 and the existing state store, no new dependency."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The last-method guard on `DELETE /users/me/sign-in-methods/{provider}/{id}` reads the list and then deletes. Two concurrent removals of different methods on an account that has two can both pass `methods.Count <= 1` and leave the account with no way to sign in.",
+    "file": "src/FoodManager.Api/Controllers/SignInMethodsController.cs",
+    "rule": "last-method-guard-race",
+    "triage": "fix-now",
+    "triageReason": "Same issue as the code-quality last-method race earlier in this round (no fingerprints exist yet in round 1); fixed together."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "Before the backfill has run, adding a Google identity to account B succeeds as a plain attach (201) if that identity is only on another account A as its legacy `GoogleSubject` with no method row, because `TryAddAsync` finds no conflict. The merge flow is skipped, Google sign-in moves to B, and A (with its Alexa link and voice list) is left orphaned while still holding the stale `GoogleSubject`.",
+    "file": "src/FoodManager.Api/Controllers/SignInMethodsController.cs",
+    "rule": "legacy-identity-attach-bypasses-merge",
+    "triage": "fix-now",
+    "triageReason": "Consequence of the change: the attach endpoint is new, and TryAddAsync only sees method rows, so a Google identity held only as a legacy UserAccount.GoogleSubject attaches without the merge offer; the attach must check the legacy subject (as GetOrCreateBySignInAsync already does) and return 409 with a merge ticket."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "Rate counters go up even when a request is refused, and each new code replaces the live one after the 60 s cooldown. Anyone can therefore keep invalidating a victim's code in flight and use up the victim's 5-per-hour address quota, blocking email sign-in for that address (denial of service). The code also appears in the email subject, so it shows on lock-screen notifications.",
+    "file": "src/FoodManager.Api/Services/EmailCodeService.cs",
+    "rule": "otp-dos / code-in-subject",
+    "triage": "fix-now",
+    "triageReason": "Contained change within the new EmailCodeService/sender: stop counting refused requests against the address quota, keep the live code instead of replacing it on a bare resend, and take the code out of the email subject so it does not show on lock screens."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "Display addresses from the Microsoft `email` claim and the Amazon profile are not necessarily verified, yet they are written to `UserAccount.Email` and shown to another user in the 409 merge offer (`otherAccount.email`). An attacker-chosen address could make a merge prompt look like it belongs to someone else.",
+    "file": "src/FoodManager.Api/Controllers/SignInMethodsController.cs",
+    "rule": "unverified-email-display",
+    "triage": "fix-now",
+    "triageReason": "The 409 merge offer and the Microsoft/Amazon email claims are new in this change; showing an unverified attacker-chosen address to another user is cheap to avoid (only show verified addresses, else the provider name)."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "`AuthApi.beginWebSignIn` opens whatever `Location` the API returns in the browser tab without checking that its host is login.microsoftonline.com or amazon.com. `HandshakeException` (which includes TLS certificate failures) is treated as offline and never reported, so a man-in-the-middle or certificate problem would go unnoticed.",
+    "file": "src/FoodManager.Flutter/lib/services/auth_api.dart",
+    "rule": "unvalidated-redirect-target / silent-tls-failure",
+    "triage": "fix-now",
+    "triageReason": "beginWebSignIn is new in this change: allow-list the Location host (login.microsoftonline.com, www.amazon.com / na.account.amazon.com) before opening it, and report HandshakeException (TLS/certificate failure) rather than treating it as offline."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "`push-secrets.sh sign-in` passes the Microsoft and Amazon client secrets and the HMAC key to `aws secretsmanager put-secret-value --secret-string` as a command-line argument, where other local users can read them in the process list. The PowerShell version uses a temporary file instead.",
+    "file": "infra/scripts/push-secrets.sh",
+    "rule": "secret-on-command-line",
+    "triage": "fix-now",
+    "triageReason": "Confirmed in the new `sign-in` branch of push-secrets.sh: push_json passes the secret JSON via --secret-string on the command line; use a temp file with file:// as the PowerShell version does."
+  },
+  {
+    "source": "tests",
+    "severity": "high",
+    "summary": "integration_test/multi_provider_sign_in_and_identity_test.dart fails scenarios 1-3 (also on re-run): Found 0 widgets with text of the entered email (scenario 1), and timed out waiting for key 'sign-in-email' (scenarios 2 and 3); scenarios 4 and 5 pass",
+    "file": "src/FoodManager.Flutter/integration_test/multi_provider_sign_in_and_identity_test.dart",
+    "rule": null,
+    "triage": "fix-now",
+    "triageReason": "Failing tests are always fix-now: the new device suite fails scenarios 1-3 on re-run; the code-quality 'test reliability' finding earlier in this round is the same root cause (no fingerprints exist yet, so not marked sameAs)."
+  },
+  {
+    "source": "tests",
+    "severity": "high",
+    "summary": "dotnet test FoodManager.slnx fails: 228 of 746 DynamoDB-backed contract tests could not connect to localhost:8000 because DynamoDB Local was not running (environment, not yet a code failure); start DynamoDB Local and re-run to confirm all pass",
+    "file": "tests/FoodManager.Api.Tests",
+    "rule": null,
+    "triage": "fix-now",
+    "triageReason": "Failing tests are always fix-now: the 228 DynamoDB contract failures are environmental (DynamoDB Local not running), so the fix is to start DynamoDB Local and re-run dotnet test FoodManager.slnx to confirm the new DynamoDb sign-in/email-code repositories pass."
+  }
+]

@@ -310,4 +310,8 @@ void main() {
 
     await server.close(force: true);
   });
+
+  test('InviteRequestException names its status so a report says what failed', () {
+    expect(InviteRequestException(statusCode: 400, body: '').toString(), contains('400'));
+  });
 }

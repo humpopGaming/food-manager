@@ -9,6 +9,7 @@ import 'design/theme.dart';
 import 'pages/analytics_disclosure.dart';
 import 'pages/root_shell_page.dart';
 import 'services/app_services.dart';
+import 'services/firebase_bootstrap.dart';
 import 'services/list_migration.dart';
 import 'services/settings_service.dart' show kDarkModeEnabled;
 
@@ -42,6 +43,8 @@ Future<void> main() async {
   // Assume the last-known Alexa link status immediately on cold start, so the Lists Home drawer
   // renders the right state without waiting on the background refresh below (spec 012 follow-up).
   await services.alexaConnectionService.hydrate();
+  // The signed-in account (any sign-in method), from the local cache, before the first frame.
+  await services.authService.hydrate();
 
   // Firebase Analytics (spec 012, FR-036). Guarded: without
   // android/app/google-services.json (T003, maintainer-manual) initializeApp
@@ -53,11 +56,30 @@ Future<void> main() async {
   unawaited(services.onboardingMilestoneTracker.recordFirstLaunch());
 
   runApp(FoodManagerApp(services: services, analyticsObserver: analyticsObserver));
+
+  // Existing Google users get a session token quietly, once online (spec 030). Never blocks the
+  // first frame; offline it simply tries again on the next start or when the connection returns.
+  unawaited(services.authService.restoreExistingGoogleSession());
 }
 
 Future<FirebaseAnalyticsObserver?> _initFirebase(AppServices services) async {
   try {
-    await Firebase.initializeApp();
+    await initialiseFirebase(
+      initDefault: () async {
+        await Firebase.initializeApp();
+      },
+      initWithOptions: (FirebaseOptions options) async {
+        await Firebase.initializeApp(options: options);
+      },
+      fallback: bakedInFirebaseOptions,
+      // The Android resources did not load on this device but the baked-in options may rescue it:
+      // still report it, so we can see how many devices need the fallback.
+      onDefaultFailed: (Object error, StackTrace stackTrace) {
+        if (!kDebugMode) {
+          unawaited(services.errorReportingService.captureError(error, stackTrace, screen: 'firebase_init_resource'));
+        }
+      },
+    );
     await services.analyticsService.initialise();
     return FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance);
   } catch (error, stackTrace) {

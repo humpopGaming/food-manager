@@ -128,7 +128,7 @@ foreach (var a in accounts)
         ["SK"] = S("META"),
         ["GSI3PK"] = S($"GOOGLESUB#{a.GoogleSubject}"),
         ["Id"] = S(a.Id.ToString()),
-        ["GoogleSubject"] = S(a.GoogleSubject),
+        ["GoogleSubject"] = S(a.GoogleSubject ?? string.Empty),
         ["Email"] = S(a.Email),
         ["Name"] = S(a.Name),
         ["CreatedAt"] = S(a.CreatedAt.ToString("O")),

@@ -19,6 +19,7 @@ public class UserAccountsControllerTests
     private readonly Mock<IGoogleIdentityService> _mockGoogleIdentity;
     private readonly Mock<IAlexaOAuthTokenRepository> _mockAlexaTokens;
     private readonly Mock<IAppSessionTokenRepository> _mockSessionTokens;
+    private readonly Mock<ISignInMethodRepository> _mockSignInMethods = new();
     private readonly UserAccountsController _controller;
 
     public UserAccountsControllerTests()
@@ -39,7 +40,8 @@ public class UserAccountsControllerTests
             _mockGoogleIdentity.Object,
             _mockAlexaTokens.Object,
             NullLogger<UserAccountsController>.Instance,
-            _mockSessionTokens.Object);
+            _mockSessionTokens.Object,
+            _mockSignInMethods.Object);
     }
 
     private void UseBearer(string token)
@@ -537,5 +539,68 @@ public class UserAccountsControllerTests
         var problem = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
         _mockUserAccounts.Verify(u => u.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    // ── spec 030 T007: voice-list membership key ───────────────────────────────
+
+    [Fact]
+    public void MembershipKeys_GoogleAccountKeepsGoogleKey_NonGoogleAccountUsesAccountId()
+    {
+        var google = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1" };
+        var other = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = null };
+
+        Assert.Equal("google:sub-1", MembershipKeys.ForAccount(google));
+        Assert.Equal($"account:{other.Id}", MembershipKeys.ForAccount(other));
+    }
+
+    [Fact]
+    public async Task DesignateVoiceList_NonGoogleAccount_CreatesAccountKeyedMembership()
+    {
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = null, Email = "z@example.com", Name = "" };
+        _mockSessionTokens.Setup(t => t.ResolveAccountAsync("bearer-z")).ReturnsAsync(account.Id);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(account.Id)).ReturnsAsync(account);
+        UseBearer("bearer-z");
+        var deviceId = Guid.NewGuid().ToString();
+        var household = new Household { Id = Guid.NewGuid(), Name = "My List", OwnerDeviceId = deviceId, CreatedAt = DateTimeOffset.UtcNow };
+        _mockHouseholds.Setup(h => h.CreateAsync("My List", deviceId)).ReturnsAsync(household);
+        _mockMemberships.Setup(m => m.ExistsAsync(household.Id, $"account:{account.Id}")).ReturnsAsync(false);
+
+        var result = await _controller.DesignateVoiceList(new DesignateVoiceListRequest { ListName = "My List", DeviceId = deviceId });
+
+        Assert.IsType<OkObjectResult>(result);
+        _mockMemberships.Verify(m => m.CreateAsync(household.Id, $"account:{account.Id}", "z@example.com"), Times.Once);
+        _mockMemberships.Verify(m => m.CreateAsync(household.Id, It.Is<string>(k => k.StartsWith("google:")), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_NonGoogleAccount_RemovesTheAccountKeyedMembership()
+    {
+        var householdId = Guid.NewGuid();
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = null, DesignatedHouseholdId = householdId };
+        _mockSessionTokens.Setup(t => t.ResolveAccountAsync("bearer-z")).ReturnsAsync(account.Id);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(account.Id)).ReturnsAsync(account);
+        UseBearer("bearer-z");
+
+        var result = await _controller.DeleteAccount();
+
+        Assert.IsType<NoContentResult>(result);
+        _mockMemberships.Verify(m => m.DeleteAsync(householdId, $"account:{account.Id}"), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_RemovesEverySignInMethod_BeforeTheSessionTokens()
+    {
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = null, Email = "z@example.com" };
+        _mockSessionTokens.Setup(t => t.ResolveAccountAsync("bearer-z")).ReturnsAsync(account.Id);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(account.Id)).ReturnsAsync(account);
+        UseBearer("bearer-z");
+        var calls = new List<string>();
+        _mockSignInMethods.Setup(m => m.DeleteAllForAccountAsync(account.Id)).Callback(() => calls.Add("methods")).Returns(Task.CompletedTask);
+        _mockSessionTokens.Setup(t => t.DeleteAllForAccountAsync(account.Id)).Callback(() => calls.Add("sessions")).Returns(Task.CompletedTask);
+
+        var result = await _controller.DeleteAccount();
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(new[] { "methods", "sessions" }, calls);
     }
 }

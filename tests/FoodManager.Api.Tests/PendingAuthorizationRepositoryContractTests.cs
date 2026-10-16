@@ -38,6 +38,37 @@ public abstract class PendingAuthorizationRepositoryContractTests
     }
 
     [Fact]
+    public async Task PeekAsync_ReadsWithoutConsuming()
+    {
+        var repo = CreateRepository();
+        var id = Guid.NewGuid().ToString("N");
+        await repo.SaveAsync(id, RedirectUri, "amazon-state");
+
+        var peeked = await repo.PeekAsync(id);
+        var peekedAgain = await repo.PeekAsync(id);
+        var consumed = await repo.ConsumeAsync(id);
+
+        Assert.Equal(RedirectUri, peeked!.RedirectUri);
+        Assert.Equal("amazon-state", peeked.State);
+        Assert.NotNull(peekedAgain);
+        Assert.NotNull(consumed);
+        Assert.Null(await repo.PeekAsync(id));
+    }
+
+    [Fact]
+    public async Task PeekAsync_UnknownOrExpired_ReturnsNull()
+    {
+        var repo = CreateRepository();
+        Assert.Null(await repo.PeekAsync(Guid.NewGuid().ToString("N")));
+
+        var id = Guid.NewGuid().ToString("N");
+        await repo.SaveAsync(id, RedirectUri, "s", TimeSpan.FromMilliseconds(1));
+        await Task.Delay(50);
+
+        Assert.Null(await repo.PeekAsync(id));
+    }
+
+    [Fact]
     public async Task ConsumeAsync_UnknownCorrelationId_ReturnsNull()
     {
         var repo = CreateRepository();

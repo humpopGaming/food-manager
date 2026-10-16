@@ -8,7 +8,10 @@ public class UserAccount
     public Guid Id { get; set; }
 
     [Indexed(Unique = true)]
-    public string GoogleSubject { get; set; } = string.Empty;
+    /// <summary>Kept readable for compatibility (spec 030): set when an account is first created by
+    /// Google sign-in, null for accounts created by another provider. New code resolves identity
+    /// through <see cref="SignInMethod"/>; this is removed one release after the backfill has run.</summary>
+    public string? GoogleSubject { get; set; }
 
     public string Email { get; set; } = string.Empty;
 

@@ -1,0 +1,72 @@
+using System.Net;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Xunit;
+
+namespace FoodManager.Api.Tests;
+
+/// <summary>The public privacy and data-deletion pages describe what the app really does (Play and
+/// the sign-in providers require it). Spec 030 added three sign-in providers and an email code, so
+/// both pages must say so (FR-020 and the deletion requirements).</summary>
+public sealed class WwwrootContentTests : IDisposable
+{
+    private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"foodmgr-www-{Guid.NewGuid()}");
+    private readonly WebApplicationFactory<Program> _factory;
+    private readonly HttpClient _client;
+
+    public WwwrootContentTests()
+    {
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Development");
+            b.UseSetting("DataStore:BasePath", _dataDir);
+        });
+        _client = _factory.CreateClient();
+    }
+
+    public void Dispose()
+    {
+        _factory.Dispose();
+        try { if (Directory.Exists(_dataDir)) Directory.Delete(_dataDir, recursive: true); } catch (IOException) { }
+    }
+
+    private async Task<string> PageAsync(string path)
+    {
+        var response = await _client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    [Theory]
+    [InlineData("/privacy-policy.html")]
+    [InlineData("/data-deletion.html")]
+    public async Task BothPagesMentionSignInMethods(string path)
+    {
+        var html = await PageAsync(path);
+
+        Assert.Contains("sign-in method", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task PrivacyPolicy_NamesEveryProvider_AndSaysWhenAnEmailAddressIsStored()
+    {
+        var html = await PageAsync("/privacy-policy.html");
+
+        foreach (var provider in new[] { "Amazon", "Google", "Microsoft" })
+            Assert.Contains(provider, html);
+        Assert.Contains("email address is stored only if", html);
+        Assert.Contains("never match accounts by email address", html);
+        Assert.Contains("Linked sign-in methods", html);
+        Assert.Contains("all of its sign-in methods", html);
+    }
+
+    [Fact]
+    public async Task DataDeletion_ExplainsRemovingAMethod_AndThatAccountDeletionRemovesThemAll()
+    {
+        var html = await PageAsync("/data-deletion.html");
+
+        Assert.Contains("Linked sign-in methods", html);
+        Assert.Contains("all of its sign-in methods", html);
+        Assert.Contains("email address we stored", html);
+    }
+}

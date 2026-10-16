@@ -87,10 +87,16 @@ class LinkStatusResult {
     this.voiceLinkStatus,
     this.voiceListSet,
     this.designationSkipped,
+    this.httpStatus,
+    this.alexaPreviouslyLinked = false,
   });
 
   /// `linked` | `not_linked` | `error`.
   final String status;
+
+  /// The HTTP status behind a `status == 'error'` result (null for any other result), so the caller
+  /// can tell a rejected sign-in (401) from a server fault instead of treating every failure alike.
+  final int? httpStatus;
   final String? sessionToken;
   final VoiceLinkStatus? voiceLinkStatus;
 
@@ -99,6 +105,10 @@ class LinkStatusResult {
 
   /// `not_owner` | null.
   final String? designationSkipped;
+
+  /// On `not_linked`: this account's Alexa link was removed here (Disconnect). Alexa still shows the
+  /// skill as enabled then, so reconnecting means disabling and re-enabling it there.
+  final bool alexaPreviouslyLinked;
 
   bool get isLinked => status == 'linked';
 }
@@ -155,28 +165,48 @@ class HouseholdRepository {
   Future<String> designateVoiceList(String googleIdToken, String listId) async {
     final HouseholdInfo info = await read();
     final ShoppingList list = await _listRepository!.getById(listId);
-    final Map<String, dynamic> body = <String, dynamic>{
-      'googleIdToken': googleIdToken,
-      'deviceId': info.deviceId,
-    };
+    final String? bearer = await _sessionTokenStore?.readSessionToken();
 
-    if (list.householdId != null) {
-      body['householdId'] = list.householdId;
-    } else {
-      body['listName'] = list.name;
-      final List<Category> categories = await _categoryRepository!.getAll();
-      final Map<String, String> categoryNames = <String, String>{
-        for (final Category c in categories) c.id: c.name,
+    Future<Map<String, dynamic>> designate({required bool seedFromLocal}) async {
+      final Map<String, dynamic> body = <String, dynamic>{
+        'googleIdToken': googleIdToken,
+        'deviceId': info.deviceId,
       };
-      body['items'] = list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList();
-      body['categories'] = categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList();
+      if (!seedFromLocal) {
+        body['householdId'] = list.householdId;
+      } else {
+        body['listName'] = list.name;
+        final List<Category> categories = await _categoryRepository!.getAll();
+        final Map<String, String> categoryNames = <String, String>{
+          for (final Category c in categories) c.id: c.name,
+        };
+        body['items'] = list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList();
+        body['categories'] = categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList();
+      }
+      return _send('POST', '$_baseUrl/users/me/voice-list', body: body, bearerToken: bearer);
     }
 
-    final Map<String, dynamic> response = await _send('POST', '$_baseUrl/users/me/voice-list',
-        body: body, bearerToken: await _sessionTokenStore?.readSessionToken());
+    Map<String, dynamic> response;
+    bool recreated = false;
+    if (list.householdId == null) {
+      response = await designate(seedFromLocal: true);
+    } else {
+      try {
+        response = await designate(seedFromLocal: false);
+      } on HouseholdRequestException catch (e) {
+        // 404: this server has no household with that id. The list says it is shared, but its copy
+        // lives somewhere else or is gone (local data carried over from another environment, or the
+        // household was deleted), so there is nothing here to point Alexa at. Create it afresh from
+        // the local list, exactly as for a never-shared one. Any other failure (403: not the
+        // owner) is a real answer and surfaces.
+        if (e.statusCode != 404) rethrow;
+        response = await designate(seedFromLocal: true);
+        recreated = true;
+      }
+    }
     final String householdId = response['householdId'] as String;
 
-    if (list.householdId == null) {
+    if (list.householdId == null || recreated) {
       await _listRepository.setHouseholdId(listId, householdId, info.deviceId);
     }
 
@@ -222,18 +252,42 @@ class HouseholdRepository {
       'deviceId': (await read()).deviceId,
     };
     try {
-      final Map<String, dynamic> j = await _send('POST', '$_baseUrl/link-status/poll', body: body);
-      final String status = (j['status'] as String?) ?? 'not_linked';
-      return LinkStatusResult(
-        status: status,
-        sessionToken: j['sessionToken'] as String?,
-        voiceListSet: j['voiceListSet'] as String?,
-        designationSkipped: j['designationSkipped'] as String?,
-        voiceLinkStatus: status == 'linked' ? VoiceLinkStatus.fromJson(j) : null,
-      );
-    } on HouseholdRequestException catch (_) {
-      return LinkStatusResult(status: 'error');
+      return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll', body: body));
+    } on HouseholdRequestException catch (e) {
+      return LinkStatusResult(status: 'error', httpStatus: e.statusCode);
     }
+  }
+
+  /// The same Alexa link check as [linkStatus], but by *account*: the caller is identified by the
+  /// stored app session token (`Authorization: Bearer`), so it works for a user who signed in with
+  /// any method, not just Google (spec 030, `POST /link-status/poll` bearer path). A `401` — the
+  /// token was revoked server-side — wipes the stored token and reports `error`, like [linkStatus].
+  Future<LinkStatusResult> linkStatusByAccount({String? originatingListId, String? originatingListName}) async {
+    final String? bearer = await _sessionTokenStore?.readSessionToken();
+    if (bearer == null) return LinkStatusResult(status: 'error');
+    final Map<String, dynamic> body = <String, dynamic>{
+      if (originatingListId != null) 'originatingListId': originatingListId,
+      if (originatingListName != null) 'originatingListName': originatingListName,
+      'deviceId': (await read()).deviceId,
+    };
+    try {
+      return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll', body: body, bearerToken: bearer));
+    } on HouseholdRequestException catch (e) {
+      if (e.statusCode == 401) await _sessionTokenStore?.clearSessionToken();
+      return LinkStatusResult(status: 'error', httpStatus: e.statusCode);
+    }
+  }
+
+  LinkStatusResult _linkStatusResult(Map<String, dynamic> j) {
+    final String status = (j['status'] as String?) ?? 'not_linked';
+    return LinkStatusResult(
+      status: status,
+      sessionToken: j['sessionToken'] as String?,
+      voiceListSet: j['voiceListSet'] as String?,
+      designationSkipped: j['designationSkipped'] as String?,
+      alexaPreviouslyLinked: (j['alexaPreviouslyLinked'] as bool?) ?? false,
+      voiceLinkStatus: status == 'linked' ? VoiceLinkStatus.fromJson(j) : null,
+    );
   }
 
   /// Signs the calling device out (spec 012, contracts/session-token-auth.md `POST

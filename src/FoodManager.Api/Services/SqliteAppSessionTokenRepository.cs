@@ -72,6 +72,12 @@ public class SqliteAppSessionTokenRepository : IAppSessionTokenRepository
         await _db.ExecuteAsync("DELETE FROM AppSessionToken WHERE UserAccountId = ?", userAccountId);
     }
 
+    public async Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("UPDATE AppSessionToken SET UserAccountId = ? WHERE UserAccountId = ?", toAccountId, fromAccountId);
+    }
+
     private async Task EnsureInitialisedAsync()
     {
         if (_initialised) return;

@@ -394,6 +394,65 @@ public class AlexaControllerTests
         _mockDataFactory.Verify(f => f.CreateShoppingListRepository(It.IsAny<Guid>()), Times.Never);
     }
 
+    // ── Which account Alexa is linked to (2026-10-15) ───────────────────────────
+    // Alexa keeps one link per Alexa user. When a user re-links the skill under another account,
+    // the old account's link must stop reading as "Connected", so the link is tied to the Alexa user.
+
+    private static SkillRequest BuildSkillEvent(Request request, string alexaUserId) => new()
+    {
+        Context = new Context { System = new AlexaSystem { User = new User { UserId = alexaUserId } } },
+        Request = request,
+    };
+
+    [Fact]
+    public async Task Post_AccountLinkedEvent_TiesTheNewLinkToTheAlexaUser()
+    {
+        var tokenId = Guid.NewGuid();
+        var accountId = Guid.NewGuid();
+        _mockAlexaTokens.Setup(t => t.FindByAccessTokenAsync("new-link-token"))
+            .ReturnsAsync(new AlexaOAuthToken { Id = tokenId, UserAccountId = accountId, AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
+
+        var result = await _controller.Post(BuildSkillEvent(new AccountLinkSkillEventRequest
+        {
+            Type = "AlexaSkillEvent.SkillAccountLinked",
+            Body = new AccountLinkSkillEventDetail { AccessToken = "new-link-token" },
+        }, "amzn1.ask.account.U1"));
+
+        Assert.IsType<OkObjectResult>(result);
+        _mockAlexaTokens.Verify(t => t.BindAlexaUserAsync(tokenId, accountId, "amzn1.ask.account.U1"), Times.Once);
+        _mockDataFactory.Verify(f => f.CreateShoppingListRepository(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Post_SkillDisabledEvent_RevokesThatAlexaUsersLink()
+    {
+        var result = await _controller.Post(BuildSkillEvent(new SkillEnablementSkillEventRequest
+        {
+            Type = "AlexaSkillEvent.SkillDisabled",
+        }, "amzn1.ask.account.U1"));
+
+        Assert.IsType<OkObjectResult>(result);
+        _mockAlexaTokens.Verify(t => t.RevokeForAlexaUserAsync("amzn1.ask.account.U1"), Times.Once);
+    }
+
+    [Fact]
+    public async Task Post_IntentFromALinkNotYetTiedToThisAlexaUser_TiesIt_AndNotAgainOnceTied()
+    {
+        var tokenId = Guid.NewGuid();
+        var accountId = Guid.NewGuid();
+        var token = new AlexaOAuthToken { Id = tokenId, UserAccountId = accountId, AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1) };
+        _mockAlexaTokens.Setup(t => t.FindByAccessTokenAsync("tie-token")).ReturnsAsync(token);
+        _mockUserAccounts.Setup(u => u.GetByIdAsync(accountId)).ReturnsAsync(new UserAccount { Id = accountId });
+        var request = BuildRequestWithNoSlots("ListQueryIntent", accessToken: "tie-token");
+        request.Session.User.UserId = "amzn1.ask.account.U1";
+
+        await _controller.Post(request);
+        token.AlexaUserId = "amzn1.ask.account.U1";
+        await _controller.Post(request);
+
+        _mockAlexaTokens.Verify(t => t.BindAlexaUserAsync(tokenId, accountId, "amzn1.ask.account.U1"), Times.Once);
+    }
+
     // ── Cross-household isolation (US3) ─────────────────────────────────────────
 
     [Fact]

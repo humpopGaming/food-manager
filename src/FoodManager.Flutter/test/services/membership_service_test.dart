@@ -190,4 +190,33 @@ void main() {
     expect(cached, hasLength(1));
     expect(cached.first.label, 'Mum');
   });
+
+  test('MembershipRequestException names its status so a report says what failed', () {
+    expect(MembershipRequestException(statusCode: 403, body: '').toString(), contains('403'));
+  });
+
+  for (final int status in <int>[403, 404]) {
+    test('getMembers() reports a $status with its status and still serves the cached members', () async {
+      final HouseholdRepository householdRepository = HouseholdRepository();
+      final List<String> reported = <String>[];
+      final HttpServer server = await startServer((HttpRequest request) async {
+        request.response.statusCode = status;
+        await request.response.close();
+      });
+      final MembershipService service = MembershipService(
+        householdRepository: householdRepository,
+        connectivityService: ConnectivityService(probe: buildFakeProbe(online: true)),
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        onError: (Object e, StackTrace? s, String context) => reported.add('$context: $e'),
+      );
+
+      final List<MembershipInfo> members = await withRealHttp(() => service.getMembers('household-1'));
+      await server.close(force: true);
+
+      expect(members, isEmpty);
+      expect(reported, hasLength(1));
+      expect(reported.single, contains('membership.get_members'));
+      expect(reported.single, contains('$status'));
+    });
+  }
 }

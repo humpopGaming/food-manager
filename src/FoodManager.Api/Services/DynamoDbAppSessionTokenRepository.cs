@@ -161,6 +161,9 @@ public class DynamoDbAppSessionTokenRepository : IAppSessionTokenRepository
         } while (startKey is not null);
     }
 
+    public Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId) =>
+        DynamoItemMover.MoveAsync(_db, _table, fromAccountId, toAccountId, "SESSIONTOKEN#");
+
     private static string GenerateToken()
     {
         var bytes = RandomNumberGenerator.GetBytes(32);

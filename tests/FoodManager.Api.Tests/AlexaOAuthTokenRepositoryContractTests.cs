@@ -78,6 +78,78 @@ public abstract class AlexaOAuthTokenRepositoryContractTests
     }
 
     [Fact]
+    public async Task WasEverLinkedAsync_IsTrueAfterARevokedLink_AndFalseForAnAccountNeverLinked()
+    {
+        // A revoked link means Alexa may still hold the skill as linked on its side (our Disconnect
+        // cannot unlink it there), so the connect flow must tell the user to re-link in the Alexa app.
+        var repo = CreateRepository();
+        var linkedThenRevoked = Guid.NewGuid();
+        await repo.IssueAsync(linkedThenRevoked);
+        await repo.RevokeAllForAccountAsync(linkedThenRevoked);
+
+        Assert.True(await repo.WasEverLinkedAsync(linkedThenRevoked));
+        Assert.False(await repo.WasEverLinkedAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task BindAlexaUserAsync_ReLinkingTheSameAlexaUserToAnotherAccount_RevokesTheOldAccountsLink()
+    {
+        // Alexa keeps one link per Alexa user: linking it to account B ends A's link on Amazon's
+        // side, so A must stop reading as linked.
+        var repo = CreateRepository();
+        var accountA = Guid.NewGuid();
+        var accountB = Guid.NewGuid();
+        var (accessA, _, _) = await repo.IssueAsync(accountA);
+        var tokenA = (await repo.FindByAccessTokenAsync(accessA))!;
+        await repo.BindAlexaUserAsync(tokenA.Id, accountA, "alexa-user-1");
+
+        var (accessB, _, _) = await repo.IssueAsync(accountB);
+        var tokenB = (await repo.FindByAccessTokenAsync(accessB))!;
+        await repo.BindAlexaUserAsync(tokenB.Id, accountB, "alexa-user-1");
+
+        Assert.False(await repo.HasActiveTokenAsync(accountA));
+        Assert.True(await repo.HasActiveTokenAsync(accountB));
+        Assert.Equal("alexa-user-1", (await repo.FindByAccessTokenAsync(accessB))!.AlexaUserId);
+    }
+
+    [Fact]
+    public async Task BindAlexaUserAsync_DifferentAlexaUsers_LeavesBothLinked_AndRebindingIsIdempotent()
+    {
+        var repo = CreateRepository();
+        var accountA = Guid.NewGuid();
+        var accountB = Guid.NewGuid();
+        var (accessA, _, _) = await repo.IssueAsync(accountA);
+        var (accessB, _, _) = await repo.IssueAsync(accountB);
+        var tokenA = (await repo.FindByAccessTokenAsync(accessA))!;
+        var tokenB = (await repo.FindByAccessTokenAsync(accessB))!;
+
+        await repo.BindAlexaUserAsync(tokenA.Id, accountA, "alexa-user-1");
+        await repo.BindAlexaUserAsync(tokenB.Id, accountB, "alexa-user-2");
+        await repo.BindAlexaUserAsync(tokenA.Id, accountA, "alexa-user-1");
+
+        Assert.True(await repo.HasActiveTokenAsync(accountA));
+        Assert.True(await repo.HasActiveTokenAsync(accountB));
+    }
+
+    [Fact]
+    public async Task RevokeForAlexaUserAsync_RevokesThatAlexaUsersLinkOnly()
+    {
+        var repo = CreateRepository();
+        var accountA = Guid.NewGuid();
+        var accountB = Guid.NewGuid();
+        var (accessA, _, _) = await repo.IssueAsync(accountA);
+        var (accessB, _, _) = await repo.IssueAsync(accountB);
+        await repo.BindAlexaUserAsync((await repo.FindByAccessTokenAsync(accessA))!.Id, accountA, "alexa-user-1");
+        await repo.BindAlexaUserAsync((await repo.FindByAccessTokenAsync(accessB))!.Id, accountB, "alexa-user-2");
+
+        await repo.RevokeForAlexaUserAsync("alexa-user-1");
+        await repo.RevokeForAlexaUserAsync("alexa-user-unknown");
+
+        Assert.False(await repo.HasActiveTokenAsync(accountA));
+        Assert.True(await repo.HasActiveTokenAsync(accountB));
+    }
+
+    [Fact]
     public async Task HasActiveTokenAsync_IgnoresAccessTokenExpiry()
     {
         // A real link's access token is routinely expired (Amazon refreshes lazily) — HasActiveTokenAsync
@@ -105,6 +177,43 @@ public abstract class AlexaOAuthTokenRepositoryContractTests
         Assert.Null(await repo.FindByAccessTokenAsync(access));
         Assert.True(await repo.HasActiveTokenAsync(otherAccountId));
         Assert.NotNull(await repo.FindByAccessTokenAsync(otherAccess));
+    }
+
+    [Fact]
+    public async Task ReassignAccountAsync_MovesTheLinkToTheTargetAccount_WithItsTokensStillValid()
+    {
+        var repo = CreateRepository();
+        var from = Guid.NewGuid();
+        var to = Guid.NewGuid();
+        var (access, refresh, _) = await repo.IssueAsync(from);
+
+        await repo.ReassignAccountAsync(from, to);
+
+        Assert.False(await repo.HasActiveTokenAsync(from));
+        Assert.True(await repo.HasActiveTokenAsync(to));
+        var row = await repo.FindByAccessTokenAsync(access);
+        Assert.Equal(to, row!.UserAccountId);
+        Assert.NotNull(await repo.RotateAccessTokenAsync(refresh)); // Alexa's refresh token still works
+    }
+
+    [Fact]
+    public async Task ReassignAccountAsync_IsIdempotent_AndLeavesOtherAccountsAlone()
+    {
+        var repo = CreateRepository();
+        var from = Guid.NewGuid();
+        var to = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        await repo.IssueAsync(from);
+        await repo.IssueAsync(other);
+
+        await repo.ReassignAccountAsync(from, to);
+        await repo.ReassignAccountAsync(from, to);
+        await repo.ReassignAccountAsync(Guid.NewGuid(), to);
+
+        Assert.True(await repo.HasActiveTokenAsync(to));
+        Assert.True(await repo.HasActiveTokenAsync(other));
+        await repo.DeleteAllForAccountAsync(to);
+        Assert.False(await repo.HasActiveTokenAsync(to));
     }
 
     [Fact]

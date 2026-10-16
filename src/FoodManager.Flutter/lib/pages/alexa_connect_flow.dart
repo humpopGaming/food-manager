@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import '../design/design.dart';
 import '../services/alexa_connection_service.dart';
 import '../services/analytics_service.dart';
+import '../services/auth_service.dart';
 import 'alexa_troubleshooting_page.dart';
+import 'sign_in_page.dart';
 
 /// The guided connect journey (US1). Pages bind only — all linking logic and every state
 /// transition live in [AlexaConnectionService] (constitution Principle II): this page renders
@@ -18,11 +20,16 @@ class AlexaConnectFlowPage extends StatefulWidget {
   const AlexaConnectFlowPage({
     required this.connectionService,
     required this.analytics,
+    this.authService,
     super.key,
   });
 
   final AlexaConnectionService connectionService;
   final AnalyticsService analytics;
+
+  /// When given, "Check connection" first asks a signed-out user to sign in (any method), because
+  /// the connection is checked by account. Null keeps the check unconditional (tests/legacy).
+  final AuthService? authService;
 
   @override
   State<AlexaConnectFlowPage> createState() => _AlexaConnectFlowPageState();
@@ -41,6 +48,24 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
   void initState() {
     super.initState();
     widget.connectionService.flow.addListener(_onFlowChanged);
+  }
+
+  /// The check-connection action. The connection is checked by account, so a signed-out user is
+  /// taken to sign in first (with whichever method they use in the Alexa app); backing out of that
+  /// leaves this page as it was and checks nothing.
+  Future<void> _confirm() async {
+    final AuthService? auth = widget.authService;
+    if (auth != null && !await widget.connectionService.hasCredential()) {
+      if (!mounted) return;
+      final bool? signedIn = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          settings: const RouteSettings(name: '/alexa/connect/sign-in'),
+          builder: (_) => SignInPage(authService: auth),
+        ),
+      );
+      if (signedIn != true || !mounted) return;
+    }
+    await widget.connectionService.confirmLink();
   }
 
   @override
@@ -77,6 +102,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
             builder: (_) => AlexaTroubleshootingPage(
               connectionService: widget.connectionService,
               analytics: widget.analytics,
+              authService: widget.authService,
             ),
           ),
         );
@@ -164,8 +190,9 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
             style: TextStyle(color: colors.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
         Text(
-          'In the Alexa app, search Skills for "Food Manager", enable it, and sign in with the '
-          "same Google account you use here. Once you've enabled the skill, tap below to check "
+          'In the Alexa app, find the "Food Manager" skill and enable it. If it is already enabled, disable it '
+          'and enable it again. Sign in there with the same method you use in Food Manager (Amazon, Google, '
+          'Microsoft or email). Used a different one? You can add it here afterwards. Then tap below to check '
           'the connection.'
           '\n\n'
           'When it works, this list becomes your Alexa voice list.',
@@ -175,7 +202,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         _primaryButton(
           colors,
           key: const Key('connect-flow-confirm'),
-          onPressed: () => widget.connectionService.confirmLink(),
+          onPressed: _confirm,
           label: 'Check connection',
         ),
       ]);

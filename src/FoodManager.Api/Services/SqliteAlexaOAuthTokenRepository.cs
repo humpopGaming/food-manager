@@ -84,6 +84,32 @@ public class SqliteAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
         await _db.ExecuteAsync("DELETE FROM AlexaOAuthToken WHERE UserAccountId = ?", userAccountId);
     }
 
+    public async Task BindAlexaUserAsync(Guid tokenId, Guid userAccountId, string alexaUserId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync(
+            "UPDATE AlexaOAuthToken SET RevokedAt = ? WHERE AlexaUserId = ? AND Id <> ? AND RevokedAt IS NULL",
+            DateTimeOffset.UtcNow, alexaUserId, tokenId);
+        await _db.ExecuteAsync("UPDATE AlexaOAuthToken SET AlexaUserId = ? WHERE Id = ?", alexaUserId, tokenId);
+    }
+
+    public async Task RevokeForAlexaUserAsync(string alexaUserId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync(
+            "UPDATE AlexaOAuthToken SET RevokedAt = ? WHERE AlexaUserId = ? AND RevokedAt IS NULL",
+            DateTimeOffset.UtcNow, alexaUserId);
+    }
+
+    public async Task<bool> WasEverLinkedAsync(Guid userAccountId)
+    {
+        await EnsureInitialisedAsync();
+        var match = await _db.Table<AlexaOAuthToken>()
+            .Where(t => t.UserAccountId == userAccountId)
+            .FirstOrDefaultAsync();
+        return match is not null;
+    }
+
     public async Task<bool> HasActiveTokenAsync(Guid userAccountId)
     {
         await EnsureInitialisedAsync();
@@ -99,6 +125,12 @@ public class SqliteAlexaOAuthTokenRepository : IAlexaOAuthTokenRepository
             .Where(t => t.UserAccountId == userAccountId && t.RevokedAt == null)
             .FirstOrDefaultAsync();
         return match is not null;
+    }
+
+    public async Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync("UPDATE AlexaOAuthToken SET UserAccountId = ? WHERE UserAccountId = ?", toAccountId, fromAccountId);
     }
 
     private async Task EnsureInitialisedAsync()

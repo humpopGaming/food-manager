@@ -83,7 +83,7 @@ void main() {
     final double feedbackY = tester.getTopLeft(find.byKey(const Key('settings-send-feedback'))).dy;
     // The feedback row must sit above every other card (Account first).
     expect(find.text('Send feedback'), findsOneWidget);
-    expect(feedbackY, lessThan(tester.getTopLeft(find.text('Sign in with Google')).dy));
+    expect(feedbackY, lessThan(tester.getTopLeft(find.text('Sign in')).dy));
   });
 
   testWidgets('dark mode is hidden for the initial launch: no Appearance card', (tester) async {

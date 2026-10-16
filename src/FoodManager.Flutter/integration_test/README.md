@@ -21,6 +21,14 @@ flutter test --flavor dev integration_test/alexa_voice_list_option_test.dart
   no network.
 - `alexa_voice_list_option_test.dart` — the "Sync with Amazon Alexa" switch
   appears in the edit-list sheet once Google sign-in session restore has run.
+- `multi_provider_sign_in_and_identity_test.dart` (spec 030) - five scenarios: email-code
+  sign-in, Linked sign-in methods (list/add/remove/refuse last), merge after proof of both,
+  offline sign-in message + Retry with the list still usable, and Alexa connect by account.
+  Needs the branch API running locally in Development (email codes come from its dev sink
+  `GET /dev/email-codes/latest`): `dotnet run --project src/FoodManager.Api` with
+  `ASPNETCORE_ENVIRONMENT=Development`, then
+  `flutter test --flavor dev integration_test/multi_provider_sign_in_and_identity_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001`.
+  Never point it at the dev or prod AWS API.
 - **Not covered here**: household sharing/sync (needs a second device/API
   round trip) and real Alexa voice commands (needs the Lambda + a linked
   account). Those are covered by `deploy/alexa-lambda/regression/` instead —

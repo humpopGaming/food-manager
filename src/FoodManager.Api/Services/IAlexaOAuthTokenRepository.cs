@@ -28,8 +28,30 @@ public interface IAlexaOAuthTokenRepository
     /// routinely expired. Backs GET /users/me's `alexaLinked` and the by-identity poll.</summary>
     Task<bool> HasActiveTokenAsync(Guid userAccountId);
 
+    /// <summary>Whether the given account has ever had a token row, revoked or not. Read together
+    /// with <see cref="HasActiveTokenAsync"/>: a revoked link with no active one means Alexa most
+    /// likely still shows the skill as enabled and linked (revoking here cannot unlink it on
+    /// Amazon's side), so reconnecting means disabling and re-enabling the skill there, not just
+    /// enabling it.</summary>
+    Task<bool> WasEverLinkedAsync(Guid userAccountId);
+
+    /// <summary>Ties the given token row to the Alexa user it was linked by, and revokes any other
+    /// live link held for that Alexa user: Alexa keeps one link per user, so linking the skill under
+    /// another account ends the old account's link on Amazon's side. Idempotent.</summary>
+    Task BindAlexaUserAsync(Guid tokenId, Guid userAccountId, string alexaUserId);
+
+    /// <summary>Revokes the link held for the given Alexa user (the skill was disabled in the Alexa
+    /// app). No error when there is none.</summary>
+    Task RevokeForAlexaUserAsync(string alexaUserId);
+
     /// <summary>Permanently deletes every token row for the account, revoked or not (spec 020,
     /// account deletion) — <see cref="RevokeAllForAccountAsync"/> only marks them revoked and keeps
     /// the hashes. Idempotent.</summary>
     Task DeleteAllForAccountAsync(Guid userAccountId);
+
+    /// <summary>Re-points every Alexa token row of <paramref name="fromAccountId"/> to
+    /// <paramref name="toAccountId"/> (account merge, spec 030) so an existing Alexa link follows the
+    /// surviving account without re-linking. The caller decides whether to move or delete when the
+    /// target already has a link. Idempotent.</summary>
+    Task ReassignAccountAsync(Guid fromAccountId, Guid toAccountId);
 }

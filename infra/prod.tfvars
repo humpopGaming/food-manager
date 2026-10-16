@@ -14,6 +14,10 @@ github_repo = "humpopGaming/food-manager"
 alexa_skill_id = "amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4"
 
 enable_pitr = true
+
+# Spec 030 email sign-in. The same single address as dev until there are customers; SES
+# production access must be requested before release. Empty = email sign-in disabled in prod.
+email_from_address = "humpop.gaming@gmail.com"
 # Immediate alias deploys (like dev) until CodeDeploy is activated on the account — the
 # smoke Lambda + CloudWatch alarms still catch a bad deploy within ~15 min. Flip to true
 # (and activate CodeDeploy) to get canary traffic-shifting + auto-rollback.

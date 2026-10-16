@@ -127,11 +127,17 @@ if (string.Equals(storageBackend, "DynamoDb", StringComparison.OrdinalIgnoreCase
     builder.Services.AddSingleton<IHouseholdRepository>(sp => new DynamoDbHouseholdRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IMembershipRepository>(sp => new DynamoDbMembershipRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IInviteRepository>(sp => new DynamoDbInviteRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
-    builder.Services.AddSingleton<IUserAccountRepository>(sp => new DynamoDbUserAccountRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    // One sign-in method store: the account repository and every other caller share this instance.
+    builder.Services.AddSingleton(sp => new DynamoDbSignInMethodRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<ISignInMethodRepository>(sp => sp.GetRequiredService<DynamoDbSignInMethodRepository>());
+    builder.Services.AddSingleton<IUserAccountRepository>(sp => new DynamoDbUserAccountRepository(
+        sp.GetRequiredService<DynamoDbClientProvider>(), sp.GetRequiredService<DynamoDbSignInMethodRepository>()));
     builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(sp => new DynamoDbAlexaOAuthTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IAuthorizationCodeRepository>(sp => new DynamoDbAuthorizationCodeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IPendingAuthorizationRepository>(sp => new DynamoDbPendingAuthorizationRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IAppSessionTokenRepository>(sp => new DynamoDbAppSessionTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IEmailCodeRepository>(sp => new DynamoDbEmailCodeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IWebAuthRepository>(sp => new DynamoDbWebAuthRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
 }
 else
 {
@@ -146,14 +152,62 @@ else
     builder.Services.AddSingleton<IHouseholdRepository>(_ => new SqliteHouseholdRepository(householdsDbPath));
     builder.Services.AddSingleton<IMembershipRepository>(_ => new SqliteMembershipRepository(householdsDbPath));
     builder.Services.AddSingleton<IInviteRepository>(_ => new SqliteInviteRepository(householdsDbPath));
-    builder.Services.AddSingleton<IUserAccountRepository>(_ => new SqliteUserAccountRepository(householdsDbPath));
+    // The account repository owns the method store on its connection (one lock for account + method
+    // writes); the same instance is what ISignInMethodRepository resolves to.
+    builder.Services.AddSingleton(_ => new SqliteUserAccountRepository(householdsDbPath));
+    builder.Services.AddSingleton<IUserAccountRepository>(sp => sp.GetRequiredService<SqliteUserAccountRepository>());
+    builder.Services.AddSingleton<ISignInMethodRepository>(sp => sp.GetRequiredService<SqliteUserAccountRepository>().SignInMethods);
     builder.Services.AddSingleton<IAlexaOAuthTokenRepository>(_ => new SqliteAlexaOAuthTokenRepository(householdsDbPath));
     builder.Services.AddSingleton<IAuthorizationCodeRepository>(_ => new SqliteAuthorizationCodeRepository(householdsDbPath));
     // Transient redirect-chain hand-off only — no durable value once the flow ends, so a
     // process-memory store is fine for the single-process Local backend (unlike DynamoDb/Lambda).
     builder.Services.AddSingleton<IPendingAuthorizationRepository, InMemoryPendingAuthorizationRepository>();
     builder.Services.AddSingleton<IAppSessionTokenRepository>(_ => new SqliteAppSessionTokenRepository(householdsDbPath));
+    builder.Services.AddSingleton<IEmailCodeRepository>(_ => new SqliteEmailCodeRepository(householdsDbPath));
+    builder.Services.AddSingleton<IWebAuthRepository>(_ => new SqliteWebAuthRepository(householdsDbPath));
 }
+
+// Email one-time-code sign-in (spec 030). SES in every deployed environment; the in-memory
+// DevCodeSink only when running in Development and the sender is not forced to "Ses" — it is what
+// lets the device suite sign in with no real inbox. A missing HMAC key (or from-address) leaves the
+// email method "unavailable" at request time instead of stopping the API from starting, so Alexa
+// and the list keep working until the maintainer has provisioned them.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(EmailCodeOptions.FromConfiguration(builder.Configuration, builder.Environment.IsDevelopment()));
+var useSesSender = !builder.Environment.IsDevelopment()
+    || string.Equals(builder.Configuration["EmailCode:Sender"], "Ses", StringComparison.OrdinalIgnoreCase);
+if (useSesSender)
+{
+    builder.Services.AddSingleton<Amazon.SimpleEmailV2.IAmazonSimpleEmailServiceV2>(_ => new Amazon.SimpleEmailV2.AmazonSimpleEmailServiceV2Client());
+    builder.Services.AddSingleton<IEmailCodeSender>(sp => new SesEmailCodeSender(
+        sp.GetRequiredService<Amazon.SimpleEmailV2.IAmazonSimpleEmailServiceV2>(),
+        builder.Configuration["EmailCode:FromAddress"],
+        builder.Configuration["EmailCode:SesConfigurationSet"]));
+}
+else
+{
+    builder.Services.AddSingleton<DevCodeSink>();
+    builder.Services.AddSingleton<IEmailCodeSender>(sp => sp.GetRequiredService<DevCodeSink>());
+}
+// Microsoft and Amazon sign-in (spec 030): each is "not configured" until the maintainer has
+// registered the app and supplied its client id/secret, and then answers 503 provider_unavailable.
+builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+builder.Services.AddSingleton<IWebIdentityProvider>(sp => new MicrosoftIdentityProvider(
+    sp.GetRequiredService<HttpClient>(),
+    builder.Configuration["Microsoft:ClientId"], builder.Configuration["Microsoft:ClientSecret"]));
+builder.Services.AddSingleton<IWebIdentityProvider>(sp => new AmazonIdentityProvider(
+    sp.GetRequiredService<HttpClient>(),
+    builder.Configuration["Amazon:LwaClientId"], builder.Configuration["Amazon:LwaClientSecret"]));
+builder.Services.AddSingleton<EmailCodeService>();
+builder.Services.AddSingleton<SignInMethodService>();
+builder.Services.AddSingleton<SignInService>();
+builder.Services.AddSingleton<AlexaLinkCompletion>();
+// Binds an Alexa linking session to the browser that started it. Keyed (via a derived, labelled key)
+// from the server-only EmailCode:HmacKey, which every Lambda instance has, so the cookie checks out
+// wherever the next step lands. Not the Alexa OAuth client secret: Amazon holds that too. With no
+// key (a deployed environment without the secret) the binding fails closed and linking refuses.
+builder.Services.AddSingleton(sp => new LinkingSessionBinding(sp.GetRequiredService<EmailCodeOptions>().HmacKey));
+builder.Services.AddSingleton<AccountMergeService>();
 
 // OAuthController takes plain config strings alongside its DI services, so it's registered
 // explicitly (matching GoogleIdentityService's own config-reading pattern) rather than relying on
@@ -171,11 +225,15 @@ builder.Services.Replace(ServiceDescriptor.Scoped<FoodManager.Api.Controllers.OA
     alexaClientSecret: builder.Configuration["Alexa:OAuthClientSecret"] ?? string.Empty,
     googleClientId: builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
     serverBaseUrl: builder.Configuration["Server:BaseUrl"] ?? "https://localhost:5001",
-    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>())));
+    binding: sp.GetRequiredService<LinkingSessionBinding>(),
+    logger: sp.GetRequiredService<ILogger<FoodManager.Api.Controllers.OAuthController>>(),
+    webProviders: sp.GetServices<IWebIdentityProvider>(),
+    emailCodes: sp.GetRequiredService<EmailCodeService>())));
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
 var app = builder.Build();
+StartupChecks.LogMissingLinkingKey(app.Logger, app.Services.GetRequiredService<EmailCodeOptions>(), app.Environment.IsDevelopment());
 
 // Global error handling — RFC 7807 problem details
 app.UseExceptionHandler(errorApp =>

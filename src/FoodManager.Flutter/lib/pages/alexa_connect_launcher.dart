@@ -38,6 +38,7 @@ Future<void> launchAlexaConnectFlow(
       builder: (_) => AlexaConnectFlowPage(
         connectionService: service,
         analytics: services.analyticsService,
+        authService: services.authService,
       ),
     ),
   );

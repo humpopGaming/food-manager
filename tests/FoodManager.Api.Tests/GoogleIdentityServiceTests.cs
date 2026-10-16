@@ -17,6 +17,7 @@ public class GoogleIdentityServiceTests
             {
                 Subject = "sub-1",
                 Email = "a@example.com",
+                EmailVerified = true,
                 Name = "Alice"
             }));
 
@@ -25,6 +26,30 @@ public class GoogleIdentityServiceTests
         Assert.Equal("sub-1", subject);
         Assert.Equal("a@example.com", email);
         Assert.Equal("Alice", name);
+    }
+
+    [Fact]
+    public async Task ValidateIdTokenAsync_UnverifiedEmail_ReturnsNoEmail_SoItIsNeverStoredOrShownAsProved()
+    {
+        // Round 2 review: the merge offer shows a Google method's address as proved, so an address Google
+        // itself has not verified must not come out of the validator at all. The subject (identity) is
+        // unaffected: sign-in by subject still works.
+        var sut = new GoogleIdentityService(
+            "client-id",
+            "client-secret",
+            validateIdToken: _ => Task.FromResult(new GoogleJsonWebSignature.Payload
+            {
+                Subject = "sub-2",
+                Email = "someone-else@example.com",
+                EmailVerified = false,
+                Name = "Mallory"
+            }));
+
+        var (subject, email, name) = await sut.ValidateIdTokenAsync("some-id-token");
+
+        Assert.Equal("sub-2", subject);
+        Assert.Equal(string.Empty, email);
+        Assert.Equal("Mallory", name);
     }
 
     [Fact]

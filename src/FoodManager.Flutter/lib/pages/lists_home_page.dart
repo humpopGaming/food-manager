@@ -235,8 +235,59 @@ class ListsHomePageState extends State<ListsHomePage> {
     final AlexaConnectionService alexa = widget.services.alexaConnectionService;
     unawaited(alexa.maybeRefresh());
 
-    final VoiceLinkStatus? status = alexa.status.value;
-    final DrawerAlexaState alexaState = drawerAlexaState(status, list.householdId);
+    // The sheet is modal, so a snackbar raised from here would sit behind it: everything the Alexa
+    // card needs — current state, progress, and a failure — goes through this value instead, which
+    // is kept current while the sheet is open (the same single source of truth Settings reads).
+    String? householdId = list.householdId;
+    bool busy = false;
+    String? error;
+    bool sheetOpen = true;
+    FmEditListAlexaView currentView() {
+      final VoiceLinkStatus? status = alexa.status.value;
+      return FmEditListAlexaView(
+        state: _mapAlexaState(drawerAlexaState(status, householdId)),
+        email: status?.email,
+        otherListName: status?.designatedListName,
+        offline: widget.services.connectivityService.isOffline.value,
+        busy: busy,
+        errorMessage: error,
+      );
+    }
+
+    final ValueNotifier<FmEditListAlexaView> alexaView = ValueNotifier<FmEditListAlexaView>(currentView());
+    void refreshView() {
+      if (sheetOpen) alexaView.value = currentView();
+    }
+
+    alexa.status.addListener(refreshView);
+
+    /// Runs one change to the voice list with progress and failure shown inside the sheet. Once the
+    /// sheet has been closed there is nothing to show it in, so the outcome becomes a snackbar.
+    Future<void> change(Future<void> Function() action, {required String done}) async {
+      busy = true;
+      error = null;
+      refreshView();
+      try {
+        await action();
+        if (!sheetOpen && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+        }
+      } catch (e) {
+        final String message = friendlyAlexaError(e, where: 'ListsHomePage/Alexa');
+        if (sheetOpen) {
+          error = message;
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        }
+      } finally {
+        busy = false;
+        refreshView();
+      }
+    }
+
+    Future<void> useThisList() => change(() async {
+          householdId = await alexa.designateVoiceList(list.id, from: AnalyticsEntryPoint.listDrawer);
+        }, done: '"${list.name}" is now your Alexa voice list.');
 
     // Chained (not `unawaited`) and captured here so `_load()` below can
     // await it — otherwise `_load()`'s `getAllOrdered()` can race ahead of
@@ -277,14 +328,17 @@ class ListsHomePageState extends State<ListsHomePage> {
       onDuplicate: () => unawaited(_handleDuplicate(list)),
       onDelete: () => unawaited(_deleteList(list)),
       onShare: isOwner ? () => unawaited(_openShareList(list)) : null,
-      alexaState: _mapAlexaState(alexaState),
-      alexaEmail: status?.email,
-      otherListName: status?.designatedListName,
-      offline: widget.services.connectivityService.isOffline.value,
-      onConnectToAlexa: () => unawaited(_connectToAlexa(list)),
-      onUseThisListForAlexa: () => unawaited(_designateVoiceList(list)),
-      onStopUsingThisListForAlexa: () => unawaited(_stopUsingVoiceList(list)),
+      alexaView: alexaView,
+      onConnectToAlexa: () => unawaited(_connectToAlexa(list, onNeedsVoiceList: useThisList)),
+      onUseThisListForAlexa: () => unawaited(useThisList()),
+      onStopUsingThisListForAlexa: () => unawaited(change(
+        () => alexa.stopUsingVoiceList(from: AnalyticsEntryPoint.listDrawer),
+        done: '"${list.name}" is no longer your Alexa voice list.',
+      )),
     );
+    sheetOpen = false;
+    alexa.status.removeListener(refreshView);
+    alexaView.dispose();
     if (pendingSave != null) {
       await pendingSave;
     }
@@ -338,14 +392,16 @@ class ListsHomePageState extends State<ListsHomePage> {
         onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
       );
 
-  Future<void> _connectToAlexa(ShoppingList list) => launchAlexaConnectFlow(
+  Future<void> _connectToAlexa(ShoppingList list, {Future<void> Function()? onNeedsVoiceList}) =>
+      launchAlexaConnectFlow(
         context,
         services: widget.services,
         entryPoint: ConnectEntryPoint.list,
         originatingListId: list.householdId ?? list.id,
         originatingListName: list.name,
         onNeedsVoiceList: () async {
-          if (mounted) await _designateVoiceList(list);
+          if (!mounted) return;
+          await (onNeedsVoiceList?.call() ?? _designateVoiceList(list));
         },
       );
 
@@ -355,18 +411,6 @@ class ListsHomePageState extends State<ListsHomePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('"${list.name}" is now your Alexa voice list.')),
-      );
-    } catch (e) {
-      _showAlexaError(e);
-    }
-  }
-
-  Future<void> _stopUsingVoiceList(ShoppingList list) async {
-    try {
-      await widget.services.alexaConnectionService.stopUsingVoiceList(from: AnalyticsEntryPoint.listDrawer);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('"${list.name}" is no longer your Alexa voice list.')),
       );
     } catch (e) {
       _showAlexaError(e);

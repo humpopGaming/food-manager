@@ -41,6 +41,7 @@
 //   instead of the (inaccurate) irreversibility claim.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -56,6 +57,33 @@ import 'list_badge.dart';
 /// four-state matrix (FR-024) without importing the service layer — see
 /// this file's header.
 enum FmEditListAlexaState { notConnected, thisList, otherList, noListChosen }
+
+/// Everything the Alexa card shows, as one value, so the caller can keep it current while the sheet
+/// is open (a connection check finishing, the voice list being chosen or released, a failure). The
+/// sheet is modal: a snackbar raised by the caller would sit behind it, so progress and errors are
+/// part of this value and drawn inside the card.
+@immutable
+class FmEditListAlexaView {
+  const FmEditListAlexaView({
+    required this.state,
+    this.email,
+    this.otherListName,
+    this.offline = false,
+    this.busy = false,
+    this.errorMessage,
+  });
+
+  final FmEditListAlexaState state;
+  final String? email;
+  final String? otherListName;
+  final bool offline;
+
+  /// A change is in flight: the switch is disabled and shows progress.
+  final bool busy;
+
+  /// Why the last change failed; null when there is nothing to report.
+  final String? errorMessage;
+}
 
 /// The result of committing `FmEditListSheet` via "Save List Changes".
 @immutable
@@ -99,6 +127,7 @@ class FmEditListSheet extends StatefulWidget {
     this.onStopUsingThisListForAlexa,
     this.premium = false,
     this.onLockedTap,
+    this.alexaView,
     super.key,
   });
 
@@ -144,6 +173,10 @@ class FmEditListSheet extends StatefulWidget {
   final VoidCallback? onConnectToAlexa;
   final VoidCallback? onUseThisListForAlexa;
   final VoidCallback? onStopUsingThisListForAlexa;
+
+  /// When given, the Alexa card follows this instead of [alexaState]/[alexaEmail]/[otherListName]/
+  /// [offline], which are then only the first frame's values.
+  final ValueListenable<FmEditListAlexaView>? alexaView;
 
   @override
   State<FmEditListSheet> createState() => _FmEditListSheetState();
@@ -585,24 +618,29 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
     );
   }
 
-  String _alexaSubtitle() {
-    final String? email = widget.alexaEmail;
-    switch (widget.alexaState) {
+  FmEditListAlexaView get _staticAlexaView => FmEditListAlexaView(
+        state: widget.alexaState,
+        email: widget.alexaEmail,
+        otherListName: widget.otherListName,
+        offline: widget.offline,
+      );
+
+  String _alexaSubtitle(FmEditListAlexaView view) {
+    final String? email = view.email;
+    switch (view.state) {
       case FmEditListAlexaState.notConnected:
         return 'Connect your account to add items by voice.';
       case FmEditListAlexaState.thisList:
         return email == null ? 'Voice-added items sync to this list.' : 'Synced via $email.';
       case FmEditListAlexaState.otherList:
-        return 'Alexa is currently using "${widget.otherListName ?? 'another list'}".';
+        return 'Alexa is currently using "${view.otherListName ?? 'another list'}".';
       case FmEditListAlexaState.noListChosen:
         return 'Connected — not yet chosen as your Alexa list.';
     }
   }
 
-  bool get _alexaToggleOn => widget.alexaState == FmEditListAlexaState.thisList;
-
-  void _handleAlexaToggle(bool value) {
-    switch (widget.alexaState) {
+  void _handleAlexaToggle(FmEditListAlexaView view, bool value) {
+    switch (view.state) {
       case FmEditListAlexaState.notConnected:
         widget.onConnectToAlexa?.call();
       case FmEditListAlexaState.thisList:
@@ -614,9 +652,18 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   }
 
   Widget _alexaCard(FmColorScheme colors) {
+    final ValueListenable<FmEditListAlexaView>? live = widget.alexaView;
+    if (live == null) return _alexaCardFor(colors, _staticAlexaView);
+    return ValueListenableBuilder<FmEditListAlexaView>(
+      valueListenable: live,
+      builder: (BuildContext context, FmEditListAlexaView view, Widget? _) => _alexaCardFor(colors, view),
+    );
+  }
+
+  Widget _alexaCardFor(FmColorScheme colors, FmEditListAlexaView view) {
     // Toggling is owner-gated (matches the retired sheet's own rule) except
-    // the initial "not connected" tap, which any member can start.
-    final bool interactive = widget.alexaState == FmEditListAlexaState.notConnected || widget.isOwner;
+    // the initial "not connected" tap, which any member can start. Never while a change is in flight.
+    final bool interactive = !view.busy && (view.state == FmEditListAlexaState.notConnected || widget.isOwner);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -649,13 +696,26 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                             fontWeight: FontWeight.w700,
                             color: colors.onSurface)),
                     Text(
-                      _alexaSubtitle(),
+                      _alexaSubtitle(view),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
                     ),
-                    if (widget.offline && widget.alexaState == FmEditListAlexaState.notConnected)
+                    if (view.errorMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        // Appears after a tap, so announce it (WCAG 4.1.3).
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            view.errorMessage!,
+                            key: const Key('fm-edit-list-alexa-error'),
+                            style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, fontWeight: FontWeight.w600, color: colors.red),
+                          ),
+                        ),
+                      ),
+                    if (view.offline && view.state == FmEditListAlexaState.notConnected)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text('No network connection',
@@ -664,10 +724,20 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                   ],
                 ),
               ),
+              if (view.busy)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: SizedBox(
+                    key: const Key('fm-edit-list-alexa-busy'),
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary),
+                  ),
+                ),
               Switch(
                 key: const Key('fm-edit-list-alexa-toggle'),
-                value: _alexaToggleOn,
-                onChanged: interactive ? _handleAlexaToggle : null,
+                value: view.state == FmEditListAlexaState.thisList,
+                onChanged: interactive ? (bool value) => _handleAlexaToggle(view, value) : null,
                 activeThumbColor: colors.primary,
               ),
             ],
@@ -854,6 +924,7 @@ Future<void> showFmEditListSheet(
   VoidCallback? onStopUsingThisListForAlexa,
   bool premium = false,
   Future<bool> Function()? onLockedTap,
+  ValueListenable<FmEditListAlexaView>? alexaView,
 }) {
   final Brightness brightness = Theme.of(context).brightness;
   return showModalBottomSheet<void>(
@@ -881,6 +952,7 @@ Future<void> showFmEditListSheet(
         onStopUsingThisListForAlexa: onStopUsingThisListForAlexa,
         premium: premium,
         onLockedTap: onLockedTap,
+        alexaView: alexaView,
       ),
     ),
   );
