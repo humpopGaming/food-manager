@@ -204,13 +204,17 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         border: Border.all(color: colors.outlineVariant),
         boxShadow: FmShadow.subtle,
       ),
-      child: widget.suggestions.isEmpty
-          ? fields
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [_suggestionRow(colors), fields],
-            ),
+      // One Column whether or not there are chips, with `fields` always in the same slot. Swapping
+      // `fields` between being the child and being a Column child rebuilt the name field the first
+      // time a typed character matched a suggestion, which closed the keyboard.
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.suggestions.isEmpty) const SizedBox.shrink() else _suggestionRow(colors),
+          fields,
+        ],
+      ),
     );
   }
 
