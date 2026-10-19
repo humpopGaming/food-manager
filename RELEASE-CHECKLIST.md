@@ -283,6 +283,8 @@ Plan and decisions: `docs/premium-delivery-plan.md`. The branch may be pushed, a
 - [ ] Premium features need a connection: confirm each shows a plain message + retry offline and that the free Shopping List is unaffected offline
 - [ ] Recipes server API, scraper output and any new DynamoDB access patterns deployed to dev via Terraform/Deploy to Dev, then prod (infra applied by hand)
 - [ ] List prediction (#77): Smart suggestions only exist as an on-device add history (`purchase_history.json`), never sent anywhere; say so in the privacy policy / Data safety answers, and walk the add-Item flow with suggestions on the emulator (not done in P3)
+- [ ] **Fake recipes (P4a):** until P4c, `AppServices` serves the fixture-backed `FakeRecipeSource` (made-up recipes linking to placeholder example.com pages) to Premium users. It must not ship: P4c swaps in the HTTP source; add a release-build guard or test that fails if the fake is resolved outside tests
+- [ ] Recipes (P4a): not yet shown on the emulator (it would not boot in the session that built it); walk Browse, filters, the empty-filter state, detail scaling and offline on `FoodManager_API35`
 - [ ] Account deletion removes account-stored recipes and favourites (server + client)
 - [ ] Scraping legality / robots.txt review before populating the recipe index (not legal advice, per #76)
 - [ ] Play Console: subscription listing, pricing, Data safety form (purchases, recipe data), and privacy policy updated for ads (AdMob) and purchases

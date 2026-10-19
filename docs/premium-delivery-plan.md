@@ -82,7 +82,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P1 | Paywall foundation, house ad, Go Premium tabs | #74 (part 1) | P0 | done 2026-10-09 |
 | P2 | More icons and colours | #79 | P1 | done 2026-10-09 |
 | P3 | List prediction | #77 | P1 | done 2026-10-14, merged into `feature/premium` 2026-10-16 |
-| P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | todo |
+| P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | done 2026-10-19 (branch `premium/p4a-recipes-browse`, merged into `feature/premium`) |
 | P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | todo |
 | P4c | Recipes: server API, account storage, account deletion, client HTTP service | #76 | P4b | todo |
 | P4d | Recipes: scraper tool and recipe index seed | #76 | P4c | todo |
@@ -160,22 +160,22 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 **Design input.** Stitch screen "Recipes - Sprout Market", id `e8d66553147646c49c054e6860dca41f` (project `5506409629029201803`). Fetch its HTML and screenshot via the Stitch MCP (in a subagent) and build from the HTML. Where the design shows things the decisions removed (sharing, likes ranking, scan from photo), follow the decisions and note it.
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] `lib/models/recipe.dart`: `Recipe` (id, title, imageUrl?, prepMinutes?, cookMinutes?, servings, ingredients [quantity, unit, name], tags, sourceName?, sourceUrl?, method as free text only for the user's own recipes, notes), with JSON round-trip tests. Indexed recipes carry facts plus a link only.
-- [ ] `lib/services/recipe_service.dart`: an interface (for example `RecipeSource`) with `search(query, filters, page)` and `get(id)`, plus a `FakeRecipeSource` serving at least 20 varied fixture recipes so paging and filters can be exercised. P4c's HTTP client implements this same interface.
-- [ ] "I usually cook for N" setting (default 2) in `SettingsService`, shown in Settings.
-- [ ] Browse tab: lazy-loaded paged list, search bar (title and ingredients), and a filter bar with two groups (Main ingredient = any of the selected; Diet = every selected must match). Filters persist on the device and are obvious when on ("2 filters on · Clear", a count badge, and an empty state naming the filters with "Clear filters"). Row: picture (placeholder if absent), name, prep time, cook time, favourite heart (inert until P4b).
-- [ ] Detail page: image on top, then details; ingredients scaled to N with a stepper; a banner "Scaled for 4 · original serves 2"; scaled amounts visibly marked; one-tap Reset to original; sensible rounding (never "0.333 cups"); and a **View method on [site]** button that opens `sourceUrl` in an in-app browser tab (`url_launcher` is already a dependency; use its in-app mode).
-- [ ] Offline: a plain message with retry. Ingredients and scaling still work for a recipe that is already open.
-- [ ] Gate the whole tab on `Feature.recipes`; free users keep the existing "Go Premium" placeholder.
-- [ ] Tabs are **My recipes** and **Browse**. Build the tab bar now, with My recipes showing an empty state until P4b. My recipes is the default only when the user has recipes, otherwise Browse.
+- [x] `lib/models/recipe.dart`: `Recipe` (id, title, imageUrl?, prepMinutes?, cookMinutes?, servings, ingredients [quantity, unit, name], tags, sourceName?, sourceUrl?, method as free text only for the user's own recipes, notes), with JSON round-trip tests. Indexed recipes carry facts plus a link only.
+- [x] `lib/services/recipe_service.dart` (interface) and `fake_recipe_source.dart` (fake, 25 fixtures): an interface (for example `RecipeSource`) with `search(query, filters, page)` and `get(id)`, plus a `FakeRecipeSource` serving at least 20 varied fixture recipes so paging and filters can be exercised. P4c's HTTP client implements this same interface.
+- [x] "I usually cook for N" setting (default 2) in `SettingsService`, shown in Settings. (changed: the Settings card is shown to Premium users only, like Smart suggestions, since free users have no recipes)
+- [x] Browse tab: lazy-loaded paged list, search bar (title and ingredients), and a filter bar with two groups (Main ingredient = any of the selected; Diet = every selected must match). Filters persist on the device and are obvious when on ("2 filters on · Clear", a count badge, and an empty state naming the filters with "Clear filters"). Row: picture (placeholder if absent), name, prep time, cook time, favourite heart (inert until P4b).
+- [x] Detail page: image on top, then details; ingredients scaled to N with a stepper; a banner "Scaled for 4 · original serves 2"; scaled amounts visibly marked; one-tap Reset to original; sensible rounding (never "0.333 cups"); and a **View method on [site]** button that opens `sourceUrl` in an in-app browser tab (`url_launcher` is already a dependency; use its in-app mode).
+- [x] Offline: a plain message with retry. Ingredients and scaling still work for a recipe that is already open.
+- [x] Gate the whole tab on `Feature.recipes`; free users keep the existing "Go Premium" placeholder.
+- [x] Tabs are **My recipes** and **Browse**. Build the tab bar now, with My recipes showing an empty state until P4b. My recipes is the default only when the user has recipes, otherwise Browse.
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] Models tested (JSON, scaling and rounding, filter semantics).
-- [ ] Paging tested with the fake.
-- [ ] Filters persist across restart and are visibly on.
-- [ ] Offline message and retry.
-- [ ] Free users still see the upsell.
-- [ ] A new user lands on Browse.
+- [x] Models tested (JSON, scaling and rounding, filter semantics).
+- [x] Paging tested with the fake.
+- [x] Filters persist across restart and are visibly on. (restart simulated in a widget test over the same stored preferences)
+- [x] Offline message and retry.
+- [x] Free users still see the upsell.
+- [x] A new user lands on Browse.
 
 **Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator screenshots: Browse, filters on, the empty-filter state, detail with scaling, and offline (`adb -s emulator-5554 shell cmd connectivity airplane-mode enable`).
 
@@ -403,3 +403,12 @@ Not verified / not run: not shown on the emulator (the other agent may be using 
 Found, not fixed: none.
 Decisions made: history is recorded for every add whether or not the user is Premium (so subscribing gives instant suggestions) but only while the "Suggest items as I type" switch is on; switching it off stops recording and hides the chips and the count stepper. An empty field shows only habitual Items (added 2+ times); typing shows any match, names starting with the text first, then names with a word starting with it. Chips sit above the field, not below, because below is the keyboard; they show only while the field is focused. Tapping a chip adds with the current quantity and counts as a button add for `item_added`. Account deletion keeps local lists by design, so it clears no history either; `clear()` exists unused (YAGNI: no UI). Added `JsonStore.overwrite` for recovering an unparseable file.
 Test counts: flutter 758 pass (726 + 32 new); dotnet not run; analyze 41 infos (unchanged).
+
+### P4a — 2026-10-19
+Branch `premium/p4a-recipes-browse`, merged `--no-ff` into `feature/premium` (merge commit is the tip of `feature/premium`).
+Boxes ticked / total: Scope 8/8 (one with a `changed:` note), Acceptance 6/6 (one with a note).
+Done: `Recipe`/`RecipeIngredient` model (JSON round trip, `method` only for own recipes), kitchen-fraction scaling and rounding (`formatQuantity`: "⅓ cup" never "0.333", whole numbers from 10, steps of 5 from 100), `RecipeFilters` (main ingredient = any, diet = all, groups ANDed, persisted as `recipe_filters`), `RecipeSource` interface plus `FakeRecipeSource` (25 made-up fixtures, word-prefix search over titles and ingredients, paging, an `unavailable` switch), "I usually cook for N" (default 2, 1 to 12, `cook_for_count`) with a Premium-only Settings card, and the Recipes tab: My recipes / Browse switch (lands on Browse unless `hasOwnRecipes`), search (300 ms debounce), two chip rows, "N filters on · Clear" summary with a count badge, lazy paging, a no-results state naming the filters with "Clear filters", an offline state with Retry (and an in-place retry if a later page fails), and a detail page with a stepper, "Scaled for N · original serves M" banner, marked scaled amounts, Reset to original, and **View method on [site]** in the in-app browser. Free users still see the upsell and never touch the source.
+Not verified / not run: **not shown on the emulator.** `FoodManager_API35` was started (not wiped) but adb kept it `offline` for over 20 minutes, so none of the plan's emulator screenshots (Browse, filters on, empty-filter state, detail with scaling, airplane-mode offline) were taken; the debug dev APK did build. Everything above is demonstrated by widget and unit tests only. The physical phone was not touched. Emulator `integration_test/` suites not run, not touched. `dotnet test` not run, no .NET code touched. Pictures were never exercised (all fixtures have no image, so only the placeholder path ran); the network image path has an error fallback but is untested.
+Found, not fixed: none. The Stitch Recipes screen has no detail page, so the detail layout is my own from the same tokens. The Stitch screen shows pantry chips, "Add missing to list", a share button and Import/New menu; all omitted (dropped or later phases).
+Decisions made: Stitch's Plus Jakarta palette was not copied; the app's existing `FmColorScheme` tokens were used, so the screen matches the rest of the app. Browse is a list of compact rows, not Stitch's large image cards (the brief asks only for picture, name, prep, cook, heart). The favourite heart is a disabled `IconButton` until P4b. The cook-for count is read when a recipe is opened; the stepper on the detail page is per visit and not saved. `RecipesPage` takes `source`, `settings`, `hasOwnRecipes`, `openUrl` and `onError`; P4b should feed `hasOwnRecipes` from its store. `AppServices.recipeSource` is the P4c swap point and defaults to the fake (checklist item added in §7). Search tokens match the start of any word in the title or an ingredient name.
+Test counts: flutter 1070 pass (the plan's last recorded count was 758 after P3; this phase added about 80 tests, and I did not account for the rest of the difference, likely main merged in since); dotnet not run; analyze 41 infos (unchanged).
