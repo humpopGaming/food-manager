@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../design/design.dart';
 import '../models/recipe.dart';
 import '../models/recipe_filters.dart';
+import '../services/directions_fetcher.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import '../services/recipe_service.dart';
@@ -22,6 +23,7 @@ class RecipesBrowseTab extends StatefulWidget {
     required this.settings,
     required this.openUrl,
     required this.myRecipes,
+    required this.directions,
     this.onError,
     super.key,
   });
@@ -30,6 +32,7 @@ class RecipesBrowseTab extends StatefulWidget {
   final SettingsService settings;
   final RecipeUrlOpener openUrl;
   final MyRecipesRepository myRecipes;
+  final DirectionsFetcher directions;
   final ErrorReporter? onError;
 
   @override
@@ -190,6 +193,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
         settings: widget.settings,
         openUrl: widget.openUrl,
         myRecipes: widget.myRecipes,
+        directions: widget.directions,
         onError: widget.onError,
       );
 
