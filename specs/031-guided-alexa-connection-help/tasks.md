@@ -114,8 +114,8 @@ description: "Task list for Guided Alexa Connection Help"
 - [X] T023 [P] Add to `RELEASE-CHECKLIST.md`: "Re-verify every Alexa-app step in `lib/services/alexa_diagnosis.dart` against the live Alexa app on a real phone on release day" (spec SC-007).
 - [X] T024 Search remaining references: `grep -rn "_relinkSteps\|troubleshooting-relink-hint\|troubleshooting-different-sign-in-hint\|troubleshooting-service-problem-hint" lib test integration_test` and fix or remove stale ones.
 - [X] T025 Run `flutter analyze`, `flutter test`, and `./deploy/test-all.ps1` (starts its own dependencies); then run the emulator suite from quickstart.md against the branch API in Development. If the emulator suite cannot be run, state so in the PR; do not call the work PR-ready. DONE 2026-10-19: test-all green (779 .NET, 966 Flutter in 1m19s); emulator multi_provider suite scenarios 1-6 pass against the local Development API.
-- [ ] T026 By hand on the Pixel 8 Pro run quickstart.md "By hand" steps 1–4 (wording, auto-detect within ~10 s, airplane mode, copy code), and fix any wording that does not match the live Alexa app.
-- [ ] T027 Add `specs/031-guided-alexa-connection-help` status entry to the vault `projects/food-manager.md` status log and a lesson note if the spike finds something reusable (generic wording only, no client data).
+- [ ] T026 By hand on the Pixel 8 Pro run quickstart.md "By hand" steps 1–4 (wording, auto-detect within ~10 s, airplane mode, copy code), and fix any wording that does not match the live Alexa app. PARTLY DONE 2026-10-19 on the Pixel: relink card wording and layout, Copy code (clipboard holds the PII-free code), offline card (no dialog, recovers by itself) all verified. NOT DONE: following the steps in the live Alexa app and the auto-detect within ~10 s on the phone: the Alexa app home exposes only the Ask Alexa bar to automation, so a person must do that.
+- [X] T027 Add `specs/031-guided-alexa-connection-help` status entry to the vault `projects/food-manager.md` status log and a lesson note if the spike finds something reusable (generic wording only, no client data).
 
 ---
 
