@@ -22,14 +22,14 @@ description: "Task list for Guided Alexa Connection Help"
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `flutter test test/pages/alexa_troubleshooting_page_test.dart test/pages/alexa_connect_flow_test.dart test/services/alexa_connection_service_test.dart` in `src/FoodManager.Flutter` and record that they pass on the unmodified branch (baseline for the refactor in Phase 2)
+- [X] T001 Run `flutter test test/pages/alexa_troubleshooting_page_test.dart test/pages/alexa_connect_flow_test.dart test/services/alexa_connection_service_test.dart` in `src/FoodManager.Flutter` and record that they pass on the unmodified branch (baseline for the refactor in Phase 2)
 
 ---
 
 ## Phase 2: Foundational (blocks US1–US3)
 
-- [ ] T002 Extract the linked-success path from `confirmLink()` (store session token, `lastDesignationSkipped`, `linkConfirmed` analytics, `refresh()`, `_applyLocalListDesignation`, `voiceListSet` analytics, `needsVoiceListPrompt`, `_setState(succeeded)`, `connectCompleted` analytics) into a private `_completeLink(LinkStatusResult)` in `lib/services/alexa_connection_service.dart`; `confirmLink()` calls it. No behaviour change: the T001 tests must still pass.
-- [ ] T003 [P] Add an `AlexaDiagnosisKind` enum (`howItWorks`, `notLinked`, `relinkInAlexa`, `signInFailed`, `network`, `server`) and the immutable `AlexaDiagnosis` class (kind, headline, steps, primaryAction, secondaryAction, codeLetter) as empty-bodied declarations in `lib/services/alexa_diagnosis.dart`, so tests in US1 and US3 compile.
+- [X] T002 Extract the linked-success path from `confirmLink()` (store session token, `lastDesignationSkipped`, `linkConfirmed` analytics, `refresh()`, `_applyLocalListDesignation`, `voiceListSet` analytics, `needsVoiceListPrompt`, `_setState(succeeded)`, `connectCompleted` analytics) into a private `_completeLink(LinkStatusResult)` in `lib/services/alexa_connection_service.dart`; `confirmLink()` calls it. No behaviour change: the T001 tests must still pass.
+- [X] T003 [P] Add an `AlexaDiagnosisKind` enum (`howItWorks`, `notLinked`, `relinkInAlexa`, `signInFailed`, `network`, `server`) and the immutable `AlexaDiagnosis` class (kind, headline, steps, primaryAction, secondaryAction, codeLetter) as empty-bodied declarations in `lib/services/alexa_diagnosis.dart`, so tests in US1 and US3 compile.
 
 **Checkpoint**: refactor green; types compile.
 
@@ -43,14 +43,14 @@ description: "Task list for Guided Alexa Connection Help"
 
 ### Tests (write first, see them fail)
 
-- [ ] T004 [P] [US1] Unit tests for `AlexaDiagnosis.forReason(reason, methodNames, isOffline)` in `test/services/alexa_diagnosis_test.dart`: one case per reason (headline, step count 2–4 for Alexa cards and 0 for `network`/`server`); `isOffline` overrides to `network`; null reason gives `howItWorks`; method names ("Amazon or Google") appear in the sign-in step and the empty list falls back to "the method you use in Food Manager"; `network`/`server` copy has no Alexa or sign-in instruction; `notLinked` has the `addSignInMethod` secondary action and others do not.
-- [ ] T005 [US1] Rewrite `test/pages/alexa_troubleshooting_page_test.dart` for the card layout: exactly one card per failed reason (find by keys `diagnosis-card-<kind>`); offline (a `ValueNotifier<bool>` passed in) shows the network card; primary "Check again" runs `confirmLink` and is disabled while checking; `notLinked` shows "Add a sign-in method" and it opens the add flow (keep the existing add-flow and no-auth-service cases); relink card names the user's method; card is a live region; accessibility guideline checks (`meetsGuideline` tap target + labeled tap target) pass; standalone page (no service) shows the `howItWorks` card with no Check again button.
+- [X] T004 [P] [US1] Unit tests for `AlexaDiagnosis.forReason(reason, methodNames, isOffline)` in `test/services/alexa_diagnosis_test.dart`: one case per reason (headline, step count 2–4 for Alexa cards and 0 for `network`/`server`); `isOffline` overrides to `network`; null reason gives `howItWorks`; method names ("Amazon or Google") appear in the sign-in step and the empty list falls back to "the method you use in Food Manager"; `network`/`server` copy has no Alexa or sign-in instruction; `notLinked` has the `addSignInMethod` secondary action and others do not.
+- [X] T005 [US1] Rewrite `test/pages/alexa_troubleshooting_page_test.dart` for the card layout: exactly one card per failed reason (find by keys `diagnosis-card-<kind>`); offline (a `ValueNotifier<bool>` passed in) shows the network card; primary "Check again" runs `confirmLink` and is disabled while checking; `notLinked` shows "Add a sign-in method" and it opens the add flow (keep the existing add-flow and no-auth-service cases); relink card names the user's method; card is a live region; accessibility guideline checks (`meetsGuideline` tap target + labeled tap target) pass; standalone page (no service) shows the `howItWorks` card with no Check again button.
 
 ### Implementation
 
-- [ ] T006 [US1] Implement `AlexaDiagnosis.forReason` and all card copy from `specs/031-guided-alexa-connection-help/contracts/help-page-ui.md` in `lib/services/alexa_diagnosis.dart` (single file holds every Alexa-app step string; keep "Disable Skill, then Enable to Use" wording).
-- [ ] T007 [US1] Rework `lib/pages/alexa_troubleshooting_page.dart`: add an optional `ValueListenable<bool>? isOffline` constructor param; build the one card from `AlexaDiagnosis.forReason` (numbered steps, primary `Check again` button keeping key `troubleshooting-try-again`, secondary `Add a sign-in method` keeping key `troubleshooting-add-sign-in-method`); remove the three old hint builders; keep the success-pop listener; styling from DESIGN.md tokens (`FmColorScheme`, `FmRadius`, `FmShadow`).
-- [ ] T008 [US1] Pass `isOffline` from `widget.services.connectivityService.isOffline` where the page is pushed in `lib/pages/alexa_connect_flow.dart` (around line 102) and from `lib/pages/settings_page.dart` (line ~940, no service, `howItWorks` card). Run T004/T005 to green.
+- [X] T006 [US1] Implement `AlexaDiagnosis.forReason` and all card copy from `specs/031-guided-alexa-connection-help/contracts/help-page-ui.md` in `lib/services/alexa_diagnosis.dart` (single file holds every Alexa-app step string; keep "Disable Skill, then Enable to Use" wording).
+- [X] T007 [US1] Rework `lib/pages/alexa_troubleshooting_page.dart`: add an optional `ValueListenable<bool>? isOffline` constructor param; build the one card from `AlexaDiagnosis.forReason` (numbered steps, primary `Check again` button keeping key `troubleshooting-try-again`, secondary `Add a sign-in method` keeping key `troubleshooting-add-sign-in-method`); remove the three old hint builders; keep the success-pop listener; styling from DESIGN.md tokens (`FmColorScheme`, `FmRadius`, `FmShadow`).
+- [X] T008 [US1] Pass `isOffline` from `widget.services.connectivityService.isOffline` where the page is pushed in `lib/pages/alexa_connect_flow.dart` (around line 102) and from `lib/pages/settings_page.dart` (line ~940, no service, `howItWorks` card). Run T004/T005 to green.
 
 **Checkpoint**: US1 delivers the diagnosis cards on its own.
 

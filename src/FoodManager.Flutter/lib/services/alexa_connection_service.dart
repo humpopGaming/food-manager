@@ -470,6 +470,15 @@ class AlexaConnectionService {
       return false;
     }
 
+    await _completeLink(result);
+    return true;
+  }
+
+  /// Everything that follows a poll which found the link: store the session token, apply the
+  /// originating-list designation, refresh [status] and land in [ConnectFlowState.succeeded].
+  /// Shared by the user's "check connection" ([confirmLink]) and the help page's quiet re-check
+  /// ([recheckQuietly]).
+  Future<void> _completeLink(LinkStatusResult result) async {
     if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
       await _store.writeSessionToken(result.sessionToken!);
     }
@@ -486,7 +495,6 @@ class AlexaConnectionService {
 
     _setState(ConnectFlowState.succeeded);
     await _analytics.connectCompleted(_analyticsEntryPoint);
-    return true;
   }
 
   /// The user gave up. Terminal, idempotent, and a no-op once the journey already reached a
