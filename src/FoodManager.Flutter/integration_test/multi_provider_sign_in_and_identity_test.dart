@@ -400,8 +400,9 @@ void main() {
     // the open help page notices within a few checks, announces it and closes onto Connected.
     await _linkAlexaOverHttp(http, z);
     await _waitFor(tester, find.byKey(const Key('connect-flow-done')), timeout: const Duration(seconds: 30));
+    // The Connected screen is built underneath as the help page animates closed.
+    await _waitForGone(tester, find.byKey(const Key('diagnosis-card-notLinked')));
     expect(find.text('Connected'), findsWidgets);
-    expect(find.byKey(const Key('diagnosis-card-notLinked')), findsNothing);
     await binding.takeScreenshot('s6-detected');
   });
 }
