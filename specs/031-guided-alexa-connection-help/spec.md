@@ -87,26 +87,6 @@ A time-boxed observation on a real device to learn whether the link-account prom
 
 ---
 
-### User Story 5 - Bring my Alexa list back on a new or reinstalled phone (Priority: P1)
-
-A user whose account is already linked to Alexa signs in on a phone that does not have their voice list: a new phone, a reinstall, or cleared app data. Alexa keeps adding items to that list on the server, but the phone shows no such list, and today says "Connected" without a word about it. The app notices that the list Alexa uses is not on this phone and says so, then lets the user either bring that list onto this phone (with its items and categories) or point Alexa at a list that is already here.
-
-**Why this priority**: Found on 2026-10-19 on a real phone: after a reinstall, "Connected" and "Default Voice List: Aldi list" were shown, Alexa added two items, and the user saw nothing in the app and had no way to find out why. This is the most damaging way for the connection to look fine and fail, and it recurs on every new phone.
-
-**Independent Test**: Sign in on a phone whose local lists have no list matching the account's voice list, with Alexa linked and items already on the server list. Confirm the notice appears, "Bring it here" shows the list with its server items, and a new spoken item then appears in it.
-
-**Acceptance Scenarios**:
-
-1. **Given** the account is signed in, Alexa is linked and its voice list is not on this phone, **When** the user opens Settings or My Lists, **Then** a notice says Alexa is adding to that list by name, that it is not on this phone, and offers "Bring it here" and "Use a list on this phone instead".
-2. **Given** the notice, **When** the user taps "Bring it here", **Then** the list appears in My Lists with the items and categories held on the server, is shown as the Alexa list, and the notice goes away.
-3. **Given** the list was brought here, **When** the user asks Alexa to add an item, **Then** it appears in that list after the next refresh.
-4. **Given** the notice, **When** the user taps "Use a list on this phone instead", **Then** they choose from the lists on this phone and Alexa is pointed at it (the existing change flow); the notice goes away.
-5. **Given** the connect flow has just finished, **When** the voice list is not on this phone, **Then** the Connected screen does not claim everything is ready: it shows the same notice and choices.
-6. **Given** no connection or a slow one, **When** the user taps "Bring it here", **Then** a clear message says it could not be done yet and offers retry; nothing is lost and the notice stays.
-7. **Given** a voice list that is on this phone, or no voice list chosen, **When** the user opens Settings or My Lists, **Then** no notice is shown.
-
----
-
 ### Edge Cases
 
 - The user is signed out when the check fails: the sign-in step comes first, and the card appears after sign-in.
@@ -144,20 +124,11 @@ A user whose account is already linked to Alexa signs in on a phone that does no
 - **FR-020**: The spike (User Story 4) MUST NOT change shipped behaviour of the skill or servers; its findings MUST be recorded in the feature's research notes.
 - **FR-021**: The existing analytics funnel events for the connect flow MUST keep working, and the shown diagnosis (reason only) MAY be added as an event property, with no personal data.
 
-- **FR-022**: When the account is signed in, Alexa is linked and the account's voice list is not among this phone's lists, the app MUST say so in Settings and My Lists, naming the list, and MUST offer "Bring it here" and "Use a list on this phone instead".
-- **FR-023**: "Bring it here" MUST make that list available on this phone with its items and categories as held on the server, and mark it as the Alexa list; it MUST work for a list created by an earlier install or another phone of the same account.
-- **FR-024**: Only the account whose voice list it is MAY bring it to a new phone; no other account, and no one without a signed-in session, can gain access to it this way. Accounts are never matched by email address.
-- **FR-025**: Bringing the list here MUST leave the list's items intact, MUST be safe to repeat, and MUST NOT create a duplicate list on this phone.
-- **FR-026**: A failed or slow attempt MUST give a clear message with retry, MUST NOT be reported as an error when it is only connectivity, and MUST leave the notice in place.
-- **FR-027**: The Connected screen and the Alexa section of Settings MUST NOT present the connection as ready while the voice list is missing from this phone.
-- **FR-028**: Alexa's behaviour for the user MUST NOT change: items keep going to the account's voice list throughout.
-
 ### Key Entities
 
 - **Failure reason**: why the last check did not find a link (not linked, disconnected here, possibly different sign-in, network, our server, sign-in failed). Drives which card is shown.
 - **Diagnosis card**: headline, numbered steps and one primary action for a failure reason.
 - **Diagnostics code**: a short, copyable string identifying reason, app version/build and time, with no personal data.
-- **Missing voice list**: the state in which the account's voice list exists on the server but no list on this phone is that list.
 - **Recheck session**: the period the help page is open after a failed check, with its limited number/duration of automatic checks.
 
 ## Success Criteria *(mandatory)*
@@ -172,9 +143,6 @@ A user whose account is already linked to Alexa signs in on a phone that does no
 - **SC-006**: The spike's findings (works / does not work / works with caveats, on which device and Alexa app version) are recorded within the feature, and a ship-or-not decision exists before the feature closes.
 - **SC-007**: Every Alexa-app step in the cards matches the on-device screen labels in a check done on the day of release.
 
-- **SC-008**: On a phone that lacks the account's voice list, a user sees the notice on first opening Settings or My Lists, and after "Bring it here" the next spoken item appears in the app within one refresh, with the list's earlier server items present.
-- **SC-009**: No state exists in which the app shows Connected with a voice list name and an empty or unrelated My Lists without telling the user.
-
 ## Assumptions
 
 - Users have the Food Manager skill enabled or can enable it in the Alexa app; Amazon controls the Alexa app's layout, which can change, so step wording needs a re-check before each release.
@@ -184,6 +152,3 @@ A user whose account is already linked to Alexa signs in on a phone that does no
 - Re-check interval and cap are set during planning (starting point: about every 5 seconds, giving up after about 2 minutes, restarting on foreground).
 - The skill already answers an unlinked request with a link-account prompt; the spike only observes what that does on a device. It runs only against the dev environment and dev skill; prod is never involved.
 - Out of scope: changing what Disconnect Alexa does, deep links into the Alexa app, new analytics dashboards, and server-side detection of Alexa's own state.
-- A voice list belongs to the account that designated it, not to the phone that created it; bringing it to a new phone moves its working ownership (changing, sharing, deleting) to that phone. If the user has several phones, the one that last brought it here holds that ownership.
-- The server already tells the app which list is the account's voice list and its name; whether that list is on this phone is decided on the phone from its own lists.
-- Added to this spec on 2026-10-19 after the reinstall failure above; it is delivered on the same branch and PR as the help-page work.

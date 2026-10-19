@@ -141,8 +141,24 @@ public class HouseholdsController : ControllerBase
         var householdId = result.Invite!.HouseholdId;
 
         var household = await _households.GetByIdAsync(householdId);
-        return Ok(await HouseholdSnapshot.BuildAsync(
-            _dataFactory, householdId, household?.Name ?? string.Empty, household?.OwnerDeviceId ?? string.Empty));
+        var shoppingListRepository = _dataFactory.CreateShoppingListRepository(householdId);
+        var categoryRepository = _dataFactory.CreateCategoryRepository(householdId);
+        var items = await shoppingListRepository.GetAllAsync();
+        var categories = await categoryRepository.GetAllAsync();
+        var categoryNamesById = categories.ToDictionary(c => c.Id, c => c.Name);
+
+        var itemDtos = items
+            .Select(i => new ShoppingItemDto(
+                i.Id, i.Name, i.Quantity, i.Unit, i.CategoryId,
+                categoryNamesById.GetValueOrDefault(i.CategoryId, string.Empty),
+                i.Source.ToString(), i.IsPurchased, i.CreatedAt, i.UpdatedAt))
+            .ToList();
+        var categoryDtos = categories
+            .Select(c => new CategoryDto(c.Id, c.Name, c.DisplayOrder, c.IsSystemDefault))
+            .ToList();
+
+        return Ok(new RedeemInviteResponse(
+            householdId, household?.Name ?? string.Empty, household?.OwnerDeviceId ?? string.Empty, itemDtos, categoryDtos));
     }
 
     /// <summary>Renames a shared list. Any member may call this — unlike delete, rename is not

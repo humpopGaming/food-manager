@@ -41,12 +41,6 @@ public class SqliteHouseholdRepository : IHouseholdRepository
         await _db.ExecuteAsync("UPDATE Household SET Name = ? WHERE Id = ?", name, id);
     }
 
-    public async Task SetOwnerAsync(Guid id, string ownerDeviceId)
-    {
-        await EnsureInitialisedAsync();
-        await _db.ExecuteAsync("UPDATE Household SET OwnerDeviceId = ? WHERE Id = ?", ownerDeviceId, id);
-    }
-
     public async Task DeleteAsync(Guid id)
     {
         await EnsureInitialisedAsync();

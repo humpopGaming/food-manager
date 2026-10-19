@@ -17,14 +17,6 @@ public sealed class DesignateVoiceListRequest
 
 public sealed record DesignateVoiceListResponse(Guid HouseholdId, string Name);
 
-/// <summary>Claim the caller's own voice list for this device (spec 031). There is deliberately no
-/// household id: the list is whatever the authenticated account has designated.</summary>
-public sealed class ClaimVoiceListRequest
-{
-    public string? GoogleIdToken { get; set; }
-    public string? DeviceId { get; set; }
-}
-
 public sealed class DisconnectAlexaRequest
 {
     public string? GoogleIdToken { get; set; }
@@ -127,39 +119,6 @@ public class UserAccountsController : ControllerBase
         await _userAccounts.SetDesignatedHouseholdAsync(account!.Id, household.Id);
 
         return Ok(new DesignateVoiceListResponse(household.Id, household.Name));
-    }
-
-    /// <summary>A new or reinstalled phone of an account that already has a voice list gets access to
-    /// it: the device becomes a member and the owner (the account is the identity, the old device is
-    /// gone), and receives the list's items and categories. Safe to repeat; changes neither the
-    /// designation nor any Alexa link. See specs/031-guided-alexa-connection-help/contracts.</summary>
-    [HttpPost("/users/me/voice-list/claim")]
-    public async Task<IActionResult> ClaimVoiceList([FromBody] ClaimVoiceListRequest request)
-    {
-        var (account, unauthorized) = await ResolveAccountAsync(request.GoogleIdToken);
-        if (unauthorized is not null) return unauthorized;
-
-        if (string.IsNullOrWhiteSpace(request.DeviceId))
-            return Problem(title: "deviceId is required.", statusCode: StatusCodes.Status400BadRequest);
-
-        if (account!.DesignatedHouseholdId is not Guid householdId)
-            return Problem(
-                title: "This account has no voice list.",
-                statusCode: StatusCodes.Status404NotFound,
-                extensions: new Dictionary<string, object?> { ["reason"] = "no_voice_list" });
-
-        var household = await _households.GetByIdAsync(householdId);
-        if (household is null)
-            return Problem(title: "Household not found.", statusCode: StatusCodes.Status404NotFound);
-
-        var deviceId = request.DeviceId.Trim();
-        if (!await _memberships.ExistsAsync(householdId, deviceId))
-            await _memberships.CreateAsync(householdId, deviceId, string.Empty);
-        if (household.OwnerDeviceId != deviceId)
-            await _households.SetOwnerAsync(householdId, deviceId);
-        await EnsureAccountMembershipAsync(householdId, account);
-
-        return Ok(await HouseholdSnapshot.BuildAsync(_dataFactory, householdId, household.Name, deviceId));
     }
 
     [HttpGet("/users/me")]

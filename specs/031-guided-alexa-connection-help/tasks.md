@@ -107,37 +107,6 @@ description: "Task list for Guided Alexa Connection Help"
 
 ---
 
-## Phase 6b: User Story 5 - Bring my Alexa list back on a new or reinstalled phone (P1)
-
-**Goal**: when the account's voice list is not on this phone the app says so and offers "Bring it here" / "Use a list on this phone instead"; bringing it here restores the list with its items and categories and makes Alexa's next item visible.
-
-**Independent Test**: on a phone with no list matching the account's voice list (fresh install), with Alexa linked and items on the server list, the notice shows; "Bring it here" shows the list and its items; a new spoken item then appears.
-
-Paths: server `src/FoodManager.Api/`, server tests `tests/FoodManager.Api.Tests/`.
-
-### Tests first
-
-- [X] T028 [P] [US5] Add contract tests for `IHouseholdRepository.SetOwnerAsync` (changes only the owner and nothing else on the household; an unknown household is a no-op, like `UpdateNameAsync`; repeat is a no-op) in `tests/FoodManager.Api.Tests/HouseholdRepositoryContractTests.cs` (runs for the Sqlite and DynamoDB implementations).
-- [X] T029 [P] [US5] Add API tests for `POST /users/me/voice-list/claim` in `tests/FoodManager.Api.Tests/UserAccountsControllerTests.cs`: 200 with the household's items and categories; device becomes a member and the owner; repeat call is identical and adds no second membership; 401 without credential; 400 without `deviceId`; 404 `no_voice_list` when none designated; 404 when the household is gone; another account's designated household is never reachable; designation and Alexa tokens are unchanged.
-- [ ] T030 [P] [US5] Unit tests for `VoiceListGap.of(status, lists)` in `test/services/voice_list_gap_test.dart`: null when not linked, not signed in, no voice list, or a local list has that household id; non-null (with name) otherwise; a local-only list never matches.
-- [ ] T031 [P] [US5] Tests for `HouseholdRepository.claimVoiceList` (request shape, bearer vs Google credential, 404/401 mapping, connectivity exception propagates) in `test/services/household_repository_claim_voice_list_test.dart`.
-- [ ] T032 [P] [US5] Tests for `VoiceListRestoreService.bringHere()` in `test/services/voice_list_restore_service_test.dart`: creates exactly one local list bound to the household with the server's items; categories merged by name; marks it as the Alexa list via `refresh()`; second call returns the existing list and creates no duplicate; connectivity failure returns a "try again" result, is not reported, leaves lists unchanged; other errors are reported once as `alexa.restore_voice_list`.
-- [ ] T033 [US5] Widget tests in `test/pages/voice_list_gap_notice_test.dart`: notice appears in Settings' Alexa card and on Lists Home when the gap exists and not otherwise; names the list; "Bring it here" shows progress then removes the notice and shows the list; failure shows the retry message and keeps the notice; "Use a list on this phone instead" opens the existing picker; the Connected screen shows the notice instead of an all-set state; accessibility guidelines pass.
-
-### Implementation
-
-- [X] T034 [US5] Add `Task SetOwnerAsync(Guid id, string ownerDeviceId)` (idempotent, like `UpdateNameAsync`) to `src/FoodManager.Api/Services/IHouseholdRepository.cs` and implement it in `SqliteHouseholdRepository.cs` and `DynamoDbHouseholdRepository.cs` (the only two implementations).
-- [X] T035 [US5] Add `ClaimVoiceList` (`POST /users/me/voice-list/claim`) to `src/FoodManager.Api/Controllers/UserAccountsController.cs` per `contracts/voice-list-claim.md`, reusing `ResolveAccountAsync`, `EnsureAccountMembershipAsync` and the redeem response builder (extract the snapshot-building code from `HouseholdsController.RedeemInvite` into a shared helper rather than copying it). Run T028/T029 to green and `dotnet test FoodManager.slnx`.
-- [ ] T036 [P] [US5] Add `VoiceListGap` (`lib/services/voice_list_gap.dart`).
-- [ ] T037 [US5] Add `claimVoiceList()` to `lib/services/household_repository.dart`.
-- [ ] T038 [US5] Extract the snapshot-adoption part of `InviteService.redeemInvite` into `adoptHouseholdSnapshot(RedeemResponse-shaped map)` in `lib/services/invite_service.dart` (existing invite tests must stay green), then add `lib/services/voice_list_restore_service.dart` and wire it into `AppServices` in `lib/services/app_services.dart`.
-- [ ] T039 [US5] Add the shared notice widget and show it in `lib/pages/settings_page.dart` (Alexa card), `lib/pages/lists_home_page.dart`, and the Connected screen in `lib/pages/alexa_connect_flow.dart`; the "Use a list on this phone instead" action opens the existing voice-list picker. Style per DESIGN.md; offline from `connectivityService.isOffline`. Run T030–T033 to green.
-- [ ] T040 [US5] Extend the device suite: new scenario 7 in `integration_test/multi_provider_sign_in_and_identity_test.dart` (account with a server-side voice list owned by another device id, fresh app: notice, Bring it here, items present, owner is this device). Needs the branch API run locally in Development.
-
-**Checkpoint**: a phone with a missing voice list recovers it in two taps; no state shows Connected with an absent list and no explanation.
-
----
-
 ## Phase 7: Polish and cross-cutting
 
 - [ ] T021 [P] Update the connect scenario (scenario 5) in `integration_test/multi_provider_sign_in_and_identity_test.dart` for the new card wording and add the auto-detect assertion (relink on the server side while the help page is open; expect the Connected screen with no tap).
