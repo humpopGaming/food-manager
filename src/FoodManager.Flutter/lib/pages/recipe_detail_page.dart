@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../design/design.dart';
 import '../models/recipe.dart';
+import '../models/recipe_scaling.dart';
 import 'recipe_widgets.dart';
 
 /// Opens a recipe's source page; returns false when it could not be opened. A seam so tests never
@@ -217,6 +218,16 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
             )
           else
             Text('Serves ${recipe.servings}', style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
+          if (scaled && scaleNeedsTasteNote(fromServings: recipe.servings, toServings: _servings))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                "Salt, spices and raising agents don't always scale in a straight line: add less, then taste. "
+                'Cooking times and pan size may change too.',
+                key: const Key('recipe-scale-note'),
+                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, height: 1.4),
+              ),
+            ),
         ],
       ),
     );

@@ -233,6 +233,11 @@ void main() {
   });
 
   group('detail and scaling', () {
+    Future<void> openRow(WidgetTester tester, String id) async {
+      await tester.tap(find.byKey(Key('recipe-row-$id')));
+      await tester.pumpAndSettle();
+    }
+
     Future<void> openFirst(WidgetTester tester) async {
       await tester.tap(find.byKey(const Key('recipe-row-fx01')));
       await tester.pumpAndSettle();
@@ -247,6 +252,37 @@ void main() {
       expect(find.text('250 g'), findsOneWidget);
       expect(find.text('chicken thighs'), findsOneWidget);
       expect(find.byKey(const Key('recipe-scaled-amount-0')), findsOneWidget);
+    });
+
+    testWidgets('a batch that at least doubles or halves gets a taste-and-adjust note', (tester) async {
+      await pumpRecipes(tester, height: 1800, prefs: <String, Object>{'cook_for_count': 8});
+      await openFirst(tester);
+      expect(find.byKey(const Key('recipe-scale-note')), findsOneWidget);
+      expect(find.textContaining('add less, then taste'), findsOneWidget);
+      // Quantities themselves stay exactly proportional; only the advice is added.
+      expect(find.text('1 kg'), findsOneWidget);
+    });
+
+    testWidgets('a modest change has no note, and Reset removes it', (tester) async {
+      await pumpRecipes(tester, height: 1800, prefs: <String, Object>{'cook_for_count': 6});
+      await openFirst(tester);
+      expect(find.byKey(const Key('recipe-scale-note')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('recipe-servings-inc')));
+      await tester.tap(find.byKey(const Key('recipe-servings-inc')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('recipe-scale-note')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('recipe-scale-reset')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('recipe-scale-note')), findsNothing);
+    });
+
+    testWidgets('scaled amounts use proper units and plurals', (tester) async {
+      await pumpRecipes(tester, height: 1800, prefs: <String, Object>{'cook_for_count': 8});
+      await openRow(tester, 'fx05');
+      // fx05 serves 4 with 2 tins of chickpeas: for 8 that is 4 tins.
+      expect(find.text('4 tins'), findsOneWidget);
     });
 
     testWidgets('uses the saved cook-for count', (tester) async {

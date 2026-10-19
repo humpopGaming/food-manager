@@ -29,13 +29,14 @@ class RecipeIngredient {
     return amount.isEmpty ? name : '$amount $name';
   }
 
-  /// Just the amount and unit ("1½ cups"), empty when the line has neither.
+  /// Just the amount and unit ("1½ cups"), empty when the line has neither. A unit with no amount
+  /// ("pinch") is shown as written.
   String amountText({required int fromServings, required int toServings}) {
     final double? q = quantity;
-    return <String>[
-      if (q != null) formatQuantity(q * toServings / fromServings),
-      if (unit != null && unit!.isNotEmpty) unit!,
-    ].join(' ');
+    final String? u = unit;
+    if (q == null) return u ?? '';
+    final ({String number, String unit}) a = formatAmount(q * toServings / fromServings, u);
+    return a.unit.isEmpty ? a.number : '${a.number} ${a.unit}';
   }
 }
 

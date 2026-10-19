@@ -141,7 +141,7 @@ final List<Recipe> fixtureRecipes = <Recipe>[
     'gluten-free',
     'dairy-free'
   ], <RecipeIngredient>[
-    _i(2, null, 'tins chickpeas'),
+    _i(2, 'tin', 'chickpeas'),
     _i(200, 'g', 'spinach'),
     _i(400, 'ml', 'coconut milk'),
     _i(2, 'tbsp', 'curry powder'),
@@ -243,7 +243,7 @@ final List<Recipe> fixtureRecipes = <Recipe>[
     'pasta'
   ], <RecipeIngredient>[
     _i(300, 'g', 'penne'),
-    _i(2, null, 'tins tuna'),
+    _i(2, 'tin', 'tuna'),
     _i(400, 'ml', 'cheese sauce'),
     _i(100, 'g', 'sweetcorn'),
   ]),
@@ -274,7 +274,7 @@ final List<Recipe> fixtureRecipes = <Recipe>[
     'vegan',
     'dairy-free'
   ], <RecipeIngredient>[
-    _i(2, null, 'tins black beans'),
+    _i(2, 'tin', 'black beans'),
     _i(4, null, 'tortilla wraps'),
     _i(1, null, 'avocado'),
     _i(1, null, 'red pepper'),
@@ -337,7 +337,7 @@ final List<Recipe> fixtureRecipes = <Recipe>[
     'vegetarian'
   ], <RecipeIngredient>[
     _i(2, null, 'baking potatoes'),
-    _i(1, null, 'tin baked beans'),
+    _i(1, 'tin', 'baked beans'),
     _i(50, 'g', 'cheddar'),
     _i(15, 'g', 'butter'),
   ]),
