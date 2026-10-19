@@ -110,9 +110,9 @@ description: "Task list for Guided Alexa Connection Help"
 ## Phase 7: Polish and cross-cutting
 
 - [ ] T021 [P] Update the connect scenario (scenario 5) in `integration_test/multi_provider_sign_in_and_identity_test.dart` for the new card wording and add the auto-detect assertion (relink on the server side while the help page is open; expect the Connected screen with no tap).
-- [ ] T022 [P] Update `docs/ALEXA-TROUBLESHOOTING.md` §4: replace the `_relinkSteps`/hint-card rows with `alexa_diagnosis.dart` and `link_recheck_session.dart`, and note the cap/interval.
-- [ ] T023 [P] Add to `RELEASE-CHECKLIST.md`: "Re-verify every Alexa-app step in `lib/services/alexa_diagnosis.dart` against the live Alexa app on a real phone on release day" (spec SC-007).
-- [ ] T024 Search remaining references: `grep -rn "_relinkSteps\|troubleshooting-relink-hint\|troubleshooting-different-sign-in-hint\|troubleshooting-service-problem-hint" lib test integration_test` and fix or remove stale ones.
+- [X] T022 [P] Update `docs/ALEXA-TROUBLESHOOTING.md` §4: replace the `_relinkSteps`/hint-card rows with `alexa_diagnosis.dart` and `link_recheck_session.dart`, and note the cap/interval.
+- [X] T023 [P] Add to `RELEASE-CHECKLIST.md`: "Re-verify every Alexa-app step in `lib/services/alexa_diagnosis.dart` against the live Alexa app on a real phone on release day" (spec SC-007).
+- [X] T024 Search remaining references: `grep -rn "_relinkSteps\|troubleshooting-relink-hint\|troubleshooting-different-sign-in-hint\|troubleshooting-service-problem-hint" lib test integration_test` and fix or remove stale ones.
 - [ ] T025 Run `flutter analyze`, `flutter test`, and `./deploy/test-all.ps1` (starts its own dependencies); then run the emulator suite from quickstart.md against the branch API in Development. If the emulator suite cannot be run, state so in the PR; do not call the work PR-ready.
 - [ ] T026 By hand on the Pixel 8 Pro run quickstart.md "By hand" steps 1–4 (wording, auto-detect within ~10 s, airplane mode, copy code), and fix any wording that does not match the live Alexa app.
 - [ ] T027 Add `specs/031-guided-alexa-connection-help` status entry to the vault `projects/food-manager.md` status log and a lesson note if the spike finds something reusable (generic wording only, no client data).

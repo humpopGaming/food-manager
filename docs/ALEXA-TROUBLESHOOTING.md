@@ -267,7 +267,9 @@ Side issues hit along the way, all fixed:
 | Piece | Where |
 |---|---|
 | `POST /link-status/poll` `not_linked` carries `alexaPreviouslyLinked` (account has a revoked row) | `LinkStatusController.NotLinkedAsync`, `IAlexaOAuthTokenRepository.WasEverLinkedAsync` |
-| App fails such a check as `ConnectFailureReason.relinkInAlexa`; help page shows "Disable Skill, then Enable to Use, and sign in with <method>" | `alexa_connection_service.dart`, `alexa_troubleshooting_page.dart` (`_relinkSteps`, `_methodNames`) |
+| App fails such a check as `ConnectFailureReason.relinkInAlexa`; help page shows "Disable Skill, then Enable to Use, and sign in with <method>" | `alexa_connection_service.dart`, `alexa_diagnosis.dart` (`forReason`) |
+| Help page shows **one diagnosis card per failure reason** (not linked, disconnected here, sign-in failed, no connection, our server) instead of a tip list; the old tips are folded under "Still stuck?" with a copyable diagnostics code `FM-<reason>-<version>-<build>-<yyMMddHHmm UTC>` (no personal data) | `alexa_diagnosis.dart` (all Alexa-app wording, `DiagnosticsCode`), `alexa_troubleshooting_page.dart` (spec 031) |
+| While the help page is open after a failed check it **re-checks by itself** (every 5 s, at most 24 times, at once on app resume, never offline) and closes onto Connected when the link appears | `LinkRecheckSession` (`link_recheck_session.dart`), `AlexaConnectionService.recheckQuietly` |
 | Connect instructions, the "Skill already enabled?" tip and the Disconnect dialog give the same step | `alexa_connect_flow.dart`, `alexa_troubleshooting_page.dart`, `settings_page.dart` |
 | Skill subscribes to `SKILL_ACCOUNT_LINKED` / `SKILL_DISABLED` | `src/FoodManager.Alexa/skill-package/skill.json` `manifest.events` (needs a **Deploy Alexa Skill** run per env) |
 | Events: link → bind token to Alexa user and revoke that user's other link; disable → revoke | `AlexaController.Post` (event cases), `BindAlexaUserAsync`, `RevokeForAlexaUserAsync` |

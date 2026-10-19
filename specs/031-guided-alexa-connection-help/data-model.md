@@ -8,6 +8,7 @@ Nothing is persisted. All types are in-memory Dart values.
 | `kind` | `howItWorks` (no failure), `notLinked`, `relinkInAlexa`, `signInFailed`, `network`, `server` |
 | `headline` | Plain-language one-line statement of the problem |
 | `steps` | 0–4 numbered steps; empty for `network`/`server` |
+| `note` | One sentence shown instead of steps on `network`/`server` |
 | `primaryAction` | `checkAgain` for all failure kinds (none for `howItWorks` outside a failed check) |
 | `secondaryAction` | `addSignInMethod` on `notLinked` only, when an auth service is available |
 | `codeLetter` | `NL`, `RL`, `SI`, `NW`, `SV`, `GN` for the diagnostics code |
