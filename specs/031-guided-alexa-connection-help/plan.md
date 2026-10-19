@@ -6,7 +6,9 @@
 
 ## Summary
 
-Replace the generic tip list on `AlexaTroubleshootingPage` with one diagnosis card chosen from `ConnectFailureReason`, collapse the old tips under "Still stuck?" with a copy-able diagnostics code, and make the page detect a successful relink on its own: a small `LinkRecheckSession` re-runs a quiet by-account link check on app resume and on a capped timer, and on success drives the existing `succeeded` flow state so the page pops and the connect page beneath shows Connected. Client-only. No server, contract, infrastructure or Terraform change. The "LinkAccount card" spike is observation-only: the skill already sends one (`AlexaController.BuildLinkAccountResponse`, `TellWithLinkAccountCard`).
+Replace the generic tip list on `AlexaTroubleshootingPage` with one diagnosis card chosen from `ConnectFailureReason`, collapse the old tips under "Still stuck?" with a copy-able diagnostics code, and make the page detect a successful relink on its own: a small `LinkRecheckSession` re-runs a quiet by-account link check on app resume and on a capped timer, and on success drives the existing `succeeded` flow state so the page pops and the connect page beneath shows Connected. Client-side, except US5 (below) which adds one API endpoint; no infrastructure or Terraform change. The "LinkAccount card" spike is observation-only: the skill already sends one (`AlexaController.BuildLinkAccountResponse`, `TellWithLinkAccountCard`).
+
+**Added 2026-10-19 (US5, found on a real phone after a reinstall):** the account's Alexa voice list can exist only on the server, owned by a device that no longer exists, while the app says "Connected" and shows its name. Fix: the app compares `VoiceLinkStatus.designatedHouseholdId` with its local lists; when none matches it shows a "Missing voice list" notice with **Bring it here** / **Use a list on this phone instead**. Bring-it-here calls a new account-authenticated endpoint, `POST /users/me/voice-list/claim`, which adds the calling device as a member, moves the household's owner to it, and returns the same snapshot a join-by-invite returns; the client builds the local list with the code path `InviteService.redeemInvite` already uses (shared, not copied). This is the one place this feature touches the API.
 
 ## Technical Context
 
@@ -66,6 +68,10 @@ src/FoodManager.Flutter/
 │   ├── services/
 │   │   ├── alexa_diagnosis.dart          # NEW: reason + methods + offline -> card model; DiagnosticsCode
 │   │   ├── link_recheck_session.dart     # NEW: timer + cap + resume, calls the quiet check
+│   │   ├── voice_list_gap.dart           # NEW (US5): is the account's voice list missing on this phone
+│   │   ├── voice_list_restore_service.dart # NEW (US5): claim + adopt snapshot, idempotent
+│   │   ├── household_repository.dart     # EDIT (US5): claimVoiceList()
+│   │   └── invite_service.dart           # EDIT (US5): extract adoptHouseholdSnapshot, shared with redeemInvite
 │   │   └── alexa_connection_service.dart # EDIT: recheckQuietly(); extract the linked-success path from confirmLink
 │   └── pages/
 │       └── alexa_troubleshooting_page.dart # EDIT: render card, collapsed "Still stuck?", lifecycle observer
@@ -89,7 +95,16 @@ RELEASE-CHECKLIST.md            # EDIT: re-verify Alexa-app step wording on rele
 6. **Copy**: all Alexa-app step text lives in `AlexaDiagnosis` so one file is re-verified against the real app at release time. Existing `_relinkSteps` wording ("Disable Skill, then Enable to Use") is kept.
 7. **Spike**: no code. Protocol and findings go in `research.md`; a decision on shipping any change is made after.
 
+8. **Missing voice list (US5)**
+   - *Detection* (`lib/services/voice_list_gap.dart`, pure): `VoiceListGap.of(status, lists)` is non-null only when `status.alexaLinked && status.signedIn && designatedHouseholdId != null` and no local list has that `householdId`; carries the list name. Shown by a shared notice widget in Settings' Alexa card, Lists Home and the Connected screen; the Connected screen's "all set" claim is replaced by it (FR-027).
+   - *Client action* (`VoiceListRestoreService`): `bringHere()` calls `HouseholdRepository.claimVoiceList()`, then adopts the snapshot via a method shared with `InviteService.redeemInvite` (`adoptHouseholdSnapshot`, extracted: category merge by name, create list, items, `setHouseholdId`), then `AlexaConnectionService.refresh()`. Idempotent: if a local list already has that household id it returns it instead of creating another (FR-025). Connectivity failures return a result value (never throw to the page), are not reported; other errors go to `onError` as `alexa.restore_voice_list`.
+   - *Server* (`UserAccountsController.ClaimVoiceList`, `POST /users/me/voice-list/claim`): authenticated like the other `/users/me` calls (bearer session token or legacy Google id token); body `{deviceId}`; uses only the caller's own `account.DesignatedHouseholdId` (404 `no_voice_list` if none; 404 if the household is gone). Adds a device membership if absent, `IHouseholdRepository.SetOwnerAsync(householdId, deviceId)` (new; Sqlite and DynamoDB, contract-tested), ensures the account membership, returns `RedeemInviteResponse`. A caller can never name a household: it is whatever their account has designated (FR-024).
+   - *Use a list on this phone instead*: opens the existing voice-list picker (`designateVoiceList`), no new server work.
+   - *Idempotent and safe to repeat*: membership and owner updates are no-ops when already applied.
+
 ## Risks
+
+- Moving the household's owner to the claiming device means a second phone that previously owned it loses owner-only actions (change voice list, share, delete) until it claims it back; accepted because the voice list is an account-level thing (spec assumption).
 
 - Alexa app menu names change; mitigated by one copy file and the release-checklist item.
 - Polling an endpoint that, for a linked account, mints a session token: the token store revokes the previous token for the same device, so repeated success cannot accumulate tokens, and the loop stops on first success.
