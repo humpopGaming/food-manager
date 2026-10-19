@@ -5,6 +5,7 @@ import 'package:food_manager/pages/paywall_page.dart';
 import 'package:food_manager/pages/recipes_page.dart';
 import 'package:food_manager/services/entitlement_service.dart';
 import 'package:food_manager/services/fake_recipe_source.dart';
+import 'package:food_manager/services/my_recipes_repository.dart';
 import 'package:food_manager/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,11 +14,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   late FakeRecipeSource source;
   late SettingsService settings;
+  late InMemoryMyRecipesRepository myRecipes;
   late List<Uri> opened;
   bool openSucceeds = true;
 
   setUp(() {
     source = FakeRecipeSource();
+    myRecipes = InMemoryMyRecipesRepository();
     opened = <Uri>[];
     openSucceeds = true;
   });
@@ -26,7 +29,6 @@ void main() {
     WidgetTester tester, {
     bool premium = true,
     Map<String, Object> prefs = const <String, Object>{},
-    bool hasOwnRecipes = false,
     double height = 700,
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
@@ -44,7 +46,7 @@ void main() {
         entitlement: entitlement,
         source: source,
         settings: settings,
-        hasOwnRecipes: hasOwnRecipes,
+        myRecipes: myRecipes,
         openUrl: (Uri url) async {
           opened.add(url);
           return openSucceeds;
@@ -84,10 +86,12 @@ void main() {
       expect(find.text('Chicken tikka masala'), findsOneWidget);
     });
 
-    testWidgets('a user with their own recipes lands on My recipes', (tester) async {
-      await pumpRecipes(tester, hasOwnRecipes: true);
-      expect(find.text('Chicken tikka masala'), findsNothing);
-      expect(find.byKey(const Key('recipes-my-empty')), findsOneWidget);
+    testWidgets('a user with favourites lands on My recipes', (tester) async {
+      await myRecipes.setFavourite(fixtureRecipes.first, true);
+      await pumpRecipes(tester);
+      expect(find.byKey(const Key('recipes-my-empty')), findsNothing);
+      expect(find.byKey(const Key('recipe-row-fx01')), findsOneWidget);
+      expect(source.searchCount, 0, reason: 'Browse is not loaded until it is opened');
     });
 
     testWidgets('My recipes shows an empty state until the user has recipes', (tester) async {
@@ -99,15 +103,13 @@ void main() {
   });
 
   group('browse list', () {
-    testWidgets('a row shows the name, prep and cook time and an inert favourite heart', (tester) async {
+    testWidgets('a row shows the name, prep and cook time and a favourite heart', (tester) async {
       await pumpRecipes(tester);
       final Finder row = find.byKey(const Key('recipe-row-fx01'));
       expect(find.descendant(of: row, matching: find.text('Chicken tikka masala')), findsOneWidget);
       expect(find.descendant(of: row, matching: find.text('Prep 20 min')), findsOneWidget);
       expect(find.descendant(of: row, matching: find.text('Cook 35 min')), findsOneWidget);
-      final Finder heart = find.descendant(of: row, matching: find.byIcon(Icons.favorite_border));
-      expect(heart, findsOneWidget);
-      expect(tester.widget<IconButton>(find.ancestor(of: heart, matching: find.byType(IconButton))).onPressed, isNull);
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.favorite_border)), findsOneWidget);
     });
 
     testWidgets('loads the next page lazily as the user scrolls', (tester) async {
@@ -193,6 +195,7 @@ void main() {
           entitlement: EntitlementService(provider: StubPurchaseProvider(), settings: settings)..hydrate(),
           source: source,
           settings: SettingsService(),
+          myRecipes: myRecipes,
         ),
       ));
       await tester.pumpAndSettle();
@@ -343,14 +346,101 @@ void main() {
       expect(find.textContaining("Couldn't open"), findsOneWidget);
     });
 
-    testWidgets('the detail page shows times and servings, and the heart is inert', (tester) async {
+    testWidgets('the detail page shows times and servings', (tester) async {
       await pumpRecipes(tester, height: 1800);
       await openFirst(tester);
       expect(find.text('Prep 20 min'), findsOneWidget);
       expect(find.text('Cook 35 min'), findsOneWidget);
-      final Finder heart = find.byIcon(Icons.favorite_border);
-      expect(heart, findsOneWidget);
-      expect(tester.widget<IconButton>(find.ancestor(of: heart, matching: find.byType(IconButton))).onPressed, isNull);
+    });
+  });
+
+  group('favourites', () {
+    Finder heartOn(String id) =>
+        find.descendant(of: find.byKey(Key('recipe-row-$id')), matching: find.byIcon(Icons.favorite));
+    Finder heartOff(String id) =>
+        find.descendant(of: find.byKey(Key('recipe-row-$id')), matching: find.byIcon(Icons.favorite_border));
+
+    testWidgets('the heart on a list row favourites the recipe and a second tap removes it', (tester) async {
+      await pumpRecipes(tester);
+      expect(heartOff('fx01'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx01')));
+      await tester.pumpAndSettle();
+      expect(heartOn('fx01'), findsOneWidget);
+      expect(myRecipes.isFavourite('fx01'), isTrue);
+
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx01')));
+      await tester.pumpAndSettle();
+      expect(heartOff('fx01'), findsOneWidget);
+      expect(myRecipes.isFavourite('fx01'), isFalse);
+    });
+
+    testWidgets('tapping the heart does not open the recipe', (tester) async {
+      await pumpRecipes(tester);
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx01')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('recipe-view-method')), findsNothing);
+    });
+
+    testWidgets('the heart on the recipe page favourites it, and the list shows it on return', (tester) async {
+      await pumpRecipes(tester, height: 1800);
+      await tester.tap(find.byKey(const Key('recipe-row-fx01')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx01')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+      expect(myRecipes.isFavourite('fx01'), isTrue);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(heartOn('fx01'), findsOneWidget);
+    });
+
+    testWidgets('a recipe opens already favourited when it is one', (tester) async {
+      await myRecipes.setFavourite(fixtureRecipes.first, true);
+      await pumpRecipes(tester, height: 1800);
+      await tester.tap(find.byKey(const Key('recipe-row-fx01')));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Remove from favourites'), findsWidgets);
+    });
+
+    testWidgets('My recipes lists favourites, and un-favouriting removes the row', (tester) async {
+      await pumpRecipes(tester);
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx01')));
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx02')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('recipes-tab-my')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('recipes-my-empty')), findsNothing);
+      expect(find.text('Chicken and rice bake'), findsOneWidget);
+      expect(find.text('Chicken tikka masala'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx02')));
+      await tester.pumpAndSettle();
+      expect(find.text('Chicken and rice bake'), findsNothing);
+      expect(find.text('Chicken tikka masala'), findsOneWidget);
+    });
+
+    testWidgets('favourites open and scale with no connection', (tester) async {
+      await myRecipes.setFavourite(fixtureRecipes.first, true);
+      source.unavailable = true;
+      await pumpRecipes(tester);
+      expect(find.byKey(const Key('recipe-row-fx01')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('recipe-row-fx01')));
+      await tester.pumpAndSettle();
+      expect(find.text('Scaled for 2 · original serves 4'), findsOneWidget);
+    });
+
+    testWidgets('if saving fails the heart stays as it was and the user is told', (tester) async {
+      await pumpRecipes(tester);
+      myRecipes.failWrites = true;
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx01')));
+      await tester.pumpAndSettle();
+      expect(heartOff('fx01'), findsOneWidget);
+      expect(find.textContaining("Couldn't save"), findsOneWidget);
     });
   });
 }

@@ -110,6 +110,7 @@ class _RootShellPageState extends State<RootShellPage> {
       RecipesPage(
         entitlement: widget.services.entitlementService,
         source: widget.services.recipeSource,
+        myRecipes: widget.services.myRecipes,
         settings: widget.services.settingsService,
         onError: widget.services.errorReportingService.report,
       ),

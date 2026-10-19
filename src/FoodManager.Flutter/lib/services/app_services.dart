@@ -26,6 +26,7 @@ import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
 import 'purchase_history_service.dart';
 import 'fake_recipe_source.dart';
+import 'my_recipes_repository.dart';
 import 'recipe_service.dart';
 import 'session_token_store.dart';
 import 'settings_service.dart';
@@ -59,6 +60,7 @@ class AppServices {
     EntitlementService? entitlementService,
     PurchaseHistoryService? purchaseHistoryService,
     RecipeSource? recipeSource,
+    MyRecipesRepository? myRecipesRepository,
     AuthService? authService,
     String? authBaseUrl,
   })  : listRepository = ListRepository(),
@@ -87,6 +89,7 @@ class AppServices {
         );
     // Browse reads a fixture-backed fake until the recipe API lands (premium plan P4c).
     this.recipeSource = recipeSource ?? FakeRecipeSource();
+    myRecipes = myRecipesRepository ?? JsonMyRecipesRepository(onError: errorReportingService.report);
     this.purchaseHistoryService =
         purchaseHistoryService ?? PurchaseHistoryService(onError: errorReportingService.report);
     // _embedder must be constructed before correctionService, and
@@ -195,6 +198,9 @@ class AppServices {
 
   /// Where the Recipes tab gets its recipes (#76). Overridable in tests.
   late final RecipeSource recipeSource;
+
+  /// The user's favourite recipes (and, later, their own), kept on the device. Overridable in tests.
+  late final MyRecipesRepository myRecipes;
 
   /// On-device add history behind the premium smart item suggestions (#77). Never leaves the device.
   late final PurchaseHistoryService purchaseHistoryService;

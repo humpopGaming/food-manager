@@ -63,6 +63,7 @@ flutter:
     - assets/data/categories.json
     - assets/data/outbox.json
     - assets/data/purchase_history.json
+    - assets/data/my_recipes.json
     - assets/data/household.json
     - assets/data/voice_link_status.json
     - assets/data/signed_in_account.json

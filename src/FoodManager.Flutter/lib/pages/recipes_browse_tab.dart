@@ -7,6 +7,7 @@ import '../design/design.dart';
 import '../models/recipe.dart';
 import '../models/recipe_filters.dart';
 import '../services/error_reporting_service.dart';
+import '../services/my_recipes_repository.dart';
 import '../services/recipe_service.dart';
 import '../services/settings_service.dart';
 import 'recipe_detail_page.dart';
@@ -20,6 +21,7 @@ class RecipesBrowseTab extends StatefulWidget {
     required this.source,
     required this.settings,
     required this.openUrl,
+    required this.myRecipes,
     this.onError,
     super.key,
   });
@@ -27,6 +29,7 @@ class RecipesBrowseTab extends StatefulWidget {
   final RecipeSource source;
   final SettingsService settings;
   final RecipeUrlOpener openUrl;
+  final MyRecipesRepository myRecipes;
   final ErrorReporter? onError;
 
   @override
@@ -181,20 +184,14 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
     }
   }
 
-  Future<void> _open(Recipe recipe) async {
-    int cookFor = SettingsService.defaultCookForCount;
-    try {
-      cookFor = await widget.settings.getCookForCount();
-    } catch (e, st) {
-      widget.onError?.call(e, st, 'recipes.loadCookFor');
-    }
-    if (!mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => RecipeDetailPage(recipe: recipe, initialServings: cookFor, openUrl: widget.openUrl),
-      ),
-    );
-  }
+  Future<void> _open(Recipe recipe) => openRecipeDetail(
+        context,
+        recipe: recipe,
+        settings: widget.settings,
+        openUrl: widget.openUrl,
+        myRecipes: widget.myRecipes,
+        onError: widget.onError,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -374,7 +371,12 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
         if (i < _recipes.length) {
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _RecipeRow(recipe: _recipes[i], onTap: () => _open(_recipes[i])),
+            child: RecipeRow(
+              recipe: _recipes[i],
+              myRecipes: widget.myRecipes,
+              onError: widget.onError,
+              onTap: () => _open(_recipes[i]),
+            ),
           );
         }
         // The footer: a spinner while the next page loads, or a retry in place if it failed.
@@ -461,60 +463,6 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One Browse row: picture (a placeholder when there is none), name, prep and cook time, and the
-/// favourite heart, which is inert until My recipes arrives (P4b).
-class _RecipeRow extends StatelessWidget {
-  const _RecipeRow({required this.recipe, required this.onTap});
-
-  final Recipe recipe;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final FmColorScheme colors = context.fmColors;
-    return Material(
-      key: Key('recipe-row-${recipe.id}'),
-      color: colors.surfaceContainerLowest,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: <Widget>[
-              RecipePicture(imageUrl: recipe.imageUrl, size: 72, radius: 12),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      recipe.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
-                    ),
-                    if (recipe.prepMinutes != null || recipe.cookMinutes != null) ...<Widget>[
-                      const SizedBox(height: 4),
-                      RecipeTimes(recipe: recipe),
-                    ],
-                  ],
-                ),
-              ),
-              const IconButton(
-                tooltip: 'Favourite',
-                onPressed: null,
-                icon: Icon(Icons.favorite_border),
-              ),
-            ],
-          ),
         ),
       ),
     );
