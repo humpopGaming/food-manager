@@ -2,6 +2,8 @@ import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/recipe_filters.dart';
+
 /// How long a checked-off item stays on the list before it's auto-deleted.
 enum AutoDeleteMinutes { five, ten, twenty, thirty }
 
@@ -79,6 +81,8 @@ class SettingsService {
   /// what the purchase provider last confirmed, so ads stay hidden offline for a paying user.
   static const String _premiumUntilKey = 'premium_until';
 
+  static const String _cookForCountKey = 'cook_for_count';
+  static const String _recipeFiltersKey = 'recipe_filters';
   static const String _suggestionsEnabledKey = 'suggestions_enabled';
   static const String _suggestionCountKey = 'suggestion_count';
 
@@ -224,6 +228,36 @@ class SettingsService {
   Future<void> setSuggestionCount(int value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_suggestionCountKey, value.clamp(0, maxSuggestionCount));
+  }
+
+  /// "I usually cook for N" (default 2), shared by Recipes (how many servings a recipe opens
+  /// scaled to) and, later, the Meal Planner (#76, #75).
+  static const int defaultCookForCount = 2;
+  static const int maxCookForCount = 12;
+
+  Future<int> getCookForCount() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return (prefs.getInt(_cookForCountKey) ?? defaultCookForCount).clamp(1, maxCookForCount);
+  }
+
+  Future<void> setCookForCount(int value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_cookForCountKey, value.clamp(1, maxCookForCount));
+  }
+
+  /// The Recipes Browse filters, kept on the device so they are still on next visit.
+  Future<RecipeFilters> getRecipeFilters() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return RecipeFilters.decode(prefs.getString(_recipeFiltersKey));
+  }
+
+  Future<void> setRecipeFilters(RecipeFilters value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (value.isEmpty) {
+      await prefs.remove(_recipeFiltersKey);
+    } else {
+      await prefs.setString(_recipeFiltersKey, value.encode());
+    }
   }
 
   Future<DateTime?> getPremiumUntil() async {
