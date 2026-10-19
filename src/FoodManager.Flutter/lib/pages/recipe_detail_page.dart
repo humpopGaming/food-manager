@@ -168,7 +168,9 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                   const SizedBox(height: 8),
                   RecipeTimes(recipe: recipe),
                 ],
-                if (recipe.sourceName != null) ...<Widget>[
+                if (source != null)
+                  _sourceLink(colors, source)
+                else if (recipe.sourceName != null) ...<Widget>[
                   const SizedBox(height: 4),
                   Text('From ${recipe.sourceName}', style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
                 ],
@@ -185,16 +187,6 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                     originalServings: recipe.servings,
                     isScaled: scaled,
                   ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      key: const Key('recipe-view-method'),
-                      onPressed: () => _viewMethod(source),
-                      icon: const Icon(Icons.open_in_new, size: 18),
-                      label: Text('Open the full recipe on ${recipe.sourceName ?? source.host}'),
-                    ),
-                  ),
                 ],
                 if (recipe.notes != null && recipe.notes!.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 16),
@@ -206,6 +198,43 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Where the recipe came from, as a link showing the site's address ("bbcgoodfood.com"). Tapping
+  /// opens the original page in the in-app browser. At least 48dp tall to tap.
+  Widget _sourceLink(FmColorScheme colors, Uri source) {
+    final String address = source.host.startsWith('www.') ? source.host.substring(4) : source.host;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: InkWell(
+        key: const Key('recipe-source-link'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => _viewMethod(source),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Flexible(
+                child: Text(
+                  address,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.primary,
+                    decoration: TextDecoration.underline,
+                    decorationColor: colors.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.open_in_new, size: 16, color: colors.primary),
+            ],
+          ),
+        ),
       ),
     );
   }

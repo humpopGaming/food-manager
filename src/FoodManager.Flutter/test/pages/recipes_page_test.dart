@@ -331,11 +331,11 @@ void main() {
       expect(find.text('375 g'), findsOneWidget);
     });
 
-    testWidgets('View method opens the source link in the in-app browser', (tester) async {
+    testWidgets('the source link opens the recipe site in the in-app browser', (tester) async {
       await pumpRecipes(tester, height: 1800);
       await openFirst(tester);
-      expect(find.text('Open the full recipe on Example Kitchen'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('recipe-view-method')));
+      expect(find.text('example.com'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('recipe-source-link')));
       await tester.pumpAndSettle();
       expect(opened, <Uri>[Uri.parse('https://example.com/recipes/fx01')]);
     });
@@ -344,7 +344,7 @@ void main() {
       openSucceeds = false;
       await pumpRecipes(tester, height: 1800);
       await openFirst(tester);
-      await tester.tap(find.byKey(const Key('recipe-view-method')));
+      await tester.tap(find.byKey(const Key('recipe-source-link')));
       await tester.pumpAndSettle();
       expect(find.textContaining("Couldn't open"), findsOneWidget);
     });
@@ -382,7 +382,7 @@ void main() {
       await pumpRecipes(tester);
       await tester.tap(find.byKey(const Key('recipe-favourite-fx01')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('recipe-view-method')), findsNothing);
+      expect(find.byKey(const Key('recipe-source-link')), findsNothing);
     });
 
     testWidgets('the heart on the recipe page favourites it, and the list shows it on return', (tester) async {
