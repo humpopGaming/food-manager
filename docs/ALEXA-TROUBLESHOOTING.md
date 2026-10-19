@@ -280,6 +280,11 @@ Known limits:
 
 - Token rows created before #89 and never used again can still read as "Connected". Revoke them by
   hand on dev if they confuse a test, or let the user Disconnect.
+- **The link-account prompt Alexa shows after a refusal is a dead end** (checked 2026-10-19, Alexa app
+  2.2.720364.0). When Alexa still shows the skill as linked but our token is revoked, asking it to use
+  the skill opens "Food Manager (dev) – Account Setup: …please link your account" by itself, but the
+  page has no button or link, only Close. It cannot relink; Disable Skill, then Enable to Use is still
+  the way back. The skill already sends this card (`AlexaController.BuildLinkAccountResponse`).
 - After an account merge, the `ALEXAUSER#` pointer still names the source account's row, so a later
   `SKILL_DISABLED` won't find it. It's harmless but leaves a stale "Connected".
 - Prod needs **Deploy Alexa Skill (prod)** at promotion time, or it gets no events

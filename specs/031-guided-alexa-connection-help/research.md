@@ -31,7 +31,8 @@
   1. Link dev skill to an account; in the app tap Disconnect Alexa (revokes our token rows only).
   2. In the Alexa app, Ask Alexa: "ask food manager dev to add bananas".
   3. Record: spoken reply; whether a card or notification appears in the Alexa app; its label; what tapping it does (sign-in page? error?); whether a repeat request then works; Alexa app version and date.
-- **Findings**: _to be filled in on device, before the feature closes._
+- **Findings** (2026-10-19, Pixel 8 Pro, Alexa app 2.2.720364.0, dev skill, our link revoked with Disconnect Alexa while Alexa still showed the skill as enabled): typing "ask food manager dev to add bananas" in the Ask Alexa bar made the Alexa app open a full-screen **"Food Manager (dev) – Account Setup: To get the most out of this skill, please link your account."** page by itself. That page has only a Close button: no "Link account" button, no sign-in link, nothing tappable, and nothing appeared after waiting 10 s. So the link-account card the skill already sends does show up, but it offers no way to relink. Not tried: whether the skill's own Settings then offers "Link Account" (docs/ALEXA-TROUBLESHOOTING.md §1 says it does after a refusal).
+- **Decision**: do not ship anything. The prompt cannot replace the Disable Skill, then Enable to Use steps, so the help cards keep them. If Amazon later adds a button to that page, revisit.
 - **Decision rule**: if the card completes the link, a follow-up spec shortens the `relinkInAlexa` steps; if not, nothing ships and the finding is recorded in docs/ALEXA-TROUBLESHOOTING.md.
 
 ## Open items

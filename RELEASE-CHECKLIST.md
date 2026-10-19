@@ -232,7 +232,7 @@ Reproduced on the Pixel 8 Pro (build 123) with the Alexa app, CloudWatch and the
 
 - [ ] **Re-verify every Alexa-app step against the live Alexa app, on a real phone, on release day.** All Alexa-app wording (More > Skills & Games > Your Skills, Enable to Use, Disable Skill) lives in `lib/services/alexa_diagnosis.dart`; Amazon changes the menus without notice (the 2026-10 layout moved "More" behind a ☰ button). Walk the `notLinked` and `relinkInAlexa` cards literally and fix any label that no longer exists.
 - [ ] Manual real-device (spec quickstart): Disconnect Alexa → Connect → Check connection → "still thinks it's connected" card → follow its steps → on returning to the app it shows Connected within ~10 s with no tap; airplane mode on the help page shows "No connection right now" with no dialog; Copy code gives `FM-…` with no personal data.
-- [ ] Spike result recorded (`specs/031-guided-alexa-connection-help/research.md` §6): what the existing link-account prompt does when Alexa still shows the skill as Linked, and a ship-or-not decision.
+- [x] Spike result recorded (`specs/031-guided-alexa-connection-help/research.md` §6): what the existing link-account prompt does when Alexa still shows the skill as Linked, and a ship-or-not decision. DONE 2026-10-19: the prompt has no button, so it cannot relink; nothing ships.
 
 ## 3. Android build and Play policy
 

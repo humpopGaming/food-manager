@@ -102,8 +102,8 @@ description: "Task list for Guided Alexa Connection Help"
 
 **Independent Test**: the findings table in `research.md` §6 is filled in from a real device run.
 
-- [ ] T019 [US4] Follow the protocol in `specs/031-guided-alexa-connection-help/research.md` §6 on the Pixel 8 Pro against the dev skill (dev only; never prod) and fill in the "Findings" entry: Alexa app version, date, spoken reply, whether a card/notification appears, what tapping it does, whether a repeat request then works.
-- [ ] T020 [US4] Record the ship-or-not decision in `research.md` §6 and, if the prompt does not help, add one line to `docs/ALEXA-TROUBLESHOOTING.md` §4 "Known limits".
+- [X] T019 [US4] Follow the protocol in `specs/031-guided-alexa-connection-help/research.md` §6 on the Pixel 8 Pro against the dev skill (dev only; never prod) and fill in the "Findings" entry: Alexa app version, date, spoken reply, whether a card/notification appears, what tapping it does, whether a repeat request then works.
+- [X] T020 [US4] Record the ship-or-not decision in `research.md` §6 and, if the prompt does not help, add one line to `docs/ALEXA-TROUBLESHOOTING.md` §4 "Known limits".
 
 ---
 
