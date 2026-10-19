@@ -229,6 +229,160 @@ public class UserAccountsControllerTests
         _mockAlexaTokens.Verify(t => t.RevokeAllForAccountAsync(It.IsAny<Guid>()), Times.Never);
     }
 
+    // ── POST /users/me/voice-list/claim (spec 031 US5) ──────────────────────────
+    // A new or reinstalled phone of an account that already has a voice list: the list exists only
+    // on the server, owned by a device that is gone. Claiming gives this device access to it.
+
+    private (UserAccount Account, Household Household) SetUpClaimable(string ownerDeviceId = "old-device")
+    {
+        SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
+        var householdId = Guid.NewGuid();
+        var account = new UserAccount
+        {
+            Id = Guid.NewGuid(), GoogleSubject = "sub-1", Email = "alice@example.com", Name = "Alice",
+            DesignatedHouseholdId = householdId
+        };
+        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
+        var household = new Household { Id = householdId, Name = "Aldi list", OwnerDeviceId = ownerDeviceId, CreatedAt = DateTimeOffset.UtcNow };
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId)).ReturnsAsync(household);
+
+        var categoryId = Guid.NewGuid();
+        var shoppingRepo = new Mock<IShoppingListRepository>();
+        shoppingRepo.Setup(r => r.GetAllAsync()).ReturnsAsync([
+            new ShoppingItem { Id = Guid.NewGuid(), Name = "bread", CategoryId = categoryId, Source = ItemSource.Voice },
+            new ShoppingItem { Id = Guid.NewGuid(), Name = "Kylie", CategoryId = categoryId, Source = ItemSource.Voice }]);
+        var categoryRepo = new Mock<ICategoryRepository>();
+        categoryRepo.Setup(r => r.GetAllAsync()).ReturnsAsync([new Category { Id = categoryId, Name = "Bakery" }]);
+        _mockDataFactory.Setup(d => d.CreateShoppingListRepository(householdId)).Returns(shoppingRepo.Object);
+        _mockDataFactory.Setup(d => d.CreateCategoryRepository(householdId)).Returns(categoryRepo.Object);
+        return (account, household);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_AddsTheDeviceAsMemberAndOwnerAndReturnsTheSnapshot()
+    {
+        var (account, household) = SetUpClaimable();
+        _mockMemberships.Setup(m => m.ExistsAsync(household.Id, "new-device")).ReturnsAsync(false);
+        _mockMemberships.Setup(m => m.ExistsAsync(household.Id, "google:sub-1")).ReturnsAsync(true);
+
+        var result = await _controller.ClaimVoiceList(new ClaimVoiceListRequest { GoogleIdToken = "good-token", DeviceId = "new-device" });
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var body = Assert.IsType<RedeemInviteResponse>(ok.Value);
+        Assert.Equal(household.Id, body.HouseholdId);
+        Assert.Equal("Aldi list", body.Name);
+        Assert.Equal("new-device", body.OwnerDeviceId);
+        Assert.Equal(new[] { "Kylie", "bread" }, body.Items.Select(i => i.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal("Bakery", Assert.Single(body.Categories).Name);
+        _mockMemberships.Verify(m => m.CreateAsync(household.Id, "new-device", It.IsAny<string>()), Times.Once);
+        _mockHouseholds.Verify(h => h.SetOwnerAsync(household.Id, "new-device"), Times.Once);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_AlreadyAMember_DoesNotAddASecondMembership()
+    {
+        var (_, household) = SetUpClaimable();
+        _mockMemberships.Setup(m => m.ExistsAsync(household.Id, "new-device")).ReturnsAsync(true);
+        _mockMemberships.Setup(m => m.ExistsAsync(household.Id, "google:sub-1")).ReturnsAsync(true);
+
+        await _controller.ClaimVoiceList(new ClaimVoiceListRequest { GoogleIdToken = "good-token", DeviceId = "new-device" });
+
+        _mockMemberships.Verify(m => m.CreateAsync(household.Id, "new-device", It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_CalledTwice_ReturnsTheSameThing()
+    {
+        var (_, household) = SetUpClaimable();
+        _mockMemberships.Setup(m => m.ExistsAsync(household.Id, It.IsAny<string>())).ReturnsAsync(true);
+        var request = new ClaimVoiceListRequest { GoogleIdToken = "good-token", DeviceId = "new-device" };
+
+        var first = Assert.IsType<RedeemInviteResponse>(Assert.IsType<OkObjectResult>(await _controller.ClaimVoiceList(request)).Value);
+        var second = Assert.IsType<RedeemInviteResponse>(Assert.IsType<OkObjectResult>(await _controller.ClaimVoiceList(request)).Value);
+
+        Assert.Equal(first.HouseholdId, second.HouseholdId);
+        Assert.Equal(first.OwnerDeviceId, second.OwnerDeviceId);
+        Assert.Equal(first.Items.Count, second.Items.Count);
+        _mockMemberships.Verify(m => m.CreateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_OnlyEverTouchesTheCallersOwnDesignatedHousehold()
+    {
+        var (_, household) = SetUpClaimable();
+        var someoneElses = Guid.NewGuid();
+        _mockHouseholds.Setup(h => h.GetByIdAsync(someoneElses))
+            .ReturnsAsync(new Household { Id = someoneElses, Name = "Not yours", OwnerDeviceId = "other-device", CreatedAt = DateTimeOffset.UtcNow });
+        _mockMemberships.Setup(m => m.ExistsAsync(It.IsAny<Guid>(), It.IsAny<string>())).ReturnsAsync(true);
+
+        await _controller.ClaimVoiceList(new ClaimVoiceListRequest { GoogleIdToken = "good-token", DeviceId = "new-device" });
+
+        _mockHouseholds.Verify(h => h.SetOwnerAsync(household.Id, "new-device"), Times.Once);
+        _mockHouseholds.Verify(h => h.SetOwnerAsync(someoneElses, It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_LeavesTheDesignationAndAlexaTokensAlone()
+    {
+        var (_, household) = SetUpClaimable();
+        _mockMemberships.Setup(m => m.ExistsAsync(household.Id, It.IsAny<string>())).ReturnsAsync(false);
+
+        await _controller.ClaimVoiceList(new ClaimVoiceListRequest { GoogleIdToken = "good-token", DeviceId = "new-device" });
+
+        _mockUserAccounts.Verify(u => u.SetDesignatedHouseholdAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+        _mockAlexaTokens.Verify(t => t.IssueAsync(It.IsAny<Guid>()), Times.Never);
+        _mockAlexaTokens.Verify(t => t.RevokeAllForAccountAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_InvalidCredential_Returns401AndChangesNothing()
+    {
+        _mockGoogleIdentity.Setup(g => g.ValidateIdTokenAsync("bad-token")).ThrowsAsync(new InvalidOperationException("bad token"));
+
+        var result = await _controller.ClaimVoiceList(new ClaimVoiceListRequest { GoogleIdToken = "bad-token", DeviceId = "new-device" });
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, Assert.IsType<ObjectResult>(result).StatusCode);
+        _mockHouseholds.Verify(h => h.SetOwnerAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_NoDeviceId_Returns400()
+    {
+        SetUpClaimable();
+
+        var result = await _controller.ClaimVoiceList(new ClaimVoiceListRequest { GoogleIdToken = "good-token", DeviceId = " " });
+
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
+        _mockHouseholds.Verify(h => h.SetOwnerAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_AccountWithNoVoiceList_Returns404NoVoiceList()
+    {
+        SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
+        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice"))
+            .ReturnsAsync(new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1", DesignatedHouseholdId = null });
+
+        var result = await _controller.ClaimVoiceList(new ClaimVoiceListRequest { GoogleIdToken = "good-token", DeviceId = "new-device" });
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status404NotFound, problem.StatusCode);
+        Assert.Equal("no_voice_list", Assert.IsType<ProblemDetails>(problem.Value).Extensions["reason"]);
+        _mockHouseholds.Verify(h => h.SetOwnerAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClaimVoiceList_DesignatedHouseholdNoLongerExists_Returns404()
+    {
+        var (_, household) = SetUpClaimable();
+        _mockHouseholds.Setup(h => h.GetByIdAsync(household.Id)).ReturnsAsync((Household?)null);
+
+        var result = await _controller.ClaimVoiceList(new ClaimVoiceListRequest { GoogleIdToken = "good-token", DeviceId = "new-device" });
+
+        Assert.Equal(StatusCodes.Status404NotFound, Assert.IsType<ObjectResult>(result).StatusCode);
+        _mockHouseholds.Verify(h => h.SetOwnerAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+    }
+
     // ── GET /users/me ───────────────────────────────────────────────────────────
 
     [Fact]

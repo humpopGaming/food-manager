@@ -81,6 +81,30 @@ public class DynamoDbHouseholdRepository : IHouseholdRepository
         });
     }
 
+    public async Task SetOwnerAsync(Guid id, string ownerDeviceId)
+    {
+        try
+        {
+            await _db.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = _table,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["PK"] = new AttributeValue(Pk(id)),
+                    ["SK"] = new AttributeValue(Sk),
+                },
+                // UpdateItem would otherwise create a bare item for an unknown household.
+                ConditionExpression = "attribute_exists(PK)",
+                UpdateExpression = "SET OwnerDeviceId = :owner",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":owner"] = new AttributeValue(ownerDeviceId) },
+            });
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            // Unknown household: nothing to change.
+        }
+    }
+
     public async Task DeleteAsync(Guid id)
     {
         // Idempotent by construction — DeleteItem on a non-existent key is a no-op success in DynamoDB.

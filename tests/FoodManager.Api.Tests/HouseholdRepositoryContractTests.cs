@@ -44,6 +44,45 @@ public abstract class HouseholdRepositoryContractTests
     }
 
     [Fact]
+    public async Task SetOwnerAsync_ChangesOnlyTheOwner()
+    {
+        var repo = CreateRepository();
+        var household = await repo.CreateAsync("Groceries", "device-1");
+
+        await repo.SetOwnerAsync(household.Id, "device-2");
+
+        var fetched = await repo.GetByIdAsync(household.Id);
+        Assert.Equal("device-2", fetched!.OwnerDeviceId);
+        Assert.Equal("Groceries", fetched.Name);
+        Assert.Equal(household.Id, fetched.Id);
+    }
+
+    [Fact]
+    public async Task SetOwnerAsync_Repeated_IsIdempotent()
+    {
+        var repo = CreateRepository();
+        var household = await repo.CreateAsync("Groceries", "device-1");
+
+        await repo.SetOwnerAsync(household.Id, "device-2");
+        var exception = await Record.ExceptionAsync(() => repo.SetOwnerAsync(household.Id, "device-2"));
+
+        Assert.Null(exception);
+        Assert.Equal("device-2", (await repo.GetByIdAsync(household.Id))!.OwnerDeviceId);
+    }
+
+    [Fact]
+    public async Task SetOwnerAsync_UnknownId_DoesNothingAndCreatesNothing()
+    {
+        var repo = CreateRepository();
+        var unknown = Guid.NewGuid();
+
+        var exception = await Record.ExceptionAsync(() => repo.SetOwnerAsync(unknown, "device-2"));
+
+        Assert.Null(exception);
+        Assert.Null(await repo.GetByIdAsync(unknown));
+    }
+
+    [Fact]
     public async Task DeleteAsync_RemovesHousehold()
     {
         var repo = CreateRepository();
