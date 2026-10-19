@@ -1,4 +1,40 @@
+import 'package:package_info_plus/package_info_plus.dart';
+
 import 'analytics_service.dart' show ConnectFailureReason;
+
+/// The short code a user can copy from "Still stuck?" and send to support. It says which card was
+/// showing and which build, and when — nothing else: no account, address, token, list or item.
+class DiagnosticsCode {
+  const DiagnosticsCode._();
+
+  /// `FM-<reason letters>-<version>-<build>-<yyMMddHHmm in UTC>`, e.g. `FM-RL-0.1.023-9-2610191530`.
+  static String build({
+    required String letter,
+    required String version,
+    required String build,
+    required DateTime now,
+  }) {
+    final DateTime utc = now.toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final String stamp = '${two(utc.year % 100)}${two(utc.month)}${two(utc.day)}${two(utc.hour)}${two(utc.minute)}';
+    return 'FM-$letter-$version-$build-$stamp';
+  }
+
+  /// The code for the running build. A build that cannot be read gives `unknown`: the code is a
+  /// nicety for support and must never get in the user's way.
+  static Future<String> forCurrentBuild(String letter, {DateTime? now}) async {
+    String version = 'unknown';
+    String build = 'unknown';
+    try {
+      final PackageInfo info = await PackageInfo.fromPlatform();
+      if (info.version.isNotEmpty) version = info.version;
+      if (info.buildNumber.isNotEmpty) build = info.buildNumber;
+    } catch (_) {
+      /* keep 'unknown' */
+    }
+    return DiagnosticsCode.build(letter: letter, version: version, build: build, now: now ?? DateTime.now());
+  }
+}
 
 /// Which diagnosis card the Alexa help page shows.
 enum AlexaDiagnosisKind { howItWorks, notLinked, relinkInAlexa, signInFailed, network, server }

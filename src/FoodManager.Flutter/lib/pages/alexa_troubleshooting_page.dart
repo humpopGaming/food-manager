@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 
 import '../design/design.dart';
 import '../services/alexa_connection_service.dart';
@@ -28,8 +29,13 @@ class AlexaTroubleshootingPage extends StatefulWidget {
     this.analytics,
     this.authService,
     this.isOffline,
+    this.diagnosticsCode,
     super.key,
   });
+
+  /// Builds the copyable diagnostics code from the two-letter reason; defaults to the running
+  /// build ([DiagnosticsCode.forCurrentBuild]). A seam for tests.
+  final Future<String> Function(String letter)? diagnosticsCode;
 
   final AlexaConnectionService? connectionService;
   final AnalyticsService? analytics;
@@ -79,6 +85,10 @@ class AlexaTroubleshootingPage extends StatefulWidget {
 class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> with WidgetsBindingObserver {
   bool _checking = false;
   bool _stuckOpen = false;
+
+  /// The diagnostics code shown in "Still stuck?", and the outcome of the last copy attempt.
+  String? _code;
+  String? _copyMessage;
 
   /// The reason of the last failed check. Kept while a new check runs so the card does not flip to
   /// the general one for the moment the flow is `confirming`.
@@ -136,6 +146,37 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
   }
 
   Future<void> _checkAgain() => widget.connectionService!.confirmLink();
+
+  /// The code for the card on screen now, with the time it is asked for.
+  Future<String> _buildCode() {
+    final bool offline = (widget.isOffline ?? const _NeverOffline()).value;
+    final String letter = AlexaDiagnosis.forReason(_reason, isOffline: offline).codeLetter;
+    return (widget.diagnosticsCode ?? DiagnosticsCode.forCurrentBuild)(letter);
+  }
+
+  Future<void> _toggleStillStuck() async {
+    setState(() => _stuckOpen = !_stuckOpen);
+    if (!_stuckOpen) return;
+    final String code = await _buildCode();
+    if (mounted) setState(() => _code = code);
+  }
+
+  /// Copies a fresh code (so it names the card showing now, and the time of the copy). A clipboard
+  /// that refuses is told to the user; the code stays on screen to read out.
+  Future<void> _copyCode() async {
+    final String code = await _buildCode();
+    String message = 'Code copied';
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+    } catch (_) {
+      message = "Couldn't copy";
+    }
+    if (!mounted) return;
+    setState(() {
+      _code = code;
+      _copyMessage = message;
+    });
+  }
 
   /// Adds the sign-in method used in the Alexa app to this account, then re-reads the Alexa status
   /// (the account may now be the one Alexa is linked to) so "Check again" can succeed.
@@ -258,7 +299,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
               child: InkWell(
                 key: const Key('troubleshooting-still-stuck-toggle'),
                 borderRadius: BorderRadius.circular(FmRadius.cardOuter),
-                onTap: () => setState(() => _stuckOpen = !_stuckOpen),
+                onTap: () => unawaited(_toggleStillStuck()),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Padding(
@@ -282,8 +323,34 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
+                    Text('Send this code to support so we can see what happened:',
+                        style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45)),
+                    if (_code != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: SelectableText(_code!,
+                            style: TextStyle(color: colors.onSurface, fontSize: 14, fontWeight: FontWeight.w700)),
+                      ),
+                    TextButton.icon(
+                      key: const Key('troubleshooting-copy-code'),
+                      onPressed: () => unawaited(_copyCode()),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(64, 48),
+                        padding: EdgeInsets.zero,
+                        foregroundColor: colors.primary,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Copy code', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    if (_copyMessage != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(_copyMessage!,
+                            style: TextStyle(color: colors.onSurface, fontSize: 14, fontWeight: FontWeight.w600)),
+                      ),
                     for (final (String title, String body) in AlexaTroubleshootingPage._tips) ...<Widget>[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 14),
                       Text(title,
                           style: TextStyle(color: colors.onSurface, fontSize: 15, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),

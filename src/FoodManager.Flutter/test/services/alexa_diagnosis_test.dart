@@ -1,10 +1,65 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:food_manager/services/alexa_diagnosis.dart';
 import 'package:food_manager/services/analytics_service.dart';
 
 String _allText(AlexaDiagnosis d) => <String>[d.headline, ...d.steps, if (d.note != null) d.note!].join('\n');
 
 void main() {
+  group('DiagnosticsCode', () {
+    test('has the exact format FM-<reason>-<version>-<build>-<yyMMddHHmm UTC>', () {
+      final String code = DiagnosticsCode.build(
+        letter: 'RL',
+        version: '0.1.023',
+        build: '9',
+        now: DateTime.utc(2026, 10, 19, 15, 30, 59),
+      );
+
+      expect(code, 'FM-RL-0.1.023-9-2610191530');
+    });
+
+    test('is in UTC whatever zone the clock is in', () {
+      final String code = DiagnosticsCode.build(
+        letter: 'NW',
+        version: '0.1.023',
+        build: '124',
+        now: DateTime.parse('2026-10-19T17:30:00+02:00'),
+      );
+
+      expect(code, endsWith('-2610191530'));
+    });
+
+    test('every reason has a letter and the code carries only reason, version, build and time', () {
+      final RegExp shape = RegExp(r'^FM-[A-Z]{2}-[A-Za-z0-9.]+-[A-Za-z0-9]+-\d{10}$');
+      for (final ConnectFailureReason? r in <ConnectFailureReason?>[null, ...ConnectFailureReason.values]) {
+        final AlexaDiagnosis d = AlexaDiagnosis.forReason(r, methodNames: <String>['Amazon', 'person@example.com']);
+        final String code = DiagnosticsCode.build(
+            letter: d.codeLetter, version: '0.1.023', build: '9', now: DateTime.utc(2026, 10, 19, 15, 30));
+
+        expect(code, matches(shape), reason: '$r');
+        for (final String secret in <String>['person', 'example.com', 'Amazon', 'token', 'Groceries']) {
+          expect(code, isNot(contains(secret)));
+        }
+      }
+    });
+
+    test('the current build is read from the app package, falling back to "unknown"', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      expect(await DiagnosticsCode.forCurrentBuild('SV', now: DateTime.utc(2026, 10, 19, 15, 30)),
+          'FM-SV-unknown-unknown-2610191530');
+
+      PackageInfo.setMockInitialValues(
+        appName: 'Food Manager',
+        packageName: 'com.humpopgaming.foodmanager',
+        version: '0.1.023',
+        buildNumber: '9',
+        buildSignature: '',
+      );
+      expect(await DiagnosticsCode.forCurrentBuild('SV', now: DateTime.utc(2026, 10, 19, 15, 30)),
+          'FM-SV-0.1.023-9-2610191530');
+    });
+  });
+
   group('AlexaDiagnosis.forReason', () {
     test('notLinked: enable the skill, sign in with the same method, check again, add a method', () {
       final AlexaDiagnosis d = AlexaDiagnosis.forReason(ConnectFailureReason.notLinked, methodNames: <String>['Amazon']);

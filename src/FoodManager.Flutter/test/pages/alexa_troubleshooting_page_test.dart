@@ -462,6 +462,110 @@ void main() {
     });
   });
 
+  group('"Still stuck?" and the diagnostics code (US3)', () {
+    const String fixedCode = 'FM-NL-0.1.023-9-2610191530';
+    final List<String> requested = <String>[];
+    Future<String> codeFor(String letter) async {
+      requested.add(letter);
+      return 'FM-$letter-0.1.023-9-2610191530';
+    }
+
+    /// Mocks the clipboard; [fail] makes setData throw as a locked-down device would.
+    List<String> mockClipboard(WidgetTester tester, {bool fail = false}) {
+      final List<String> copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (MethodCall call) async {
+        if (call.method == 'Clipboard.setData') {
+          if (fail) throw PlatformException(code: 'unavailable');
+          copied.add((call.arguments as Map<dynamic, dynamic>)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      return copied;
+    }
+
+    Future<void> pumpStuck(WidgetTester tester, AlexaConnectionService? svc) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+        theme: FmAppTheme.light(),
+        home: AlexaTroubleshootingPage(connectionService: svc, diagnosticsCode: codeFor),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    setUp(requested.clear);
+
+    testWidgets('collapsed first; expanding shows the old tips and the code for the card on screen', (tester) async {
+      final AlexaConnectionService svc = await failedService(_FakeHousehold());
+      await pumpStuck(tester, svc);
+      expect(find.text('Check the skill name'), findsNothing);
+      expect(find.byKey(const Key('troubleshooting-copy-code')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('troubleshooting-still-stuck-toggle')));
+      await tester.pumpAndSettle();
+
+      for (final String tip in <String>['Check the skill name', 'Skill already enabled?', 'Use the same sign-in method', 'Check your region', 'Contact support']) {
+        expect(find.text(tip), findsOneWidget);
+      }
+      expect(find.text(fixedCode), findsOneWidget);
+      expect(requested.last, 'NL');
+    });
+
+    testWidgets('Copy code puts the code on the clipboard and confirms', (tester) async {
+      final List<String> copied = mockClipboard(tester);
+      final AlexaConnectionService svc = await failedService(_FakeHousehold());
+      await pumpStuck(tester, svc);
+      await tester.tap(find.byKey(const Key('troubleshooting-still-stuck-toggle')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('troubleshooting-copy-code')));
+      await tester.pumpAndSettle();
+
+      expect(copied, <String>[fixedCode]);
+      expect(find.text('Code copied'), findsOneWidget);
+    });
+
+    testWidgets('a clipboard that refuses leaves the code on screen and says it could not copy', (tester) async {
+      mockClipboard(tester, fail: true);
+      final AlexaConnectionService svc = await failedService(_FakeHousehold());
+      await pumpStuck(tester, svc);
+      await tester.tap(find.byKey(const Key('troubleshooting-still-stuck-toggle')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('troubleshooting-copy-code')));
+      await tester.pumpAndSettle();
+
+      expect(find.text("Couldn't copy"), findsOneWidget);
+      expect(find.text('Code copied'), findsNothing);
+      expect(find.text(fixedCode), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the standalone help page offers the general code', (tester) async {
+      await pumpStuck(tester, null);
+      await tester.tap(find.byKey(const Key('troubleshooting-still-stuck-toggle')));
+      await tester.pumpAndSettle();
+
+      expect(requested.last, 'GN');
+      expect(find.byKey(const Key('troubleshooting-copy-code')), findsOneWidget);
+    });
+
+    testWidgets('the section is reachable by screen reader and its controls are large enough', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final AlexaConnectionService svc = await failedService(_FakeHousehold());
+      await pumpStuck(tester, svc);
+      await tester.tap(find.byKey(const Key('troubleshooting-still-stuck-toggle')));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel(RegExp('Still stuck')), findsWidgets);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      handle.dispose();
+    });
+  });
+
   testWidgets('the page meets the accessibility guidelines with a card shown', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     final AlexaConnectionService svc = await failedService(_FakeHousehold());

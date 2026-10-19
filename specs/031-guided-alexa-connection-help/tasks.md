@@ -86,13 +86,13 @@ description: "Task list for Guided Alexa Connection Help"
 
 ### Tests (write first)
 
-- [ ] T015 [P] [US3] Unit tests for `DiagnosticsCode.build(letter, version, build, now)` in `test/services/alexa_diagnosis_test.dart`: exact format `FM-RL-0.1.023-9-2610191530`; UTC conversion; each reason maps to its letter; with a signed-in fake account the code contains none of its email, name, token, list or item names.
-- [ ] T016 [US3] Page tests in `test/pages/alexa_troubleshooting_page_test.dart`: "Still stuck?" is collapsed on first render and the old tip titles are not visible; expanding shows the tips (skill name, already-enabled, same sign-in, region, contact support); "Copy code" writes the code to the clipboard (mock `SystemChannels.platform` `Clipboard.setData`) and shows "Code copied"; a throwing clipboard shows the code text and "Couldn't copy"; section is reachable by screen reader (semantics) and 48 dp targets.
+- [X] T015 [P] [US3] Unit tests for `DiagnosticsCode.build(letter, version, build, now)` in `test/services/alexa_diagnosis_test.dart`: exact format `FM-RL-0.1.023-9-2610191530`; UTC conversion; each reason maps to its letter; with a signed-in fake account the code contains none of its email, name, token, list or item names.
+- [X] T016 [US3] Page tests in `test/pages/alexa_troubleshooting_page_test.dart`: "Still stuck?" is collapsed on first render and the old tip titles are not visible; expanding shows the tips (skill name, already-enabled, same sign-in, region, contact support); "Copy code" writes the code to the clipboard (mock `SystemChannels.platform` `Clipboard.setData`) and shows "Code copied"; a throwing clipboard shows the code text and "Couldn't copy"; section is reachable by screen reader (semantics) and 48 dp targets.
 
 ### Implementation
 
-- [ ] T017 [US3] Add `DiagnosticsCode.build` to `lib/services/alexa_diagnosis.dart`, and a small version/build loader using `PackageInfo.fromPlatform()` with a safe `unknown` fallback (follow `lib/services/feedback_service.dart`).
-- [ ] T018 [US3] Add the collapsed "Still stuck?" section to `lib/pages/alexa_troubleshooting_page.dart`: move the existing `_tips` list inside it, add the Copy code control and confirmation, and shorten the in-card duplication of the "already enabled" tip. Run T015/T016 to green.
+- [X] T017 [US3] Add `DiagnosticsCode.build` to `lib/services/alexa_diagnosis.dart`, and a small version/build loader using `PackageInfo.fromPlatform()` with a safe `unknown` fallback (follow `lib/services/feedback_service.dart`).
+- [X] T018 [US3] Add the collapsed "Still stuck?" section to `lib/pages/alexa_troubleshooting_page.dart`: move the existing `_tips` list inside it, add the Copy code control and confirmation, and shorten the in-card duplication of the "already enabled" tip. Run T015/T016 to green.
 
 ---
 
