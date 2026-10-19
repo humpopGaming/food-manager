@@ -137,22 +137,52 @@ void main() {
     expect(find.byKey(const Key('recipe-directions-retry')), findsNothing);
   });
 
-  testWidgets('the link to the original recipe is always there, and opens the source page', (tester) async {
+  testWidgets('the source is a link showing the site address, and opens the source page', (tester) async {
+    await pumpDetail(tester);
+    expect(find.text('example.com'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('recipe-source-link')));
+    await tester.pumpAndSettle();
+    expect(opened, <Uri>[Uri.parse('https://example.com/recipes/fx01')]);
+  });
+
+  testWidgets('the source link sits under the name and times, and there is no button at the bottom', (tester) async {
+    await pumpDetail(tester);
+    final double title = tester.getTopLeft(find.text('Chicken tikka masala')).dy;
+    final double times = tester.getTopLeft(find.text('Prep 20 min')).dy;
+    final double link = tester.getTopLeft(find.byKey(const Key('recipe-source-link'))).dy;
+    expect(title, lessThan(times));
+    expect(times, lessThan(link));
+    expect(link, lessThan(tester.getTopLeft(find.text('Ingredients')).dy));
+    expect(find.textContaining('Open the full recipe'), findsNothing);
+    expect(find.byKey(const Key('recipe-view-method')), findsNothing);
+  });
+
+  testWidgets('a leading www. is left off the displayed address', (tester) async {
+    const Recipe bbc = Recipe(
+      id: 'b',
+      title: 'Best Yorkshire puddings',
+      servings: 8,
+      ingredients: <RecipeIngredient>[],
+      sourceName: 'BBC Good Food',
+      sourceUrl: 'https://www.bbcgoodfood.com/recipes/best-yorkshire-puddings',
+    );
+    await pumpDetail(tester, r: bbc, servings: 8);
+    expect(find.text('bbcgoodfood.com'), findsOneWidget);
+    expect(find.text('www.bbcgoodfood.com'), findsNothing);
+  });
+
+  testWidgets('the source link stays when the directions cannot be shown', (tester) async {
     fetcher.result = const DirectionsResult.failed(DirectionsFailure.blocked);
     await pumpDetail(tester);
     await showDirections(tester);
-
-    expect(find.text('Open the full recipe on Example Kitchen'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('recipe-view-method')));
-    await tester.pumpAndSettle();
-    expect(opened, <Uri>[Uri.parse('https://example.com/recipes/fx01')]);
+    expect(find.byKey(const Key('recipe-source-link')), findsOneWidget);
   });
 
   testWidgets('a recipe with no usable source link offers no directions', (tester) async {
     const Recipe own = Recipe(id: 'own', title: 'Mine', servings: 2, ingredients: <RecipeIngredient>[]);
     await pumpDetail(tester, r: own, servings: 2);
     expect(find.byKey(const Key('recipe-directions-show')), findsNothing);
-    expect(find.byKey(const Key('recipe-view-method')), findsNothing);
+    expect(find.byKey(const Key('recipe-source-link')), findsNothing);
 
     const Recipe odd = Recipe(
         id: 'odd', title: 'Odd', servings: 2, ingredients: <RecipeIngredient>[], sourceUrl: 'javascript:alert(1)');

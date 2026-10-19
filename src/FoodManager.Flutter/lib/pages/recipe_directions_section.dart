@@ -138,7 +138,7 @@ class _RecipeDirectionsSectionState extends State<RecipeDirectionsSection> {
           const SizedBox(height: 4),
           Text(
             'From ${widget.siteName}, shown here at your request. They belong to the site: '
-            'open the full recipe for photos and notes.',
+            'use the link above for photos and notes.',
             key: const Key('recipe-directions-credit'),
             style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant, height: 1.4),
           ),
