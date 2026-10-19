@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../design/design.dart';
 import '../services/alexa_connection_service.dart';
 import '../services/alexa_diagnosis.dart';
 import '../services/analytics_service.dart';
+import '../services/link_recheck_session.dart';
 import '../models/signed_in_account.dart';
 import '../services/auth_service.dart';
 import 'linked_sign_in_methods_page.dart';
@@ -74,7 +76,7 @@ class AlexaTroubleshootingPage extends StatefulWidget {
   State<AlexaTroubleshootingPage> createState() => _AlexaTroubleshootingPageState();
 }
 
-class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
+class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> with WidgetsBindingObserver {
   bool _checking = false;
   bool _stuckOpen = false;
 
@@ -82,25 +84,48 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> {
   /// the general one for the moment the flow is `confirming`.
   ConnectFailureReason? _reason;
 
+  /// Quietly re-checks the link while the user finishes in the Alexa app (spec 031). Only for a
+  /// page opened after a failed check; the standalone help page has nothing to wait for.
+  LinkRecheckSession? _recheck;
+
   @override
   void initState() {
     super.initState();
-    final ConnectFlowStatus? flow = widget.connectionService?.flow.value;
+    final AlexaConnectionService? service = widget.connectionService;
+    final ConnectFlowStatus? flow = service?.flow.value;
     if (flow != null && flow.state == ConnectFlowState.failed) _reason = flow.failureReason;
     _checking = flow?.state == ConnectFlowState.confirming;
-    widget.connectionService?.flow.addListener(_onFlowChanged);
+    service?.flow.addListener(_onFlowChanged);
+    if (service != null && flow?.state == ConnectFlowState.failed) {
+      _recheck = LinkRecheckSession(
+        check: service.recheckQuietly,
+        isOffline: widget.isOffline ?? const _NeverOffline(),
+      )..start();
+      WidgetsBinding.instance.addObserver(this);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _recheck?.dispose();
     widget.connectionService?.flow.removeListener(_onFlowChanged);
     super.dispose();
+  }
+
+  /// Coming back from the Alexa app is when the link most likely just appeared: check at once.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _recheck?.resume();
   }
 
   void _onFlowChanged() {
     final ConnectFlowStatus? flow = widget.connectionService?.flow.value;
     if (flow == null || !mounted) return;
     if (flow.state == ConnectFlowState.succeeded) {
+      _recheck?.stop();
+      // The page vanishes on its own, so say what happened (WCAG 4.1.3).
+      unawaited(SemanticsService.sendAnnouncement(View.of(context), 'Connected', Directionality.of(context)));
       Navigator.of(context).pop();
       return;
     }

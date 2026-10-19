@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
 import 'package:food_manager/models/google_account.dart';
@@ -311,6 +312,153 @@ void main() {
 
       expect(find.text('Check your region'), findsNothing);
       expect(find.text('Check the skill name'), findsNothing);
+    });
+  });
+
+  group('detects a relink by itself (US2)', () {
+    /// Opens the page on top of a host route (so a pop is visible) with [svc], already failed.
+    Future<void> openHosted(WidgetTester tester, AlexaConnectionService svc, {ValueListenable<bool>? offline}) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+        theme: FmAppTheme.light(),
+        home: Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute<void>(
+                builder: (_) => AlexaTroubleshootingPage(connectionService: svc, isOffline: offline),
+              )),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    LinkStatusResult linked() => LinkStatusResult(
+        status: 'linked',
+        sessionToken: 'tok',
+        voiceLinkStatus: VoiceLinkStatus(
+            email: 'a@b.c', name: 'A', designatedHouseholdId: null, designatedListName: null, alexaLinked: true));
+
+    testWidgets('re-checks every 5 seconds while the page is open', (tester) async {
+      final _FakeHousehold household = _FakeHousehold();
+      final AlexaConnectionService svc = await failedService(household);
+      await openHosted(tester, svc);
+      final int before = household.polls;
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(household.polls, before + 1);
+      await tester.pump(const Duration(seconds: 5));
+      expect(household.polls, before + 2);
+    });
+
+    testWidgets('returning to the app checks straight away', (tester) async {
+      final _FakeHousehold household = _FakeHousehold();
+      final AlexaConnectionService svc = await failedService(household);
+      await openHosted(tester, svc);
+      final int before = household.polls;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(household.polls, before + 1);
+    });
+
+    testWidgets('when the link appears the page closes by itself and says Connected', (tester) async {
+      final List<String> announced = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (dynamic m) async {
+        if (m is Map && m['type'] == 'announce') announced.add((m['data'] as Map)['message'] as String);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, null));
+      bool found = false;
+      final _FakeHousehold household = _FakeHousehold(
+          onPoll: () async => found ? linked() : LinkStatusResult(status: 'not_linked', alexaPreviouslyLinked: true));
+      final AlexaConnectionService svc = await failedService(household);
+      await openHosted(tester, svc);
+      expect(find.byType(AlexaTroubleshootingPage), findsOneWidget);
+
+      found = true; // the user finished in the Alexa app
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(svc.flow.value.state, ConnectFlowState.succeeded);
+      expect(find.byType(AlexaTroubleshootingPage), findsNothing);
+      expect(announced, contains('Connected'));
+    });
+
+    testWidgets('unsuccessful and failing checks show nothing new: no spinner, snackbar or dialog, same card',
+        (tester) async {
+      int call = 0;
+      // The user's own check says not linked; the background checks then alternate between a slow
+      // connection (throws) and "still not linked".
+      final _FakeHousehold household = _FakeHousehold(onPoll: () async {
+        call++;
+        if (call > 1 && call.isEven) throw const SocketException('slow');
+        return LinkStatusResult(status: 'not_linked');
+      });
+      final AlexaConnectionService svc = await failedService(household);
+      expect(svc.flow.value.failureReason, ConnectFailureReason.notLinked);
+      await openHosted(tester, svc);
+
+      for (int i = 0; i < 4; i++) {
+        await tester.pump(const Duration(seconds: 5));
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(cardOf(AlexaDiagnosisKind.notLinked), findsOneWidget);
+        expect(find.byType(AlexaTroubleshootingPage), findsOneWidget);
+      }
+      expect(household.polls, 5, reason: 'the visible check plus four background ones');
+    });
+
+    testWidgets('closing the page stops the checks', (tester) async {
+      final _FakeHousehold household = _FakeHousehold();
+      final AlexaConnectionService svc = await failedService(household);
+      await openHosted(tester, svc);
+
+      Navigator.of(tester.element(find.byType(AlexaTroubleshootingPage))).pop();
+      await tester.pumpAndSettle();
+      final int before = household.polls;
+      await tester.pump(const Duration(seconds: 30));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 30));
+
+      expect(household.polls, before);
+    });
+
+    testWidgets('no checks while offline, and they pick up when the connection returns', (tester) async {
+      final _FakeHousehold household = _FakeHousehold();
+      final AlexaConnectionService svc = await failedService(household);
+      final ValueNotifier<bool> offline = ValueNotifier<bool>(true);
+      addTearDown(offline.dispose);
+      await openHosted(tester, svc, offline: offline);
+      final int before = household.polls;
+
+      await tester.pump(const Duration(seconds: 30));
+      expect(household.polls, before);
+
+      offline.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      expect(household.polls, before + 1);
+    });
+
+    testWidgets('never started for the standalone help page or a journey that has not failed', (tester) async {
+      final _FakeHousehold household = _FakeHousehold();
+      final AlexaConnectionService idle = _service(household)..beginConnect(entryPoint: ConnectEntryPoint.settings);
+
+      await pumpPage(tester, idle);
+      await tester.pump(const Duration(seconds: 30));
+      expect(household.polls, 0);
+
+      await pumpPage(tester, null);
+      await tester.pump(const Duration(seconds: 30));
+      expect(household.polls, 0);
     });
   });
 
