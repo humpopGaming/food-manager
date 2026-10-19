@@ -25,11 +25,16 @@ class RecipeIngredient {
 
   /// The line as shown for [toServings] when the recipe was written for [fromServings].
   String text({required int fromServings, required int toServings}) {
+    final String amount = amountText(fromServings: fromServings, toServings: toServings);
+    return amount.isEmpty ? name : '$amount $name';
+  }
+
+  /// Just the amount and unit ("1½ cups"), empty when the line has neither.
+  String amountText({required int fromServings, required int toServings}) {
     final double? q = quantity;
     return <String>[
       if (q != null) formatQuantity(q * toServings / fromServings),
       if (unit != null && unit!.isNotEmpty) unit!,
-      name,
     ].join(' ');
   }
 }

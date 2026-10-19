@@ -107,7 +107,12 @@ class _RootShellPageState extends State<RootShellPage> {
     final List<Widget> tabs = <Widget>[
       tab0,
       MealPlannerPage(entitlement: widget.services.entitlementService),
-      RecipesPage(entitlement: widget.services.entitlementService),
+      RecipesPage(
+        entitlement: widget.services.entitlementService,
+        source: widget.services.recipeSource,
+        settings: widget.services.settingsService,
+        onError: widget.services.errorReportingService.report,
+      ),
       SettingsPage(services: widget.services),
     ];
 

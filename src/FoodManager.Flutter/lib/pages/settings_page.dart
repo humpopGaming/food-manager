@@ -51,6 +51,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ListItemSize _listItemSize = ListItemSize.medium;
   bool _suggestionsEnabled = true;
   int _suggestionCount = SettingsService.defaultSuggestionCount;
+  int _cookForCount = SettingsService.defaultCookForCount;
   GoogleAccount? _googleAccount;
   bool _alexaBusy = false;
 
@@ -89,6 +90,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final ListItemSize itemSize = await widget.services.settingsService.getListItemSize();
     final bool suggestionsEnabled = await widget.services.settingsService.getSuggestionsEnabled();
     final int suggestionCount = await widget.services.settingsService.getSuggestionCount();
+    final int cookForCount = await widget.services.settingsService.getCookForCount();
     if (!mounted) {
       return;
     }
@@ -99,6 +101,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _listItemSize = itemSize;
       _suggestionsEnabled = suggestionsEnabled;
       _suggestionCount = suggestionCount;
+      _cookForCount = cookForCount;
       _googleAccount = widget.services.googleSignInService.currentAccount;
     });
     await widget.services.alexaConnectionService.refresh();
@@ -346,6 +349,12 @@ class _SettingsPageState extends State<SettingsPage> {
     await widget.services.settingsService.setSuggestionsEnabled(value);
   }
 
+  Future<void> _setCookForCount(int value) async {
+    final int clamped = value.clamp(1, SettingsService.maxCookForCount);
+    setState(() => _cookForCount = clamped);
+    await widget.services.settingsService.setCookForCount(clamped);
+  }
+
   Future<void> _setSuggestionCount(int value) async {
     final int clamped = value.clamp(0, SettingsService.maxSuggestionCount);
     setState(() => _suggestionCount = clamped);
@@ -439,6 +448,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         _behaviorCard(colors),
                         const SizedBox(height: 14),
                         _suggestionsCard(colors),
+                        _cookingCard(colors),
                         _aboutCard(colors),
                       ],
                     ),
@@ -625,8 +635,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         const SizedBox(width: 4),
                         Expanded(
-                          child: Text(methodCaption,
-                              style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                          child: Text(methodCaption, style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
                         ),
                       ],
                     ),
@@ -1108,6 +1117,58 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
               ),
+          ]),
+        );
+      },
+    );
+  }
+
+  /// "I usually cook for N" (#76, Premium): how many servings a recipe opens scaled to. Shared by
+  /// Recipes and, later, the Meal Planner. Free users have no recipes, so the card is not shown.
+  Widget _cookingCard(FmColorScheme colors) {
+    final EntitlementService entitlement = widget.services.entitlementService;
+    return ValueListenableBuilder<bool>(
+      valueListenable: entitlement.isPremiumListenable,
+      builder: (BuildContext context, bool premium, Widget? child) {
+        if (!entitlement.has(Feature.recipes)) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: _card(colors, children: <Widget>[
+            _cardHeader(colors,
+                icon: Icons.restaurant, title: 'Cooking', subtitle: 'Used to scale recipes to your household'),
+            const SizedBox(height: 4),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text('I usually cook for', style: TextStyle(fontSize: 15, color: colors.onSurface)),
+                ),
+                IconButton(
+                  key: const Key('settings-cookfor-dec'),
+                  tooltip: 'Cook for fewer people',
+                  onPressed: _cookForCount > 1 ? () => unawaited(_setCookForCount(_cookForCount - 1)) : null,
+                  icon: const Icon(Icons.remove),
+                ),
+                SizedBox(
+                  key: const Key('settings-cookfor-count'),
+                  width: 28,
+                  child: Text(
+                    '$_cookForCount',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface),
+                  ),
+                ),
+                IconButton(
+                  key: const Key('settings-cookfor-inc'),
+                  tooltip: 'Cook for more people',
+                  onPressed: _cookForCount < SettingsService.maxCookForCount
+                      ? () => unawaited(_setCookForCount(_cookForCount + 1))
+                      : null,
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
           ]),
         );
       },

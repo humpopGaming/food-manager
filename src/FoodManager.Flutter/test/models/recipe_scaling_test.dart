@@ -53,6 +53,15 @@ void main() {
       expect(salt.text(fromServings: 2, toServings: 6), 'salt');
     });
 
+    test('amountText is the amount and unit alone, empty when there is no amount', () {
+      expect(flour.amountText(fromServings: 2, toServings: 4), '3 cups');
+      const RecipeIngredient egg = RecipeIngredient(quantity: 2, name: 'eggs');
+      expect(egg.amountText(fromServings: 2, toServings: 2), '2');
+      const RecipeIngredient salt = RecipeIngredient(unit: 'pinch', name: 'salt');
+      expect(salt.amountText(fromServings: 2, toServings: 4), 'pinch');
+      expect(const RecipeIngredient(name: 'water').amountText(fromServings: 1, toServings: 1), '');
+    });
+
     test('isScaled is true only when the servings differ and there is an amount to scale', () {
       expect(flour.isScaled(fromServings: 2, toServings: 2), isFalse);
       expect(flour.isScaled(fromServings: 2, toServings: 3), isTrue);
