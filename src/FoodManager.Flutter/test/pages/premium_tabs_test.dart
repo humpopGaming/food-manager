@@ -4,6 +4,7 @@ import 'package:food_manager/pages/meal_planner_page.dart';
 import 'package:food_manager/pages/paywall_page.dart';
 import 'package:food_manager/pages/recipes_page.dart';
 import 'package:food_manager/services/entitlement_service.dart';
+import 'package:food_manager/services/directions_fetcher.dart';
 import 'package:food_manager/services/fake_recipe_source.dart';
 import 'package:food_manager/services/my_recipes_repository.dart';
 import 'package:food_manager/services/settings_service.dart';
@@ -26,6 +27,7 @@ void main() {
           source: FakeRecipeSource(),
           settings: SettingsService(),
           myRecipes: InMemoryMyRecipesRepository(),
+          directions: FakeDirectionsFetcher(),
         ),
   };
 

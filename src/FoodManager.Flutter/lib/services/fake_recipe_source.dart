@@ -350,4 +350,20 @@ final List<Recipe> fixtureRecipes = <Recipe>[
     _i(100, 'g', 'frozen peas'),
     _i(2, 'tbsp', 'soy sauce'),
   ]),
+  // The one fixture that links to a real page, so "Show directions" can be tried end to end. The
+  // facts (ingredients, servings) are copied; the method is not stored, it is fetched on demand.
+  const Recipe(
+    id: 'fx26',
+    title: 'Best Yorkshire puddings',
+    servings: 8,
+    tags: <String>['vegetarian'],
+    ingredients: <RecipeIngredient>[
+      RecipeIngredient(quantity: 140, unit: 'g', name: 'plain flour'),
+      RecipeIngredient(quantity: 4, name: 'eggs'),
+      RecipeIngredient(quantity: 200, unit: 'ml', name: 'milk'),
+      RecipeIngredient(name: 'sunflower oil for cooking'),
+    ],
+    sourceName: 'BBC Good Food',
+    sourceUrl: 'https://www.bbcgoodfood.com/recipes/best-yorkshire-puddings',
+  ),
 ];

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../design/design.dart';
 import '../models/recipe.dart';
+import '../services/directions_fetcher.dart';
 import '../services/entitlement_service.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
@@ -23,6 +24,7 @@ class RecipesPage extends StatelessWidget {
     required this.source,
     required this.settings,
     required this.myRecipes,
+    required this.directions,
     this.openUrl = openInAppBrowser,
     this.onError,
     super.key,
@@ -35,6 +37,7 @@ class RecipesPage extends StatelessWidget {
   /// The user's own collection (favourites today). A user who has any lands on My recipes,
   /// otherwise on Browse.
   final MyRecipesRepository myRecipes;
+  final DirectionsFetcher directions;
   final RecipeUrlOpener openUrl;
   final ErrorReporter? onError;
 
@@ -68,6 +71,7 @@ class RecipesPage extends StatelessWidget {
                           source: source,
                           settings: settings,
                           myRecipes: myRecipes,
+                          directions: directions,
                           openUrl: openUrl,
                           onError: onError,
                         );
@@ -89,6 +93,7 @@ class _RecipesHome extends StatefulWidget {
     required this.source,
     required this.settings,
     required this.myRecipes,
+    required this.directions,
     required this.openUrl,
     required this.onError,
   });
@@ -96,6 +101,7 @@ class _RecipesHome extends StatefulWidget {
   final RecipeSource source;
   final SettingsService settings;
   final MyRecipesRepository myRecipes;
+  final DirectionsFetcher directions;
   final RecipeUrlOpener openUrl;
   final ErrorReporter? onError;
 
@@ -176,6 +182,7 @@ class _RecipesHomeState extends State<_RecipesHome> {
             children: <Widget>[
               _MyRecipesTab(
                 myRecipes: widget.myRecipes,
+                directions: widget.directions,
                 settings: widget.settings,
                 openUrl: widget.openUrl,
                 onError: widget.onError,
@@ -186,6 +193,7 @@ class _RecipesHomeState extends State<_RecipesHome> {
                   settings: widget.settings,
                   openUrl: widget.openUrl,
                   myRecipes: widget.myRecipes,
+                  directions: widget.directions,
                   onError: widget.onError,
                 )
               else
@@ -255,12 +263,14 @@ class _Segment extends StatelessWidget {
 class _MyRecipesTab extends StatelessWidget {
   const _MyRecipesTab({
     required this.myRecipes,
+    required this.directions,
     required this.settings,
     required this.openUrl,
     required this.onError,
   });
 
   final MyRecipesRepository myRecipes;
+  final DirectionsFetcher directions;
   final SettingsService settings;
   final RecipeUrlOpener openUrl;
   final ErrorReporter? onError;
@@ -329,6 +339,7 @@ class _MyRecipesTab extends StatelessWidget {
                   settings: settings,
                   openUrl: openUrl,
                   myRecipes: myRecipes,
+                  directions: directions,
                   onError: onError,
                 ),
               ),

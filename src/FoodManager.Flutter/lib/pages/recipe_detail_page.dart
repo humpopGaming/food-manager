@@ -3,10 +3,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../design/design.dart';
 import '../models/recipe.dart';
+import '../services/directions_fetcher.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import '../services/settings_service.dart';
 import '../models/recipe_scaling.dart';
+import 'recipe_directions_section.dart';
 import 'recipe_widgets.dart';
 
 /// Opens a recipe's source page; returns false when it could not be opened. A seam so tests never
@@ -23,6 +25,7 @@ Future<void> openRecipeDetail(
   required SettingsService settings,
   required RecipeUrlOpener openUrl,
   required MyRecipesRepository myRecipes,
+  required DirectionsFetcher directions,
   ErrorReporter? onError,
 }) async {
   int cookFor = SettingsService.defaultCookForCount;
@@ -39,6 +42,7 @@ Future<void> openRecipeDetail(
         initialServings: cookFor,
         openUrl: openUrl,
         myRecipes: myRecipes,
+        directions: directions,
         onError: onError,
       ),
     ),
@@ -54,6 +58,7 @@ class RecipeDetailPage extends StatefulWidget {
     required this.initialServings,
     required this.openUrl,
     required this.myRecipes,
+    required this.directions,
     this.onError,
     super.key,
   });
@@ -64,6 +69,9 @@ class RecipeDetailPage extends StatefulWidget {
   final int initialServings;
   final RecipeUrlOpener openUrl;
   final MyRecipesRepository myRecipes;
+
+  /// Fetches the method from the source page when the user asks to see it.
+  final DirectionsFetcher directions;
   final ErrorReporter? onError;
 
   @override
@@ -170,13 +178,21 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                 _ingredientsCard(colors),
                 if (source != null) ...<Widget>[
                   const SizedBox(height: 16),
+                  RecipeDirectionsSection(
+                    sourceUrl: source,
+                    siteName: recipe.sourceName ?? source.host,
+                    fetcher: widget.directions,
+                    originalServings: recipe.servings,
+                    isScaled: scaled,
+                  ),
+                  const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
                       key: const Key('recipe-view-method'),
                       onPressed: () => _viewMethod(source),
                       icon: const Icon(Icons.open_in_new, size: 18),
-                      label: Text('View method on ${recipe.sourceName ?? 'the original site'}'),
+                      label: Text('Open the full recipe on ${recipe.sourceName ?? source.host}'),
                     ),
                   ),
                 ],

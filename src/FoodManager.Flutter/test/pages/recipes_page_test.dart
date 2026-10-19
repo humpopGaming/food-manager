@@ -4,6 +4,7 @@ import 'package:food_manager/models/recipe_filters.dart';
 import 'package:food_manager/pages/paywall_page.dart';
 import 'package:food_manager/pages/recipes_page.dart';
 import 'package:food_manager/services/entitlement_service.dart';
+import 'package:food_manager/services/directions_fetcher.dart';
 import 'package:food_manager/services/fake_recipe_source.dart';
 import 'package:food_manager/services/my_recipes_repository.dart';
 import 'package:food_manager/services/settings_service.dart';
@@ -47,6 +48,7 @@ void main() {
         source: source,
         settings: settings,
         myRecipes: myRecipes,
+        directions: FakeDirectionsFetcher(),
         openUrl: (Uri url) async {
           opened.add(url);
           return openSucceeds;
@@ -196,6 +198,7 @@ void main() {
           source: source,
           settings: SettingsService(),
           myRecipes: myRecipes,
+          directions: FakeDirectionsFetcher(),
         ),
       ));
       await tester.pumpAndSettle();
@@ -331,7 +334,7 @@ void main() {
     testWidgets('View method opens the source link in the in-app browser', (tester) async {
       await pumpRecipes(tester, height: 1800);
       await openFirst(tester);
-      expect(find.text('View method on Example Kitchen'), findsOneWidget);
+      expect(find.text('Open the full recipe on Example Kitchen'), findsOneWidget);
       await tester.tap(find.byKey(const Key('recipe-view-method')));
       await tester.pumpAndSettle();
       expect(opened, <Uri>[Uri.parse('https://example.com/recipes/fx01')]);
