@@ -5,6 +5,7 @@ import 'package:food_manager/pages/paywall_page.dart';
 import 'package:food_manager/pages/recipes_page.dart';
 import 'package:food_manager/services/entitlement_service.dart';
 import 'package:food_manager/services/fake_recipe_source.dart';
+import 'package:food_manager/services/my_recipes_repository.dart';
 import 'package:food_manager/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,8 +21,12 @@ Future<EntitlementService> _entitlement({required bool premium}) async {
 void main() {
   final Map<String, Widget Function(EntitlementService)> tabs = <String, Widget Function(EntitlementService)>{
     'Meal Planner': (EntitlementService e) => MealPlannerPage(entitlement: e),
-    'Recipes': (EntitlementService e) =>
-        RecipesPage(entitlement: e, source: FakeRecipeSource(), settings: SettingsService()),
+    'Recipes': (EntitlementService e) => RecipesPage(
+          entitlement: e,
+          source: FakeRecipeSource(),
+          settings: SettingsService(),
+          myRecipes: InMemoryMyRecipesRepository(),
+        ),
   };
 
   for (final MapEntry<String, Widget Function(EntitlementService)> tab in tabs.entries) {

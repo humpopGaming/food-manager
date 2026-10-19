@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../design/design.dart';
 import '../models/recipe.dart';
+import '../services/error_reporting_service.dart';
+import '../services/my_recipes_repository.dart';
 
 /// "Prep 20 min" and "Cook 35 min", each shown only when known.
 class RecipeTimes extends StatelessWidget {
@@ -57,6 +62,97 @@ class RecipePicture extends StatelessWidget {
               loadingBuilder: (BuildContext context, Widget child, ImageChunkEvent? progress) =>
                   progress == null ? child : placeholder,
             ),
+    );
+  }
+}
+
+/// The favourite heart. Filled when [recipe] is a favourite; one tap adds or removes it. Saving
+/// is local, so it works with no connection; if the save itself fails the heart stays as it was and
+/// the user is told.
+class FavouriteButton extends StatelessWidget {
+  const FavouriteButton({required this.recipe, required this.myRecipes, this.onError, super.key});
+
+  final Recipe recipe;
+  final MyRecipesRepository myRecipes;
+  final ErrorReporter? onError;
+
+  Future<void> _toggle(BuildContext context, bool isFavourite) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await myRecipes.setFavourite(recipe, !isFavourite);
+    } catch (e, st) {
+      if (e is! SocketException && e is! TimeoutException) onError?.call(e, st, 'recipes.favourite');
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't save your favourite. Please try again.")));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final FmColorScheme colors = context.fmColors;
+    return ValueListenableBuilder<List<Recipe>>(
+      valueListenable: myRecipes.favourites,
+      builder: (BuildContext context, List<Recipe> favourites, Widget? child) {
+        final bool isFavourite = favourites.any((Recipe r) => r.id == recipe.id);
+        return IconButton(
+          key: Key('recipe-favourite-${recipe.id}'),
+          tooltip: isFavourite ? 'Remove from favourites' : 'Add to favourites',
+          onPressed: () => unawaited(_toggle(context, isFavourite)),
+          // Primary carries the affirmative action (DESIGN.md); the clay red is for Delete only.
+          icon: Icon(isFavourite ? Icons.favorite : Icons.favorite_border, color: isFavourite ? colors.primary : null),
+        );
+      },
+    );
+  }
+}
+
+/// One recipe in a list (Browse or My recipes): picture (a placeholder when there is none), name,
+/// prep and cook time, and the favourite heart.
+class RecipeRow extends StatelessWidget {
+  const RecipeRow({required this.recipe, required this.myRecipes, required this.onTap, this.onError, super.key});
+
+  final Recipe recipe;
+  final MyRecipesRepository myRecipes;
+  final VoidCallback onTap;
+  final ErrorReporter? onError;
+
+  @override
+  Widget build(BuildContext context) {
+    final FmColorScheme colors = context.fmColors;
+    return Material(
+      key: Key('recipe-row-${recipe.id}'),
+      color: colors.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: <Widget>[
+              RecipePicture(imageUrl: recipe.imageUrl, size: 72, radius: 12),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      recipe.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
+                    ),
+                    if (recipe.prepMinutes != null || recipe.cookMinutes != null) ...<Widget>[
+                      const SizedBox(height: 4),
+                      RecipeTimes(recipe: recipe),
+                    ],
+                  ],
+                ),
+              ),
+              FavouriteButton(recipe: recipe, myRecipes: myRecipes, onError: onError),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

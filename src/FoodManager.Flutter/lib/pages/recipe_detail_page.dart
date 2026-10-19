@@ -3,6 +3,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../design/design.dart';
 import '../models/recipe.dart';
+import '../services/error_reporting_service.dart';
+import '../services/my_recipes_repository.dart';
+import '../services/settings_service.dart';
+import '../models/recipe_scaling.dart';
 import 'recipe_widgets.dart';
 
 /// Opens a recipe's source page; returns false when it could not be opened. A seam so tests never
@@ -12,17 +16,55 @@ typedef RecipeUrlOpener = Future<bool> Function(Uri url);
 /// Opens [url] in an in-app browser tab, so the user stays in the app.
 Future<bool> openInAppBrowser(Uri url) => launchUrl(url, mode: LaunchMode.inAppBrowserView);
 
+/// Opens [recipe] scaled to the user's "I usually cook for" count. Shared by Browse and My recipes.
+Future<void> openRecipeDetail(
+  BuildContext context, {
+  required Recipe recipe,
+  required SettingsService settings,
+  required RecipeUrlOpener openUrl,
+  required MyRecipesRepository myRecipes,
+  ErrorReporter? onError,
+}) async {
+  int cookFor = SettingsService.defaultCookForCount;
+  try {
+    cookFor = await settings.getCookForCount();
+  } catch (e, st) {
+    onError?.call(e, st, 'recipes.loadCookFor');
+  }
+  if (!context.mounted) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => RecipeDetailPage(
+        recipe: recipe,
+        initialServings: cookFor,
+        openUrl: openUrl,
+        myRecipes: myRecipes,
+        onError: onError,
+      ),
+    ),
+  );
+}
+
 /// A recipe, with its ingredients scaled to however many people are eating (#76). The scaling is
 /// pure arithmetic on the recipe already in hand, so it works with no connection. The method is
 /// never stored here: the button opens the source site.
 class RecipeDetailPage extends StatefulWidget {
-  const RecipeDetailPage({required this.recipe, required this.initialServings, required this.openUrl, super.key});
+  const RecipeDetailPage({
+    required this.recipe,
+    required this.initialServings,
+    required this.openUrl,
+    required this.myRecipes,
+    this.onError,
+    super.key,
+  });
 
   final Recipe recipe;
 
   /// The "I usually cook for N" count the page opens scaled to.
   final int initialServings;
   final RecipeUrlOpener openUrl;
+  final MyRecipesRepository myRecipes;
+  final ErrorReporter? onError;
 
   @override
   State<RecipeDetailPage> createState() => _RecipeDetailPageState();
@@ -92,9 +134,12 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
                       ),
-                      const _OverlayButton(
-                        // Inert until My recipes arrives (P4b).
-                        child: IconButton(tooltip: 'Favourite', onPressed: null, icon: Icon(Icons.favorite_border)),
+                      _OverlayButton(
+                        child: FavouriteButton(
+                          recipe: recipe,
+                          myRecipes: widget.myRecipes,
+                          onError: widget.onError,
+                        ),
                       ),
                     ],
                   ),
@@ -217,6 +262,16 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
             )
           else
             Text('Serves ${recipe.servings}', style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
+          if (scaled && scaleNeedsTasteNote(fromServings: recipe.servings, toServings: _servings))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                "Salt, spices and raising agents don't always scale in a straight line: add less, then taste. "
+                'Cooking times and pan size may change too.',
+                key: const Key('recipe-scale-note'),
+                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, height: 1.4),
+              ),
+            ),
         ],
       ),
     );
