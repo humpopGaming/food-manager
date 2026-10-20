@@ -53,6 +53,49 @@ void _sharedBehaviour(String name, Future<MyRecipesRepository> Function() create
       // Removing something that is not there is harmless.
       await repo.setFavourite(_r('zzz'), false);
     });
+
+    test('own recipes: save adds, saving again edits in place, delete removes', () async {
+      final MyRecipesRepository repo = await create();
+      await repo.load();
+      expect(repo.own.value, isEmpty);
+
+      await repo.saveOwn(_r('a', 'First'));
+      await repo.saveOwn(_r('b'));
+      expect(repo.own.value.map((Recipe r) => r.id), <String>['b', 'a']);
+      expect(repo.isOwn('a'), isTrue);
+
+      await repo.saveOwn(_r('a', 'Edited'));
+      expect(repo.own.value.map((Recipe r) => r.title), <String>['Recipe b', 'Edited']);
+
+      await repo.deleteOwn('a');
+      expect(repo.own.value.map((Recipe r) => r.id), <String>['b']);
+      expect(repo.isOwn('a'), isFalse);
+      await repo.deleteOwn('nope');
+    });
+
+    test('editing an own recipe updates its favourite copy; deleting removes it', () async {
+      final MyRecipesRepository repo = await create();
+      await repo.load();
+      await repo.saveOwn(_r('a', 'First'));
+      await repo.setFavourite(_r('a', 'First'), true);
+
+      await repo.saveOwn(_r('a', 'Edited'));
+      expect(repo.favourites.value.single.title, 'Edited');
+
+      await repo.deleteOwn('a');
+      expect(repo.favourites.value, isEmpty);
+    });
+
+    test('hasAny is true with an own recipe or a favourite', () async {
+      final MyRecipesRepository repo = await create();
+      await repo.load();
+      expect(repo.hasAny, isFalse);
+      await repo.saveOwn(_r('a'));
+      expect(repo.hasAny, isTrue);
+      await repo.deleteOwn('a');
+      await repo.setFavourite(_r('b'), true);
+      expect(repo.hasAny, isTrue);
+    });
   });
 }
 
@@ -69,6 +112,14 @@ void main() {
       repo.failWrites = true;
       await expectLater(repo.setFavourite(_r('b'), true), throwsA(isA<FileSystemException>()));
       expect(repo.favourites.value.map((Recipe r) => r.id), <String>['a']);
+    });
+
+    test('a failed save of an own recipe leaves them unchanged and throws', () async {
+      final InMemoryMyRecipesRepository repo = InMemoryMyRecipesRepository();
+      await repo.load();
+      repo.failWrites = true;
+      await expectLater(repo.saveOwn(_r('a')), throwsA(isA<FileSystemException>()));
+      expect(repo.own.value, isEmpty);
     });
   });
 
@@ -92,6 +143,40 @@ void main() {
       expect(back.title, 'Lentil dal');
       expect(back.ingredients.single.name, 'rice');
       expect(back.sourceUrl, 'https://example.com/a');
+    });
+
+    test('own recipes survive a restart, with method and notes', () async {
+      final JsonMyRecipesRepository first = JsonMyRecipesRepository();
+      await first.load();
+      await first.saveOwn(Recipe(
+        id: 'mine',
+        title: 'Gran stew',
+        servings: 4,
+        ingredients: const <RecipeIngredient>[RecipeIngredient(quantity: 2, unit: 'kg', name: 'beef')],
+        method: 'Brown it. Simmer.',
+        notes: 'Better next day',
+        tags: const <String>['comfort'],
+      ));
+
+      final JsonMyRecipesRepository second = JsonMyRecipesRepository();
+      await second.load();
+      expect(second.isOwn('mine'), isTrue);
+      final Recipe back = second.own.value.single;
+      expect(back.method, 'Brown it. Simmer.');
+      expect(back.notes, 'Better next day');
+      expect(back.tags, <String>['comfort']);
+      expect(back.ingredients.single.unit, 'kg');
+    });
+
+    test('saving a favourite does not lose own recipes (and the reverse)', () async {
+      final JsonMyRecipesRepository repo = JsonMyRecipesRepository();
+      await repo.load();
+      await repo.saveOwn(_r('mine'));
+      await repo.setFavourite(_r('fav'), true);
+      final JsonMyRecipesRepository again = JsonMyRecipesRepository();
+      await again.load();
+      expect(again.own.value.map((Recipe r) => r.id), <String>['mine']);
+      expect(again.favourites.value.map((Recipe r) => r.id), <String>['fav']);
     });
 
     test('an unreadable file means no favourites, is reported, and saving works again', () async {

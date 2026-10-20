@@ -11,6 +11,7 @@ import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import '../services/recipe_service.dart';
 import '../services/settings_service.dart';
+import 'recipe_account_gate.dart';
 import 'recipe_detail_page.dart';
 import 'recipe_widgets.dart';
 
@@ -25,6 +26,7 @@ class RecipesBrowseTab extends StatefulWidget {
     required this.myRecipes,
     required this.directions,
     this.onError,
+    this.gate = RecipeAccountGate.open,
     super.key,
   });
 
@@ -34,6 +36,7 @@ class RecipesBrowseTab extends StatefulWidget {
   final MyRecipesRepository myRecipes;
   final DirectionsFetcher directions;
   final ErrorReporter? onError;
+  final RecipeAccountGate gate;
 
   @override
   State<RecipesBrowseTab> createState() => _RecipesBrowseTabState();
@@ -195,6 +198,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
         myRecipes: widget.myRecipes,
         directions: widget.directions,
         onError: widget.onError,
+        gate: widget.gate,
       );
 
   @override
@@ -379,6 +383,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
               recipe: _recipes[i],
               myRecipes: widget.myRecipes,
               onError: widget.onError,
+              gate: widget.gate,
               onTap: () => _open(_recipes[i]),
             ),
           );

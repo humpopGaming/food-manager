@@ -1,0 +1,547 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+
+import '../design/design.dart';
+import '../models/ingredient_parser.dart';
+import '../models/recipe.dart';
+import '../models/recipe_draft.dart';
+import '../services/error_reporting_service.dart';
+import '../services/my_recipes_repository.dart';
+import 'recipe_account_gate.dart';
+
+/// One editable ingredient line: three text boxes and their focus.
+class _Row {
+  _Row({String quantity = '', String unit = '', String name = ''})
+      : quantity = TextEditingController(text: quantity),
+        unit = TextEditingController(text: unit),
+        name = TextEditingController(text: name),
+        nameFocus = FocusNode();
+
+  final TextEditingController quantity;
+  final TextEditingController unit;
+  final TextEditingController name;
+  final FocusNode nameFocus;
+
+  bool get isBlank => quantity.text.trim().isEmpty && unit.text.trim().isEmpty && name.text.trim().isEmpty;
+
+  IngredientInput get input => IngredientInput(quantity: quantity.text, unit: unit.text, name: name.text);
+
+  void dispose() {
+    quantity.dispose();
+    unit.dispose();
+    name.dispose();
+    nameFocus.dispose();
+  }
+}
+
+/// The New recipe / Edit recipe form (#76, P4b). Title, servings and at least one ingredient are
+/// required. "Preview" checks the form and shows the recipe as it will be kept; "Save recipe" stores it
+/// on the device (it works with no connection) and pops with the saved [Recipe]. Saving needs a
+/// signed-in account, asked through [gate]. Pages bind only: the rules live in `validateRecipeDraft`
+/// and the storage in [MyRecipesRepository].
+class RecipeFormPage extends StatefulWidget {
+  const RecipeFormPage({
+    required this.myRecipes,
+    this.existing,
+    this.initialServings = 2,
+    this.gate = RecipeAccountGate.open,
+    this.ingredientNames,
+    this.onError,
+    super.key,
+  });
+
+  final MyRecipesRepository myRecipes;
+
+  /// The recipe being edited, or null for a new one.
+  final Recipe? existing;
+
+  /// Servings a new recipe starts with ("I usually cook for N").
+  final int initialServings;
+  final RecipeAccountGate gate;
+
+  /// Item names offered while typing an ingredient name. Loaded once, in the background; the form
+  /// works without them.
+  final Future<List<String>> Function()? ingredientNames;
+  final ErrorReporter? onError;
+
+  @override
+  State<RecipeFormPage> createState() => _RecipeFormPageState();
+}
+
+class _RecipeFormPageState extends State<RecipeFormPage> {
+  late final String _id = widget.existing?.id ?? 'own-${const Uuid().v4()}';
+  late final TextEditingController _title = TextEditingController(text: widget.existing?.title ?? '');
+  late final TextEditingController _servings =
+      TextEditingController(text: '${widget.existing?.servings ?? widget.initialServings}');
+  late final TextEditingController _prep = TextEditingController(text: '${widget.existing?.prepMinutes ?? ''}');
+  late final TextEditingController _cook = TextEditingController(text: '${widget.existing?.cookMinutes ?? ''}');
+  late final TextEditingController _method = TextEditingController(text: widget.existing?.method ?? '');
+  late final TextEditingController _notes = TextEditingController(text: widget.existing?.notes ?? '');
+  late final TextEditingController _tags = TextEditingController(text: widget.existing?.tags.join(', ') ?? '');
+  late final TextEditingController _source = TextEditingController(text: widget.existing?.sourceUrl ?? '');
+  late final List<_Row> _rows = _initialRows();
+
+  Map<String, String> _errors = const <String, String>{};
+  Recipe? _preview;
+  bool _saving = false;
+  List<String> _names = const <String>[];
+
+  List<_Row> _initialRows() {
+    final Recipe? r = widget.existing;
+    if (r == null || r.ingredients.isEmpty) return <_Row>[_Row(), _Row(), _Row()];
+    return <_Row>[
+      for (final RecipeIngredient i in r.ingredients)
+        _Row(quantity: i.quantity == null ? '' : _plain(i.quantity!), unit: i.unit ?? '', name: i.name),
+    ];
+  }
+
+  /// 1.5 -> "1.5", 2.0 -> "2": what the amount box should show when editing.
+  static String _plain(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+
+  @override
+  void initState() {
+    super.initState();
+    final Future<List<String>> Function()? load = widget.ingredientNames;
+    if (load != null) unawaited(_loadNames(load));
+  }
+
+  Future<void> _loadNames(Future<List<String>> Function() load) async {
+    try {
+      final List<String> names = await load();
+      if (mounted) setState(() => _names = names);
+    } catch (e, st) {
+      // Suggestions are a nicety; the form works without them.
+      widget.onError?.call(e, st, 'recipes.ingredientNames');
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final TextEditingController c in <TextEditingController>[
+      _title, _servings, _prep, _cook, _method, _notes, _tags, _source, //
+    ]) {
+      c.dispose();
+    }
+    for (final _Row r in _rows) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  RecipeDraftResult _validate() => validateRecipeDraft(
+        id: _id,
+        title: _title.text,
+        servings: _servings.text,
+        prep: _prep.text,
+        cook: _cook.text,
+        method: _method.text,
+        notes: _notes.text,
+        tags: _tags.text,
+        sourceUrl: _source.text,
+        ingredients: <IngredientInput>[for (final _Row r in _rows) r.input],
+      );
+
+  void _showPreview() {
+    final RecipeDraftResult result = _validate();
+    setState(() {
+      _errors = result.errors;
+      _preview = result.recipe;
+    });
+  }
+
+  Future<void> _save() async {
+    final Recipe? recipe = _preview;
+    if (recipe == null || _saving) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final NavigatorState navigator = Navigator.of(context);
+    if (!await widget.gate.ensureSignedIn(context, what: 'save recipes')) return;
+    setState(() => _saving = true);
+    try {
+      await widget.myRecipes.saveOwn(recipe);
+    } catch (e, st) {
+      if (e is! SocketException && e is! TimeoutException) widget.onError?.call(e, st, 'recipes.saveOwn');
+      if (mounted) setState(() => _saving = false);
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't save your recipe. Please try again.")));
+      return;
+    }
+    if (mounted) navigator.pop(recipe);
+  }
+
+  void _addRow() => setState(() => _rows.add(_Row()));
+
+  void _removeRow(int index) {
+    final _Row removed = _rows[index];
+    setState(() {
+      _rows.removeAt(index);
+      if (_rows.isEmpty) _rows.add(_Row());
+    });
+    _disposeAfterFrame(<_Row>[removed]);
+  }
+
+  /// The removed rows' text boxes are still on screen for this frame, so they are disposed after it.
+  void _disposeAfterFrame(List<_Row> rows) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final _Row r in rows) {
+        r.dispose();
+      }
+    });
+  }
+
+  Future<void> _pasteList() async {
+    final String? pasted = await showDialog<String>(context: context, builder: (_) => const _PasteDialog());
+    if (pasted == null || !mounted) return;
+    final List<RecipeIngredient> parsed = splitPastedIngredients(pasted);
+    if (parsed.isEmpty) return;
+    final List<_Row> blanks = _rows.where((_Row r) => r.isBlank).toList();
+    setState(() {
+      // Fill the empty rows first, so the form does not grow a pile of blanks.
+      _rows.removeWhere(blanks.contains);
+      for (final RecipeIngredient i in parsed) {
+        _rows.add(_Row(quantity: i.quantity == null ? '' : _plain(i.quantity!), unit: i.unit ?? '', name: i.name));
+      }
+    });
+    _disposeAfterFrame(blanks);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: FmAppTheme.of(Theme.of(context).brightness),
+      child: Builder(builder: _content),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final FmColorScheme colors = context.fmColors;
+    final bool previewing = _preview != null;
+    return Scaffold(
+      backgroundColor: colors.canvas,
+      appBar: AppBar(
+        backgroundColor: colors.canvas,
+        title: Text(previewing ? 'Check your recipe' : (widget.existing == null ? 'New recipe' : 'Edit recipe')),
+      ),
+      body: SafeArea(
+        child: previewing ? _previewBody(colors, _preview!) : _formBody(colors),
+      ),
+    );
+  }
+
+  // ── The form ───────────────────────────────────────────────────────────────
+
+  Widget _formBody(FmColorScheme colors) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: <Widget>[
+        _field('recipe-form-title', _title, 'Name', error: 'title', capitalise: true),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(child: _field('recipe-form-servings', _servings, 'Serves', error: 'servings', number: true)),
+            const SizedBox(width: 8),
+            Expanded(child: _field('recipe-form-prep', _prep, 'Prep (min)', error: 'prep', number: true)),
+            const SizedBox(width: 8),
+            Expanded(child: _field('recipe-form-cook', _cook, 'Cook (min)', error: 'cook', number: true)),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text('Ingredients', style: _heading(colors)),
+        const SizedBox(height: 8),
+        for (int i = 0; i < _rows.length; i++) _ingredientRow(colors, i),
+        if (_errors['ingredients'] != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(_errors['ingredients']!, style: TextStyle(fontSize: 13, color: colors.red)),
+          ),
+        Wrap(
+          spacing: 8,
+          children: <Widget>[
+            TextButton.icon(
+              key: const Key('recipe-form-add-ingredient'),
+              onPressed: _addRow,
+              icon: const Icon(Icons.add),
+              label: const Text('Add ingredient'),
+            ),
+            TextButton.icon(
+              key: const Key('recipe-form-paste'),
+              onPressed: _pasteList,
+              icon: const Icon(Icons.content_paste),
+              label: const Text('Paste a list'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _field('recipe-form-method', _method, 'Method (optional)', lines: 6, capitalise: true),
+        const SizedBox(height: 12),
+        _field('recipe-form-notes', _notes, 'Notes (optional)', lines: 3, capitalise: true),
+        const SizedBox(height: 12),
+        _field('recipe-form-tags', _tags, 'Tags (optional, separated by commas)'),
+        const SizedBox(height: 12),
+        _field('recipe-form-source', _source, 'Source link (optional)', error: 'sourceUrl', url: true),
+        const SizedBox(height: 24),
+        FilledButton(
+          key: const Key('recipe-form-preview'),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: _showPreview,
+          child: const Text('Preview'),
+        ),
+      ],
+    );
+  }
+
+  TextStyle _heading(FmColorScheme colors) =>
+      TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface);
+
+  Widget _field(
+    String key,
+    TextEditingController controller,
+    String label, {
+    String? error,
+    int lines = 1,
+    bool number = false,
+    bool url = false,
+    bool capitalise = false,
+  }) {
+    return TextField(
+      key: Key(key),
+      controller: controller,
+      minLines: lines,
+      maxLines: lines == 1 ? 1 : lines + 4,
+      keyboardType: number
+          ? TextInputType.number
+          : url
+              ? TextInputType.url
+              : (lines > 1 ? TextInputType.multiline : TextInputType.text),
+      textCapitalization: capitalise ? TextCapitalization.sentences : TextCapitalization.none,
+      decoration: InputDecoration(labelText: label, errorText: error == null ? null : _errors[error], errorMaxLines: 2),
+    );
+  }
+
+  Widget _ingredientRow(FmColorScheme colors, int i) {
+    final _Row row = _rows[i];
+    final String? error = _errors['ingredient-$i'];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        decoration: BoxDecoration(color: colors.surfaceContainerLowest, borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 80,
+                  child: TextField(
+                    key: Key('recipe-form-qty-$i'),
+                    controller: row.quantity,
+                    keyboardType: TextInputType.text,
+                    decoration: const InputDecoration(labelText: 'Amount'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 110,
+                  child: TextField(
+                    key: Key('recipe-form-unit-$i'),
+                    controller: row.unit,
+                    decoration: const InputDecoration(labelText: 'Unit'),
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  key: Key('recipe-form-remove-$i'),
+                  tooltip: 'Remove ingredient',
+                  onPressed: () => _removeRow(i),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _nameField(i, row, error),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _nameField(int i, _Row row, String? error) {
+    final InputDecoration decoration = InputDecoration(labelText: 'Ingredient', errorText: error, errorMaxLines: 2);
+    if (_names.isEmpty) {
+      return TextField(
+        key: Key('recipe-form-name-$i'),
+        controller: row.name,
+        focusNode: row.nameFocus,
+        textCapitalization: TextCapitalization.none,
+        decoration: decoration,
+      );
+    }
+    return RawAutocomplete<String>(
+      textEditingController: row.name,
+      focusNode: row.nameFocus,
+      optionsBuilder: (TextEditingValue value) {
+        final String typed = value.text.trim().toLowerCase();
+        if (typed.length < 2) return const Iterable<String>.empty();
+        return _names.where((String n) => n.toLowerCase().contains(typed)).take(5);
+      },
+      fieldViewBuilder: (BuildContext context, TextEditingController c, FocusNode f, VoidCallback onSubmit) =>
+          TextField(key: Key('recipe-form-name-$i'), controller: c, focusNode: f, decoration: decoration),
+      optionsViewBuilder: (BuildContext context, AutocompleteOnSelected<String> onSelected, Iterable<String> options) {
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 4,
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240, maxWidth: 320),
+              child: ListView(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                children: <Widget>[
+                  for (final String option in options) ListTile(title: Text(option), onTap: () => onSelected(option)),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ── The preview ────────────────────────────────────────────────────────────
+
+  Widget _previewBody(FmColorScheme colors, Recipe recipe) {
+    final TextStyle body = TextStyle(fontSize: 15, color: colors.onSurface, height: 1.45);
+    final List<String> times = <String>[
+      if (recipe.prepMinutes != null) 'Prep ${recipe.prepMinutes} min',
+      if (recipe.cookMinutes != null) 'Cook ${recipe.cookMinutes} min',
+    ];
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: ListView(
+            key: const Key('recipe-form-preview-body'),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            children: <Widget>[
+              Text(
+                recipe.title,
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: colors.onSurface, height: 1.2),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                <String>['Serves ${recipe.servings}', ...times].join(' · '),
+                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 16),
+              Text('Ingredients', style: _heading(colors)),
+              const SizedBox(height: 4),
+              for (final RecipeIngredient i in recipe.ingredients)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    '• ${i.text(fromServings: recipe.servings, toServings: recipe.servings)}',
+                    style: body,
+                  ),
+                ),
+              if (recipe.method != null) ...<Widget>[
+                const SizedBox(height: 16),
+                Text('Method', style: _heading(colors)),
+                const SizedBox(height: 4),
+                Text(recipe.method!, style: body),
+              ],
+              if (recipe.notes != null) ...<Widget>[
+                const SizedBox(height: 16),
+                Text('Notes', style: _heading(colors)),
+                const SizedBox(height: 4),
+                Text(recipe.notes!, style: body),
+              ],
+              if (recipe.tags.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                Text(recipe.tags.join(' · '), style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
+              ],
+              if (recipe.sourceUrl != null) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(recipe.sourceUrl!, style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('recipe-form-edit'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  onPressed: _saving ? null : () => setState(() => _preview = null),
+                  child: const Text('Edit'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  key: const Key('recipe-form-save'),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  onPressed: _saving ? null : _save,
+                  child: _saving
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Save recipe'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks for a block of pasted ingredient lines. Owns its text box so it is disposed with the dialog,
+/// after the closing animation.
+class _PasteDialog extends StatefulWidget {
+  const _PasteDialog();
+
+  @override
+  State<_PasteDialog> createState() => _PasteDialogState();
+}
+
+class _PasteDialogState extends State<_PasteDialog> {
+  final TextEditingController _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Paste ingredients'),
+      content: TextField(
+        key: const Key('recipe-form-paste-field'),
+        controller: _text,
+        autofocus: true,
+        minLines: 5,
+        maxLines: 10,
+        keyboardType: TextInputType.multiline,
+        decoration: const InputDecoration(hintText: '2 cups flour\n1 tsp salt\n3 eggs'),
+      ),
+      actions: <Widget>[
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(
+          key: const Key('recipe-form-paste-confirm'),
+          onPressed: () => Navigator.of(context).pop(_text.text),
+          child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}

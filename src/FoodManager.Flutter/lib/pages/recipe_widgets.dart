@@ -7,6 +7,7 @@ import '../design/design.dart';
 import '../models/recipe.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
+import 'recipe_account_gate.dart';
 
 /// "Prep 20 min" and "Cook 35 min", each shown only when known.
 class RecipeTimes extends StatelessWidget {
@@ -70,14 +71,24 @@ class RecipePicture extends StatelessWidget {
 /// is local, so it works with no connection; if the save itself fails the heart stays as it was and
 /// the user is told.
 class FavouriteButton extends StatelessWidget {
-  const FavouriteButton({required this.recipe, required this.myRecipes, this.onError, super.key});
+  const FavouriteButton({
+    required this.recipe,
+    required this.myRecipes,
+    this.onError,
+    this.gate = RecipeAccountGate.open,
+    super.key,
+  });
 
   final Recipe recipe;
   final MyRecipesRepository myRecipes;
   final ErrorReporter? onError;
 
+  /// Adding a favourite needs a signed-in account; removing one never does.
+  final RecipeAccountGate gate;
+
   Future<void> _toggle(BuildContext context, bool isFavourite) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    if (!isFavourite && !await gate.ensureSignedIn(context, what: 'keep favourites')) return;
     try {
       await myRecipes.setFavourite(recipe, !isFavourite);
     } catch (e, st) {
@@ -108,12 +119,20 @@ class FavouriteButton extends StatelessWidget {
 /// One recipe in a list (Browse or My recipes): picture (a placeholder when there is none), name,
 /// prep and cook time, and the favourite heart.
 class RecipeRow extends StatelessWidget {
-  const RecipeRow({required this.recipe, required this.myRecipes, required this.onTap, this.onError, super.key});
+  const RecipeRow({
+    required this.recipe,
+    required this.myRecipes,
+    required this.onTap,
+    this.onError,
+    this.gate = RecipeAccountGate.open,
+    super.key,
+  });
 
   final Recipe recipe;
   final MyRecipesRepository myRecipes;
   final VoidCallback onTap;
   final ErrorReporter? onError;
+  final RecipeAccountGate gate;
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +167,7 @@ class RecipeRow extends StatelessWidget {
                   ],
                 ),
               ),
-              FavouriteButton(recipe: recipe, myRecipes: myRecipes, onError: onError),
+              FavouriteButton(recipe: recipe, myRecipes: myRecipes, onError: onError, gate: gate),
             ],
           ),
         ),

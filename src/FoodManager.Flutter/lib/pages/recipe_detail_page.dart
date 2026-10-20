@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,7 +11,9 @@ import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import '../services/settings_service.dart';
 import '../models/recipe_scaling.dart';
+import 'recipe_account_gate.dart';
 import 'recipe_directions_section.dart';
+import 'recipe_form_page.dart';
 import 'recipe_widgets.dart';
 
 /// Opens a recipe's source page; returns false when it could not be opened. A seam so tests never
@@ -27,6 +32,8 @@ Future<void> openRecipeDetail(
   required MyRecipesRepository myRecipes,
   required DirectionsFetcher directions,
   ErrorReporter? onError,
+  RecipeAccountGate gate = RecipeAccountGate.open,
+  Future<List<String>> Function()? ingredientNames,
 }) async {
   int cookFor = SettingsService.defaultCookForCount;
   try {
@@ -44,6 +51,8 @@ Future<void> openRecipeDetail(
         myRecipes: myRecipes,
         directions: directions,
         onError: onError,
+        gate: gate,
+        ingredientNames: ingredientNames,
       ),
     ),
   );
@@ -60,6 +69,8 @@ class RecipeDetailPage extends StatefulWidget {
     required this.myRecipes,
     required this.directions,
     this.onError,
+    this.gate = RecipeAccountGate.open,
+    this.ingredientNames,
     super.key,
   });
 
@@ -73,6 +84,10 @@ class RecipeDetailPage extends StatefulWidget {
   /// Fetches the method from the source page when the user asks to see it.
   final DirectionsFetcher directions;
   final ErrorReporter? onError;
+  final RecipeAccountGate gate;
+
+  /// Item names offered when editing an own recipe's ingredients.
+  final Future<List<String>> Function()? ingredientNames;
 
   @override
   State<RecipeDetailPage> createState() => _RecipeDetailPageState();
@@ -83,8 +98,13 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
 
   late int _servings = widget.initialServings.clamp(1, _maxServings);
 
+  /// The recipe as shown; an edit replaces it in place.
+  late Recipe _recipe = widget.recipe;
+
+  bool get _isOwn => widget.myRecipes.isOwn(_recipe.id);
+
   Uri? get _sourceUri {
-    final Uri? uri = Uri.tryParse(widget.recipe.sourceUrl ?? '');
+    final Uri? uri = Uri.tryParse(_recipe.sourceUrl ?? '');
     return uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty ? uri : null;
   }
 
@@ -112,7 +132,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
 
   Widget _content(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
-    final Recipe recipe = widget.recipe;
+    final Recipe recipe = _recipe;
     final Uri? source = _sourceUri;
     final bool scaled = _servings != recipe.servings;
 
@@ -142,12 +162,39 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
                       ),
-                      _OverlayButton(
-                        child: FavouriteButton(
-                          recipe: recipe,
-                          myRecipes: widget.myRecipes,
-                          onError: widget.onError,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (_isOwn)
+                            _OverlayButton(
+                              child: PopupMenuButton<String>(
+                                key: const Key('recipe-own-menu'),
+                                tooltip: 'Edit or delete',
+                                onSelected: (String choice) => unawaited(choice == 'edit' ? _edit() : _delete()),
+                                itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
+                                  PopupMenuItem<String>(
+                                    key: Key('recipe-own-edit'),
+                                    value: 'edit',
+                                    child: Text('Edit'),
+                                  ),
+                                  PopupMenuItem<String>(
+                                    key: Key('recipe-own-delete'),
+                                    value: 'delete',
+                                    child: Text('Delete'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(width: 8),
+                          _OverlayButton(
+                            child: FavouriteButton(
+                              recipe: recipe,
+                              myRecipes: widget.myRecipes,
+                              onError: widget.onError,
+                              gate: widget.gate,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -178,7 +225,16 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                 _servingsCard(colors, scaled),
                 const SizedBox(height: 16),
                 _ingredientsCard(colors),
-                if (source != null) ...<Widget>[
+                if (recipe.method != null && recipe.method!.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 16),
+                  Text('Method', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface)),
+                  const SizedBox(height: 4),
+                  Text(
+                    recipe.method!,
+                    key: const Key('recipe-method'),
+                    style: TextStyle(fontSize: 15, color: colors.onSurface, height: 1.45),
+                  ),
+                ] else if (source != null) ...<Widget>[
                   const SizedBox(height: 16),
                   RecipeDirectionsSection(
                     sourceUrl: source,
@@ -200,6 +256,51 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _edit() async {
+    final Recipe? saved = await Navigator.of(context).push<Recipe>(
+      MaterialPageRoute<Recipe>(
+        builder: (_) => RecipeFormPage(
+          myRecipes: widget.myRecipes,
+          existing: _recipe,
+          gate: widget.gate,
+          ingredientNames: widget.ingredientNames,
+          onError: widget.onError,
+        ),
+      ),
+    );
+    if (saved != null && mounted) setState(() => _recipe = saved);
+  }
+
+  Future<void> _delete() async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final NavigatorState navigator = Navigator.of(context);
+    final bool? sure = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        key: const Key('recipe-delete-dialog'),
+        title: const Text('Delete this recipe?'),
+        content: Text('"${_recipe.title}" will be removed from My recipes.'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          TextButton(
+            key: const Key('recipe-delete-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('Delete', style: TextStyle(color: context.fmColors.red)),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await widget.myRecipes.deleteOwn(_recipe.id);
+    } catch (e, st) {
+      if (e is! SocketException && e is! TimeoutException) widget.onError?.call(e, st, 'recipes.deleteOwn');
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't delete the recipe. Please try again.")));
+      return;
+    }
+    navigator.pop();
   }
 
   /// Where the recipe came from, as a link showing the site's address ("bbcgoodfood.com"). Tapping
@@ -240,7 +341,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
   }
 
   Widget _servingsCard(FmColorScheme colors, bool scaled) {
-    final Recipe recipe = widget.recipe;
+    final Recipe recipe = _recipe;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -323,7 +424,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
   }
 
   Widget _ingredientsCard(FmColorScheme colors) {
-    final Recipe recipe = widget.recipe;
+    final Recipe recipe = _recipe;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -344,7 +445,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
   }
 
   Widget _ingredientRow(FmColorScheme colors, int index, RecipeIngredient ingredient) {
-    final int from = widget.recipe.servings;
+    final int from = _recipe.servings;
     final String amount = ingredient.amountText(fromServings: from, toServings: _servings);
     final bool scaled = ingredient.isScaled(fromServings: from, toServings: _servings);
     return Padding(

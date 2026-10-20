@@ -11,6 +11,8 @@ import '../services/my_recipes_repository.dart';
 import '../services/recipe_service.dart';
 import '../services/settings_service.dart';
 import 'coming_soon_page.dart';
+import 'recipe_account_gate.dart';
+import 'recipe_form_page.dart';
 import 'recipe_detail_page.dart' show RecipeUrlOpener, openInAppBrowser, openRecipeDetail;
 import 'recipe_widgets.dart';
 import 'recipes_browse_tab.dart';
@@ -27,6 +29,8 @@ class RecipesPage extends StatelessWidget {
     required this.directions,
     this.openUrl = openInAppBrowser,
     this.onError,
+    this.gate = RecipeAccountGate.open,
+    this.ingredientNames,
     super.key,
   });
 
@@ -40,6 +44,12 @@ class RecipesPage extends StatelessWidget {
   final DirectionsFetcher directions;
   final RecipeUrlOpener openUrl;
   final ErrorReporter? onError;
+
+  /// Saving a recipe or favourite needs a signed-in account; browsing does not.
+  final RecipeAccountGate gate;
+
+  /// Item names offered while typing an ingredient in the recipe form.
+  final Future<List<String>> Function()? ingredientNames;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +84,8 @@ class RecipesPage extends StatelessWidget {
                           directions: directions,
                           openUrl: openUrl,
                           onError: onError,
+                          gate: gate,
+                          ingredientNames: ingredientNames,
                         );
                       },
                     ),
@@ -96,6 +108,8 @@ class _RecipesHome extends StatefulWidget {
     required this.directions,
     required this.openUrl,
     required this.onError,
+    required this.gate,
+    required this.ingredientNames,
   });
 
   final RecipeSource source;
@@ -104,6 +118,8 @@ class _RecipesHome extends StatefulWidget {
   final DirectionsFetcher directions;
   final RecipeUrlOpener openUrl;
   final ErrorReporter? onError;
+  final RecipeAccountGate gate;
+  final Future<List<String>> Function()? ingredientNames;
 
   @override
   State<_RecipesHome> createState() => _RecipesHomeState();
@@ -129,7 +145,7 @@ class _RecipesHomeState extends State<_RecipesHome> {
     await widget.myRecipes.load();
     if (!mounted) return;
     setState(() {
-      _index = widget.myRecipes.favourites.value.isNotEmpty ? 0 : 1;
+      _index = widget.myRecipes.hasAny ? 0 : 1;
       _browseVisited = _index == 1;
       _ready = true;
     });
@@ -186,6 +202,8 @@ class _RecipesHomeState extends State<_RecipesHome> {
                 settings: widget.settings,
                 openUrl: widget.openUrl,
                 onError: widget.onError,
+                gate: widget.gate,
+                ingredientNames: widget.ingredientNames,
               ),
               if (_browseVisited)
                 RecipesBrowseTab(
@@ -195,6 +213,7 @@ class _RecipesHomeState extends State<_RecipesHome> {
                   myRecipes: widget.myRecipes,
                   directions: widget.directions,
                   onError: widget.onError,
+                  gate: widget.gate,
                 )
               else
                 const SizedBox.shrink(),
@@ -258,7 +277,7 @@ class _Segment extends StatelessWidget {
   }
 }
 
-/// The user's own collection: their favourites today (own recipes arrive with the New recipe form).
+/// The user's own collection: the recipes they wrote and their favourites, with a **+** to add one.
 /// Stored on the device, so it opens with no connection.
 class _MyRecipesTab extends StatelessWidget {
   const _MyRecipesTab({
@@ -267,6 +286,8 @@ class _MyRecipesTab extends StatelessWidget {
     required this.settings,
     required this.openUrl,
     required this.onError,
+    required this.gate,
+    required this.ingredientNames,
   });
 
   final MyRecipesRepository myRecipes;
@@ -274,79 +295,165 @@ class _MyRecipesTab extends StatelessWidget {
   final SettingsService settings;
   final RecipeUrlOpener openUrl;
   final ErrorReporter? onError;
+  final RecipeAccountGate gate;
+  final Future<List<String>> Function()? ingredientNames;
+
+  Future<void> _add(BuildContext context) async {
+    final String? choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (BuildContext sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              key: const Key('recipes-add-new'),
+              leading: const Icon(Icons.edit_note),
+              title: const Text('New recipe'),
+              subtitle: const Text('Write your own'),
+              onTap: () => Navigator.of(sheet).pop('new'),
+            ),
+            const ListTile(
+              key: Key('recipes-add-import'),
+              enabled: false,
+              leading: Icon(Icons.link),
+              title: Text('Import from website'),
+              subtitle: Text('Coming soon'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice != 'new' || !context.mounted) return;
+    int cookFor = SettingsService.defaultCookForCount;
+    try {
+      cookFor = await settings.getCookForCount();
+    } catch (e, st) {
+      onError?.call(e, st, 'recipes.loadCookFor');
+    }
+    if (!context.mounted) return;
+    await Navigator.of(context).push<Recipe>(
+      MaterialPageRoute<Recipe>(
+        builder: (_) => RecipeFormPage(
+          myRecipes: myRecipes,
+          initialServings: cookFor,
+          gate: gate,
+          ingredientNames: ingredientNames,
+          onError: onError,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
-    return ValueListenableBuilder<List<Recipe>>(
-      valueListenable: myRecipes.favourites,
-      builder: (BuildContext context, List<Recipe> favourites, Widget? child) {
-        if (favourites.isEmpty) {
-          return Center(
-            key: const Key('recipes-my-empty'),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(Icons.favorite_border, size: 40, color: colors.outline),
-                  const SizedBox(height: 12),
-                  Text(
-                    'No favourites yet',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Tap the heart on a recipe to keep it here. Browse for ideas in the meantime.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant, height: 1.4),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-        return ListView.builder(
-          key: const Key('recipes-my-list'),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          itemCount: favourites.length + 1,
-          itemBuilder: (BuildContext context, int i) {
-            if (i == 0) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+          child: Row(
+            children: <Widget>[
+              Expanded(
                 child: Text(
-                  'FAVOURITES',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.6,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              );
-            }
-            final Recipe recipe = favourites[i - 1];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: RecipeRow(
-                recipe: recipe,
-                myRecipes: myRecipes,
-                onError: onError,
-                onTap: () => openRecipeDetail(
-                  context,
-                  recipe: recipe,
-                  settings: settings,
-                  openUrl: openUrl,
-                  myRecipes: myRecipes,
-                  directions: directions,
-                  onError: onError,
+                  'Your recipes',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface),
                 ),
               ),
-            );
-          },
-        );
-      },
+              IconButton(
+                key: const Key('recipes-add'),
+                tooltip: 'Add a recipe',
+                onPressed: () => _add(context),
+                icon: Icon(Icons.add_circle, color: colors.primary, size: 32),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: Listenable.merge(<Listenable>[myRecipes.own, myRecipes.favourites]),
+            builder: (BuildContext context, Widget? child) {
+              final List<Recipe> own = myRecipes.own.value;
+              final List<Recipe> favourites =
+                  myRecipes.favourites.value.where((Recipe r) => !myRecipes.isOwn(r.id)).toList();
+              if (own.isEmpty && favourites.isEmpty) return _empty(colors);
+              return ListView(
+                key: const Key('recipes-my-list'),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                children: <Widget>[
+                  if (own.isNotEmpty) ..._section(context, colors, 'MY RECIPES', own),
+                  if (favourites.isNotEmpty) ..._section(context, colors, 'FAVOURITES', favourites),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
+  }
+
+  Widget _empty(FmColorScheme colors) {
+    return Center(
+      key: const Key('recipes-my-empty'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.menu_book, size: 40, color: colors.outline),
+            const SizedBox(height: 12),
+            Text(
+              'No recipes yet',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Tap + to write your own, or tap the heart on a recipe to keep it here. '
+              'Browse for ideas in the meantime.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant, height: 1.4),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _section(BuildContext context, FmColorScheme colors, String heading, List<Recipe> recipes) {
+    return <Widget>[
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8, top: 4),
+        child: Text(
+          heading,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.6,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+      for (final Recipe recipe in recipes)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: RecipeRow(
+            recipe: recipe,
+            myRecipes: myRecipes,
+            onError: onError,
+            gate: gate,
+            onTap: () => openRecipeDetail(
+              context,
+              recipe: recipe,
+              settings: settings,
+              openUrl: openUrl,
+              myRecipes: myRecipes,
+              directions: directions,
+              onError: onError,
+              gate: gate,
+              ingredientNames: ingredientNames,
+            ),
+          ),
+        ),
+    ];
   }
 }

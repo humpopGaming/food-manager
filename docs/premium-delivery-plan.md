@@ -83,7 +83,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P2 | More icons and colours | #79 | P1 | done 2026-10-09 |
 | P3 | List prediction | #77 | P1 | done 2026-10-14, merged into `feature/premium` 2026-10-16 |
 | P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | done 2026-10-19 (branch `premium/p4a-recipes-browse`, merged into `feature/premium`) |
-| P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | todo |
+| P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | done 2026-10-20 (branch `premium/p4b-my-recipes`, photo skipped) |
 | P4c | Recipes: server API, account storage, account deletion, client HTTP service | #76 | P4b | todo |
 | P4d | Recipes: scraper tool and recipe index seed | #76 | P4c | todo |
 | P4e | Recipes: Import from website, Add to list | #76 | P4c, P4d | todo |
@@ -188,19 +188,19 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 **Read first.** The #76 decisions comment (New recipe form, Storage, signed-out behaviour). P4a's `Recipe` model and `RecipeSource`.
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] `lib/services/my_recipes_repository.dart`: an interface plus a local JSON implementation (`JsonStore`), covering own recipes and favourite ids. (favourites part done early on 2026-10-19: `MyRecipesRepository`, `JsonMyRecipesRepository`, `InMemoryMyRecipesRepository`; the user's own recipes are still to add)
-- [ ] **+** button on My recipes opens a menu: **New recipe**, and **Import from website** shown but disabled ("Coming soon") until P4e.
-- [ ] New recipe form: required title, servings and ingredients; optional photo, prep and cook time, method (free text), tags, notes, source URL. Ingredients are quantity / unit / name rows with name autocomplete (reuse seed Item names where useful); pasting a block of lines splits into rows. A preview-then-confirm step before saving is required by the issue.
-- [x] Favourite heart works on Browse rows and detail; My recipes can show favourites. (done early on 2026-10-19 at the maintainer's request, as a local JSON store; signed-out gating is still to do)
-- [ ] Signed-out users can browse, but saving and favouriting show a short explanation and route to the existing Google sign-in (`google_sign_in_service.dart`); do not build new auth.
-- [ ] Photo: use a picker plugin only if one is already a dependency; otherwise **ask** before adding one.
+- [x] `lib/services/my_recipes_repository.dart`: an interface plus a local JSON implementation (`JsonStore`), covering own recipes and favourite ids.
+- [x] **+** button on My recipes opens a menu: **New recipe**, and **Import from website** shown but disabled ("Coming soon") until P4e.
+- [x] New recipe form: required title, servings and ingredients; optional photo, prep and cook time, method (free text), tags, notes, source URL. Ingredients are quantity / unit / name rows with name autocomplete (reuse seed Item names where useful); pasting a block of lines splits into rows. A preview-then-confirm step before saving is required by the issue. (skipped: photo, see the Photo item)
+- [x] Favourite heart works on Browse rows and detail; My recipes can show favourites. (done early on 2026-10-19 at the maintainer's request, as a local JSON store; signed-out gating added in P4b)
+- [x] Signed-out users can browse, but saving and favouriting show a short explanation and route to the existing sign-in page (`SignInPage`, which now offers every method, not only Google); no new auth built.
+- [ ] (skipped: no picker plugin is a dependency, asked the maintainer) Photo: use a picker plugin only if one is already a dependency; otherwise **ask** before adding one.
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] Form validation tests.
-- [ ] Paste-to-rows splitting tested.
-- [ ] Own recipes and favourites persist across restart.
-- [ ] Signed-out gating explains and routes to sign-in.
-- [ ] Free users cannot reach any of it.
+- [x] Form validation tests.
+- [x] Paste-to-rows splitting tested.
+- [x] Own recipes and favourites persist across restart.
+- [x] Signed-out gating explains and routes to sign-in.
+- [x] Free users cannot reach any of it.
 
 **Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator walkthrough: create, preview, save, edit, favourite.
 
@@ -428,3 +428,12 @@ Test counts: flutter 1145 pass; analyze 41 infos (unchanged); dotnet not run, no
 
 ### P4a follow-up 3 - 2026-10-19 (source link)
 Branch premium/p4a-source-link, merged into feature/premium. The bottom "Open the full recipe on {site}" button is gone. The recipe page now shows the name, prep and cook time, then the source as a clickable link showing the site address (leading www. dropped, e.g. bbcgoodfood.com) that opens the original in the in-app browser. The link stays when directions fail. Test counts: flutter 1148 pass; analyze 41 infos (unchanged). Not seen on the phone when written.
+
+### P4b — 2026-10-20
+Branch `premium/p4b-my-recipes` (merge into `feature/premium` pending the maintainer's check).
+Boxes ticked / total: Scope 5/6 (photo skipped: no picker plugin is a dependency, asked the maintainer), Acceptance 5/5.
+Done: own recipes in `MyRecipesRepository` (`own`, `saveOwn`, `deleteOwn`, `isOwn`, `hasAny`; an edit also updates the favourite copy and a delete removes it; one JSON file keeps `favourites` and `own` side by side). `lib/models/ingredient_parser.dart` (a pasted line becomes amount / unit / name, fractions and unicode fractions, bullets stripped) and `lib/models/recipe_draft.dart` (the form rules: name, servings 1 to 24 and at least one ingredient required, whole-minute times, web-address source link, tags). `RecipeFormPage` (New and Edit: ingredient rows with name suggestions from the seed grocery names, "Paste a list", Preview then Save, a failed save keeps the user on the preview with a message and a report). The **+** on My recipes opens a menu with New recipe and a disabled "Import from website - Coming soon". The recipe page shows an own recipe's method and notes, with an Edit / Delete menu (delete asks first). `RecipeAccountGate`: saving a recipe or adding a favourite while signed out explains in a dialog and routes to the existing `SignInPage`; browsing and removing a favourite never ask. The Recipes tab opens on My recipes when the user has any own recipe or favourite.
+Not verified / not run: **not shown on the emulator or phone** (tests only). Emulator `integration_test/` suites not run, not touched. `dotnet test` not run, no .NET touched. Signed-out gating was tested with a fake gate; the real `AuthService` / `SignInPage` hand-off in `root_shell_page.dart` was not exercised.
+Found, not fixed: favourites made before this phase are not re-checked against sign-in (only new adds are gated).
+Decisions made: no photo field (no picker dependency; asked, see RELEASE-CHECKLIST §7). Servings a new recipe starts at come from "I usually cook for N". An own recipe that is also a favourite is listed once, under My recipes. When an own recipe has method text it is shown instead of the "Show directions" fetch. Own recipes are device-only until P4c.
+Test counts: flutter 1210 pass; analyze 41 infos (unchanged); dotnet not run, no .NET touched.

@@ -6,11 +6,14 @@ import '../design/design.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/entitlement_service.dart';
+import '../services/seed_dictionary.dart';
 import 'lists_home_page.dart';
 import 'meal_planner_page.dart';
 import 'paywall_page.dart';
+import 'recipe_account_gate.dart';
 import 'recipes_page.dart';
 import 'settings_page.dart';
+import 'sign_in_page.dart';
 import 'shopping_list_page.dart';
 
 /// App-level 4-tab shell (spec 014, T-SL-17): List / Meal Planner / Recipes /
@@ -88,6 +91,13 @@ class _RootShellPageState extends State<RootShellPage> {
     );
   }
 
+  /// Curated grocery names for ingredient suggestions in the recipe form. Loaded the first time the
+  /// form asks; an empty or missing dictionary just means no suggestions.
+  Future<List<String>> _seedItemNames() async {
+    final SeedDictionary dictionary = await SeedDictionary.load();
+    return dictionary.entries.map((SeedEntry e) => e.name).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget tab0 = _selectedList == null
@@ -114,6 +124,16 @@ class _RootShellPageState extends State<RootShellPage> {
         directions: widget.services.directions,
         settings: widget.services.settingsService,
         onError: widget.services.errorReportingService.report,
+        gate: RecipeAccountGate(
+          isSignedIn: () => widget.services.authService.account.value != null,
+          signIn: (BuildContext context) async {
+            final bool? signedIn = await Navigator.of(context).push<bool>(
+              MaterialPageRoute<bool>(builder: (_) => SignInPage(authService: widget.services.authService)),
+            );
+            return signedIn == true;
+          },
+        ),
+        ingredientNames: _seedItemNames,
       ),
       SettingsPage(services: widget.services),
     ];
