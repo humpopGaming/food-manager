@@ -470,6 +470,67 @@ class AlexaConnectionService {
       return false;
     }
 
+    await _completeLink(result);
+    return true;
+  }
+
+  bool _rechecking = false;
+
+  /// A check the user did not ask for, run while the help page waits for them to finish in the
+  /// Alexa app (spec 031). It makes the same request as [confirmLink] but is invisible until it
+  /// finds the link: it never changes [flow] on any other outcome, never prompts for sign-in, fires
+  /// no analytics until it succeeds, and never runs alongside another check. Connectivity trouble
+  /// is ignored (the caller simply tries again later); any other failure is reported. Returns
+  /// whether the link was found (and the journey is now [ConnectFlowState.succeeded]).
+  Future<bool> recheckQuietly() async {
+    if (_rechecking || flow.value.state == ConnectFlowState.confirming) return false;
+    _rechecking = true;
+    try {
+      final String? sessionToken = await _store.readSessionToken();
+      final bool byAccount = sessionToken != null && sessionToken.isNotEmpty;
+      final String idToken = byAccount ? '' : await _idTokenOrEmpty();
+      if (!byAccount && idToken.isEmpty) return false;
+
+      final LinkStatusResult result = byAccount
+          ? await _household.linkStatusByAccount(
+              originatingListId: _originatingListId,
+              originatingListName: _originatingListName,
+            )
+          : await _household.linkStatus(
+              googleIdToken: idToken,
+              originatingListId: _originatingListId,
+              originatingListName: _originatingListName,
+            );
+
+      if (result.status == 'error') {
+        // A 401 is the sign-in being refused: the visible check already says so. Anything else is
+        // the service failing, which is worth knowing about but not worth telling the user.
+        if (result.httpStatus != 401) {
+          _onError?.call(
+            HouseholdRequestException(statusCode: result.httpStatus ?? 0, body: ''),
+            StackTrace.current,
+            'alexa.link_status',
+          );
+        }
+        return false;
+      }
+      if (!result.isLinked) return false;
+
+      await _completeLink(result);
+      return true;
+    } catch (error, stack) {
+      if (!_isConnectivityError(error)) _onError?.call(error, stack, 'alexa.recheck');
+      return false;
+    } finally {
+      _rechecking = false;
+    }
+  }
+
+  /// Everything that follows a poll which found the link: store the session token, apply the
+  /// originating-list designation, refresh [status] and land in [ConnectFlowState.succeeded].
+  /// Shared by the user's "check connection" ([confirmLink]) and the help page's quiet re-check
+  /// ([recheckQuietly]).
+  Future<void> _completeLink(LinkStatusResult result) async {
     if (result.sessionToken != null && result.sessionToken!.isNotEmpty) {
       await _store.writeSessionToken(result.sessionToken!);
     }
@@ -486,7 +547,6 @@ class AlexaConnectionService {
 
     _setState(ConnectFlowState.succeeded);
     await _analytics.connectCompleted(_analyticsEntryPoint);
-    return true;
   }
 
   /// The user gave up. Terminal, idempotent, and a no-op once the journey already reached a

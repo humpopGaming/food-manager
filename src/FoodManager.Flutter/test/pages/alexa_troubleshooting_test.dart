@@ -64,24 +64,30 @@ class _MapSecure implements SecureKeyValueStore {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  testWidgets('covers the skill name, same-sign-in-method, region and contact support (FR-021)', (tester) async {
+  testWidgets('"Still stuck?" holds the skill name, same-sign-in-method, region and contact support (FR-021)',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: AlexaTroubleshootingPage()));
+    expect(find.text('Check the skill name'), findsNothing, reason: 'collapsed by default');
+
+    await tester.tap(find.byKey(const Key('troubleshooting-still-stuck-toggle')));
+    await tester.pumpAndSettle();
 
     expect(find.text('Check the skill name'), findsOneWidget);
     expect(find.textContaining('Food Manager'), findsWidgets);
     expect(find.text('Use the same sign-in method'), findsOneWidget);
     expect(find.text('Check your region'), findsOneWidget);
-    expect(find.textContaining('Contact support'), findsOneWidget);
+    expect(find.text('Contact support'), findsOneWidget);
   });
 
-  testWidgets('with no connectionService, no Try again button is shown', (tester) async {
+  testWidgets('with no connectionService, no Check again button is shown', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: AlexaTroubleshootingPage()));
     expect(find.byKey(const Key('troubleshooting-try-again')), findsNothing);
   });
 
-  testWidgets('Try again re-polls and pops on success', (tester) async {
-    // The tips (including "Skill already enabled?") are taller than the default test surface; give
-    // the list room so Try again is built, as on a phone where the page scrolls.
+  testWidgets('Check again re-polls and pops on success', (tester) async {
+    // Give the list room so the button is built, as on a phone where the page scrolls.
     await tester.binding.setSurfaceSize(const Size(400, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final house = _FakeHousehold();
@@ -92,6 +98,7 @@ void main() {
       googleSignInService: GoogleSignInService(client: _FakeGoogle()),
     );
     svc.beginConnect(entryPoint: ConnectEntryPoint.list);
+    await svc.confirmLink(); // the help page is only reached after a failed check
 
     await tester.pumpWidget(MaterialApp(
       home: Navigator(
@@ -128,9 +135,7 @@ void main() {
     expect(find.byKey(const Key('troubleshooting-try-again')), findsNothing, reason: 'popped on success');
   });
 
-  testWidgets('Try again that fails again leaves the page open, button re-enabled', (tester) async {
-    // The failed check adds the "different sign-in" hint above the tips (spec 030), so the list is
-    // taller than the default test surface; give it room so Try again is built.
+  testWidgets('Check again that fails again leaves the page open, button re-enabled', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final house = _FakeHousehold();
@@ -141,6 +146,7 @@ void main() {
       googleSignInService: GoogleSignInService(client: _FakeGoogle()),
     );
     svc.beginConnect(entryPoint: ConnectEntryPoint.list);
+    await svc.confirmLink(); // the help page is only reached after a failed check
 
     await tester.pumpWidget(MaterialApp(
       home: Navigator(

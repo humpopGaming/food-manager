@@ -365,41 +365,7 @@ void main() {
     // The linking page asks for another code for the same address: clear the 60 second resend cooldown.
     await http.resetEmailCodes();
 
-    // Play Amazon's part over HTTP: the Alexa app opens the linking page.
-    const String redirect = 'https://pitangui.amazon.com/api/skill/link/TEST';
-    final _Response page = await http.send('GET',
-        '/oauth/authorize?client_id=${Uri.encodeQueryComponent(_alexaClientId)}&redirect_uri=${Uri.encodeQueryComponent(redirect)}&state=s&response_type=code');
-    expect(page.status, 200);
-    expect(page.headers.contentType?.mimeType, 'text/html');
-    // A method that is not configured on the local API is hidden, so Amazon (which needs a Login
-    // with Amazon security profile) is only present on a server that has one; when present it is first.
-    final int amazonAt = page.text.indexOf('data-option="amazon"');
-    final int googleAt = page.text.indexOf('data-option="google"');
-    final int emailAt = page.text.indexOf('data-option="email"');
-    expect(emailAt, greaterThanOrEqualTo(0), reason: 'the email option is offered');
-    if (amazonAt >= 0) expect(amazonAt, lessThan(googleAt), reason: 'Amazon is listed first');
-
-    final RegExp pendingRe = RegExp(r'/oauth/email\?pending=([A-Za-z0-9]+)');
-    final String pending = pendingRe.firstMatch(page.text)!.group(1)!;
-    final _Response form = await http.send('GET', '/oauth/email?pending=$pending');
-    expect(form.status, 200);
-    final String csrf = RegExp(r'name="csrf" value="([^"]+)"').firstMatch(form.text)!.group(1)!;
-    final _Response sent = await http.send('POST', '/oauth/email/send',
-        formBody: 'pending=$pending&csrf=${Uri.encodeQueryComponent(csrf)}&email=${Uri.encodeQueryComponent(z)}');
-    expect(sent.status, 200);
-    final String code = await http.latestCode(z);
-    final _Response done = await http.send('POST', '/oauth/email/verify',
-        formBody: 'pending=$pending&csrf=${Uri.encodeQueryComponent(csrf)}&email=${Uri.encodeQueryComponent(z)}&code=$code');
-    expect(done.status, 302);
-    final Uri location = Uri.parse(done.headers.value('location')!);
-    expect(location.host, 'pitangui.amazon.com');
-    final String authCode = location.queryParameters['code']!;
-
-    final String basic = base64Encode(utf8.encode('$_alexaClientId:$_alexaClientSecret'));
-    final _Response token = await http.send('POST', '/oauth/token',
-        formBody: 'grant_type=authorization_code&code=${Uri.encodeQueryComponent(authCode)}&redirect_uri=${Uri.encodeQueryComponent(redirect)}',
-        headers: <String, String>{'Authorization': 'Basic $basic'});
-    expect(token.status, 200);
+    await _linkAlexaOverHttp(http, z);
 
     // In the app: Connect to Alexa -> instructions -> Check connection -> Connected.
     await _tap(tester, find.text('Connect to Alexa'));
@@ -411,6 +377,74 @@ void main() {
     expect(find.text('Connected'), findsWidgets);
     await binding.takeScreenshot('s5-connected');
   });
+
+  testWidgets('6. the help page names the problem, then notices the relink by itself', (WidgetTester tester) async {
+    await binding.convertFlutterSurfaceToImage();
+    final _Http http = _Http();
+    await http.resetEmailCodes();
+    final String z = _uniqueEmail();
+    await _boot(tester);
+    await _openSettings(tester);
+    await _signInByEmailUi(tester, http, z);
+    await http.resetEmailCodes();
+
+    // Alexa is not linked yet: Check connection fails and the help page shows one matching card.
+    await _tap(tester, find.text('Connect to Alexa'));
+    await _tap(tester, find.byKey(const Key('connect-flow-confirm')));
+    await _waitFor(tester, find.byKey(const Key('diagnosis-card-notLinked')));
+    expect(find.text("Alexa isn't linked yet"), findsOneWidget);
+    expect(find.byKey(const Key('troubleshooting-try-again')), findsOneWidget);
+    await binding.takeScreenshot('s6-not-linked-card');
+
+    // The user finishes in the Alexa app (played here over HTTP) and does not touch Food Manager:
+    // the open help page notices within a few checks, announces it and closes onto Connected.
+    await _linkAlexaOverHttp(http, z);
+    await _waitFor(tester, find.byKey(const Key('connect-flow-done')), timeout: const Duration(seconds: 30));
+    // The Connected screen is built underneath as the help page animates closed.
+    await _waitForGone(tester, find.byKey(const Key('diagnosis-card-notLinked')));
+    expect(find.text('Connected'), findsWidgets);
+    await binding.takeScreenshot('s6-detected');
+  });
+}
+
+/// Plays the Alexa app's and Amazon's part over HTTP for [email]: opens the linking page, signs in
+/// there by email code, and exchanges the authorization code for tokens. Afterwards the server
+/// holds an Alexa link for that account, exactly as after a real "Enable to Use".
+Future<void> _linkAlexaOverHttp(_Http http, String email) async {
+  const String redirect = 'https://pitangui.amazon.com/api/skill/link/TEST';
+  final _Response page = await http.send('GET',
+      '/oauth/authorize?client_id=${Uri.encodeQueryComponent(_alexaClientId)}&redirect_uri=${Uri.encodeQueryComponent(redirect)}&state=s&response_type=code');
+  expect(page.status, 200);
+  expect(page.headers.contentType?.mimeType, 'text/html');
+  // A method that is not configured on the local API is hidden, so Amazon (which needs a Login
+  // with Amazon security profile) is only present on a server that has one; when present it is first.
+  final int amazonAt = page.text.indexOf('data-option="amazon"');
+  final int googleAt = page.text.indexOf('data-option="google"');
+  final int emailAt = page.text.indexOf('data-option="email"');
+  expect(emailAt, greaterThanOrEqualTo(0), reason: 'the email option is offered');
+  if (amazonAt >= 0) expect(amazonAt, lessThan(googleAt), reason: 'Amazon is listed first');
+
+  final RegExp pendingRe = RegExp(r'/oauth/email\?pending=([A-Za-z0-9]+)');
+  final String pending = pendingRe.firstMatch(page.text)!.group(1)!;
+  final _Response form = await http.send('GET', '/oauth/email?pending=$pending');
+  expect(form.status, 200);
+  final String csrf = RegExp(r'name="csrf" value="([^"]+)"').firstMatch(form.text)!.group(1)!;
+  final _Response sent = await http.send('POST', '/oauth/email/send',
+      formBody: 'pending=$pending&csrf=${Uri.encodeQueryComponent(csrf)}&email=${Uri.encodeQueryComponent(email)}');
+  expect(sent.status, 200);
+  final String code = await http.latestCode(email);
+  final _Response done = await http.send('POST', '/oauth/email/verify',
+      formBody: 'pending=$pending&csrf=${Uri.encodeQueryComponent(csrf)}&email=${Uri.encodeQueryComponent(email)}&code=$code');
+  expect(done.status, 302);
+  final Uri location = Uri.parse(done.headers.value('location')!);
+  expect(location.host, 'pitangui.amazon.com');
+  final String authCode = location.queryParameters['code']!;
+
+  final String basic = base64Encode(utf8.encode('$_alexaClientId:$_alexaClientSecret'));
+  final _Response token = await http.send('POST', '/oauth/token',
+      formBody: 'grant_type=authorization_code&code=${Uri.encodeQueryComponent(authCode)}&redirect_uri=${Uri.encodeQueryComponent(redirect)}',
+      headers: <String, String>{'Authorization': 'Basic $basic'});
+  expect(token.status, 200);
 }
 
 class _FreshDirPathProvider extends PathProviderPlatform {
