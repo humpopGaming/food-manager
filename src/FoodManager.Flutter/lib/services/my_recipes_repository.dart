@@ -36,9 +36,20 @@ abstract class MyRecipesRepository {
   /// Reads the stored favourites. Never throws; call once when the Recipes tab opens.
   Future<void> load();
 
+  /// Brings this device's copy up to date from the account. Quiet: never throws, and does nothing
+  /// when signed out or offline. A local-only implementation has nothing to fetch.
+  Future<void> refresh();
+
   /// Adds or removes [recipe] from the favourites. Throws if it could not be saved, in which case
   /// the favourites are left exactly as they were.
   Future<void> setFavourite(Recipe recipe, bool favourite);
+
+  /// Replaces everything held on this device with [own] and [favourites] (the account's copy,
+  /// fetched from the server). Throws if it could not be saved, leaving everything as it was.
+  Future<void> replaceAll({required List<Recipe> own, required List<Recipe> favourites});
+
+  /// Forgets everything held on this device (sign-out, account deletion). Never throws.
+  Future<void> clearLocal();
 }
 
 /// Stores favourites in one JSON file under the app documents directory.
@@ -88,6 +99,9 @@ class JsonMyRecipesRepository implements MyRecipesRepository {
   }
 
   @override
+  Future<void> refresh() async {}
+
+  @override
   Future<void> setFavourite(Recipe recipe, bool favourite) async {
     final List<Recipe> before = _favourites.value;
     final List<Recipe> next = <Recipe>[
@@ -130,6 +144,21 @@ class JsonMyRecipesRepository implements MyRecipesRepository {
       beforeOwn,
       beforeFav,
     );
+  }
+
+  @override
+  Future<void> replaceAll({required List<Recipe> own, required List<Recipe> favourites}) =>
+      _persist(own, favourites, _own.value, _favourites.value);
+
+  @override
+  Future<void> clearLocal() async {
+    _own.value = const <Recipe>[];
+    _favourites.value = const <Recipe>[];
+    try {
+      await _store.overwrite(<String, dynamic>{'favourites': <Object?>[], 'own': <Object?>[]});
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'my_recipes.clear');
+    }
   }
 
   Future<void> _persist(
@@ -206,6 +235,22 @@ class InMemoryMyRecipesRepository implements MyRecipesRepository {
 
   @override
   Future<void> load() async {}
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  Future<void> replaceAll({required List<Recipe> own, required List<Recipe> favourites}) async {
+    if (failWrites) throw const FileSystemException('write failed');
+    _own.value = own;
+    _favourites.value = favourites;
+  }
+
+  @override
+  Future<void> clearLocal() async {
+    _own.value = const <Recipe>[];
+    _favourites.value = const <Recipe>[];
+  }
 
   @override
   Future<void> setFavourite(Recipe recipe, bool favourite) async {
