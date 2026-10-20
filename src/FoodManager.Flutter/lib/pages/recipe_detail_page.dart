@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -165,27 +164,6 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          if (_isOwn)
-                            _OverlayButton(
-                              child: PopupMenuButton<String>(
-                                key: const Key('recipe-own-menu'),
-                                tooltip: 'Edit or delete',
-                                onSelected: (String choice) => unawaited(choice == 'edit' ? _edit() : _delete()),
-                                itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
-                                  PopupMenuItem<String>(
-                                    key: Key('recipe-own-edit'),
-                                    value: 'edit',
-                                    child: Text('Edit'),
-                                  ),
-                                  PopupMenuItem<String>(
-                                    key: Key('recipe-own-delete'),
-                                    value: 'delete',
-                                    child: Text('Delete'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          const SizedBox(width: 8),
                           _OverlayButton(
                             child: FavouriteButton(
                               recipe: recipe,
@@ -207,9 +185,14 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  recipe.title,
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: colors.onSurface, height: 1.2),
+                GestureDetector(
+                  key: const Key('recipe-title'),
+                  behavior: HitTestBehavior.opaque,
+                  onDoubleTap: _isOwn ? _edit : null,
+                  child: Text(
+                    recipe.title,
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: colors.onSurface, height: 1.2),
+                  ),
                 ),
                 if (recipe.prepMinutes != null || recipe.cookMinutes != null) ...<Widget>[
                   const SizedBox(height: 8),
@@ -258,49 +241,23 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
     );
   }
 
+  /// Double-tapping an own recipe's name opens the edit drawer, as on a Shopping List Item.
   Future<void> _edit() async {
-    final Recipe? saved = await Navigator.of(context).push<Recipe>(
-      MaterialPageRoute<Recipe>(
-        builder: (_) => RecipeFormPage(
-          myRecipes: widget.myRecipes,
-          existing: _recipe,
-          gate: widget.gate,
-          ingredientNames: widget.ingredientNames,
-          onError: widget.onError,
-        ),
-      ),
-    );
-    if (saved != null && mounted) setState(() => _recipe = saved);
-  }
-
-  Future<void> _delete() async {
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final NavigatorState navigator = Navigator.of(context);
-    final bool? sure = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        key: const Key('recipe-delete-dialog'),
-        title: const Text('Delete this recipe?'),
-        content: Text('"${_recipe.title}" will be removed from My recipes.'),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          TextButton(
-            key: const Key('recipe-delete-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text('Delete', style: TextStyle(color: context.fmColors.red)),
-          ),
-        ],
-      ),
+    final RecipeEditOutcome? outcome = await showRecipeEditSheet(
+      context,
+      recipe: _recipe,
+      myRecipes: widget.myRecipes,
+      gate: widget.gate,
+      ingredientNames: widget.ingredientNames,
+      onError: widget.onError,
     );
-    if (sure != true) return;
-    try {
-      await widget.myRecipes.deleteOwn(_recipe.id);
-    } catch (e, st) {
-      if (e is! SocketException && e is! TimeoutException) widget.onError?.call(e, st, 'recipes.deleteOwn');
-      messenger.showSnackBar(const SnackBar(content: Text("Couldn't delete the recipe. Please try again.")));
-      return;
+    if (outcome == null || !mounted) return;
+    if (outcome.deleted) {
+      navigator.pop();
+    } else if (outcome.saved != null) {
+      setState(() => _recipe = outcome.saved!);
     }
-    navigator.pop();
   }
 
   /// Where the recipe came from, as a link showing the site's address ("bbcgoodfood.com"). Tapping

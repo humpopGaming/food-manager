@@ -118,11 +118,16 @@ class FavouriteButton extends StatelessWidget {
 
 /// One recipe in a list (Browse or My recipes): picture (a placeholder when there is none), name,
 /// prep and cook time, and the favourite heart.
-class RecipeRow extends StatelessWidget {
+///
+/// With [onDoubleTap] (the user's own recipes) a double-tap opens the edit drawer, as it does on a
+/// Shopping List Item. A plain tap then waits a short 220ms (the Shopping List's own window) to tell
+/// the two apart; without it a tap opens at once.
+class RecipeRow extends StatefulWidget {
   const RecipeRow({
     required this.recipe,
     required this.myRecipes,
     required this.onTap,
+    this.onDoubleTap,
     this.onError,
     this.gate = RecipeAccountGate.open,
     super.key,
@@ -131,11 +136,45 @@ class RecipeRow extends StatelessWidget {
   final Recipe recipe;
   final MyRecipesRepository myRecipes;
   final VoidCallback onTap;
+  final VoidCallback? onDoubleTap;
   final ErrorReporter? onError;
   final RecipeAccountGate gate;
 
   @override
+  State<RecipeRow> createState() => _RecipeRowState();
+}
+
+class _RecipeRowState extends State<RecipeRow> {
+  static const Duration _doubleTapWindow = Duration(milliseconds: 220);
+
+  Timer? _pendingTap;
+
+  @override
+  void dispose() {
+    _pendingTap?.cancel();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (widget.onDoubleTap == null) {
+      widget.onTap();
+      return;
+    }
+    if (_pendingTap != null) {
+      _pendingTap!.cancel();
+      _pendingTap = null;
+      widget.onDoubleTap!();
+      return;
+    }
+    _pendingTap = Timer(_doubleTapWindow, () {
+      _pendingTap = null;
+      widget.onTap();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final Recipe recipe = widget.recipe;
     final FmColorScheme colors = context.fmColors;
     return Material(
       key: Key('recipe-row-${recipe.id}'),
@@ -143,7 +182,7 @@ class RecipeRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
+        onTap: _handleTap,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -167,7 +206,7 @@ class RecipeRow extends StatelessWidget {
                   ],
                 ),
               ),
-              FavouriteButton(recipe: recipe, myRecipes: myRecipes, onError: onError, gate: gate),
+              FavouriteButton(recipe: recipe, myRecipes: widget.myRecipes, onError: widget.onError, gate: widget.gate),
             ],
           ),
         ),

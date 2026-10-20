@@ -12,6 +12,37 @@ import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import 'recipe_account_gate.dart';
 
+/// What the edit drawer closed with: the recipe as saved, or that it was deleted.
+class RecipeEditOutcome {
+  const RecipeEditOutcome({this.saved, this.deleted = false});
+
+  final Recipe? saved;
+  final bool deleted;
+}
+
+/// Opens [recipe] for editing in a bottom drawer, the way a Shopping List Item opens on double-tap.
+/// Null if dismissed without saving.
+Future<RecipeEditOutcome?> showRecipeEditSheet(
+  BuildContext context, {
+  required Recipe recipe,
+  required MyRecipesRepository myRecipes,
+  RecipeAccountGate gate = RecipeAccountGate.open,
+  Future<List<String>> Function()? ingredientNames,
+  ErrorReporter? onError,
+}) {
+  return showFmBottomSheet<RecipeEditOutcome>(
+    context,
+    builder: (_) => RecipeFormPage(
+      myRecipes: myRecipes,
+      existing: recipe,
+      gate: gate,
+      ingredientNames: ingredientNames,
+      onError: onError,
+      sheet: true,
+    ),
+  );
+}
+
 /// One editable ingredient line: three text boxes and their focus.
 class _Row {
   _Row({String quantity = '', String unit = '', String name = ''})
@@ -50,6 +81,7 @@ class RecipeFormPage extends StatefulWidget {
     this.gate = RecipeAccountGate.open,
     this.ingredientNames,
     this.onError,
+    this.sheet = false,
     super.key,
   });
 
@@ -66,6 +98,9 @@ class RecipeFormPage extends StatefulWidget {
   /// works without them.
   final Future<List<String>> Function()? ingredientNames;
   final ErrorReporter? onError;
+
+  /// Edit mode as a bottom drawer (see [showRecipeEditSheet]) instead of a full page.
+  final bool sheet;
 
   @override
   State<RecipeFormPage> createState() => _RecipeFormPageState();
@@ -152,7 +187,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
     });
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool outcome = false}) async {
     final Recipe? recipe = _preview;
     if (recipe == null || _saving) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -167,7 +202,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
       messenger.showSnackBar(const SnackBar(content: Text("Couldn't save your recipe. Please try again.")));
       return;
     }
-    if (mounted) navigator.pop(recipe);
+    if (mounted) navigator.pop(outcome ? RecipeEditOutcome(saved: recipe) : recipe);
   }
 
   void _addRow() => setState(() => _rows.add(_Row()));
@@ -216,6 +251,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
 
   Widget _content(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
+    if (widget.sheet) return _sheetContent(context, colors);
     final bool previewing = _preview != null;
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -229,9 +265,126 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
     );
   }
 
+  // ── The Edit drawer ────────────────────────────────────────────────────────
+
+  /// Edit mode: the same drawer the shopping list uses for an Item (double-tap to open): a handle, a
+  /// title, the fields, then Save Changes and Delete Recipe. No preview step; saving writes straight away.
+  Widget _sheetContent(BuildContext context, FmColorScheme colors) {
+    final MediaQueryData media = MediaQuery.of(context);
+    return FmBottomSheet(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: (media.size.height - media.viewInsets.bottom) * 0.88),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Text(
+                'Edit Recipe',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface),
+              ),
+            ),
+            Flexible(child: _formBody(colors, showPreviewButton: false)),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                border: Border(top: BorderSide(color: colors.surfaceContainer)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Material(
+                    color: _saving ? colors.primaryContainer.withValues(alpha: 0.4) : colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      key: const Key('recipe-edit-save'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _saving ? null : _saveEdit,
+                      child: Container(
+                        height: 48,
+                        alignment: Alignment.center,
+                        child: Text(
+                          'Save Changes',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onPrimary),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  InkWell(
+                    key: const Key('recipe-edit-delete'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _saving ? null : _delete,
+                    child: Container(
+                      height: 48,
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(Icons.delete_outline, size: 18, color: colors.red),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Delete Recipe',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.red),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveEdit() async {
+    final RecipeDraftResult result = _validate();
+    if (!result.ok) {
+      setState(() => _errors = result.errors);
+      return;
+    }
+    _preview = result.recipe;
+    await _save(outcome: true);
+  }
+
+  Future<void> _delete() async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final NavigatorState navigator = Navigator.of(context);
+    final bool? sure = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        key: const Key('recipe-delete-dialog'),
+        title: const Text('Delete this recipe?'),
+        content: Text('"${widget.existing?.title ?? ''}" will be removed from My recipes.'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          TextButton(
+            key: const Key('recipe-delete-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('Delete', style: TextStyle(color: context.fmColors.red)),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await widget.myRecipes.deleteOwn(_id);
+    } catch (e, st) {
+      if (e is! SocketException && e is! TimeoutException) widget.onError?.call(e, st, 'recipes.deleteOwn');
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't delete the recipe. Please try again.")));
+      return;
+    }
+    navigator.pop(const RecipeEditOutcome(deleted: true));
+  }
+
   // ── The form ───────────────────────────────────────────────────────────────
 
-  Widget _formBody(FmColorScheme colors) {
+  Widget _formBody(FmColorScheme colors, {bool showPreviewButton = true}) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: <Widget>[
@@ -282,12 +435,13 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
         const SizedBox(height: 12),
         _field('recipe-form-source', _source, 'Source link (optional)', error: 'sourceUrl', url: true),
         const SizedBox(height: 24),
-        FilledButton(
-          key: const Key('recipe-form-preview'),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: _showPreview,
-          child: const Text('Preview'),
-        ),
+        if (showPreviewButton)
+          FilledButton(
+            key: const Key('recipe-form-preview'),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _showPreview,
+            child: const Text('Preview'),
+          ),
       ],
     );
   }

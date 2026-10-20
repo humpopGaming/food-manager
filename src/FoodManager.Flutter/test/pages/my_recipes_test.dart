@@ -149,75 +149,139 @@ void main() {
     });
   });
 
-  group('edit and delete', () {
-    Future<void> openMine(WidgetTester tester) async {
-      await myRecipes.saveOwn(mine);
-      await pump(tester);
-      await tester.tap(find.byKey(const Key('recipe-row-own-1')));
+  group('edit and delete (double-tap opens the drawer)', () {
+    Future<void> doubleTap(WidgetTester tester, Finder target) async {
+      await tester.tap(target);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(target);
       await tester.pumpAndSettle();
     }
 
-    testWidgets('only your own recipes have the Edit/Delete menu', (tester) async {
+    Future<void> saveEdit(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('recipe-edit-save')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> confirmDelete(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('recipe-edit-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recipe-delete-confirm')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pumpWithMine(WidgetTester tester) async {
+      await myRecipes.saveOwn(mine);
+      await pump(tester);
+    }
+
+    testWidgets('a single tap still opens the recipe', (tester) async {
+      await pumpWithMine(tester);
+      await tester.tap(find.byKey(const Key('recipe-row-own-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('recipe-method')), findsOneWidget);
+      expect(find.text('Edit Recipe'), findsNothing);
+    });
+
+    testWidgets('double-tapping your own recipe opens an Edit Recipe drawer, pre-filled', (tester) async {
+      await pumpWithMine(tester);
+      await doubleTap(tester, find.byKey(const Key('recipe-row-own-1')));
+
+      expect(find.text('Edit Recipe'), findsOneWidget);
+      expect(find.byKey(const Key('fm-bottom-sheet-handle')), findsOneWidget);
+      expect(find.text('Gran stew'), findsWidgets);
+      expect(find.byKey(const Key('recipe-form-preview')), findsNothing, reason: 'no preview step when editing');
+    });
+
+    testWidgets('a favourite you did not write has no edit drawer', (tester) async {
       await myRecipes.setFavourite(fixtureRecipes.first, true);
       await pump(tester);
-      await tester.tap(find.byKey(const Key('recipe-row-fx01')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('recipe-own-menu')), findsNothing);
+      await doubleTap(tester, find.byKey(const Key('recipe-row-fx01')));
+      expect(find.text('Edit Recipe'), findsNothing);
     });
 
-    testWidgets('Edit changes the recipe and the page shows the change', (tester) async {
-      await openMine(tester);
-      await tester.tap(find.byKey(const Key('recipe-own-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('recipe-own-edit')));
-      await tester.pumpAndSettle();
-
+    testWidgets('Save Changes updates the list', (tester) async {
+      await pumpWithMine(tester);
+      await doubleTap(tester, find.byKey(const Key('recipe-row-own-1')));
       await tester.enterText(find.byKey(const Key('recipe-form-title')), 'Gran best stew');
-      await tester.ensureVisible(find.byKey(const Key('recipe-form-preview')));
-      await tester.tap(find.byKey(const Key('recipe-form-preview')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('recipe-form-save')));
-      await tester.pumpAndSettle();
+      await saveEdit(tester);
 
+      expect(find.text('Edit Recipe'), findsNothing);
       expect(find.text('Gran best stew'), findsOneWidget);
       expect(myRecipes.own.value.single.title, 'Gran best stew');
+      expect(myRecipes.own.value.single.method, mine.method);
     });
 
-    testWidgets('Delete asks first, then removes the recipe and returns to the list', (tester) async {
-      await openMine(tester);
-      await tester.tap(find.byKey(const Key('recipe-own-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('recipe-own-delete')));
+    testWidgets('an invalid edit stays open and says what is wrong', (tester) async {
+      await pumpWithMine(tester);
+      await doubleTap(tester, find.byKey(const Key('recipe-row-own-1')));
+      await tester.enterText(find.byKey(const Key('recipe-form-title')), '');
+      await saveEdit(tester);
+
+      expect(find.text('Give the recipe a name'), findsOneWidget);
+      expect(find.text('Edit Recipe'), findsOneWidget);
+      expect(myRecipes.own.value.single.title, 'Gran stew');
+    });
+
+    testWidgets('Delete Recipe asks first; Cancel keeps it, Delete removes it', (tester) async {
+      await pumpWithMine(tester);
+      await doubleTap(tester, find.byKey(const Key('recipe-row-own-1')));
+      await tester.tap(find.byKey(const Key('recipe-edit-delete')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('recipe-delete-dialog')), findsOneWidget);
-
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(myRecipes.own.value, hasLength(1));
 
-      await tester.tap(find.byKey(const Key('recipe-own-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('recipe-own-delete')));
+      await tester.tap(find.byKey(const Key('recipe-edit-delete')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('recipe-delete-confirm')));
       await tester.pumpAndSettle();
-
       expect(myRecipes.own.value, isEmpty);
       expect(find.byKey(const Key('recipes-my-empty')), findsOneWidget);
     });
 
     testWidgets('a failed delete keeps the recipe and says so', (tester) async {
-      await openMine(tester);
+      await pumpWithMine(tester);
+      await doubleTap(tester, find.byKey(const Key('recipe-row-own-1')));
       myRecipes.failWrites = true;
-      await tester.tap(find.byKey(const Key('recipe-own-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('recipe-own-delete')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('recipe-delete-confirm')));
-      await tester.pumpAndSettle();
+      await confirmDelete(tester);
 
       expect(find.textContaining("Couldn't delete"), findsOneWidget);
       expect(myRecipes.own.value, hasLength(1));
+    });
+
+    testWidgets('on the recipe page, double-tapping the name opens the same drawer', (tester) async {
+      await pumpWithMine(tester);
+      await tester.tap(find.byKey(const Key('recipe-row-own-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('recipe-own-menu')), findsNothing, reason: 'no separate Edit/Delete menu');
+
+      await doubleTap(tester, find.byKey(const Key('recipe-title')));
+      expect(find.text('Edit Recipe'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('recipe-form-title')), 'Gran best stew');
+      await saveEdit(tester);
+
+      expect(find.text('Gran best stew'), findsOneWidget, reason: 'the open page shows the change');
+    });
+
+    testWidgets('deleting from the recipe page returns to the list', (tester) async {
+      await pumpWithMine(tester);
+      await tester.tap(find.byKey(const Key('recipe-row-own-1')));
+      await tester.pumpAndSettle();
+      await doubleTap(tester, find.byKey(const Key('recipe-title')));
+      await confirmDelete(tester);
+
+      expect(myRecipes.own.value, isEmpty);
+      expect(find.byKey(const Key('recipes-my-empty')), findsOneWidget);
+    });
+
+    testWidgets('a recipe that is not yours has no edit on its page', (tester) async {
+      await myRecipes.setFavourite(fixtureRecipes.first, true);
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('recipe-row-fx01')));
+      await tester.pumpAndSettle();
+      await doubleTap(tester, find.byKey(const Key('recipe-title')));
+      expect(find.text('Edit Recipe'), findsNothing);
     });
   });
 

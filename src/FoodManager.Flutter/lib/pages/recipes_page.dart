@@ -380,7 +380,7 @@ class _MyRecipesTab extends StatelessWidget {
                 key: const Key('recipes-my-list'),
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 children: <Widget>[
-                  if (own.isNotEmpty) ..._section(context, colors, 'MY RECIPES', own),
+                  if (own.isNotEmpty) ..._section(context, colors, 'MY RECIPES', own, editable: true),
                   if (favourites.isNotEmpty) ..._section(context, colors, 'FAVOURITES', favourites),
                 ],
               );
@@ -419,7 +419,13 @@ class _MyRecipesTab extends StatelessWidget {
     );
   }
 
-  List<Widget> _section(BuildContext context, FmColorScheme colors, String heading, List<Recipe> recipes) {
+  List<Widget> _section(
+    BuildContext context,
+    FmColorScheme colors,
+    String heading,
+    List<Recipe> recipes, {
+    bool editable = false,
+  }) {
     return <Widget>[
       Padding(
         padding: const EdgeInsets.only(bottom: 8, top: 4),
@@ -441,6 +447,16 @@ class _MyRecipesTab extends StatelessWidget {
             myRecipes: myRecipes,
             onError: onError,
             gate: gate,
+            onDoubleTap: editable
+                ? () => showRecipeEditSheet(
+                      context,
+                      recipe: recipe,
+                      myRecipes: myRecipes,
+                      gate: gate,
+                      ingredientNames: ingredientNames,
+                      onError: onError,
+                    )
+                : null,
             onTap: () => openRecipeDetail(
               context,
               recipe: recipe,
