@@ -265,6 +265,8 @@ app.UseExceptionHandler(errorApp =>
 
 if (app.Environment.IsDevelopment())
 {
+    // Browse needs an index to show; the real one comes from the scraper tool, never from here.
+    await DevSampleRecipes.SeedIfEmptyAsync(app.Services.GetRequiredService<IRecipeRepository>());
     app.UseSwagger();
     app.UseSwaggerUI();
 }
