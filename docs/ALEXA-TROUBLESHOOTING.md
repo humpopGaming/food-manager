@@ -52,6 +52,15 @@ Facts that are easy to get wrong:
   does not prove that Alexa currently holds that token. Since #89, the skill events
   `SKILL_ACCOUNT_LINKED`/`SKILL_DISABLED` plus first-use binding keep this honest (see §4). Rows
   created before that can still be stale.
+- **"Connected", Alexa says "Added", but nothing arrives in the app: the voice list is not on this phone
+  (issue #93).** The voice list belongs to the *account* (`DesignatedHouseholdId`), but only a *device*
+  that is a member of that household can see it, and only its owner device can designate it. After a
+  reinstall, a data clear or a new phone the account is still linked and still names the list, items are
+  still written to that household (`Source = Voice`), and the phone has no list bound to it. Check:
+  account META `DesignatedHouseholdId` -> household META `OwnerDeviceId` vs the phone's `deviceId` in
+  `household.json`. The app now shows a blocking dialog (`VoiceListGapDialog`, started from `main.dart`)
+  asking the user to choose a list on this phone; nothing is lost server-side, but the old list's items
+  are not brought across (a claim endpoint was designed and left for a follow-up).
 - The Alexa Lambda **logs nothing** when it refuses a request with "link your account", and the API
   has no per-request access log. A refusal leaves no trace in CloudWatch, so you have to reproduce
   it and read DynamoDB.

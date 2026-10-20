@@ -405,6 +405,44 @@ void main() {
     expect(find.text('Connected'), findsWidgets);
     await binding.takeScreenshot('s6-detected');
   });
+
+  testWidgets("7. Alexa's voice list is on another phone: a blocking dialog on any page (issue #93)",
+      (WidgetTester tester) async {
+    await binding.convertFlutterSurfaceToImage();
+    final _Http http = _Http();
+    await http.resetEmailCodes();
+    final String z = _uniqueEmail();
+
+    // An earlier install (device 'other-phone') made a list the account's voice list; Alexa is linked.
+    final Map<String, dynamic> earlier = await http.signInByEmail(z);
+    final _Response designate = await http.send('POST', '/users/me/voice-list',
+        jsonBody: <String, Object>{'deviceId': 'other-phone', 'listName': 'Weekly shop'},
+        headers: <String, String>{'Authorization': 'Bearer ${earlier['sessionToken']}'});
+    expect(designate.status, 200);
+    await http.resetEmailCodes();
+    await _linkAlexaOverHttp(http, z);
+    await http.resetEmailCodes();
+
+    // This fresh install signs in to the same account: the dialog appears over Settings and
+    // cannot be dismissed.
+    await _boot(tester);
+    await _openSettings(tester);
+    await _signInByEmailUi(tester, http, z);
+    await _waitFor(tester, find.byKey(const Key('voice-list-gap-choose')), timeout: const Duration(seconds: 30));
+    expect(find.textContaining('Weekly shop'), findsWidgets);
+    await binding.takeScreenshot('s7-dialog');
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('voice-list-gap-choose')), findsOneWidget);
+
+    // Choosing a list on this phone points Alexa at it and the dialog goes.
+    await _tap(tester, find.byKey(const Key('voice-list-gap-choose')));
+    await _waitFor(tester, find.text('Choose a list for Alexa'));
+    await tester.pump(const Duration(seconds: 1));
+    await _tap(tester, find.text('My List').last);
+    await _waitForGone(tester, find.byKey(const Key('voice-list-gap-choose')), timeout: const Duration(seconds: 30));
+    await binding.takeScreenshot('s7-resolved');
+  });
 }
 
 /// Plays the Alexa app's and Amazon's part over HTTP for [email]: opens the linking page, signs in

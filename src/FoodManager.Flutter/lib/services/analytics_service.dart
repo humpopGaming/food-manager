@@ -30,7 +30,7 @@ class _FirebaseAnalyticsSink implements AnalyticsSink {
 // ── Closed parameter enums (contracts/analytics-events.md) ───────────────────
 
 /// The two places any Alexa connect/manage action can originate — a list drawer or Settings.
-enum AnalyticsEntryPoint { listDrawer, settings }
+enum AnalyticsEntryPoint { listDrawer, settings, voiceListPrompt }
 
 enum VoiceListMode { auto, manual }
 
