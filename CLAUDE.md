@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Food Manager: a Flutter mobile app (`src/FoodManager.Flutter`, Android-only for v1) for a shopping list with on-device AI categorisation of items into user-defined categories. The original .NET MAUI client (`src/FoodManager.Mobile`) was removed in favor of this Flutter rewrite (`45f78f5`) — don't expect to find it. `FoodManager.Api` (ASP.NET) is the server for voice-assistant integrations and list sharing / cross-device sync; it runs on AWS (Lambda + API Gateway + DynamoDB) as of the spec 013 migration — see Architecture below and Constitution's local-first-by-default/opt-in-sync principle.
 
+Business plan (revenue goal £30k/month by end 2028, milestones, influencer terms, decisions owed): a Claude Doc, "Food Manager: Path to £30k a Month", at https://claude.ai/code/artifact/341fc447-ab39-43ef-80a8-ad764941b1cc (created 2026-10-20; owner-only link). It lives outside the repo, so read it with the Claude Docs tools, not WebFetch. Read it before making pricing, paywall, monetisation or growth decisions.
+
 See `CONTEXT.md` for the project's ubiquitous language (Shopping List, Item, Category, Categorisation, Strike-through, Delete) — use these exact terms, and avoid the listed synonyms, in code, comments, and commit messages.
 
 ## Commands
