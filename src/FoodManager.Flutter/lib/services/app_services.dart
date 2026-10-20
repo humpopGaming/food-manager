@@ -26,7 +26,9 @@ import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
 import 'purchase_history_service.dart';
 import 'directions_fetcher.dart';
-import 'fake_recipe_source.dart';
+import 'http_my_recipes_repository.dart';
+import 'http_recipe_source.dart';
+import 'recipe_api_client.dart';
 import 'my_recipes_repository.dart';
 import 'recipe_service.dart';
 import 'session_token_store.dart';
@@ -89,9 +91,17 @@ class AppServices {
           settings: settingsService,
           onError: errorReportingService.report,
         );
-    // Browse reads a fixture-backed fake until the recipe API lands (premium plan P4c).
-    this.recipeSource = recipeSource ?? FakeRecipeSource();
-    myRecipes = myRecipesRepository ?? JsonMyRecipesRepository(onError: errorReportingService.report);
+    // Browse and the user's own recipes and favourites live on the server (#76); the fixture-backed
+    // FakeRecipeSource and the in-memory repository are test overrides only.
+    final RecipeApiClient recipeApi = RecipeApiClient(baseUrl: apiBaseUrl);
+    this.recipeSource = recipeSource ?? HttpRecipeSource(client: recipeApi, onError: errorReportingService.report);
+    myRecipes = myRecipesRepository ??
+        HttpMyRecipesRepository(
+          client: recipeApi,
+          sessionToken: this.sessionTokenStore.readSessionToken,
+          local: JsonMyRecipesRepository(onError: errorReportingService.report),
+          onError: errorReportingService.report,
+        );
     directions = directionsFetcher ?? HttpDirectionsFetcher(onError: errorReportingService.report);
     this.purchaseHistoryService =
         purchaseHistoryService ?? PurchaseHistoryService(onError: errorReportingService.report);
@@ -117,6 +127,11 @@ class AppServices {
           deviceId: () async => (await householdRepository.read()).deviceId,
           onError: errorReportingService.report,
         );
+    // The recipes belong to the account: signing out (or deleting it) forgets this device's copy,
+    // and signing in brings the account's copy down.
+    this.authService.account.addListener(() {
+      unawaited(this.authService.account.value == null ? myRecipes.clearLocal() : myRecipes.refresh());
+    });
     aiCategorizationService = AiCategorizationService(
       _embedder,
       correctionService: correctionService,

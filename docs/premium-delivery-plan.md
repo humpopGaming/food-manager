@@ -84,7 +84,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P3 | List prediction | #77 | P1 | done 2026-10-14, merged into `feature/premium` 2026-10-16 |
 | P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | done 2026-10-19 (branch `premium/p4a-recipes-browse`, merged into `feature/premium`) |
 | P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | done 2026-10-20 (branch `premium/p4b-my-recipes`, photo skipped) |
-| P4c | Recipes: server API, account storage, account deletion, client HTTP service | #76 | P4b | todo |
+| P4c | Recipes: server API, account storage, account deletion, client HTTP service | #76 | P4b | done 2026-10-20 (branch `premium/p4c-recipes-server`, merged into `feature/premium`) |
 | P4d | Recipes: scraper tool and recipe index seed | #76 | P4c | todo |
 | P4e | Recipes: Import from website, Add to list | #76 | P4c, P4d | todo |
 | P5 | ~~Fridge & Pantry~~ | #78 | | dropped |
@@ -213,18 +213,18 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 **Read first.** `CLAUDE.md` Architecture (API, DynamoDB single table, session-token auth); `specs/013-aws-infra-migration/data-model.md` (key schema); `src/FoodManager.Api/Controllers/UserAccountsController.cs` and `HouseholdItemsController.cs` (auth and error patterns); `src/FoodManager.Api/Services/DynamoDb*Repository.cs` and `I*Repository.cs` (repository pattern with local and `DynamoDb*` implementations selected by `Storage:Backend`); `tests/FoodManager.Api.Tests/*ContractTests.cs` (contract tests run against both backends); `lib/services/household_repository.dart` and `events_client.dart` (client HTTP and session-token pattern); `lib/services/account_deletion_service.dart`.
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] Server: a `RecipesController` with search (text on title and ingredients, filters, paging; pick a sensible default order and document it), get-by-id, and authenticated create/read/update/delete of the caller's own recipes plus favourites. A repository interface with a local implementation and a DynamoDB implementation, with contract tests running against both.
-- [ ] Search algorithm: start simple (case-insensitive token match on title and ingredient names, prefix allowed). **Record the limit in RELEASE-CHECKLIST §7**: DynamoDB cannot do efficient ad-hoc text search, so choosing an index or search service is a pre-release decision for the maintainer. Do not add a search dependency now.
-- [ ] Account deletion removes the user's recipes and favourites on the server, and the client clears local copies. Extend the existing deletion tests.
-- [ ] Privacy: log nothing from recipe content to CloudWatch; follow the sanitising rules of `ErrorReportingService`.
-- [ ] Client: `HttpRecipeSource` implementing P4a's interface and an HTTP implementation of P4b's repository, using the existing base URL and session token. Offline or timeout produces the plain "can't reach recipes" state with retry. Switch `AppServices` to the HTTP implementations, keeping the fakes as test overrides.
-- [ ] Terraform: write any needed table index or route changes **as files only** in `infra/`, and list "apply by hand" in RELEASE-CHECKLIST §7. Do not run terraform.
+- [x] Server: a `RecipesController` with search (text on title and ingredients, filters, paging; pick a sensible default order and document it), get-by-id, and authenticated create/read/update/delete of the caller's own recipes plus favourites. A repository interface with a local implementation and a DynamoDB implementation, with contract tests running against both.
+- [x] Search algorithm: start simple (case-insensitive token match on title and ingredient names, prefix allowed). **Record the limit in RELEASE-CHECKLIST §7**: DynamoDB cannot do efficient ad-hoc text search, so choosing an index or search service is a pre-release decision for the maintainer. Do not add a search dependency now.
+- [x] Account deletion removes the user's recipes and favourites on the server, and the client clears local copies. Extend the existing deletion tests.
+- [x] Privacy: log nothing from recipe content to CloudWatch; follow the sanitising rules of `ErrorReportingService`.
+- [x] Client: `HttpRecipeSource` implementing P4a's interface and an HTTP implementation of P4b's repository, using the existing base URL and session token. Offline or timeout produces the plain "can't reach recipes" state with retry. Switch `AppServices` to the HTTP implementations, keeping the fakes as test overrides.
+- [x] Terraform: write any needed table index or route changes **as files only** in `infra/`, and list "apply by hand" in RELEASE-CHECKLIST §7. Do not run terraform. (changed: none needed: the index and each account's recipes live in the existing single table under new key prefixes with no new GSI, and the API Gateway `$default` route already forwards every path; noted in RELEASE-CHECKLIST §7)
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] New .NET tests pass with `--filter` (and against DynamoDB Local if available).
-- [ ] Client service tests with a fake HTTP server.
-- [ ] Account deletion covers recipes.
-- [ ] The P4a and P4b tests still pass against the fakes.
+- [x] New .NET tests pass with `--filter` (and against DynamoDB Local if available).
+- [x] Client service tests with a fake HTTP server.
+- [x] Account deletion covers recipes.
+- [x] The P4a and P4b tests still pass against the fakes.
 
 **Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Run the API locally (`dotnet run` in `src/FoodManager.Api`, default `Storage:Backend`) and drive it from the emulator build via `https://10.0.2.2:5001`; show Browse populated from the local server. State plainly that none of it is deployed.
 
@@ -437,3 +437,11 @@ Not verified / not run: **not shown on the emulator or phone** (tests only). Emu
 Found, not fixed: favourites made before this phase are not re-checked against sign-in (only new adds are gated).
 Decisions made: no photo field (no picker dependency; asked, see RELEASE-CHECKLIST §7). Servings a new recipe starts at come from "I usually cook for N". An own recipe that is also a favourite is listed once, under My recipes. When an own recipe has method text it is shown instead of the "Show directions" fetch. Own recipes are device-only until P4c.
 Test counts: flutter 1210 pass; analyze 41 infos (unchanged); dotnet not run, no .NET touched.
+### P4c — 2026-10-20
+Branch `premium/p4c-recipes-server`, merged `--no-ff` into `feature/premium`. Nothing deployed, no Terraform run.
+Boxes ticked / total: Scope 6/6, Acceptance 4/4.
+Done: **Server.** `Recipe`/`RecipeIngredient` models (shared project), `IRecipeRepository` with `SqliteRecipeRepository` (Local) and `DynamoDbRecipeRepository` (curated index in one partition `RECIPEINDEX`; an account's own recipes and favourites under `USER#{id}` with `RECIPEOWN#`/`RECIPEFAV#` keys), and `RecipesController`: public `GET /recipes` (q, main = any, diet = all, page, pageSize up to 50; ordered by title, then id) and `GET /recipes/{id}`; with the session token `GET /users/me/recipes`, `PUT`/`DELETE /users/me/recipes/{id}` (the app chooses the id, so a retry cannot duplicate) and `PUT`/`DELETE /users/me/favourite-recipes/{id}`. Input is validated (id pattern, lengths, servings, http(s) links only) with caps of 500 own recipes and 2000 favourites. Account deletion removes the account's recipes and favourites; account merge moves them (the target's copy wins on a clash). Nothing from recipe content is logged (request logging is off at the Warning level; no API Gateway access log exists). `DevSampleRecipes` seeds 10 made-up recipes in Development only so Browse has data locally. **App.** `RecipeApiClient` (dart:io, 15 s timeout), `HttpRecipeSource` (any failure becomes `RecipeSourceUnavailable`, so the existing "Can't reach recipes" + Retry shows), `HttpMyRecipesRepository` (server first, then a local copy, so a failed save throws and changes nothing; reading is quiet and the copy stays when offline). `AppServices` now uses these by default; the fakes are test overrides only. Signing out or deleting the account clears the device's copy; signing in refreshes it from the account.
+Not verified / not run: on the emulator only **Browse against the local API** (10 recipes, in title order) and the **offline state** (API stopped, a filter tapped: "Can't reach recipes" with Retry) were shown. **Not shown on the emulator:** signing in and then saving, editing, deleting or favouriting against the local API, and a second device restoring them; those paths are covered by the server tests and by app tests against a local HTTP server only. Emulator `integration_test/` suites not run, not touched (no categorisation, Alexa, sync or connect-flow code changed). The DynamoDB code ran only against DynamoDB Local, never real AWS. Favourites and own recipes made on the device before this phase (P4a/P4b) are not uploaded: the account's copy replaces the device's on the next refresh.
+Found, not fixed: a favourite toggled after the session token was revoked server-side reports a `RecipeApiException(401)` to error reporting and shows the generic "Couldn't save" snackbar rather than asking to sign in again.
+Decisions made: search is a word-prefix match over titles and ingredient names, in memory, over the whole index partition (fine for a small curated set; the limit is recorded in RELEASE-CHECKLIST §7). Recipes went into the existing table rather than a new index so no infra change is needed.
+Test counts: flutter 1233 pass; analyze 41 infos (unchanged); dotnet 829 pass, 0 fail (DynamoDB Local was running); the recipe tests were also run on their own with `--filter Recipe` (48 pass).
