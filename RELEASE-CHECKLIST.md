@@ -236,7 +236,7 @@ Reproduced on the Pixel 8 Pro (build 123) with the Alexa app, CloudWatch and the
 
 ## 2g. Voice list not on this phone (issue #93, branch `bugfix/voice-list-not-on-this-phone`)
 
-- [ ] Device suite scenario 7 in `integration_test/multi_provider_sign_in_and_identity_test.dart` run on `FoodManager_API35` against the branch API (not run when written).
+- [x] Device suite scenario 7 in `integration_test/multi_provider_sign_in_and_identity_test.dart` run on `FoodManager_API35` against the branch API: 7 of 7 pass (2026-10-20).
 - [ ] Real phone: reinstall the dev build with Alexa linked and a voice list chosen; the blocking dialog appears on whichever page is open, cannot be dismissed, and choosing a list stops it; airplane mode shows the message and Try again.
 - [ ] Follow-up (not blocking): bring the old list and its items to the new phone (`POST /users/me/voice-list/claim`, design on PR #92 commit `76a8ff4`).
 

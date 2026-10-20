@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/main.dart' show FoodManagerApp;
 import 'package:food_manager/pages/root_shell_page.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:integration_test/integration_test.dart';
@@ -172,11 +173,12 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
-Future<AppServices> _boot(WidgetTester tester, {AppServices? services}) async {
+/// [wholeApp] mounts `FoodManagerApp` itself, so app-level wiring (such as the voice-list dialog) runs.
+Future<AppServices> _boot(WidgetTester tester, {AppServices? services, bool wholeApp = false}) async {
   final AppServices s = services ?? AppServices();
   // Real Keystore-backed storage persists across tests: start each one signed out.
   await s.sessionTokenStore.clearSessionToken();
-  await tester.pumpWidget(MaterialApp(home: RootShellPage(services: s)));
+  await tester.pumpWidget(wholeApp ? FoodManagerApp(services: s) : MaterialApp(home: RootShellPage(services: s)));
   await tester.pump(const Duration(seconds: 1));
   return s;
 }
@@ -425,7 +427,10 @@ void main() {
 
     // This fresh install signs in to the same account: the dialog appears over Settings and
     // cannot be dismissed.
-    await _boot(tester);
+    await _boot(tester, wholeApp: true);
+    // The whole app shows its first-run analytics notice; acknowledge it like a user would.
+    await _waitFor(tester, find.byKey(const Key('analytics-disclosure-got-it')));
+    await _tap(tester, find.byKey(const Key('analytics-disclosure-got-it')));
     await _openSettings(tester);
     await _signInByEmailUi(tester, http, z);
     await _waitFor(tester, find.byKey(const Key('voice-list-gap-choose')), timeout: const Duration(seconds: 30));
