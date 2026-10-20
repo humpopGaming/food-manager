@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'design/theme.dart';
 import 'pages/analytics_disclosure.dart';
 import 'pages/root_shell_page.dart';
+import 'pages/voice_list_gap_dialog.dart';
 import 'services/app_services.dart';
 import 'services/firebase_bootstrap.dart';
 import 'services/list_migration.dart';
@@ -112,6 +113,8 @@ class FoodManagerApp extends StatefulWidget {
 
 class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  late final VoiceListGapPrompter _voiceListGap =
+      VoiceListGapPrompter(services: widget.services, navigatorKey: _navigatorKey);
 
   @override
   void initState() {
@@ -119,6 +122,9 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     // First read of the single source of truth (research.md §7).
     unawaited(widget.services.alexaConnectionService.refresh());
+    // Alexa's voice list not being on this phone (reinstall / new phone) blocks with a dialog
+    // over any page (issue #93); it needs the Navigator, so it starts after the first frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _voiceListGap.start());
     // First-run analytics disclosure (FR-038) — shown once, non-blocking.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final BuildContext? ctx = _navigatorKey.currentContext;
@@ -131,6 +137,7 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _voiceListGap.dispose();
     super.dispose();
   }
 

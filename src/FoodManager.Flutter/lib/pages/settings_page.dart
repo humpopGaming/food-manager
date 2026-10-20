@@ -21,6 +21,7 @@ import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
 import 'linked_sign_in_methods_page.dart';
 import 'sign_in_page.dart';
+import 'voice_list_picker.dart';
 import '../design/core/app_mark.dart';
 
 /// Settings — rebuilt to match Stitch's "Settings - Sprout Market" screen
@@ -214,40 +215,11 @@ class _SettingsPageState extends State<SettingsPage> {
       );
 
   Future<void> _changeVoiceList() async {
-    final String deviceId = (await widget.services.householdRepository.read()).deviceId;
-    final List<ShoppingList> owned = (await widget.services.listRepository.getAllOrdered())
-        .where((ShoppingList l) => l.isOwnedByDevice(deviceId))
-        .toList();
+    final List<ShoppingList> owned = await ownedListsForVoice(widget.services);
     if (!mounted || owned.isEmpty) {
       return;
     }
-    // Same "outside the page's local Theme" pitfall as `_confirm` — wrap explicitly.
-    final Brightness brightness = Theme.of(context).brightness;
-    final FmColorScheme colors = FmColorScheme.resolve(brightness);
-    final ShoppingList? chosen = await showModalBottomSheet<ShoppingList>(
-      context: context,
-      backgroundColor: colors.surfaceContainerLowest,
-      builder: (_) => Theme(
-        data: FmAppTheme.of(brightness),
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text('Choose a list for Alexa',
-                    style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w700)),
-              ),
-              for (final ShoppingList l in owned)
-                ListTile(
-                  title: Text(l.name, style: TextStyle(color: colors.onSurface)),
-                  onTap: () => Navigator.of(context).pop(l),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final ShoppingList? chosen = await showVoiceListPicker(context, owned);
     if (chosen == null || !mounted) {
       return;
     }
