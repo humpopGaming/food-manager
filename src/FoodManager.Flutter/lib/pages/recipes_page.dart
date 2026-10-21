@@ -18,12 +18,16 @@ import 'recipe_widgets.dart';
 import 'recipes_browse_tab.dart';
 
 /// The Recipes root tab (#76). Free users keep the "Go Premium" upsell; Premium users (gated on
-/// [Feature.recipes], constitution Principle V) get two tabs, My recipes and Browse. Browse is
-/// online: it says so plainly when the server cannot be reached.
+/// [Feature.recipes], constitution Principle V) get their own recipes: written, imported from a
+/// website, and favourites.
+///
+/// Browse (a public catalogue) is parked: it appears only when a [source] is given, and the app
+/// gives none (decided 2026-10-21: no licence to keep a recipe catalogue). The Browse tab, its
+/// server search and the scraper are kept, tested, for if that changes.
 class RecipesPage extends StatelessWidget {
   const RecipesPage({
     required this.entitlement,
-    required this.source,
+    this.source,
     required this.settings,
     required this.myRecipes,
     required this.directions,
@@ -35,7 +39,9 @@ class RecipesPage extends StatelessWidget {
   });
 
   final EntitlementService entitlement;
-  final RecipeSource source;
+
+  /// Where Browse gets recipes; null (the app's choice) means there is no Browse tab.
+  final RecipeSource? source;
   final SettingsService settings;
 
   /// The user's own collection (favourites today). A user who has any lands on My recipes,
@@ -72,9 +78,9 @@ class RecipesPage extends StatelessWidget {
                           return ComingSoonBody(
                             action: GoPremiumButton(entitlement: entitlement),
                             icon: Icons.menu_book,
-                            title: 'Recipes are on their way',
-                            message: "We're building recipe-to-list meal planning. Your shopping lists work "
-                                'exactly as they do today in the meantime.',
+                            title: 'Your recipes, in one place',
+                            message: 'Keep your own recipes, bring them in from any website and turn them into '
+                                'shopping lists. Your shopping lists work exactly as they do today.',
                           );
                         }
                         return _RecipesHome(
@@ -112,7 +118,7 @@ class _RecipesHome extends StatefulWidget {
     required this.ingredientNames,
   });
 
-  final RecipeSource source;
+  final RecipeSource? source;
   final SettingsService settings;
   final MyRecipesRepository myRecipes;
   final DirectionsFetcher directions;
@@ -145,7 +151,7 @@ class _RecipesHomeState extends State<_RecipesHome> {
     await widget.myRecipes.load();
     if (!mounted) return;
     setState(() {
-      _index = widget.myRecipes.hasAny ? 0 : 1;
+      _index = widget.source == null || widget.myRecipes.hasAny ? 0 : 1;
       _browseVisited = _index == 1;
       _ready = true;
     });
@@ -162,6 +168,19 @@ class _RecipesHomeState extends State<_RecipesHome> {
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
     if (!_ready) return const Center(child: CircularProgressIndicator());
+    final RecipeSource? source = widget.source;
+    if (source == null) {
+      return _MyRecipesTab(
+        myRecipes: widget.myRecipes,
+        directions: widget.directions,
+        settings: widget.settings,
+        openUrl: widget.openUrl,
+        onError: widget.onError,
+        gate: widget.gate,
+        ingredientNames: widget.ingredientNames,
+        browseAvailable: false,
+      );
+    }
     return Column(
       children: <Widget>[
         Padding(
@@ -207,7 +226,7 @@ class _RecipesHomeState extends State<_RecipesHome> {
               ),
               if (_browseVisited)
                 RecipesBrowseTab(
-                  source: widget.source,
+                  source: source,
                   settings: widget.settings,
                   openUrl: widget.openUrl,
                   myRecipes: widget.myRecipes,
@@ -288,6 +307,7 @@ class _MyRecipesTab extends StatelessWidget {
     required this.onError,
     required this.gate,
     required this.ingredientNames,
+    this.browseAvailable = true,
   });
 
   final MyRecipesRepository myRecipes;
@@ -297,6 +317,9 @@ class _MyRecipesTab extends StatelessWidget {
   final ErrorReporter? onError;
   final RecipeAccountGate gate;
   final Future<List<String>> Function()? ingredientNames;
+
+  /// Whether a Browse tab exists next to this one; only changes the empty-state wording.
+  final bool browseAvailable;
 
   Future<void> _add(BuildContext context) async {
     final String? choice = await showModalBottomSheet<String>(
@@ -408,8 +431,10 @@ class _MyRecipesTab extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Tap + to write your own, or tap the heart on a recipe to keep it here. '
-              'Browse for ideas in the meantime.',
+              browseAvailable
+                  ? 'Tap + to write your own, or tap the heart on a recipe to keep it here. '
+                      'Browse for ideas in the meantime.'
+                  : 'Tap + to write your own recipe, or bring one in from a website.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant, height: 1.4),
             ),

@@ -36,7 +36,7 @@ void main() {
     signInCalls = 0;
   });
 
-  Future<void> pump(WidgetTester tester, {bool premium = true}) async {
+  Future<void> pump(WidgetTester tester, {bool premium = true, bool browse = true}) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       if (premium) 'premium_until': DateTime.now().add(const Duration(days: 30)).toUtc().toIso8601String(),
     });
@@ -49,7 +49,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: RecipesPage(
         entitlement: entitlement,
-        source: source,
+        source: browse ? source : null,
         settings: settings,
         myRecipes: myRecipes,
         directions: FakeDirectionsFetcher(),
@@ -356,6 +356,54 @@ void main() {
       expect(find.byKey(const Key('recipes-add')), findsNothing);
       expect(find.byKey(const Key('recipe-row-own-1')), findsNothing);
       expect(find.byKey(const Key('recipe-form-title')), findsNothing);
+    });
+  });
+
+  group('without Browse (how the app ships)', () {
+    testWidgets('there is no tab bar and no Browse: just the user\'s own recipes', (tester) async {
+      await pump(tester, browse: false);
+
+      expect(find.byKey(const Key('recipes-tab-browse')), findsNothing);
+      expect(find.byKey(const Key('recipes-tab-my')), findsNothing);
+      expect(find.text('Browse'), findsNothing);
+      expect(find.text('Your recipes'), findsOneWidget);
+      expect(find.byKey(const Key('recipes-my-empty')), findsOneWidget);
+      expect(find.textContaining('bring one in from a website'), findsOneWidget);
+      expect(find.textContaining('Browse for ideas'), findsNothing);
+      expect(source.searchCount, 0, reason: 'nothing is fetched from a recipe server');
+    });
+
+    testWidgets('a new user can add a recipe straight away and sees it listed', (tester) async {
+      await pump(tester, browse: false);
+      await tester.tap(find.byKey(const Key('recipes-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recipes-add-new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('recipe-form-title')), 'Quick omelette');
+      await tester.enterText(find.byKey(const Key('recipe-form-name-0')), 'eggs');
+      await tester.ensureVisible(find.byKey(const Key('recipe-form-preview')));
+      await tester.tap(find.byKey(const Key('recipe-form-preview')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recipe-form-save')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quick omelette'), findsOneWidget);
+      expect(myRecipes.own.value, hasLength(1));
+    });
+
+    testWidgets('a user with recipes sees them straight away, own above favourites', (tester) async {
+      await myRecipes.saveOwn(mine);
+      await pump(tester, browse: false);
+
+      expect(find.byKey(const Key('recipe-row-own-1')), findsOneWidget);
+      expect(find.byKey(const Key('recipes-my-empty')), findsNothing);
+    });
+
+    testWidgets('a free user still gets the upsell, not the recipes', (tester) async {
+      await pump(tester, premium: false, browse: false);
+
+      expect(find.text('Go Premium'), findsOneWidget);
+      expect(find.byKey(const Key('recipes-add')), findsNothing);
     });
   });
 }
