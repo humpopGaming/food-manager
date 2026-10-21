@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using FoodManager.Api.Services;
 using FoodManager.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -8,6 +7,37 @@ namespace FoodManager.Api.Controllers;
 public sealed record RecipePageResponse(IReadOnlyList<Recipe> Recipes, bool HasMore);
 
 public sealed record MyRecipesResponse(IReadOnlyList<Recipe> Own, IReadOnlyList<Recipe> Favourites);
+
+/// <summary>The rules a recipe must meet to be stored, shared by the account endpoints and the
+/// Development import.</summary>
+public static class RecipeValidation
+{
+    public static readonly System.Text.RegularExpressions.Regex IdPattern =
+        new("^[A-Za-z0-9_-]{1,80}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>What is wrong with the recipe, or null when it is fine.</summary>
+    public static string? Error(string id, Recipe? recipe)
+    {
+        if (!IdPattern.IsMatch(id)) return "Invalid recipe id.";
+        if (recipe is null || recipe.Id != id) return "The recipe body is missing or its id does not match.";
+        if (string.IsNullOrWhiteSpace(recipe.Title) || recipe.Title.Length > 200) return "A title of up to 200 characters is required.";
+        if (recipe.Servings is < 1 or > 1000) return "Servings must be between 1 and 1000.";
+        if (recipe.Ingredients is null || recipe.Ingredients.Count > 200
+            || recipe.Ingredients.Any(i => i is null || i.Name is null || i.Name.Length > 200 || (i.Unit?.Length ?? 0) > 40))
+            return "Invalid ingredients.";
+        if (recipe.Tags is null || recipe.Tags.Count > 30 || recipe.Tags.Any(t => t is null || t.Length > 40)) return "Invalid tags.";
+        if (recipe.PrepMinutes is < 0 or > 100000 || recipe.CookMinutes is < 0 or > 100000) return "Invalid times.";
+        if ((recipe.Method?.Length ?? 0) > 20000 || (recipe.Notes?.Length ?? 0) > 5000 || (recipe.SourceName?.Length ?? 0) > 200)
+            return "Text too long.";
+        if (!IsHttpUrlOrNull(recipe.SourceUrl) || !IsHttpUrlOrNull(recipe.ImageUrl)) return "Links must be http or https addresses.";
+        return null;
+    }
+
+    private static bool IsHttpUrlOrNull(string? url) =>
+        string.IsNullOrEmpty(url)
+        || (url.Length <= 2000 && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps));
+}
 
 /// <summary>Recipes (#76). Browse over the curated index is public (a signed-out user can browse);
 /// the caller's own recipes and favourites need an app session token (<c>Authorization: Bearer</c>).
@@ -19,8 +49,6 @@ public class RecipesController : ControllerBase
     public const int MaxOwnRecipes = 500;
     public const int MaxFavourites = 2000;
     private const int MaxPageSize = 50;
-
-    private static readonly Regex IdPattern = new("^[A-Za-z0-9_-]{1,80}$", RegexOptions.Compiled);
 
     private readonly IRecipeRepository _recipes;
     private readonly IAppSessionTokenRepository _sessionTokens;
@@ -120,41 +148,17 @@ public class RecipesController : ControllerBase
     {
         var (accountId, unauthorized) = await ResolveAccountIdAsync();
         if (unauthorized is not null) return unauthorized;
-        if (!IdPattern.IsMatch(id))
+        if (!RecipeValidation.IdPattern.IsMatch(id))
             return Problem(title: "Invalid recipe id.", statusCode: StatusCodes.Status400BadRequest);
 
         await _recipes.SetFavouriteAsync(accountId, new Recipe { Id = id }, false);
         return NoContent();
     }
 
-    private IActionResult? Validate(string id, Recipe? recipe)
-    {
-        if (!IdPattern.IsMatch(id))
-            return Problem(title: "Invalid recipe id.", statusCode: StatusCodes.Status400BadRequest);
-        if (recipe is null || recipe.Id != id)
-            return Problem(title: "The recipe body is missing or its id does not match.", statusCode: StatusCodes.Status400BadRequest);
-        if (string.IsNullOrWhiteSpace(recipe.Title) || recipe.Title.Length > 200)
-            return Problem(title: "A title of up to 200 characters is required.", statusCode: StatusCodes.Status400BadRequest);
-        if (recipe.Servings is < 1 or > 1000)
-            return Problem(title: "Servings must be between 1 and 1000.", statusCode: StatusCodes.Status400BadRequest);
-        if (recipe.Ingredients is null || recipe.Ingredients.Count > 200
-            || recipe.Ingredients.Any(i => i is null || i.Name is null || i.Name.Length > 200 || (i.Unit?.Length ?? 0) > 40))
-            return Problem(title: "Invalid ingredients.", statusCode: StatusCodes.Status400BadRequest);
-        if (recipe.Tags is null || recipe.Tags.Count > 30 || recipe.Tags.Any(t => t is null || t.Length > 40))
-            return Problem(title: "Invalid tags.", statusCode: StatusCodes.Status400BadRequest);
-        if (recipe.PrepMinutes is < 0 or > 100000 || recipe.CookMinutes is < 0 or > 100000)
-            return Problem(title: "Invalid times.", statusCode: StatusCodes.Status400BadRequest);
-        if ((recipe.Method?.Length ?? 0) > 20000 || (recipe.Notes?.Length ?? 0) > 5000 || (recipe.SourceName?.Length ?? 0) > 200)
-            return Problem(title: "Text too long.", statusCode: StatusCodes.Status400BadRequest);
-        if (!IsHttpUrlOrNull(recipe.SourceUrl) || !IsHttpUrlOrNull(recipe.ImageUrl))
-            return Problem(title: "Links must be http or https addresses.", statusCode: StatusCodes.Status400BadRequest);
-        return null;
-    }
-
-    private static bool IsHttpUrlOrNull(string? url) =>
-        string.IsNullOrEmpty(url)
-        || (url.Length <= 2000 && Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps));
+    private IActionResult? Validate(string id, Recipe? recipe) =>
+        RecipeValidation.Error(id, recipe) is { } error
+            ? Problem(title: error, statusCode: StatusCodes.Status400BadRequest)
+            : null;
 
     private static string[] Split(string? csv) =>
         string.IsNullOrWhiteSpace(csv)

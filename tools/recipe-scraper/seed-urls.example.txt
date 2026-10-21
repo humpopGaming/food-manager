@@ -1,0 +1,7 @@
+# Recipe page addresses for `python -m recipe_scraper scrape`, one per line.
+# Blank lines and lines starting with # are ignored.
+#
+# Pick a small sample of sites you have checked (terms of service and robots.txt) -- do not
+# bulk-scrape. Each line is ONE recipe page, not a site or a category listing. Example shape:
+#
+# https://www.example.com/recipes/some-recipe-name

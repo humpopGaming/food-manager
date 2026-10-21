@@ -216,7 +216,7 @@ def normalise(node, page_url, site_name=None):
 
     publisher = node.get("publisher")
     name = (_strings(publisher) or [None])[0] if publisher else None
-    name = " ".join(html.unescape(name or site_name or urlparse(source_url).netloc.removeprefix("www.")).split())[:200]
+    name = " ".join(html.unescape(name or site_name or (urlparse(source_url).hostname or "").removeprefix("www.")).split())[:200]
 
     record = {
         "id": recipe_id(source_url),
