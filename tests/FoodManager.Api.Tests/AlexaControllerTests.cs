@@ -121,7 +121,7 @@ public class AlexaControllerTests
         await _controller.Post(BuildAddItemRequest("milk"));
 
         _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i =>
-            i.Name == "milk" &&
+            i.Name == "Milk" &&
             i.CategoryId == category.Id &&
             i.Source == ItemSource.Voice)), Times.Once);
     }
@@ -480,10 +480,10 @@ public class AlexaControllerTests
         await _controller.Post(BuildAddItemRequest("milk", accessToken: ValidAccessToken));
         await _controller.Post(BuildAddItemRequest("eggs", accessToken: secondToken));
 
-        _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "milk")), Times.Once);
-        _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "eggs")), Times.Never);
-        secondRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "eggs")), Times.Once);
-        secondRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "milk")), Times.Never);
+        _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "Milk")), Times.Once);
+        _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "Eggs")), Times.Never);
+        secondRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "Eggs")), Times.Once);
+        secondRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i => i.Name == "Milk")), Times.Never);
     }
 
     // ── List Query (US3) ─────────────────────────────────────────────────────
@@ -498,7 +498,7 @@ public class AlexaControllerTests
 
         var result = await _controller.Post(BuildRequestWithNoSlots("ListQueryIntent"));
 
-        Assert.Equal("On your list: 2 milk, eggs.", GetSpeechText(result));
+        Assert.Equal("On your list: 2 Milk, Eggs.", GetSpeechText(result));
     }
 
     [Fact]
@@ -522,7 +522,7 @@ public class AlexaControllerTests
         var result = await _controller.Post(BuildRequestWithNoSlots("ListQueryIntent"));
 
         var speech = GetSpeechText(result);
-        Assert.StartsWith("On your list: item1, item2, item3, item4, item5, item6, item7, item8, item9, item10", speech);
+        Assert.StartsWith("On your list: Item1, Item2, Item3, Item4, Item5, Item6, Item7, Item8, Item9, Item10", speech);
         Assert.EndsWith("...and 3 more.", speech);
     }
 
