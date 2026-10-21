@@ -25,6 +25,7 @@ public sealed class AccountMergeService
     private readonly IAlexaOAuthTokenRepository _alexa;
     private readonly IMembershipRepository _memberships;
     private readonly IRecipeRepository? _recipes;
+    private readonly IPlannerRepository? _planner;
 
     public AccountMergeService(
         IUserAccountRepository accounts,
@@ -32,7 +33,8 @@ public sealed class AccountMergeService
         IAppSessionTokenRepository sessions,
         IAlexaOAuthTokenRepository alexa,
         IMembershipRepository memberships,
-        IRecipeRepository? recipes = null)
+        IRecipeRepository? recipes = null,
+        IPlannerRepository? planner = null)
     {
         _accounts = accounts;
         _methods = methods;
@@ -40,6 +42,7 @@ public sealed class AccountMergeService
         _alexa = alexa;
         _memberships = memberships;
         _recipes = recipes;
+        _planner = planner;
     }
 
     public async Task<MergeResult> MergeAsync(Guid targetAccountId, Guid sourceAccountId)
@@ -63,6 +66,10 @@ public sealed class AccountMergeService
             // 1b. Own recipes and favourites: the source's move over; the target's copy wins on a clash.
             if (_recipes is not null)
                 await _recipes.ReassignAccountAsync(source.Id, target.Id);
+
+            // 1c. Meal planner: the target's own wins; otherwise the source's moves over.
+            if (_planner is not null)
+                await _planner.ReassignAccountAsync(source.Id, target.Id);
 
             // 2. Alexa link: the target's own wins; otherwise the source's moves (no re-link needed).
             if (await _alexa.HasActiveTokenAsync(target.Id))

@@ -139,6 +139,7 @@ if (string.Equals(storageBackend, "DynamoDb", StringComparison.OrdinalIgnoreCase
     builder.Services.AddSingleton<IEmailCodeRepository>(sp => new DynamoDbEmailCodeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IWebAuthRepository>(sp => new DynamoDbWebAuthRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IRecipeRepository>(sp => new DynamoDbRecipeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IPlannerRepository>(sp => new DynamoDbPlannerRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
 }
 else
 {
@@ -167,6 +168,7 @@ else
     builder.Services.AddSingleton<IEmailCodeRepository>(_ => new SqliteEmailCodeRepository(householdsDbPath));
     builder.Services.AddSingleton<IWebAuthRepository>(_ => new SqliteWebAuthRepository(householdsDbPath));
     builder.Services.AddSingleton<IRecipeRepository>(_ => new SqliteRecipeRepository(householdsDbPath));
+    builder.Services.AddSingleton<IPlannerRepository>(_ => new SqlitePlannerRepository(householdsDbPath));
 }
 
 // Email one-time-code sign-in (spec 030). SES in every deployed environment; the in-memory
