@@ -626,7 +626,6 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (raw.isEmpty) {
       return;
     }
-    final String name = raw[0].toUpperCase() + raw.substring(1);
     final int quantity = rawQuantity < 1 ? 1 : rawQuantity;
     await _initialLoad;
     if (!mounted) {
@@ -634,14 +633,14 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     }
     final (:String categoryId, :double similarity) = await widget
         .services.aiCategorizationService
-        .suggestCategoryWithConfidence(name, _categories);
+        .suggestCategoryWithConfidence(raw, _categories);
 
     try {
       final DateTime addedAt = DateTime.now().toUtc();
       final ShoppingItem added = await _shoppingListRepository.add(
         ShoppingItem(
           id: '',
-          name: name,
+          name: raw,
           categoryId: categoryId,
           quantity: quantity.toDouble(),
           createdAt: addedAt,
@@ -662,8 +661,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
               orElse: () => _categories.first)
           .name;
       _showToast('Sorted into $categoryName');
-    } on DuplicateItemException {
-      _showToast('"$name" is already on your list');
+    } on DuplicateItemException catch (e) {
+      _showToast('"${e.itemName}" is already on your list');
     }
   }
 
