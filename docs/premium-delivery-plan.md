@@ -85,7 +85,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | done 2026-10-19 (branch `premium/p4a-recipes-browse`, merged into `feature/premium`) |
 | P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | done 2026-10-20 (branch `premium/p4b-my-recipes`, photo skipped) |
 | P4c | Recipes: server API, account storage, account deletion, client HTTP service | #76 | P4b | done 2026-10-20 (branch `premium/p4c-recipes-server`, merged into `feature/premium`) |
-| P4d | Recipes: scraper tool and recipe index seed | #76 | P4c | todo |
+| P4d | Recipes: scraper tool and recipe index seed | #76 | P4c | built 2026-10-21 (branch `premium/p4d-recipe-scraper`, merged into `feature/premium`); the sample run on real sites waits on the maintainer's site list |
 | P4e | Recipes: Import from website, Add to list | #76 | P4c, P4d | todo |
 | P5 | ~~Fridge & Pantry~~ | #78 | | dropped |
 | P6a | Meal Planner: wizard, filters, generate, regenerate, reject | #75 | P4c | todo |
@@ -237,16 +237,16 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3
 **Read first.** #76 decisions comment ("Source of recipes"). `tools/categorization/README.md` for the house style of one-off, non-shipping tooling.
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] A new tool under `tools/recipe-scraper/` (use a language the repo already uses for tooling, and justify the choice in its README). It reads the **schema.org `Recipe`** JSON-LD from a list of URLs, **honours robots.txt**, rate-limits, sends an identifying User-Agent, and writes normalised records (title, ingredients as quantity/unit/name where parseable, prep and cook times, servings, source site name, URL, tags, image URL). It must **not** store the method or instruction text.
-- [ ] A seed-list file format for URLs, and a loader that puts the output into the local API (P4c). Seed with a small sample chosen by the maintainer: **ask which sites to use and do not bulk-scrape third-party sites in this session**.
-- [ ] Parser tests on saved HTML fixtures, including pages with no Recipe data, malformed JSON-LD, and robots-disallowed paths.
-- [ ] README: how to run, a legal note ("not legal advice; check each site's terms and robots.txt before running"), and add the legal review to RELEASE-CHECKLIST §7 if it is not already there.
+- [x] A new tool under `tools/recipe-scraper/` (use a language the repo already uses for tooling, and justify the choice in its README). It reads the **schema.org `Recipe`** JSON-LD from a list of URLs, **honours robots.txt**, rate-limits, sends an identifying User-Agent, and writes normalised records (title, ingredients as quantity/unit/name where parseable, prep and cook times, servings, source site name, URL, tags, image URL). It must **not** store the method or instruction text.
+- [x] A seed-list file format for URLs, and a loader that puts the output into the local API (P4c). Seed with a small sample chosen by the maintainer: **ask which sites to use and do not bulk-scrape third-party sites in this session**. (changed: format (`seed-urls.example.txt`) and loader done and shown working on a local fixture site; the sample from real sites is not run because the maintainer is still choosing the sites)
+- [x] Parser tests on saved HTML fixtures, including pages with no Recipe data, malformed JSON-LD, and robots-disallowed paths.
+- [x] README: how to run, a legal note ("not legal advice; check each site's terms and robots.txt before running"), and add the legal review to RELEASE-CHECKLIST §7 if it is not already there.
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] Parser tests pass on fixtures.
-- [ ] Robots.txt disallow is respected (tested).
-- [ ] No instruction text appears in the output (tested).
-- [ ] A documented command produces a seed file that the local API serves to the app.
+- [x] Parser tests pass on fixtures.
+- [x] Robots.txt disallow is respected (tested).
+- [x] No instruction text appears in the output (tested).
+- [x] A documented command produces a seed file that the local API serves to the app. (shown through the API the app calls, from a local fixture site; not looked at in the app on the emulator)
 
 **Verify.** Standard checks for anything else touched, plus the tool's own tests.
 
@@ -445,3 +445,12 @@ Maintainer check (2026-10-20): walked the signed-in flow on the emulator against
 Found, not fixed: a favourite toggled after the session token was revoked server-side reports a `RecipeApiException(401)` to error reporting and shows the generic "Couldn't save" snackbar rather than asking to sign in again.
 Decisions made: search is a word-prefix match over titles and ingredient names, in memory, over the whole index partition (fine for a small curated set; the limit is recorded in RELEASE-CHECKLIST §7). Recipes went into the existing table rather than a new index so no infra change is needed.
 Test counts: flutter 1233 pass; analyze 41 infos (unchanged); dotnet 829 pass, 0 fail (DynamoDB Local was running); the recipe tests were also run on their own with `--filter Recipe` (48 pass).
+### P4d — 2026-10-21
+Branch `premium/p4d-recipe-scraper`, merged `--no-ff` into `feature/premium`. Nothing deployed, no real third-party site fetched.
+Boxes ticked / total: Scope 3/4 (the sample from real sites waits on the maintainer's site list), Acceptance 4/4.
+Done: `tools/recipe-scraper/` (Python standard library only, nothing to install; Scrapling was considered and rejected, reasons in its README). `python -m recipe_scraper scrape --seeds <urls> --out out.jsonl --contact <email or url>` reads the schema.org `Recipe` JSON-LD of each listed page (plain, in a list, or in an `@graph`; a malformed script is skipped and the rest of the page still counts) and writes facts plus a link only: title, ingredients as quantity / unit / name (a Python port of the app's own ingredient parser), prep and cook time (ISO 8601), servings, source site name, page URL, tags, image link. The method and description are never read or stored. Diet tags appear only when the page declares them, never guessed from the ingredients. `PoliteFetcher`: identifying User-Agent (a contact is required), robots.txt obeyed (including our own name and Crawl-delay; an unreadable robots.txt means do not crawl), at least 5 s between requests to a site, hand-followed redirects with robots.txt re-checked, backs off a site after 401/403/429/503, refuses a seed list over `--max-urls`. `load` posts to a new Development-only `POST /dev/recipes/import` (404 elsewhere; validates with the same rules as the account endpoints, drops any method or notes) and refuses any address that is not localhost, 127.0.0.1, ::1 or 10.0.2.2. The recipe id is a hash of the page address, so re-loading updates rather than duplicates; one recipe per page. `RecipeValidation` was pulled out of `RecipesController` so both endpoints share it.
+Verified: 42 Python tests (parser, ingredient lines, no method text in the output, diets never guessed, robots.txt disallow / own-name rule / Crawl-delay / unreadable file, politeness delay, back-off, redirects, loader refusals and batching) and 6 .NET tests for the import endpoint (works in Development; 404 in Production and Staging). A real run of the CLI against a small local fixture site with a robots.txt blocking one path: 6 addresses listed, the blocked one never requested, 3 recipes written, a 404 and a page with no recipe data reported; loading into the local API worked, a load aimed at the dev API's address was refused, and the API served the recipes with no method text. I then removed those 3 test recipes from the local index.
+Not verified / not run: **no real recipe site was fetched** (the sites are the maintainer's to choose); the scraped recipes were not looked at in the app on the emulator, only through the API the app calls; behaviour on real pages (odd JSON-LD, sites that render recipes with JavaScript) is untested until the sample run. Emulator `integration_test/` suites not run, not touched.
+Found, not fixed: how the real dev and prod indexes get populated is undecided: the Development-only import cannot do it, and there is no public write endpoint by design (RELEASE-CHECKLIST §7). A page listing several recipes keeps only its first.
+Decisions made: standard library over Scrapling (its stealth and challenge-bypass features are what a polite crawler should not use, and its robots.txt support is opt-in); one recipe per page; skip a recipe with no servings rather than guess; vegan implies vegetarian and dairy-free, nothing else is inferred.
+Test counts: python 42 pass; dotnet 835 pass, 0 fail (DynamoDB Local had stopped overnight with Docker; I started it, as the test script does); flutter not rerun this phase (no Dart touched; last run 1233 pass).
