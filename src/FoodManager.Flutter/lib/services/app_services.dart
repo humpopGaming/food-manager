@@ -31,6 +31,9 @@ import 'http_my_recipes_repository.dart';
 import 'http_recipe_source.dart';
 import 'page_fetcher.dart';
 import 'recipe_api_client.dart';
+import 'meal_plan_generator.dart';
+import 'meal_planner_controller.dart';
+import 'planner_repository.dart';
 import 'recipe_importer.dart';
 import 'recipe_to_list_service.dart';
 import 'my_recipes_repository.dart';
@@ -71,6 +74,7 @@ class AppServices {
     DirectionsFetcher? directionsFetcher,
     RecipeImporter? recipeImporter,
     RecipeToListService? recipeToListService,
+    PlannerRepository? plannerRepository,
     AuthService? authService,
     String? authBaseUrl,
   })  : listRepository = ListRepository(),
@@ -108,6 +112,18 @@ class AppServices {
           local: JsonMyRecipesRepository(onError: errorReportingService.report),
           onError: errorReportingService.report,
         );
+    // The meal planner: the account's plans, picked from the user's own recipes (#75).
+    mealPlanner = MealPlannerController(
+      repository: plannerRepository ??
+          HttpPlannerRepository(
+            client: recipeApi,
+            sessionToken: this.sessionTokenStore.readSessionToken,
+            onError: errorReportingService.report,
+          ),
+      recipes: myRecipes,
+      generator: MealPlanGenerator(),
+      onError: errorReportingService.report,
+    );
     directions = directionsFetcher ?? HttpDirectionsFetcher(onError: errorReportingService.report);
     this.recipeImporter = recipeImporter ??
         RecipeImporter(
@@ -141,7 +157,14 @@ class AppServices {
     // The recipes belong to the account: signing out (or deleting it) forgets this device's copy,
     // and signing in brings the account's copy down.
     this.authService.account.addListener(() {
-      unawaited(this.authService.account.value == null ? myRecipes.clearLocal() : myRecipes.refresh());
+      final bool signedIn = this.authService.account.value != null;
+      unawaited(signedIn ? myRecipes.refresh() : myRecipes.clearLocal());
+      // The planner is account data too: forget it on sign-out, read the new account's on sign-in.
+      if (signedIn) {
+        unawaited(mealPlanner.load());
+      } else {
+        mealPlanner.reset();
+      }
     });
     aiCategorizationService = AiCategorizationService(
       _embedder,
@@ -248,6 +271,7 @@ class AppServices {
   late final DirectionsFetcher directions;
   late final RecipeImporter recipeImporter;
   late final RecipeToListService recipeToList;
+  late final MealPlannerController mealPlanner;
 
   /// On-device add history behind the premium smart item suggestions (#77). Never leaves the device.
   late final PurchaseHistoryService purchaseHistoryService;

@@ -120,6 +120,21 @@ void main() {
     expect(odd.cookMinutes, isNull);
   });
 
+  test('meal and diet tags are taken only from what the page declares', () {
+    final ImportedRecipe declared = extractRecipeForImport(
+        _page(_recipe(<String, Object?>{
+          'recipeCategory': <Object?>['Dinner', 'Main course'],
+          'keywords': 'Easy, Gluten Free, family',
+          'suitableForDiet': 'https://schema.org/VeganDiet',
+        })),
+        _url)!;
+    expect(declared.tags, <String>['Vegan', 'Dinner', 'Gluten-free', 'Vegetarian', 'Dairy-free']);
+
+    // Plain plant ingredients, but the page does not say so: no diet tag.
+    final ImportedRecipe silent = extractRecipeForImport(_page(_recipe()), _url)!;
+    expect(silent.tags, isEmpty);
+  });
+
   test('not a recipe page: no Recipe data, no title, or no ingredients', () {
     expect(extractRecipeForImport('<html>hello</html>', _url), isNull);
     expect(extractRecipeForImport(_page(<String, Object?>{'@type': 'Article'}), _url), isNull);

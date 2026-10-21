@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/recipe.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/recipe_detail_page.dart';
+import 'package:food_manager/pages/recipe_to_list_sheet.dart';
 import 'package:food_manager/services/directions_fetcher.dart';
 import 'package:food_manager/services/my_recipes_repository.dart';
 import 'package:food_manager/services/recipe_to_list_service.dart';
@@ -68,6 +69,15 @@ class _FakeService extends RecipeToListService {
           alreadyOnList: onListNames.contains(i.name),
         ),
     ];
+  }
+
+  List<RecipeListLine> plannedMany = <RecipeListLine>[];
+  int planManyCalls = 0;
+
+  @override
+  List<RecipeListLine> planMany(ShoppingList list, List<PlannedMeal> meals) {
+    planManyCalls++;
+    return plannedMany;
   }
 
   @override
@@ -286,5 +296,98 @@ void main() {
 
     expect(find.textContaining("don't have a shopping list yet"), findsOneWidget);
     expect(find.byKey(const Key('recipe-add-confirm')), findsNothing);
+  });
+
+  group('adding a whole plan', () {
+    Future<RecipeToListDone?> openPlanSheet(WidgetTester tester) async {
+      RecipeToListDone? done;
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  done = await showPlanToListSheet(
+                    context,
+                    service: service,
+                    meals: <PlannedMeal>[(recipe: recipe, servings: 4)],
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return done;
+    }
+
+    testWidgets('shows the summed lines, and says which are already on the list and will be updated', (tester) async {
+      service.plannedMany = const <RecipeListLine>[
+        RecipeListLine(name: 'Chicken', amount: '3 kg', alreadyOnList: false, quantity: 3, unit: 'kg'),
+        RecipeListLine(name: 'Bananas', amount: '6', alreadyOnList: false, updatesExisting: true, quantity: 6),
+        RecipeListLine(name: 'Salt', amount: null, alreadyOnList: true),
+      ];
+      await openPlanSheet(tester);
+
+      expect(service.planManyCalls, 1);
+      expect(find.text('3 kg'), findsOneWidget);
+      expect(find.text('6 · adds to what is on your list'), findsOneWidget);
+      expect(find.text('Already on your list'), findsOneWidget);
+      expect(find.byKey(const Key('recipe-to-list-updates')), findsOneWidget);
+      expect(find.text('Amounts already on your list will be updated.'), findsOneWidget);
+      expect(find.text('Add 2 items'), findsOneWidget);
+    });
+
+    testWidgets('without anything to update there is no update notice', (tester) async {
+      service.plannedMany = const <RecipeListLine>[
+        RecipeListLine(name: 'Chicken', amount: '3 kg', alreadyOnList: false, quantity: 3, unit: 'kg'),
+      ];
+      await openPlanSheet(tester);
+
+      expect(find.byKey(const Key('recipe-to-list-updates')), findsNothing);
+    });
+
+    testWidgets('adding hands every ticked line to the service, then closes with what was done', (tester) async {
+      service.plannedMany = const <RecipeListLine>[
+        RecipeListLine(name: 'Chicken', amount: '3 kg', alreadyOnList: false, quantity: 3, unit: 'kg'),
+        RecipeListLine(name: 'Bananas', amount: '6', alreadyOnList: false, updatesExisting: true, quantity: 6),
+      ];
+      service.nextResult = const RecipeListResult.added(added: 1, alreadyThere: 0, updated: 1);
+      await openPlanSheet(tester);
+      await tester.tap(find.byKey(const Key('recipe-line-0')));
+      await tester.pump();
+      expect(find.text('Add 1 item'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('recipe-add-confirm')));
+      await tester.pumpAndSettle();
+
+      expect(service.added.single, <String>['Bananas']);
+      expect(find.byKey(const Key('recipe-add-confirm')), findsNothing);
+    });
+  });
+
+  group('what the user is told afterwards', () {
+    String say(int added, int updated, int already) => listResultMessage(
+          RecipeToListDone(
+            listName: 'My List',
+            result: RecipeListResult.added(added: added, updated: updated, alreadyThere: already),
+          ),
+        );
+
+    test('each case reads naturally', () {
+      expect(say(3, 0, 0), 'Added 3 items to My List');
+      expect(say(1, 0, 0), 'Added 1 item to My List');
+      expect(say(3, 0, 1), 'Added 3 items to My List. 1 was already on it.');
+      expect(say(3, 2, 0), 'Added 3 items to My List and updated 2');
+      expect(say(0, 2, 0), 'Updated 2 items on My List');
+      expect(say(0, 1, 0), 'Updated 1 item on My List');
+      expect(say(3, 2, 2), 'Added 3 items to My List and updated 2. 2 were already on it.');
+      expect(say(0, 0, 0), 'Everything was already on My List');
+    });
   });
 }

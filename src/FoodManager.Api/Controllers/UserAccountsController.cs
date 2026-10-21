@@ -51,6 +51,7 @@ public class UserAccountsController : ControllerBase
     private readonly ISignInMethodRepository? _signInMethods;
     private readonly EmailCodeService? _emailCodes;
     private readonly IRecipeRepository? _recipes;
+    private readonly IPlannerRepository? _planner;
     private readonly ILogger<UserAccountsController> _logger;
 
     public UserAccountsController(
@@ -64,7 +65,8 @@ public class UserAccountsController : ControllerBase
         IAppSessionTokenRepository sessionTokens,
         ISignInMethodRepository? signInMethods = null,
         EmailCodeService? emailCodes = null,
-        IRecipeRepository? recipes = null)
+        IRecipeRepository? recipes = null,
+        IPlannerRepository? planner = null)
     {
         _userAccounts = userAccounts;
         _households = households;
@@ -76,6 +78,7 @@ public class UserAccountsController : ControllerBase
         _signInMethods = signInMethods;
         _emailCodes = emailCodes;
         _recipes = recipes;
+        _planner = planner;
         _logger = logger;
     }
 
@@ -217,6 +220,8 @@ public class UserAccountsController : ControllerBase
         // Own recipes and favourites are the user's data: they go with the account (#76).
         if (_recipes is not null)
             await _recipes.DeleteAllForAccountAsync(account.Id);
+        if (_planner is not null)
+            await _planner.DeleteForAccountAsync(account.Id);
         // Sign-in methods go with the account (spec 030, FR-020): the same method signs in to a
         // fresh account afterwards. Before the session tokens so a failure here can retry with the
         // same credential.

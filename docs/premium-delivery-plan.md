@@ -89,9 +89,9 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P4f | Recipes: no catalogue, My recipes only | #76 | P4b | done 2026-10-21 (branch `premium/p4f-no-browse`, merged into `feature/premium`) |
 | P4e | Recipes: Import from website (on the phone), Add to list | #76 | P4b, P4f | done 2026-10-22 (branch `premium/p4e-import-add-to-list`, merged into `feature/premium`) |
 | P5 | ~~Fridge & Pantry~~ | #78 | | dropped |
-| P6a | Meal Planner: wizard, filters, generate from My recipes, regenerate, reject | #75 | P4f | todo |
-| P6b | Meal Planner: Plans and Planner tabs, calendar, weekly menus | #75 | P6a | todo |
-| P6c | Meal Planner: add to shopping list, quantity summing, list picker | #75 | P6b, P4e | todo |
+| P6a | Meal Planner: wizard, filters, generate from My recipes, regenerate, reject | #75 | P4f | done 2026-10-22 (branch `premium/p6a-meal-planner`, merged into `feature/premium`) |
+| P6b | Meal Planner: Plans and Planner tabs, calendar, weekly menus | #75 | P6a | done 2026-10-22 (same branch) |
+| P6c | Meal Planner: add to shopping list, quantity summing, list picker | #75 | P6b, P4e | done 2026-10-22 (same branch) |
 | P7 | Real ads and Play Billing | #74 (part 2) | all | todo (needs maintainer accounts) |
 
 Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c, P7. P2 and P3 do not depend on the rest and could be swapped or moved.
@@ -282,20 +282,20 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c,
 **Design input.** Stitch screen "Weekly Meal Planner - Sprout Market", id `e0488e5d005649159bccdd430edac543` (project `5506409629029201803`). Fetch its HTML and screenshot via the Stitch MCP in a subagent. The issue says a row shows `{day} {recipe name} {♻️} {❤️}` and "must align with the design". The design shows a "Fridge & Pantry" button and pantry coverage chips: **omit them** (feature dropped).
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] Wizard shown the first time: meal type (family favourites, high protein, quick and easy, healthy comfort, and so on), intolerances, number of people (defaulting to "I usually cook for N"), excluded foods, number of days, and which meals (breakfast, lunch, dinner). Saved, then shown at the top of the page as an editable filter list; editing a filter changes the configuration.
-- [ ] Suggestion generation from the recipe index by tags, filters and exclusions: a server endpoint (extend P4c's API) returning distinct suggestions. A fun loading component with changing text while generating.
-- [ ] Row actions: regenerate (♻️) — a suggestion regenerated away must not reappear for that day within the session; after **3 rejections** of the same recipe show the "never show this again" popup (fun copy); favourite (❤️).
-- [ ] A context-menu item opens the **excluded recipes** page: search bar, lazy loaded.
-- [ ] Accepting the plan stores it locally and to the account; populating the calendar is P6b.
-- [ ] Gate on `Feature.mealPlanner`; offline shows a plain message and retry.
+- [x] Wizard shown the first time: meal type (family favourites, high protein, quick and easy, healthy comfort, and so on), intolerances, number of people (defaulting to "I usually cook for N"), excluded foods, number of days, and which meals (breakfast, lunch, dinner). Saved, then shown at the top of the page as an editable filter list; editing a filter changes the configuration.
+- [x] Suggestion generation from the recipe index by tags, filters and exclusions: a server endpoint (extend P4c's API) returning distinct suggestions. A fun loading component with changing text while generating. (changed: from the user's own recipes and favourites, on the phone, since there is no recipe index (P4f); no server endpoint for generation; the loading component is done)
+- [x] Row actions: regenerate (♻️) — a suggestion regenerated away must not reappear for that day within the session; after **3 rejections** of the same recipe show the "never show this again" popup (fun copy); favourite (❤️).
+- [x] A context-menu item opens the **excluded recipes** page: search bar, lazy loaded.
+- [x] Accepting the plan stores it locally and to the account; populating the calendar is P6b. (changed: stored on the account only, as one planner document (`GET`/`PUT /users/me/planner`); no local copy, since Premium features are online)
+- [x] Gate on `Feature.mealPlanner`; offline shows a plain message and retry.
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] Wizard persistence.
-- [ ] Regeneration never repeats within the session (tested).
-- [ ] The 3-rejection popup and exclusion list (tested).
-- [ ] The loading state.
-- [ ] Free users see the upsell.
-- [ ] The offline message.
+- [x] Wizard persistence.
+- [x] Regeneration never repeats within the session (tested).
+- [x] The 3-rejection popup and exclusion list (tested).
+- [x] The loading state. (tested; not seen on the emulator)
+- [x] Free users see the upsell.
+- [x] The offline message.
 
 **Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator walkthrough: wizard, generate, regenerate, reject three times, exclusions page.
 
@@ -306,18 +306,18 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c,
 **Goal.** Turn an accepted plan into a calendar, and support reusable weekly menus.
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] Two tabs, "Planner" and "Plans". Plans is the default after the first completed wizard.
-- [ ] On accept, ask for the start date (default tomorrow) and populate the calendar for the chosen days. A day can hold several meals; never overwrite existing days, but warn ("Mon, Tue already have dinner suggestions planned", actions Okay / Stop).
-- [ ] Plans page: dates across the top on a 7-day basis with a date picker opening when the range is tapped; a row per day with breakfast, lunch and dinner each in their own row.
-- [ ] A user can mark a planned week as a **weekly menu**; once any exist, the Planner offers "use a weekly menu" or "new plan".
-- [ ] Persist to the account through the API (extend P4c's server work). A local cache for offline reading is optional: **ask** before adding it, since premium features are online.
+- [x] Two tabs, "Planner" and "Plans". Plans is the default after the first completed wizard.
+- [x] On accept, ask for the start date (default tomorrow) and populate the calendar for the chosen days. A day can hold several meals; never overwrite existing days, but warn ("Mon, Tue already have dinner suggestions planned", actions Okay / Stop).
+- [x] Plans page: dates across the top on a 7-day basis with a date picker opening when the range is tapped; a row per day with breakfast, lunch and dinner each in their own row.
+- [x] A user can mark a planned week as a **weekly menu**; once any exist, the Planner offers "use a weekly menu" or "new plan".
+- [x] Persist to the account through the API (extend P4c's server work). A local cache for offline reading is optional: **ask** before adding it, since premium features are online. (done as the planner document endpoints; no local cache added, so asking is still open)
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] Overlap warning.
-- [ ] Multiple meals per day.
-- [ ] Weekly menu save and reuse.
-- [ ] Date range selection.
-- [ ] Persistence across restart and across a second sign-in (API test).
+- [x] Overlap warning.
+- [x] Multiple meals per day.
+- [x] Weekly menu save and reuse.
+- [x] Date range selection.
+- [x] Persistence across restart and across a second sign-in (API test).
 
 **Verify.** Standard checks (see "Testing and verification"; record the counts in the log). Emulator walkthrough including the overlap warning.
 
@@ -328,18 +328,18 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c,
 **Goal.** Once Items are in the planner, offer to add all ingredients to a Shopping List with consolidated quantities.
 
 **Scope** (tick each box when its work is done and tested):
-- [ ] After a plan or weekly menu is added, show the "add to shopping list" popup. No: nothing is added. Yes: add, **consolidating duplicates and summing quantities** (three recipes needing 1 kg chicken become one entry "3 kg chicken"). This needs a quantity and unit parser that handles compatible units (g/kg, ml/l) and falls back safely for incompatible or missing units (keep both amounts in the note rather than guess).
-- [ ] An Item already on the list has its quantity **increased** (the user has bananas and recipes need 6: existing plus 6); show a message that existing quantities will be updated. An Item with no quantity counts as 1.
-- [ ] List picker defaults per the issue: a list connected to a smart device (voice-designated list); otherwise the only list; otherwise the only list that has Items. The user can change it.
-- [ ] After adding, ask whether to make that list the default; the choice is changeable from a context-menu option. If P4e already introduced "default list", reuse it and read its log entry.
-- [ ] Items go through the normal add path (Categorised, household sync enqueued for shared lists). A checked (collected) Item is not incremented; add a new Item instead.
+- [x] After a plan or weekly menu is added, show the "add to shopping list" popup. No: nothing is added. Yes: add, **consolidating duplicates and summing quantities** (three recipes needing 1 kg chicken become one entry "3 kg chicken"). This needs a quantity and unit parser that handles compatible units (g/kg, ml/l) and falls back safely for incompatible or missing units (keep both amounts in the note rather than guess).
+- [x] An Item already on the list has its quantity **increased** (the user has bananas and recipes need 6: existing plus 6); show a message that existing quantities will be updated. An Item with no quantity counts as 1.
+- [x] List picker defaults per the issue: a list connected to a smart device (voice-designated list); otherwise the only list; otherwise the only list that has Items. The user can change it.
+- [x] After adding, ask whether to make that list the default; the choice is changeable from a context-menu option. If P4e already introduced "default list", reuse it and read its log entry. (changed: the P4e rule is reused: the list is remembered when the user picks it, and Change in the sheet picks another; no separate question afterwards)
+- [x] Items go through the normal add path (Categorised, household sync enqueued for shared lists). A checked (collected) Item is not incremented; add a new Item instead.
 
 **Acceptance** (tick a box only after it is demonstrated by a test or on the emulator, and say which in the log):
-- [ ] Summing and unit tests including conversions and fallbacks.
-- [ ] Each picker default rule tested.
-- [ ] Existing-Item increment.
-- [ ] Works for shared lists.
-- [ ] A failed add never leaves a half-added list from the user's point of view.
+- [x] Summing and unit tests including conversions and fallbacks.
+- [x] Each picker default rule tested.
+- [x] Existing-Item increment.
+- [x] Works for shared lists.
+- [x] A failed add never leaves a half-added list from the user's point of view.
 
 **Verify.** Standard checks, plus the categorisation and sync `integration_test/` suites on the emulator (this phase writes Items in bulk): run them, or state exactly which were not run and why.
 
@@ -469,3 +469,13 @@ Verified: 53 new tests (parser 10, importer 7, to-list service 15, import page 1
 Not verified / not run: **a successful import from a real recipe site was not tried** (no site chosen, and I did not fetch recipe sites from the emulator); the several-lists chooser, the Alexa-list rule and a shared list were covered by tests, not shown on the emulator. Emulator `integration_test/` categorisation and sync suites were not run, although Add to list writes Items through the normal path (it does not change the categorisation or sync code itself). The emulator has a "Test pasta" recipe and two list Items left from the walkthrough.
 Found, not fixed: "Spaghetti" is Categorised as Snacks by the on-device model (the same as typing it; the seed categories have no pasta or dry-goods group).
 Test counts: flutter 1295 pass; analyze 41 infos (unchanged); dotnet not run, no .NET touched.
+### P6a, P6b, P6c — 2026-10-22
+Branch `premium/p6a-meal-planner` (one branch for the three phases, since the maintainer asked for them together and they share the planner document), merged `--no-ff` into `feature/premium`. Nothing deployed, no Terraform run.
+Boxes ticked / total: P6a Scope 6/6, Acceptance 6/6; P6b Scope 5/5, Acceptance 5/5; P6c Scope 5/5, Acceptance 5/5 (changes noted on the lines).
+Decisions (maintainer): the planner works from the user's **own recipes** (no catalogue, see P4f); plans are kept **on the account**. Mine: the whole planner is one JSON document per account (filters, planned meals, weekly menus, never-show list) that the server stores as opaque text with a revision, so a save from an out-of-date copy is refused (409) and the app loads the newer one instead of overwriting; the picking of meals runs on the phone (instant, no server cost); a recipe fits a meal by its tags (a recipe with no meal tag can be used for lunch and dinner, never breakfast) and an intolerance only matches a recipe the user tagged that way, never guessed from the ingredients.
+Done: **Server.** `IPlannerRepository` (SQLite and DynamoDB: item `USER#{id}` / `PLANNER`, revision checked with a condition), `PlannerController` (`GET`/`PUT /users/me/planner`, 128 KB cap, 401 / 400 / 409), account deletion removes the planner, account merge keeps the target's or moves the source's. **App.** `meal_plan.dart` (config, entries by date, weekly menus, excluded recipes; a damaged document still opens), `MealPlanGenerator` (filters, styles favourites / quick / a tag, excluded foods by whole word with plurals, no repeats while there are enough recipes, never the same meal two days running if avoidable), `MealPlannerController` (load states, every change saved to the account first and only then shown, conflict handling, overlap messages, accept from any start date, add dish, remove, weekly menus), `HttpPlannerRepository`. Screens: wizard (meals, days, people defaulting to "I usually cook for", kind of meal, intolerances, foods to leave out), Planner tab (filter chips with an edit menu, a changing "picking your meals" screen, a row per day and meal with Try another and a favourite heart, "never show this again" offered on the third turn-away, Excluded recipes page with search and Allow again, accept with a start date defaulting to tomorrow and a warning that names days that already have that meal: Stop / Okay), Plans tab (a week from any date with a date picker, day strip, breakfast / lunch / dinner each holding several dishes, add dish from your recipes with servings, remove, save the week as a weekly menu and use it again). **Shopping list (P6c).** `shopping_amounts.dart` adds amounts of the same kind (g with kg, ml with l, tsp with tbsp, counts rounded up, same word units) and keeps different kinds side by side in the Item's note instead of guessing; `RecipeToListService.planMany` / `add` sum a whole plan, increase an Item already on the list (no quantity counts as 1; a different kind goes in its note), add a collected Item again as a new one, queue sync records for a shared list, and undo everything if one step fails. The one-recipe "Add to shopping list" now stores quantity and unit too (it used the note before). Shopping List rows show fractional quantities ("Qty 1.5 kg"). The recipe form has one-tap Breakfast / Lunch / Dinner and diet tags; an import takes meal and diet tags only if the page declares them.
+Verified: 49 new .NET tests (planner repository contract on both backends, controller, account deletion and merge); app: generator 17, controller 34, planner screens 45, HTTP repository 8, models 8, amounts 17, to-list service 26 (11 new) and sheet 16; flutter 1441 pass, analyze 41 infos (unchanged); dotnet 861 pass, 0 fail (DynamoDB Local running); python 42 pass. **On the emulator against the local API:** the wizard (answers saved), suggestions for "Lunch & Dinner, 3 days, 2 people", accept with the date picker defaulting to tomorrow, the calendar for 22 to 28 Oct with a dot on planned days, the "add the ingredients to a list?" offer, the plan sheet adding six meals of 200 g into "1.2 kg", an Item with no amount left alone ("Already on your list"), and the result "Updated 1 item on My List" with the list showing "200 g + 1.2 kg" in the note of an Item that had a unit-less quantity.
+Not verified / not run: on the emulator I did **not** see the "picking your meals" screen (only in tests), the overlap warning, Try another / the never-show offer, Excluded recipes, weekly menus, the week-to-list button on the Plans tab, several lists with Change, the Alexa-connected list rule, or a shared list; all are covered by widget or service tests. Emulator `integration_test/` categorisation and sync suites were **not run**, although a plan's shopping writes and updates Items through the normal path. The DynamoDB planner code has only run against DynamoDB Local. A second device picking up a plan was tested through the repository and the 409 path, not on two real devices. No local copy of the plan is kept for offline viewing (Premium features are online; ask before adding one).
+Found, not fixed: the filter chips on the Planner tab use the default outlined chip look (the choice chips use the app's green pills). Many own recipes are needed before the planner has variety: with one recipe every meal is that recipe. A weekly menu stores recipe ids and titles, so deleting a recipe leaves a "No longer in your recipes" row.
+Decisions made: one JSON document per account rather than several endpoints (small, simple, one revision to check); suggestions are made on the phone from the user's own recipes and favourites; the list rule from P4e is reused (last chosen, else the Alexa list, else the only list, else ask once) and the "ask whether to make this the default list" step was dropped because the choice is already remembered when it is made.
+Test counts: flutter 1441 pass; analyze 41 infos (unchanged); dotnet 861 pass, 0 fail; python 42 pass.

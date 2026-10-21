@@ -19,6 +19,7 @@ class ImportedRecipe {
     this.servings,
     this.prepMinutes,
     this.cookMinutes,
+    this.tags = const <String>[],
   });
 
   final String title;
@@ -30,6 +31,10 @@ class ImportedRecipe {
   final int? servings;
   final int? prepMinutes;
   final int? cookMinutes;
+
+  /// Only the tags the Meal Planner understands (breakfast, lunch, dinner and the four diets) that the
+  /// page itself declares; a diet is never guessed from the ingredients.
+  final List<String> tags;
 }
 
 final RegExp _siteName = RegExp(
@@ -67,9 +72,59 @@ ImportedRecipe? extractRecipeForImport(String html, Uri pageUrl) {
       servings: _servings(node['recipeYield']),
       prepMinutes: prep,
       cookMinutes: cook ?? (prep == null ? total : null),
+      tags: _plannerTags(node),
     );
   }
   return null;
+}
+
+const Map<String, String> _knownTags = <String, String>{
+  'breakfast': 'Breakfast',
+  'lunch': 'Lunch',
+  'dinner': 'Dinner',
+  'vegetarian': 'Vegetarian',
+  'vegan': 'Vegan',
+  'gluten-free': 'Gluten-free',
+  'gluten free': 'Gluten-free',
+  'dairy-free': 'Dairy-free',
+  'dairy free': 'Dairy-free',
+};
+
+const Map<String, String> _dietTypes = <String, String>{
+  'vegetariandiet': 'Vegetarian',
+  'vegandiet': 'Vegan',
+  'glutenfreediet': 'Gluten-free',
+};
+
+/// The meal and diet tags a page declares, in the form the recipe form's one-tap chips use.
+List<String> _plannerTags(Map<Object?, Object?> node) {
+  final List<String> tags = <String>[];
+  void add(String? tag) {
+    if (tag != null && !tags.contains(tag)) tags.add(tag);
+  }
+
+  Iterable<String> strings(Object? v) sync* {
+    if (v is String) yield v;
+    if (v is List) {
+      for (final Object? e in v) {
+        yield* strings(e);
+      }
+    }
+  }
+
+  for (final String raw in strings(node['suitableForDiet'])) {
+    add(_dietTypes[raw.split('/').last.toLowerCase()]);
+  }
+  for (final String raw in <String>[...strings(node['recipeCategory']), ...strings(node['keywords'])]) {
+    for (final String piece in raw.split(RegExp(r'[,;]'))) {
+      add(_knownTags[plainText(piece).toLowerCase()]);
+    }
+  }
+  if (tags.contains('Vegan')) {
+    add('Vegetarian');
+    add('Dairy-free');
+  }
+  return tags;
 }
 
 String _text(Object? value) => value is String ? value : '';

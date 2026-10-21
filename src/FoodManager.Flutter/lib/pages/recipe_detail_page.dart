@@ -271,15 +271,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
       servings: _servings,
     );
     if (done == null) return;
-    final int added = done.result.added;
-    final int already = done.result.alreadyThere;
-    final String items = added == 1 ? '1 item' : '$added items';
-    final String text = added == 0
-        ? 'Everything was already on ${done.listName}'
-        : already > 0
-            ? 'Added $items to ${done.listName}. $already ${already == 1 ? 'was' : 'were'} already on it.'
-            : 'Added $items to ${done.listName}';
-    messenger.showSnackBar(SnackBar(content: Text(text)));
+    messenger.showSnackBar(SnackBar(content: Text(listResultMessage(done))));
   }
 
   /// Double-tapping an own recipe's name opens the edit drawer, as on a Shopping List Item.

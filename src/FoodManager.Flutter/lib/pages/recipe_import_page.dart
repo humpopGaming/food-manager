@@ -95,6 +95,7 @@ class _RecipeImportPageState extends State<RecipeImportPage> {
             prepMinutes: found.prepMinutes,
             cookMinutes: found.cookMinutes,
             ingredients: found.ingredients,
+            tags: found.tags,
             sourceName: found.sourceName,
             sourceUrl: found.sourceUrl,
           ),

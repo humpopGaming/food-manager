@@ -13,6 +13,24 @@ class RecipeToListDone {
   final RecipeListResult result;
 }
 
+/// What to tell the user once something has been added to a list.
+String listResultMessage(RecipeToListDone done) {
+  final int added = done.result.added;
+  final int updated = done.result.updated;
+  final int already = done.result.alreadyThere;
+  final String name = done.listName;
+  String items(int n) => n == 1 ? '1 item' : '$n items';
+  final String alreadyNote = already > 0 ? ' $already ${already == 1 ? 'was' : 'were'} already on it.' : '';
+
+  if (added == 0 && updated == 0) return 'Everything was already on $name';
+  final String head = added > 0 && updated > 0
+      ? 'Added ${items(added)} to $name and updated $updated'
+      : updated > 0
+          ? 'Updated ${items(updated)} on $name'
+          : 'Added ${items(added)} to $name';
+  return already > 0 ? '$head.$alreadyNote' : head;
+}
+
 /// Opens "Add to shopping list" for [recipe] at [servings]. Null if closed without adding.
 Future<RecipeToListDone?> showRecipeToListSheet(
   BuildContext context, {
@@ -20,9 +38,35 @@ Future<RecipeToListDone?> showRecipeToListSheet(
   required Recipe recipe,
   required int servings,
 }) {
+  return _show(
+    context,
+    service: service,
+    plan: (ShoppingList list) => service.plan(list, recipe, servings),
+  );
+}
+
+/// Opens "Add to shopping list" for a whole plan: every ingredient of [meals] once, amounts added up, and
+/// anything already on the list increased. Null if closed without adding.
+Future<RecipeToListDone?> showPlanToListSheet(
+  BuildContext context, {
+  required RecipeToListService service,
+  required List<PlannedMeal> meals,
+}) {
+  return _show(
+    context,
+    service: service,
+    plan: (ShoppingList list) => service.planMany(list, meals),
+  );
+}
+
+Future<RecipeToListDone?> _show(
+  BuildContext context, {
+  required RecipeToListService service,
+  required List<RecipeListLine> Function(ShoppingList list) plan,
+}) {
   return showFmBottomSheet<RecipeToListDone>(
     context,
-    builder: (_) => _RecipeToListSheet(service: service, recipe: recipe, servings: servings),
+    builder: (_) => _RecipeToListSheet(service: service, plan: plan),
   );
 }
 
@@ -30,11 +74,10 @@ Future<RecipeToListDone?> showRecipeToListSheet(
 /// on that list are shown but left off ("Already on your list"). The list is the one used last time; the
 /// first time with several lists the user picks one, and it is easy to change here at any time.
 class _RecipeToListSheet extends StatefulWidget {
-  const _RecipeToListSheet({required this.service, required this.recipe, required this.servings});
+  const _RecipeToListSheet({required this.service, required this.plan});
 
   final RecipeToListService service;
-  final Recipe recipe;
-  final int servings;
+  final List<RecipeListLine> Function(ShoppingList list) plan;
 
   @override
   State<_RecipeToListSheet> createState() => _RecipeToListSheetState();
@@ -71,7 +114,7 @@ class _RecipeToListSheetState extends State<_RecipeToListSheet> {
       _list = list;
       _choosing = false;
       _off.clear();
-      _lines = list == null ? const <RecipeListLine>[] : widget.service.plan(list, widget.recipe, widget.servings);
+      _lines = list == null ? const <RecipeListLine>[] : widget.plan(list);
     });
   }
 
@@ -146,6 +189,15 @@ class _RecipeToListSheetState extends State<_RecipeToListSheet> {
                     _message(colors, "You don't have a shopping list yet. Make one on the Lists tab, then come back.")
                   else ...<Widget>[
                     _listRow(colors),
+                    if (_lines.any((RecipeListLine l) => l.updatesExisting))
+                      Padding(
+                        key: const Key('recipe-to-list-updates'),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Text(
+                          'Amounts already on your list will be updated.',
+                          style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+                        ),
+                      ),
                     if (_list != null) Flexible(child: _checklist(colors)),
                     if (_list != null) _footer(colors),
                   ],
@@ -236,7 +288,11 @@ class _RecipeToListSheetState extends State<_RecipeToListSheet> {
                   }),
           controlAffinity: ListTileControlAffinity.leading,
           title: Text(line.name),
-          subtitle: skipped ? const Text('Already on your list') : (line.amount == null ? null : Text(line.amount!)),
+          subtitle: skipped
+              ? const Text('Already on your list')
+              : line.updatesExisting
+                  ? Text('${line.amount == null ? '' : '${line.amount} · '}adds to what is on your list')
+                  : (line.amount == null ? null : Text(line.amount!)),
         );
       },
     );

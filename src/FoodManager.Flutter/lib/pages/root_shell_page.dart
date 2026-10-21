@@ -3,14 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../design/design.dart';
+import '../models/meal_plan.dart';
+import '../models/recipe.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/entitlement_service.dart';
+import '../services/recipe_to_list_service.dart';
 import '../services/seed_dictionary.dart';
 import 'lists_home_page.dart';
 import 'meal_planner_page.dart';
 import 'paywall_page.dart';
 import 'recipe_account_gate.dart';
+import 'recipe_detail_page.dart' show openInAppBrowser, openRecipeDetail;
+import 'recipe_to_list_sheet.dart';
 import 'recipes_page.dart';
 import 'settings_page.dart';
 import 'sign_in_page.dart';
@@ -98,6 +103,28 @@ class _RootShellPageState extends State<RootShellPage> {
     return dictionary.entries.map((SeedEntry e) => e.name).toList();
   }
 
+  /// Puts the ingredients of planned meals on a Shopping List, amounts added up (#75).
+  Future<void> _addPlanToList(BuildContext context, List<PlanEntry> entries) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final List<PlannedMeal> meals = <PlannedMeal>[
+      for (final PlanEntry e in entries)
+        if (widget.services.mealPlanner.recipeById(e.recipeId) != null)
+          (recipe: widget.services.mealPlanner.recipeById(e.recipeId)!, servings: e.servings),
+    ];
+    if (meals.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Those recipes are no longer in your recipes, so there is nothing to add.')),
+      );
+      return;
+    }
+    final RecipeToListDone? done = await showPlanToListSheet(
+      context,
+      service: widget.services.recipeToList,
+      meals: meals,
+    );
+    if (done != null) messenger.showSnackBar(SnackBar(content: Text(listResultMessage(done))));
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget tab0 = _selectedList == null
@@ -114,24 +141,46 @@ class _RootShellPageState extends State<RootShellPage> {
             onOpenSettings: _openSettingsTab,
           );
 
+    final RecipeAccountGate recipeGate = RecipeAccountGate(
+      isSignedIn: () => widget.services.authService.account.value != null,
+      signIn: (BuildContext context) async {
+        final bool? signedIn = await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(builder: (_) => SignInPage(authService: widget.services.authService)),
+        );
+        return signedIn == true;
+      },
+    );
+
     final List<Widget> tabs = <Widget>[
       tab0,
-      MealPlannerPage(entitlement: widget.services.entitlementService),
+      MealPlannerPage(
+        entitlement: widget.services.entitlementService,
+        controller: widget.services.mealPlanner,
+        myRecipes: widget.services.myRecipes,
+        gate: recipeGate,
+        onError: widget.services.errorReportingService.report,
+        onAddToList: _addPlanToList,
+        defaultPeople: widget.services.settingsService.getCookForCount,
+        openRecipe: (BuildContext context, Recipe recipe) => unawaited(openRecipeDetail(
+          context,
+          recipe: recipe,
+          settings: widget.services.settingsService,
+          openUrl: openInAppBrowser,
+          myRecipes: widget.services.myRecipes,
+          directions: widget.services.directions,
+          onError: widget.services.errorReportingService.report,
+          gate: recipeGate,
+          ingredientNames: _seedItemNames,
+          recipeToList: widget.services.recipeToList,
+        )),
+      ),
       RecipesPage(
         entitlement: widget.services.entitlementService,
         myRecipes: widget.services.myRecipes,
         directions: widget.services.directions,
         settings: widget.services.settingsService,
         onError: widget.services.errorReportingService.report,
-        gate: RecipeAccountGate(
-          isSignedIn: () => widget.services.authService.account.value != null,
-          signIn: (BuildContext context) async {
-            final bool? signedIn = await Navigator.of(context).push<bool>(
-              MaterialPageRoute<bool>(builder: (_) => SignInPage(authService: widget.services.authService)),
-            );
-            return signedIn == true;
-          },
-        ),
+        gate: recipeGate,
         ingredientNames: _seedItemNames,
         importer: widget.services.recipeImporter,
         recipeToList: widget.services.recipeToList,
