@@ -82,6 +82,7 @@ class SettingsService {
   static const String _premiumUntilKey = 'premium_until';
 
   static const String _cookForCountKey = 'cook_for_count';
+  static const String _recipeListKey = 'recipe_default_list_id';
   static const String _recipeFiltersKey = 'recipe_filters';
   static const String _suggestionsEnabledKey = 'suggestions_enabled';
   static const String _suggestionCountKey = 'suggestion_count';
@@ -243,6 +244,22 @@ class SettingsService {
   Future<void> setCookForCount(int value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_cookForCountKey, value.clamp(1, maxCookForCount));
+  }
+
+  /// The Shopping List that "Add to shopping list" on a recipe sends to, once the user has chosen
+  /// one. Null until they do; the caller checks it still exists.
+  Future<String?> getRecipeDefaultListId() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_recipeListKey);
+  }
+
+  Future<void> setRecipeDefaultListId(String? listId) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (listId == null) {
+      await prefs.remove(_recipeListKey);
+    } else {
+      await prefs.setString(_recipeListKey, listId);
+    }
   }
 
   /// The Recipes Browse filters, kept on the device so they are still on next visit.

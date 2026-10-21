@@ -9,6 +9,7 @@ import '../services/entitlement_service.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import '../services/recipe_importer.dart';
+import '../services/recipe_to_list_service.dart';
 import '../services/recipe_service.dart';
 import '../services/settings_service.dart';
 import 'coming_soon_page.dart';
@@ -38,6 +39,7 @@ class RecipesPage extends StatelessWidget {
     this.gate = RecipeAccountGate.open,
     this.ingredientNames,
     this.importer,
+    this.recipeToList,
     super.key,
   });
 
@@ -63,6 +65,9 @@ class RecipesPage extends StatelessWidget {
   /// Reads a recipe from a website for "Import from website"; without one that menu item is
   /// shown but switched off.
   final RecipeImporter? importer;
+
+  /// Adds a recipe's ingredients to a Shopping List; without it a recipe has no "Add to shopping list".
+  final RecipeToListService? recipeToList;
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +105,7 @@ class RecipesPage extends StatelessWidget {
                           gate: gate,
                           ingredientNames: ingredientNames,
                           importer: importer,
+                          recipeToList: recipeToList,
                         );
                       },
                     ),
@@ -125,6 +131,7 @@ class _RecipesHome extends StatefulWidget {
     required this.gate,
     required this.ingredientNames,
     required this.importer,
+    required this.recipeToList,
   });
 
   final RecipeSource? source;
@@ -136,6 +143,7 @@ class _RecipesHome extends StatefulWidget {
   final RecipeAccountGate gate;
   final Future<List<String>> Function()? ingredientNames;
   final RecipeImporter? importer;
+  final RecipeToListService? recipeToList;
 
   @override
   State<_RecipesHome> createState() => _RecipesHomeState();
@@ -189,6 +197,7 @@ class _RecipesHomeState extends State<_RecipesHome> {
         gate: widget.gate,
         ingredientNames: widget.ingredientNames,
         importer: widget.importer,
+        recipeToList: widget.recipeToList,
         browseAvailable: false,
       );
     }
@@ -235,6 +244,7 @@ class _RecipesHomeState extends State<_RecipesHome> {
                 gate: widget.gate,
                 ingredientNames: widget.ingredientNames,
                 importer: widget.importer,
+                recipeToList: widget.recipeToList,
               ),
               if (_browseVisited)
                 RecipesBrowseTab(
@@ -320,6 +330,7 @@ class _MyRecipesTab extends StatelessWidget {
     required this.gate,
     required this.ingredientNames,
     required this.importer,
+    required this.recipeToList,
     this.browseAvailable = true,
   });
 
@@ -332,6 +343,7 @@ class _MyRecipesTab extends StatelessWidget {
   final Future<List<String>> Function()? ingredientNames;
 
   final RecipeImporter? importer;
+  final RecipeToListService? recipeToList;
 
   /// Whether a Browse tab exists next to this one; only changes the empty-state wording.
   final bool browseAvailable;
@@ -524,6 +536,7 @@ class _MyRecipesTab extends StatelessWidget {
               onError: onError,
               gate: gate,
               ingredientNames: ingredientNames,
+              recipeToList: recipeToList,
             ),
           ),
         ),
