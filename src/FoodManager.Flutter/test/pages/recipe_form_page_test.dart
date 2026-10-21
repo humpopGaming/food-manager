@@ -154,6 +154,43 @@ void main() {
       expect(find.text('open form'), findsOneWidget, reason: 'back on the previous page');
     });
 
+    testWidgets('one-tap tags add and remove meal and diet tags in the tags box, alongside typed ones', (tester) async {
+      await pumpForm(tester);
+      await fillMinimum(tester);
+      await type(tester, 'recipe-form-tags', 'comfort');
+
+      for (final String tag in <String>['dinner', 'vegan']) {
+        await tester.ensureVisible(find.byKey(Key('recipe-form-tag-$tag')));
+        await tester.tap(find.byKey(Key('recipe-form-tag-$tag')));
+        await tester.pump();
+      }
+      expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text,
+          'comfort, Dinner, Vegan');
+      expect(tester.widget<FilterChip>(find.byKey(const Key('recipe-form-tag-dinner'))).selected, isTrue);
+      expect(tester.widget<FilterChip>(find.byKey(const Key('recipe-form-tag-lunch'))).selected, isFalse);
+
+      await tester.tap(find.byKey(const Key('recipe-form-tag-dinner')));
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text, 'comfort, Vegan');
+
+      await preview(tester);
+      await tester.tap(find.byKey(const Key('recipe-form-save')));
+      await tester.pumpAndSettle();
+      expect(repo.own.value.single.tags, <String>['comfort', 'Vegan']);
+    });
+
+    testWidgets('a tag typed in lower case shows its chip as chosen, and tapping it removes it', (tester) async {
+      await pumpForm(tester);
+      await type(tester, 'recipe-form-tags', 'breakfast, quick');
+      await tester.pump();
+
+      expect(tester.widget<FilterChip>(find.byKey(const Key('recipe-form-tag-breakfast'))).selected, isTrue);
+      await tester.ensureVisible(find.byKey(const Key('recipe-form-tag-breakfast')));
+      await tester.tap(find.byKey(const Key('recipe-form-tag-breakfast')));
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text, 'quick');
+    });
+
     testWidgets('a failed save keeps the user on the preview with a message, and reports it', (tester) async {
       await pumpForm(tester);
       await fillMinimum(tester);

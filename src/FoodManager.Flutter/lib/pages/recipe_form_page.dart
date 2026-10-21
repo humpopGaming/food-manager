@@ -151,6 +151,10 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
   @override
   void initState() {
     super.initState();
+    // The one-tap tag chips show what is typed in the tags box.
+    _tags.addListener(() {
+      if (mounted) setState(() {});
+    });
     final Future<List<String>> Function()? load = widget.ingredientNames;
     if (load != null) unawaited(_loadNames(load));
   }
@@ -396,6 +400,53 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
 
   // ── The form ───────────────────────────────────────────────────────────────
 
+  /// Tags the Meal Planner understands, one tap each: when a recipe suits, and which diets it is
+  /// suitable for (only what the user says, never a guess).
+  static const List<String> _quickTagOptions = <String>[
+    'Breakfast',
+    'Lunch',
+    'Dinner',
+    'Vegetarian',
+    'Vegan',
+    'Gluten-free',
+    'Dairy-free',
+  ];
+
+  List<String> _tagList() => <String>[
+        for (final String t in _tags.text.split(','))
+          if (t.trim().isNotEmpty) t.trim(),
+      ];
+
+  void _toggleTag(String tag) {
+    final List<String> tags = _tagList();
+    final int at = tags.indexWhere((String t) => t.toLowerCase() == tag.toLowerCase());
+    setState(() {
+      if (at >= 0) {
+        tags.removeAt(at);
+      } else {
+        tags.add(tag);
+      }
+      _tags.text = tags.join(', ');
+    });
+  }
+
+  Widget _quickTags(FmColorScheme colors) {
+    final Set<String> on = <String>{for (final String t in _tagList()) t.toLowerCase()};
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: <Widget>[
+        for (final String tag in _quickTagOptions)
+          FilterChip(
+            key: Key('recipe-form-tag-${tag.toLowerCase()}'),
+            label: Text(tag),
+            selected: on.contains(tag.toLowerCase()),
+            onSelected: (_) => _toggleTag(tag),
+          ),
+      ],
+    );
+  }
+
   Widget _formBody(FmColorScheme colors, {bool showPreviewButton = true}) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -461,6 +512,8 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
         _field('recipe-form-notes', _notes, 'Notes (optional)', lines: 3, capitalise: true),
         const SizedBox(height: 12),
         _field('recipe-form-tags', _tags, 'Tags (optional, separated by commas)'),
+        const SizedBox(height: 8),
+        _quickTags(colors),
         const SizedBox(height: 12),
         _field('recipe-form-source', _source, 'Source link (optional)', error: 'sourceUrl', url: true),
         const SizedBox(height: 24),
