@@ -85,15 +85,16 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P4a | Recipes: model, servings setting, Browse and detail with scaling (fake data) | #76 | P1 | done 2026-10-19 (branch `premium/p4a-recipes-browse`, merged into `feature/premium`) |
 | P4b | Recipes: My recipes, New recipe form, favourites (local store) | #76 | P4a | done 2026-10-20 (branch `premium/p4b-my-recipes`, photo skipped) |
 | P4c | Recipes: server API, account storage, account deletion, client HTTP service | #76 | P4b | done 2026-10-20 (branch `premium/p4c-recipes-server`, merged into `feature/premium`) |
-| P4d | Recipes: scraper tool and recipe index seed | #76 | P4c | built 2026-10-21 (branch `premium/p4d-recipe-scraper`, merged into `feature/premium`); the sample run on real sites waits on the maintainer's site list |
-| P4e | Recipes: Import from website, Add to list | #76 | P4c, P4d | todo |
+| P4d | Recipes: scraper tool and recipe index seed | #76 | P4c | built 2026-10-21 (branch `premium/p4d-recipe-scraper`, merged into `feature/premium`); **parked 2026-10-21** (no catalogue, see P4f), kept and tested |
+| P4f | Recipes: no catalogue, My recipes only | #76 | P4b | done 2026-10-21 (branch `premium/p4f-no-browse`, merged into `feature/premium`) |
+| P4e | Recipes: Import from website (on the phone), Add to list | #76 | P4b, P4f | todo |
 | P5 | ~~Fridge & Pantry~~ | #78 | | dropped |
-| P6a | Meal Planner: wizard, filters, generate, regenerate, reject | #75 | P4c | todo |
+| P6a | Meal Planner: wizard, filters, generate from My recipes, regenerate, reject | #75 | P4f | todo |
 | P6b | Meal Planner: Plans and Planner tabs, calendar, weekly menus | #75 | P6a | todo |
 | P6c | Meal Planner: add to shopping list, quantity summing, list picker | #75 | P6b, P4e | todo |
 | P7 | Real ads and Play Billing | #74 (part 2) | all | todo (needs maintainer accounts) |
 
-Recommended order: P2, P3, P4a, P4b, P4c, P4d, P4e, P6a, P6b, P6c, P7. P2 and P3 do not depend on the rest and could be swapped or moved.
+Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c, P7. P2 and P3 do not depend on the rest and could be swapped or moved.
 
 ---
 
@@ -454,3 +455,9 @@ Not verified / not run: **no real recipe site was fetched** (the sites are the m
 Found, not fixed: how the real dev and prod indexes get populated is undecided: the Development-only import cannot do it, and there is no public write endpoint by design (RELEASE-CHECKLIST §7). A page listing several recipes keeps only its first.
 Decisions made: standard library over Scrapling (its stealth and challenge-bypass features are what a polite crawler should not use, and its robots.txt support is opt-in); one recipe per page; skip a recipe with no servings rather than guess; vegan implies vegetarian and dairy-free, nothing else is inferred.
 Test counts: python 42 pass; dotnet 835 pass, 0 fail (DynamoDB Local had stopped overnight with Docker; I started it, as the test script does); flutter not rerun this phase (no Dart touched; last run 1233 pass).
+### P4f — 2026-10-21
+Branch `premium/p4f-no-browse`, merged `--no-ff` into `feature/premium`.
+Decision (maintainer, 2026-10-21): **no recipe catalogue.** A catalogue of other sites' recipes carries too much legal risk (site terms and database rights; the one site we checked, bbcgoodfood.com, forbids commercial use), and licensed recipe APIs cost money the company does not have. Recipes in the app are the user's own: written, and (P4e) imported from a website by the user's own phone, for their own use. The meal planner (P6) therefore plans from the user's own recipes. Plan rows changed accordingly (P4d parked, P4e no longer depends on it, P6a reads My recipes).
+Done: `RecipesPage.source` is optional; with none (the app's setting) the Recipes tab shows My recipes only: no My recipes / Browse switch, an empty state that says to write one or bring one in from a website, and a new upsell wording ("Your recipes, in one place"). `RootShellPage` no longer passes a source. Browse, `HttpRecipeSource`, the server search, the scraper and the Development import are **parked, kept and still tested**; passing a source brings Browse back.
+Verified: 4 new widget tests for the Browse-less tab (no tab bar, add a first recipe, recipes listed straight away, free user still sees the upsell); the existing Browse tests still pass, since they pass a source.
+Not verified / not run: not shown on the emulator this phase (shown with the later phases).
