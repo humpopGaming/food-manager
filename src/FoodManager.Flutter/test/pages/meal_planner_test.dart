@@ -67,6 +67,7 @@ void main() {
     bool premium = true,
     bool withController = true,
     bool withList = false,
+    int cookFor = 2,
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       if (premium) 'premium_until': DateTime.now().add(const Duration(days: 30)).toUtc().toIso8601String(),
@@ -85,6 +86,7 @@ void main() {
         openRecipe: (BuildContext context, Recipe r) => opened.add(r.id),
         loadingDelay: Duration.zero,
         today: _today,
+        defaultPeople: () async => cookFor,
         gate: RecipeAccountGate(
           isSignedIn: () => signedIn,
           signIn: (BuildContext context) async {
@@ -177,6 +179,12 @@ void main() {
 
       expect(find.byKey(const Key('planner-wizard')), findsOneWidget);
       expect(find.text('Which meals?'), findsOneWidget);
+    });
+
+    testWidgets('how many people starts at the usual number the user cooks for', (tester) async {
+      await pump(tester, cookFor: 5);
+
+      expect(tester.widget<Text>(find.byKey(const Key('planner-people-value'))).data, '5');
     });
 
     testWidgets('at least one meal always stays chosen', (tester) async {

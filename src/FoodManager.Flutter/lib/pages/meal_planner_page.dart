@@ -27,6 +27,7 @@ class MealPlannerPage extends StatelessWidget {
     this.openRecipe,
     this.gate = RecipeAccountGate.open,
     this.onAddToList,
+    this.defaultPeople,
     this.onError,
     this.loadingDelay = const Duration(milliseconds: 1600),
     this.today,
@@ -45,6 +46,9 @@ class MealPlannerPage extends StatelessWidget {
 
   /// Puts planned meals' ingredients on a Shopping List; without it that option is not shown.
   final Future<void> Function(BuildContext context, List<PlanEntry> entries)? onAddToList;
+
+  /// The user's "I usually cook for N", which the wizard starts "how many people" at.
+  final Future<int> Function()? defaultPeople;
   final ErrorReporter? onError;
   final Duration loadingDelay;
 
@@ -89,6 +93,7 @@ class MealPlannerPage extends StatelessWidget {
                           openRecipe: open,
                           gate: gate,
                           onAddToList: onAddToList,
+                          defaultPeople: defaultPeople,
                           onError: onError,
                           loadingDelay: loadingDelay,
                           today: today,
@@ -113,6 +118,7 @@ class _PlannerHome extends StatefulWidget {
     required this.openRecipe,
     required this.gate,
     required this.onAddToList,
+    required this.defaultPeople,
     required this.onError,
     required this.loadingDelay,
     required this.today,
@@ -123,6 +129,7 @@ class _PlannerHome extends StatefulWidget {
   final void Function(BuildContext context, Recipe recipe) openRecipe;
   final RecipeAccountGate gate;
   final Future<void> Function(BuildContext context, List<PlanEntry> entries)? onAddToList;
+  final Future<int> Function()? defaultPeople;
   final ErrorReporter? onError;
   final Duration loadingDelay;
   final DateTime? today;
@@ -135,6 +142,7 @@ class _PlannerHomeState extends State<_PlannerHome> {
   /// 0 = Planner, 1 = Plans. Chosen once the planner has loaded: Plans once the wizard has been done.
   int? _tab;
   DateTime? _planStart;
+  int _people = 2;
 
   MealPlannerController get c => widget.controller;
 
@@ -145,6 +153,11 @@ class _PlannerHomeState extends State<_PlannerHome> {
   }
 
   Future<void> _load() async {
+    try {
+      _people = (await widget.defaultPeople?.call() ?? 2).clamp(1, PlannerConfig.maxPeople);
+    } catch (e, st) {
+      widget.onError?.call(e, st, 'planner.defaultPeople');
+    }
     await widget.myRecipes.load();
     await c.load();
     if (mounted && c.status == PlannerStatus.ready) setState(() => _tab ??= c.hasConfig ? 1 : 0);
@@ -246,6 +259,7 @@ class _PlannerHomeState extends State<_PlannerHome> {
                       loadingDelay: widget.loadingDelay,
                       onError: widget.onError,
                       today: widget.today,
+                      initialPeople: _people,
                     )
                   : PlannerPlansTab(
                       controller: c,

@@ -11,6 +11,7 @@ import '../models/recipe_draft.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import 'recipe_account_gate.dart';
+import 'tag_chip.dart';
 
 /// What the edit drawer closed with: the recipe as saved, or that it was deleted.
 class RecipeEditOutcome {
@@ -437,9 +438,10 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
       runSpacing: 4,
       children: <Widget>[
         for (final String tag in _quickTagOptions)
-          FilterChip(
+          fmFilterChip(
+            context,
             key: Key('recipe-form-tag-${tag.toLowerCase()}'),
-            label: Text(tag),
+            label: tag,
             selected: on.contains(tag.toLowerCase()),
             onSelected: (_) => _toggleTag(tag),
           ),

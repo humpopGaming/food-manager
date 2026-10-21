@@ -160,6 +160,7 @@ class _RootShellPageState extends State<RootShellPage> {
         gate: recipeGate,
         onError: widget.services.errorReportingService.report,
         onAddToList: _addPlanToList,
+        defaultPeople: widget.services.settingsService.getCookForCount,
         openRecipe: (BuildContext context, Recipe recipe) => unawaited(openRecipeDetail(
           context,
           recipe: recipe,

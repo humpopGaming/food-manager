@@ -4,6 +4,7 @@ import '../design/design.dart';
 import '../models/meal_plan.dart';
 import '../models/recipe.dart';
 import '../services/meal_planner_controller.dart';
+import 'tag_chip.dart';
 
 /// The words to show when a planner change could not be saved.
 String plannerProblemText(PlannerProblem? problem) => switch (problem) {
@@ -120,9 +121,10 @@ class _PlannerWizardState extends State<PlannerWizard> {
           spacing: 8,
           children: <Widget>[
             for (final MealType meal in MealType.values)
-              FilterChip(
+              fmFilterChip(
+                context,
                 key: Key('planner-meal-${meal.name}'),
-                label: Text(meal.label),
+                label: meal.label,
                 selected: _meals.contains(meal),
                 onSelected: (bool on) => setState(() {
                   if (on) {
@@ -161,9 +163,10 @@ class _PlannerWizardState extends State<PlannerWizard> {
           runSpacing: 4,
           children: <Widget>[
             for (final String option in PlannerConfig.intoleranceOptions)
-              FilterChip(
+              fmFilterChip(
+                context,
                 key: Key('planner-intolerance-$option'),
-                label: Text(labelFor(option)),
+                label: labelFor(option),
                 selected: _intolerances.contains(option),
                 onSelected: (bool on) => setState(() {
                   _intolerances =
@@ -218,9 +221,10 @@ class _PlannerWizardState extends State<PlannerWizard> {
     );
   }
 
-  Widget _styleChip(String key, String label, String? value) => ChoiceChip(
+  Widget _styleChip(String key, String label, String? value) => fmFilterChip(
+        context,
         key: Key(key),
-        label: Text(label),
+        label: label,
         selected: _style == value,
         onSelected: (_) => setState(() => _style = value),
       );

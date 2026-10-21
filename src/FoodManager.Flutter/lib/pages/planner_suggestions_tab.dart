@@ -27,6 +27,7 @@ class PlannerSuggestionsTab extends StatefulWidget {
     this.loadingDelay = const Duration(milliseconds: 1600),
     this.onError,
     this.today,
+    this.initialPeople = 2,
     super.key,
   });
 
@@ -45,6 +46,9 @@ class PlannerSuggestionsTab extends StatefulWidget {
 
   /// "Today", for tests.
   final DateTime? today;
+
+  /// What the first-run question "how many people" starts at.
+  final int initialPeople;
 
   @override
   State<PlannerSuggestionsTab> createState() => _PlannerSuggestionsTabState();
@@ -219,7 +223,7 @@ class _PlannerSuggestionsTabState extends State<PlannerSuggestionsTab> {
       builder: (BuildContext context, Widget? child) {
         if (!c.hasConfig) {
           return PlannerWizard(
-            initial: PlannerConfig(people: c.config.people),
+            initial: PlannerConfig(people: widget.initialPeople),
             styleTags: styleTagsFrom(c.availableRecipes),
             onSave: _saveFirstRun,
           );
