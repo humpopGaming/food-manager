@@ -8,11 +8,14 @@ import '../services/directions_fetcher.dart';
 import '../services/entitlement_service.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
+import '../services/recipe_importer.dart';
+import '../services/recipe_to_list_service.dart';
 import '../services/recipe_service.dart';
 import '../services/settings_service.dart';
 import 'coming_soon_page.dart';
 import 'recipe_account_gate.dart';
 import 'recipe_form_page.dart';
+import 'recipe_import_page.dart';
 import 'recipe_detail_page.dart' show RecipeUrlOpener, openInAppBrowser, openRecipeDetail;
 import 'recipe_widgets.dart';
 import 'recipes_browse_tab.dart';
@@ -35,6 +38,8 @@ class RecipesPage extends StatelessWidget {
     this.onError,
     this.gate = RecipeAccountGate.open,
     this.ingredientNames,
+    this.importer,
+    this.recipeToList,
     super.key,
   });
 
@@ -56,6 +61,13 @@ class RecipesPage extends StatelessWidget {
 
   /// Item names offered while typing an ingredient in the recipe form.
   final Future<List<String>> Function()? ingredientNames;
+
+  /// Reads a recipe from a website for "Import from website"; without one that menu item is
+  /// shown but switched off.
+  final RecipeImporter? importer;
+
+  /// Adds a recipe's ingredients to a Shopping List; without it a recipe has no "Add to shopping list".
+  final RecipeToListService? recipeToList;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +104,8 @@ class RecipesPage extends StatelessWidget {
                           onError: onError,
                           gate: gate,
                           ingredientNames: ingredientNames,
+                          importer: importer,
+                          recipeToList: recipeToList,
                         );
                       },
                     ),
@@ -116,6 +130,8 @@ class _RecipesHome extends StatefulWidget {
     required this.onError,
     required this.gate,
     required this.ingredientNames,
+    required this.importer,
+    required this.recipeToList,
   });
 
   final RecipeSource? source;
@@ -126,6 +142,8 @@ class _RecipesHome extends StatefulWidget {
   final ErrorReporter? onError;
   final RecipeAccountGate gate;
   final Future<List<String>> Function()? ingredientNames;
+  final RecipeImporter? importer;
+  final RecipeToListService? recipeToList;
 
   @override
   State<_RecipesHome> createState() => _RecipesHomeState();
@@ -178,6 +196,8 @@ class _RecipesHomeState extends State<_RecipesHome> {
         onError: widget.onError,
         gate: widget.gate,
         ingredientNames: widget.ingredientNames,
+        importer: widget.importer,
+        recipeToList: widget.recipeToList,
         browseAvailable: false,
       );
     }
@@ -223,6 +243,8 @@ class _RecipesHomeState extends State<_RecipesHome> {
                 onError: widget.onError,
                 gate: widget.gate,
                 ingredientNames: widget.ingredientNames,
+                importer: widget.importer,
+                recipeToList: widget.recipeToList,
               ),
               if (_browseVisited)
                 RecipesBrowseTab(
@@ -307,6 +329,8 @@ class _MyRecipesTab extends StatelessWidget {
     required this.onError,
     required this.gate,
     required this.ingredientNames,
+    required this.importer,
+    required this.recipeToList,
     this.browseAvailable = true,
   });
 
@@ -317,6 +341,9 @@ class _MyRecipesTab extends StatelessWidget {
   final ErrorReporter? onError;
   final RecipeAccountGate gate;
   final Future<List<String>> Function()? ingredientNames;
+
+  final RecipeImporter? importer;
+  final RecipeToListService? recipeToList;
 
   /// Whether a Browse tab exists next to this one; only changes the empty-state wording.
   final bool browseAvailable;
@@ -335,18 +362,19 @@ class _MyRecipesTab extends StatelessWidget {
               subtitle: const Text('Write your own'),
               onTap: () => Navigator.of(sheet).pop('new'),
             ),
-            const ListTile(
-              key: Key('recipes-add-import'),
-              enabled: false,
-              leading: Icon(Icons.link),
-              title: Text('Import from website'),
-              subtitle: Text('Coming soon'),
+            ListTile(
+              key: const Key('recipes-add-import'),
+              enabled: importer != null,
+              leading: const Icon(Icons.link),
+              title: const Text('Import from website'),
+              subtitle: Text(importer != null ? 'Paste a recipe page address' : 'Coming soon'),
+              onTap: importer == null ? null : () => Navigator.of(sheet).pop('import'),
             ),
           ],
         ),
       ),
     );
-    if (choice != 'new' || !context.mounted) return;
+    if ((choice != 'new' && choice != 'import') || !context.mounted) return;
     int cookFor = SettingsService.defaultCookForCount;
     try {
       cookFor = await settings.getCookForCount();
@@ -354,6 +382,22 @@ class _MyRecipesTab extends StatelessWidget {
       onError?.call(e, st, 'recipes.loadCookFor');
     }
     if (!context.mounted) return;
+    final RecipeImporter? reader = importer;
+    if (choice == 'import' && reader != null) {
+      await Navigator.of(context).push<Recipe>(
+        MaterialPageRoute<Recipe>(
+          builder: (_) => RecipeImportPage(
+            importer: reader,
+            myRecipes: myRecipes,
+            initialServings: cookFor,
+            gate: gate,
+            ingredientNames: ingredientNames,
+            onError: onError,
+          ),
+        ),
+      );
+      return;
+    }
     await Navigator.of(context).push<Recipe>(
       MaterialPageRoute<Recipe>(
         builder: (_) => RecipeFormPage(
@@ -492,6 +536,7 @@ class _MyRecipesTab extends StatelessWidget {
               onError: onError,
               gate: gate,
               ingredientNames: ingredientNames,
+              recipeToList: recipeToList,
             ),
           ),
         ),

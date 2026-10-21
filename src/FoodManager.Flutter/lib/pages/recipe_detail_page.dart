@@ -8,11 +8,13 @@ import '../models/recipe.dart';
 import '../services/directions_fetcher.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
+import '../services/recipe_to_list_service.dart';
 import '../services/settings_service.dart';
 import '../models/recipe_scaling.dart';
 import 'recipe_account_gate.dart';
 import 'recipe_directions_section.dart';
 import 'recipe_form_page.dart';
+import 'recipe_to_list_sheet.dart';
 import 'recipe_widgets.dart';
 
 /// Opens a recipe's source page; returns false when it could not be opened. A seam so tests never
@@ -33,6 +35,7 @@ Future<void> openRecipeDetail(
   ErrorReporter? onError,
   RecipeAccountGate gate = RecipeAccountGate.open,
   Future<List<String>> Function()? ingredientNames,
+  RecipeToListService? recipeToList,
 }) async {
   int cookFor = SettingsService.defaultCookForCount;
   try {
@@ -52,6 +55,7 @@ Future<void> openRecipeDetail(
         onError: onError,
         gate: gate,
         ingredientNames: ingredientNames,
+        recipeToList: recipeToList,
       ),
     ),
   );
@@ -70,6 +74,7 @@ class RecipeDetailPage extends StatefulWidget {
     this.onError,
     this.gate = RecipeAccountGate.open,
     this.ingredientNames,
+    this.recipeToList,
     super.key,
   });
 
@@ -87,6 +92,9 @@ class RecipeDetailPage extends StatefulWidget {
 
   /// Item names offered when editing an own recipe's ingredients.
   final Future<List<String>> Function()? ingredientNames;
+
+  /// Turns the ingredients into Shopping List Items; without it there is no "Add to shopping list".
+  final RecipeToListService? recipeToList;
 
   @override
   State<RecipeDetailPage> createState() => _RecipeDetailPageState();
@@ -208,6 +216,16 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                 _servingsCard(colors, scaled),
                 const SizedBox(height: 16),
                 _ingredientsCard(colors),
+                if (widget.recipeToList != null) ...<Widget>[
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    key: const Key('recipe-add-to-list'),
+                    onPressed: _addToList,
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                    icon: const Icon(Icons.playlist_add),
+                    label: const Text('Add to shopping list'),
+                  ),
+                ],
                 if (recipe.method != null && recipe.method!.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 16),
                   Text('Method', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface)),
@@ -239,6 +257,29 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
         ],
       ),
     );
+  }
+
+  /// Opens the ingredient checklist for the amounts shown now (scaled), then says what was added.
+  Future<void> _addToList() async {
+    final RecipeToListService? service = widget.recipeToList;
+    if (service == null) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final RecipeToListDone? done = await showRecipeToListSheet(
+      context,
+      service: service,
+      recipe: _recipe,
+      servings: _servings,
+    );
+    if (done == null) return;
+    final int added = done.result.added;
+    final int already = done.result.alreadyThere;
+    final String items = added == 1 ? '1 item' : '$added items';
+    final String text = added == 0
+        ? 'Everything was already on ${done.listName}'
+        : already > 0
+            ? 'Added $items to ${done.listName}. $already ${already == 1 ? 'was' : 'were'} already on it.'
+            : 'Added $items to ${done.listName}';
+    messenger.showSnackBar(SnackBar(content: Text(text)));
   }
 
   /// Double-tapping an own recipe's name opens the edit drawer, as on a Shopping List Item.

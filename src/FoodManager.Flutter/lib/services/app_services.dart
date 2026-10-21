@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../models/category.dart';
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
 import 'account_deletion_service.dart';
@@ -28,7 +29,10 @@ import 'purchase_history_service.dart';
 import 'directions_fetcher.dart';
 import 'http_my_recipes_repository.dart';
 import 'http_recipe_source.dart';
+import 'page_fetcher.dart';
 import 'recipe_api_client.dart';
+import 'recipe_importer.dart';
+import 'recipe_to_list_service.dart';
 import 'my_recipes_repository.dart';
 import 'recipe_service.dart';
 import 'session_token_store.dart';
@@ -65,6 +69,8 @@ class AppServices {
     RecipeSource? recipeSource,
     MyRecipesRepository? myRecipesRepository,
     DirectionsFetcher? directionsFetcher,
+    RecipeImporter? recipeImporter,
+    RecipeToListService? recipeToListService,
     AuthService? authService,
     String? authBaseUrl,
   })  : listRepository = ListRepository(),
@@ -103,6 +109,11 @@ class AppServices {
           onError: errorReportingService.report,
         );
     directions = directionsFetcher ?? HttpDirectionsFetcher(onError: errorReportingService.report);
+    this.recipeImporter = recipeImporter ??
+        RecipeImporter(
+          pages: HttpPageFetcher(errorArea: 'recipes.import', onError: errorReportingService.report),
+          onError: errorReportingService.report,
+        );
     this.purchaseHistoryService =
         purchaseHistoryService ?? PurchaseHistoryService(onError: errorReportingService.report);
     // _embedder must be constructed before correctionService, and
@@ -137,6 +148,19 @@ class AppServices {
       correctionService: correctionService,
       onError: errorReportingService.report,
     );
+    // "Add to shopping list" on a recipe (#76): which list, what is already on it, and the add itself,
+    // through the same Categorise-and-save path as an Item typed on the list.
+    recipeToList = recipeToListService ??
+        RecipeToListService(
+          lists: listRepository.getAllOrdered,
+          categories: categoryRepository.getAll,
+          categorise: (String name, List<Category> categories) async =>
+              (await aiCategorizationService.suggestCategoryWithConfidence(name, categories)).categoryId,
+          repositoryFor: shoppingListRepositoryFor,
+          voiceHouseholdId: () => this.alexaConnectionService.status.value?.designatedHouseholdId,
+          settings: settingsService,
+          onError: errorReportingService.report,
+        );
     householdSyncService = householdSyncServiceOverride ??
         HouseholdSyncService(
           outboxRepository: outboxRepository,
@@ -222,6 +246,8 @@ class AppServices {
 
   /// Fetches a recipe's directions from its source page when the user asks (#76). Overridable in tests.
   late final DirectionsFetcher directions;
+  late final RecipeImporter recipeImporter;
+  late final RecipeToListService recipeToList;
 
   /// On-device add history behind the premium smart item suggestions (#77). Never leaves the device.
   late final PurchaseHistoryService purchaseHistoryService;

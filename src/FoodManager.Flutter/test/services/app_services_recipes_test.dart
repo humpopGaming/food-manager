@@ -8,6 +8,8 @@ import 'package:food_manager/services/fake_recipe_source.dart';
 import 'package:food_manager/services/http_my_recipes_repository.dart';
 import 'package:food_manager/services/http_recipe_source.dart';
 import 'package:food_manager/services/my_recipes_repository.dart';
+import 'package:food_manager/services/recipe_importer.dart';
+import 'package:food_manager/services/recipe_to_list_service.dart';
 import 'package:food_manager/services/session_token_store.dart';
 
 import '../test_support.dart';
@@ -59,6 +61,13 @@ void main() {
     expect(services.recipeSource, isA<HttpRecipeSource>());
     expect(services.recipeSource, isNot(isA<FakeRecipeSource>()));
     expect(services.myRecipes, isA<HttpMyRecipesRepository>());
+  });
+
+  test('the app can import a recipe from a website and add one to a shopping list', () {
+    final AppServices services = AppServices();
+
+    expect(services.recipeImporter, isA<RecipeImporter>());
+    expect(services.recipeToList, isA<RecipeToListService>());
   });
 
   test('signing in fetches the account\'s recipes; signing out forgets this device\'s copy', () async {

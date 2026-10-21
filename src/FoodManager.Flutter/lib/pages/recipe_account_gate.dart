@@ -26,7 +26,8 @@ class RecipeAccountGate {
       builder: (BuildContext context) => AlertDialog(
         key: const Key('recipes-sign-in-dialog'),
         title: Text('Sign in to $what'),
-        content: const Text('Saving recipes needs a Food Manager account. Browsing recipes does not.'),
+        content:
+            const Text('Your recipes are kept on your Food Manager account, so you can get them back on a new phone.'),
         actions: <Widget>[
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
           FilledButton(
