@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../design/design.dart';
+import '../models/recipe.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/entitlement_service.dart';
@@ -11,6 +12,7 @@ import 'lists_home_page.dart';
 import 'meal_planner_page.dart';
 import 'paywall_page.dart';
 import 'recipe_account_gate.dart';
+import 'recipe_detail_page.dart' show openInAppBrowser, openRecipeDetail;
 import 'recipes_page.dart';
 import 'settings_page.dart';
 import 'sign_in_page.dart';
@@ -114,24 +116,44 @@ class _RootShellPageState extends State<RootShellPage> {
             onOpenSettings: _openSettingsTab,
           );
 
+    final RecipeAccountGate recipeGate = RecipeAccountGate(
+      isSignedIn: () => widget.services.authService.account.value != null,
+      signIn: (BuildContext context) async {
+        final bool? signedIn = await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(builder: (_) => SignInPage(authService: widget.services.authService)),
+        );
+        return signedIn == true;
+      },
+    );
+
     final List<Widget> tabs = <Widget>[
       tab0,
-      MealPlannerPage(entitlement: widget.services.entitlementService),
+      MealPlannerPage(
+        entitlement: widget.services.entitlementService,
+        controller: widget.services.mealPlanner,
+        myRecipes: widget.services.myRecipes,
+        gate: recipeGate,
+        onError: widget.services.errorReportingService.report,
+        openRecipe: (BuildContext context, Recipe recipe) => unawaited(openRecipeDetail(
+          context,
+          recipe: recipe,
+          settings: widget.services.settingsService,
+          openUrl: openInAppBrowser,
+          myRecipes: widget.services.myRecipes,
+          directions: widget.services.directions,
+          onError: widget.services.errorReportingService.report,
+          gate: recipeGate,
+          ingredientNames: _seedItemNames,
+          recipeToList: widget.services.recipeToList,
+        )),
+      ),
       RecipesPage(
         entitlement: widget.services.entitlementService,
         myRecipes: widget.services.myRecipes,
         directions: widget.services.directions,
         settings: widget.services.settingsService,
         onError: widget.services.errorReportingService.report,
-        gate: RecipeAccountGate(
-          isSignedIn: () => widget.services.authService.account.value != null,
-          signIn: (BuildContext context) async {
-            final bool? signedIn = await Navigator.of(context).push<bool>(
-              MaterialPageRoute<bool>(builder: (_) => SignInPage(authService: widget.services.authService)),
-            );
-            return signedIn == true;
-          },
-        ),
+        gate: recipeGate,
         ingredientNames: _seedItemNames,
         importer: widget.services.recipeImporter,
         recipeToList: widget.services.recipeToList,

@@ -108,6 +108,19 @@ class MealPlannerController extends ChangeNotifier {
 
   // ── Loading ──────────────────────────────────────────────────────────────────
 
+  /// Forgets the planner held in memory (sign-out, account deletion): the next [load] reads whoever signs in.
+  void reset() {
+    _doc = const PlannerDocument();
+    _revision = 0;
+    _suggestions = const <MealSuggestion>[];
+    _rejections.clear();
+    _shownForSlot.clear();
+    lastAdded = const <PlanEntry>[];
+    _problem = null;
+    _status = PlannerStatus.signedOut;
+    notifyListeners();
+  }
+
   /// Reads the account's planner. Never throws; check [status].
   Future<void> load() async {
     _status = PlannerStatus.loading;
