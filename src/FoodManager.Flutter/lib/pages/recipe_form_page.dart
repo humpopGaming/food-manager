@@ -77,6 +77,8 @@ class RecipeFormPage extends StatefulWidget {
   const RecipeFormPage({
     required this.myRecipes,
     this.existing,
+    this.prefill,
+    this.notice,
     this.initialServings = 2,
     this.gate = RecipeAccountGate.open,
     this.ingredientNames,
@@ -89,6 +91,13 @@ class RecipeFormPage extends StatefulWidget {
 
   /// The recipe being edited, or null for a new one.
   final Recipe? existing;
+
+  /// A new recipe that starts filled in (an import), still saved as a new one. Ignored when
+  /// [existing] is given.
+  final Recipe? prefill;
+
+  /// A message shown above the form, such as what an import could and could not read.
+  final String? notice;
 
   /// Servings a new recipe starts with ("I usually cook for N").
   final int initialServings;
@@ -107,16 +116,19 @@ class RecipeFormPage extends StatefulWidget {
 }
 
 class _RecipeFormPageState extends State<RecipeFormPage> {
+  /// What the fields start with: the recipe being edited, else an import's draft, else nothing.
+  Recipe? get _start => widget.existing ?? widget.prefill;
+
   late final String _id = widget.existing?.id ?? 'own-${const Uuid().v4()}';
-  late final TextEditingController _title = TextEditingController(text: widget.existing?.title ?? '');
+  late final TextEditingController _title = TextEditingController(text: _start?.title ?? '');
   late final TextEditingController _servings =
-      TextEditingController(text: '${widget.existing?.servings ?? widget.initialServings}');
-  late final TextEditingController _prep = TextEditingController(text: '${widget.existing?.prepMinutes ?? ''}');
-  late final TextEditingController _cook = TextEditingController(text: '${widget.existing?.cookMinutes ?? ''}');
-  late final TextEditingController _method = TextEditingController(text: widget.existing?.method ?? '');
-  late final TextEditingController _notes = TextEditingController(text: widget.existing?.notes ?? '');
-  late final TextEditingController _tags = TextEditingController(text: widget.existing?.tags.join(', ') ?? '');
-  late final TextEditingController _source = TextEditingController(text: widget.existing?.sourceUrl ?? '');
+      TextEditingController(text: '${_start?.servings ?? widget.initialServings}');
+  late final TextEditingController _prep = TextEditingController(text: '${_start?.prepMinutes ?? ''}');
+  late final TextEditingController _cook = TextEditingController(text: '${_start?.cookMinutes ?? ''}');
+  late final TextEditingController _method = TextEditingController(text: _start?.method ?? '');
+  late final TextEditingController _notes = TextEditingController(text: _start?.notes ?? '');
+  late final TextEditingController _tags = TextEditingController(text: _start?.tags.join(', ') ?? '');
+  late final TextEditingController _source = TextEditingController(text: _start?.sourceUrl ?? '');
   late final List<_Row> _rows = _initialRows();
 
   Map<String, String> _errors = const <String, String>{};
@@ -125,7 +137,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
   List<String> _names = const <String>[];
 
   List<_Row> _initialRows() {
-    final Recipe? r = widget.existing;
+    final Recipe? r = _start;
     if (r == null || r.ingredients.isEmpty) return <_Row>[_Row(), _Row(), _Row()];
     return <_Row>[
       for (final RecipeIngredient i in r.ingredients)
@@ -388,6 +400,23 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: <Widget>[
+        if (widget.notice != null)
+          Container(
+            key: const Key('recipe-form-notice'),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(Icons.info_outline, size: 18, color: colors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(widget.notice!, style: TextStyle(fontSize: 13, height: 1.4, color: colors.onSurface)),
+                ),
+              ],
+            ),
+          ),
         _field('recipe-form-title', _title, 'Name', error: 'title', capitalise: true),
         const SizedBox(height: 12),
         Row(

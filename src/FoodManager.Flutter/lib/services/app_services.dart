@@ -28,7 +28,9 @@ import 'purchase_history_service.dart';
 import 'directions_fetcher.dart';
 import 'http_my_recipes_repository.dart';
 import 'http_recipe_source.dart';
+import 'page_fetcher.dart';
 import 'recipe_api_client.dart';
+import 'recipe_importer.dart';
 import 'my_recipes_repository.dart';
 import 'recipe_service.dart';
 import 'session_token_store.dart';
@@ -65,6 +67,7 @@ class AppServices {
     RecipeSource? recipeSource,
     MyRecipesRepository? myRecipesRepository,
     DirectionsFetcher? directionsFetcher,
+    RecipeImporter? recipeImporter,
     AuthService? authService,
     String? authBaseUrl,
   })  : listRepository = ListRepository(),
@@ -103,6 +106,11 @@ class AppServices {
           onError: errorReportingService.report,
         );
     directions = directionsFetcher ?? HttpDirectionsFetcher(onError: errorReportingService.report);
+    this.recipeImporter = recipeImporter ??
+        RecipeImporter(
+          pages: HttpPageFetcher(errorArea: 'recipes.import', onError: errorReportingService.report),
+          onError: errorReportingService.report,
+        );
     this.purchaseHistoryService =
         purchaseHistoryService ?? PurchaseHistoryService(onError: errorReportingService.report);
     // _embedder must be constructed before correctionService, and
@@ -222,6 +230,7 @@ class AppServices {
 
   /// Fetches a recipe's directions from its source page when the user asks (#76). Overridable in tests.
   late final DirectionsFetcher directions;
+  late final RecipeImporter recipeImporter;
 
   /// On-device add history behind the premium smart item suggestions (#77). Never leaves the device.
   late final PurchaseHistoryService purchaseHistoryService;
