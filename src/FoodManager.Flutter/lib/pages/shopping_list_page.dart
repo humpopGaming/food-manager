@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../design/design.dart';
 import '../models/category.dart';
 import '../models/category_correction.dart';
+import '../models/shopping_amounts.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart'
@@ -1527,8 +1528,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   // as an unlabeled stray digit next to the item name (found 2026-09-17
   // design QA).
   String? _qtyLabel(ShoppingItem item) {
+    // Whole numbers read "3"; an amount from a recipe can be fractional ("1.5 kg").
     final String? quantity =
-        item.quantity == null ? null : '${item.quantity!.toInt()}';
+        item.quantity == null ? null : ListAmount(item.quantity!).label;
     if (quantity == null && item.unit == null) {
       return null;
     }

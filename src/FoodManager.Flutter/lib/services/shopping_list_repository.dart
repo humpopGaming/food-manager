@@ -33,11 +33,13 @@ class ShoppingListRepository {
 
   /// Adds [item], assigning it a fresh id and timestamps. Throws
   /// [DuplicateItemException] if an item with the same name (case
-  /// insensitive) is already on this list.
-  Future<ShoppingItem> add(ShoppingItem item) {
+  /// insensitive) is already on this list. With [ignoreCollected], an Item
+  /// that has been collected (checked off) does not count: buying it again
+  /// is a new Item (the Meal Planner's shopping does this).
+  Future<ShoppingItem> add(ShoppingItem item, {bool ignoreCollected = false}) {
     return _listRepository.updateItems<ShoppingItem>(_listId, (List<ShoppingItem> items) async {
       final bool exists = items.any(
-        (ShoppingItem i) => i.name.toLowerCase() == item.name.toLowerCase(),
+        (ShoppingItem i) => i.name.toLowerCase() == item.name.toLowerCase() && !(ignoreCollected && i.isPurchased),
       );
       if (exists) {
         throw DuplicateItemException(item.name);
