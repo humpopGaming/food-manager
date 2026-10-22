@@ -15,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 // Import from website (#76, P4e): paste an address, check what was read, save.
 
-String _page({Object? servings = '4 servings', bool withMethod = true}) =>
+String _page({Object? servings = '4 servings', bool withMethod = true, bool withImage = true}) =>
     '<html><head><meta property="og:site_name" content="Made Up Kitchen"></head><body>'
     '<script type="application/ld+json">${jsonEncode(<String, Object?>{
           '@type': 'Recipe',
@@ -23,6 +23,7 @@ String _page({Object? servings = '4 servings', bool withMethod = true}) =>
           if (servings != null) 'recipeYield': servings,
           'prepTime': 'PT15M',
           'cookTime': 'PT40M',
+          if (withImage) 'image': 'https://img.madeup.example.com/lemon-chicken.jpg',
           'recipeIngredient': <Object?>['800 g chicken thighs', '2 lemons', 'salt'],
           if (withMethod)
             'recipeInstructions': <Object?>[
@@ -127,7 +128,18 @@ void main() {
       expect(find.textContaining("couldn't find how many"), findsNothing);
     });
 
-    testWidgets('saving keeps the facts and the link and never the method', (tester) async {
+    testWidgets('fills the method and says it was imported with the picture link', (tester) async {
+      pages.result = PageResult.ok(_page());
+      await pump(tester);
+      await openImport(tester);
+      await importAddress(tester, 'madeup.example.com/lemon-chicken');
+
+      expect(text(tester, 'recipe-form-method'), '1. ZZ-METHOD Roast it.');
+      expect(find.textContaining('method and picture'), findsOneWidget);
+      expect(find.textContaining('stays on their site'), findsNothing);
+    });
+
+    testWidgets('saving keeps the facts, the link, the method and the picture link', (tester) async {
       pages.result = PageResult.ok(_page());
       await pump(tester);
       await openImport(tester);
@@ -143,9 +155,25 @@ void main() {
       expect(saved.title, 'Lemon chicken');
       expect(saved.sourceUrl, 'https://madeup.example.com/lemon-chicken');
       expect(saved.sourceName, 'madeup.example.com');
-      expect(saved.method, isNull);
+      expect(saved.method, '1. ZZ-METHOD Roast it.');
+      expect(saved.imageUrl, 'https://img.madeup.example.com/lemon-chicken.jpg');
       expect(saved.ingredients.length, 3);
-      expect(jsonEncode(saved.toJson()), isNot(contains('ZZ-METHOD')));
+    });
+
+    testWidgets('a page with no method or picture still imports, with neither', (tester) async {
+      pages.result = PageResult.ok(_page(withMethod: false, withImage: false));
+      await pump(tester);
+      await openImport(tester);
+      await importAddress(tester, 'madeup.example.com/lemon-chicken');
+      await tester.ensureVisible(find.byKey(const Key('recipe-form-preview')));
+      await tester.tap(find.byKey(const Key('recipe-form-preview')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recipe-form-save')));
+      await tester.pumpAndSettle();
+
+      final saved = myRecipes.own.value.single;
+      expect(saved.method, isNull);
+      expect(saved.imageUrl, isNull);
     });
 
     testWidgets('a page with no servings starts at the usual count and asks the user to check', (tester) async {

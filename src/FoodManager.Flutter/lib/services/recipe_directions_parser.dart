@@ -17,11 +17,17 @@ const int _maxStepLength = 2000;
 /// Nothing here is stored: the caller shows the steps and forgets them.
 List<DirectionStep>? extractDirections(String html) {
   for (final Map<Object?, Object?> recipe in recipeNodes(html)) {
-    final List<DirectionStep> steps = <DirectionStep>[];
-    _collect(recipe['recipeInstructions'], steps);
-    if (steps.any((DirectionStep s) => !s.heading)) return steps.take(_maxSteps).toList();
+    final List<DirectionStep>? steps = directionStepsOf(recipe);
+    if (steps != null) return steps;
   }
   return null;
+}
+
+/// The directions of one schema.org `Recipe` object, or null when it has none.
+List<DirectionStep>? directionStepsOf(Map<Object?, Object?> recipe) {
+  final List<DirectionStep> steps = <DirectionStep>[];
+  _collect(recipe['recipeInstructions'], steps);
+  return steps.any((DirectionStep s) => !s.heading) ? steps.take(_maxSteps).toList() : null;
 }
 
 bool _isType(Object? type, String name) => isJsonLdType(type, name);

@@ -98,9 +98,11 @@ class _RecipeImportPageState extends State<RecipeImportPage> {
             tags: found.tags,
             sourceName: found.sourceName,
             sourceUrl: found.sourceUrl,
+            method: found.method,
+            imageUrl: found.imageUrl,
           ),
-          notice: 'Imported from ${found.sourceName}. Only the ingredients, times and a link are kept: the '
-              'method stays on their site. Check everything, then preview and save.$note',
+          notice: 'Imported from ${found.sourceName}: the ingredients, times, method and picture, with a link back. '
+              'Check everything, then preview and save.$note',
         ),
       ),
     );

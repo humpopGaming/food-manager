@@ -1,15 +1,19 @@
 import '../models/ingredient_parser.dart';
 import '../models/recipe.dart';
 import '../models/recipe_draft.dart' show maxRecipeServings;
+import 'recipe_directions_parser.dart';
 import 'recipe_jsonld.dart';
 
 const int _maxIngredients = 100;
 const int _maxTitleLength = 120;
 const int _maxMinutes = 24 * 60;
+const int _maxMethodLength = 20000; // the server's cap on an own recipe's method
+const int _maxImageUrlLength = 2000;
 
 /// What the user's phone could read off a recipe page, to fill the New recipe form for them to
-/// check: facts and a link only. The method and the description are deliberately never read, and
-/// nothing here is stored until the user saves the recipe.
+/// check: the facts, the method as numbered steps, a link to the page's picture, and a link back
+/// to the page. The description is deliberately never read, and nothing here is stored until the
+/// user saves the recipe.
 class ImportedRecipe {
   const ImportedRecipe({
     required this.title,
@@ -20,6 +24,8 @@ class ImportedRecipe {
     this.prepMinutes,
     this.cookMinutes,
     this.tags = const <String>[],
+    this.method,
+    this.imageUrl,
   });
 
   final String title;
@@ -35,6 +41,13 @@ class ImportedRecipe {
   /// Only the tags the Meal Planner understands (breakfast, lunch, dinner and the four diets) that the
   /// page itself declares; a diet is never guessed from the ingredients.
   final List<String> tags;
+
+  /// The directions as plain text, one step per line ("1. Heat the oven."), section names on their
+  /// own line. Null when the page has none.
+  final String? method;
+
+  /// A link to the page's picture (https), shown from the site, never copied. Null when there is none.
+  final String? imageUrl;
 }
 
 final RegExp _siteName = RegExp(
@@ -73,9 +86,46 @@ ImportedRecipe? extractRecipeForImport(String html, Uri pageUrl) {
       prepMinutes: prep,
       cookMinutes: cook ?? (prep == null ? total : null),
       tags: _plannerTags(node),
+      method: _method(node),
+      imageUrl: _imageUrl(node['image'], pageUrl),
     );
   }
   return null;
+}
+
+/// The steps as numbered lines (numbering runs across sections), cut at a whole step if it is too long.
+String? _method(Map<Object?, Object?> node) {
+  final List<DirectionStep>? steps = directionStepsOf(node);
+  if (steps == null) return null;
+  final StringBuffer out = StringBuffer();
+  int number = 0;
+  for (final DirectionStep step in steps) {
+    final String line = step.heading ? step.text : '${++number}. ${step.text}';
+    if (out.length + line.length + 1 > _maxMethodLength) break;
+    if (out.isNotEmpty) out.write('\n');
+    out.write(line);
+  }
+  return out.isEmpty ? null : out.toString();
+}
+
+/// The first usable picture link: a string, a list of them, or an ImageObject (`url`/`contentUrl`),
+/// resolved against the page and made https. Anything that is not a web address is dropped.
+String? _imageUrl(Object? value, Uri pageUrl) {
+  if (value is List) {
+    for (final Object? v in value) {
+      final String? found = _imageUrl(v, pageUrl);
+      if (found != null) return found;
+    }
+    return null;
+  }
+  final Object? raw = value is Map ? (value['url'] ?? value['contentUrl']) : value;
+  if (raw is! String || raw.trim().isEmpty) return null;
+  final Uri? uri = Uri.tryParse(raw.trim());
+  if (uri == null) return null;
+  final Uri resolved = pageUrl.resolveUri(uri);
+  if ((resolved.scheme != 'https' && resolved.scheme != 'http') || !resolved.host.contains('.')) return null;
+  final String link = resolved.replace(scheme: 'https').removeFragment().toString();
+  return link.length > _maxImageUrlLength ? null : link;
 }
 
 const Map<String, String> _knownTags = <String, String>{
