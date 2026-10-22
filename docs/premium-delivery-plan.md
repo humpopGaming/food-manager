@@ -88,7 +88,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P4d | Recipes: scraper tool and recipe index seed | #76 | P4c | built 2026-10-21 (branch `premium/p4d-recipe-scraper`, merged into `feature/premium`); **parked 2026-10-21** (no catalogue, see P4f), kept and tested |
 | P4f | Recipes: no catalogue, My recipes only | #76 | P4b | done 2026-10-21 (branch `premium/p4f-no-browse`, merged into `feature/premium`) |
 | P4e | Recipes: Import from website (on the phone), Add to list | #76 | P4b, P4f | done 2026-10-22 (branch `premium/p4e-import-add-to-list`, merged into `feature/premium`) |
-| P4g | Recipes: import also keeps the method and picture link | #76 | P4e | built 2026-10-22 (branch `premium/p4g-import-method-image`), awaiting maintainer check |
+| P4g | Recipes: import also keeps the method and picture link | #76 | P4e | done 2026-10-22 (branch `premium/p4g-import-method-image`, merged into `feature/premium`) |
 | P5 | ~~Fridge & Pantry~~ | #78 | | dropped |
 | P6a | Meal Planner: wizard, filters, generate from My recipes, regenerate, reject | #75 | P4f | done 2026-10-22 (branch `premium/p6a-meal-planner`, merged into `feature/premium`) |
 | P6b | Meal Planner: Plans and Planner tabs, calendar, weekly menus | #75 | P6a | done 2026-10-22 (same branch) |
@@ -481,7 +481,7 @@ Found, not fixed: the filter chips on the Planner tab use the default outlined c
 Decisions made: one JSON document per account rather than several endpoints (small, simple, one revision to check); suggestions are made on the phone from the user's own recipes and favourites; the list rule from P4e is reused (last chosen, else the Alexa list, else the only list, else ask once) and the "ask whether to make this the default list" step was dropped because the choice is already remembered when it is made.
 Test counts: flutter 1441 pass; analyze 41 infos (unchanged); dotnet 861 pass, 0 fail; python 42 pass.
 ### P4g — 2026-10-22 (maintainer request: import the method and picture too)
-Branch `premium/p4g-import-method-image` (from `feature/premium`). Not yet merged: waiting for the maintainer to try it.
+Branch `premium/p4g-import-method-image` (from `feature/premium`), merged `--no-ff` into `feature/premium` after the maintainer tried it on the emulator and approved.
 Decision (maintainer, 2026-10-22): an imported recipe keeps the **method** and the **picture**, reversing "facts plus a link only" for imports. Mine: the picture is kept as a **link** to the source site's image (shown with `Image.network`, placeholder if it cannot load), not downloaded, because no image storage or picker exists; the method is saved into the recipe's existing `method` field, which the server already accepted for own recipes (20,000 characters), so **no server change**.
 Done: `directionStepsOf` (the directions reader, now reusable per recipe), `ImportedRecipe.method` (numbered steps, section names as lines, numbering runs across sections, cut at a whole step under the server's cap) and `ImportedRecipe.imageUrl` (a string, list or ImageObject; resolved against the page, made https, dropped if not a web address or over 2000 characters), `validateRecipeDraft(imageUrl:)`, the form keeps the picture link through preview and save (and edits), and the import notice now says what was imported.
 Verified: 6 new tests (parser 3 including picture shapes, draft 1, import page 3 replacing the old "never the method" test); flutter 1447 pass, analyze 41 infos (unchanged). Shown on the emulator against the local API: see the chat.
