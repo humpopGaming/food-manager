@@ -42,6 +42,7 @@ RecipeDraftResult validateRecipeDraft({
   String notes = '',
   String tags = '',
   String sourceUrl = '',
+  String imageUrl = '',
 }) {
   final Map<String, String> errors = <String, String>{};
 
@@ -101,6 +102,15 @@ RecipeDraftResult validateRecipeDraft({
     }
   }
 
+  // Not a field the user types: it comes from an import, so a bad one is simply left out.
+  String? picture;
+  final Uri? pictureUri = Uri.tryParse(imageUrl.trim());
+  if (pictureUri != null &&
+      (pictureUri.scheme == 'https' || pictureUri.scheme == 'http') &&
+      pictureUri.host.contains('.')) {
+    picture = pictureUri.toString();
+  }
+
   if (errors.isNotEmpty) return RecipeDraftResult.invalid(errors);
 
   final List<String> tagList = <String>[];
@@ -120,6 +130,7 @@ RecipeDraftResult validateRecipeDraft({
     tags: tagList,
     sourceName: siteName,
     sourceUrl: link,
+    imageUrl: picture,
     method: method.trim().isEmpty ? null : method.trim(),
     notes: notes.trim().isEmpty ? null : notes.trim(),
   ));

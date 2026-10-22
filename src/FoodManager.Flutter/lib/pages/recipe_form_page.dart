@@ -193,6 +193,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
         notes: _notes.text,
         tags: _tags.text,
         sourceUrl: _source.text,
+        imageUrl: _start?.imageUrl ?? '',
         ingredients: <IngredientInput>[for (final _Row r in _rows) r.input],
       );
 

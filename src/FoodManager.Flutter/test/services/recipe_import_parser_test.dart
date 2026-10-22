@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:food_manager/models/recipe.dart';
 import 'package:food_manager/services/recipe_import_parser.dart';
 
 String _page(Object? json, {String head = ''}) =>
@@ -43,13 +42,63 @@ void main() {
     expect(r.ingredients[3].name, 'salt and pepper');
   });
 
-  test('the method and the description are never read', () {
-    final ImportedRecipe r = extractRecipeForImport(_page(_recipe()), _url)!;
+  test('the method is read as numbered steps, with section names as headings', () {
+    final ImportedRecipe r = extractRecipeForImport(
+      _page(_recipe(<String, Object?>{
+        'recipeInstructions': <Object?>[
+          <String, Object?>{
+            '@type': 'HowToSection',
+            'name': 'For the chicken',
+            'itemListElement': <Object?>[
+              <String, Object?>{'@type': 'HowToStep', 'text': 'Season the chicken.'},
+              <String, Object?>{'@type': 'HowToStep', 'text': 'Roast for <b>40</b> minutes.'},
+            ],
+          },
+          <String, Object?>{'@type': 'HowToStep', 'text': 'Rest, then serve.'},
+        ],
+      })),
+      _url,
+    )!;
 
-    final String everything = '${r.title} ${r.sourceName} ${r.sourceUrl} '
-        '${r.ingredients.map((RecipeIngredient i) => '${i.quantity} ${i.unit} ${i.name}').join(' ')}';
-    expect(everything, isNot(contains('ZZ-METHOD')));
+    expect(r.method, 'For the chicken\n1. Season the chicken.\n2. Roast for 40 minutes.\n3. Rest, then serve.');
+  });
+
+  test('no method on the page leaves it empty, and the description is never read', () {
+    final ImportedRecipe r =
+        extractRecipeForImport(_page(_recipe(<String, Object?>{'recipeInstructions': null})), _url)!;
+
+    expect(r.method, isNull);
+    final String everything = '${r.title} ${r.method} ${r.imageUrl}';
     expect(everything, isNot(contains('ZZ-DESCRIPTION')));
+  });
+
+  group('the picture', () {
+    String? image(Object? value) =>
+        extractRecipeForImport(_page(_recipe(<String, Object?>{'image': value})), _url)?.imageUrl;
+
+    test('is the link the page gives, as text, a list, or an ImageObject', () {
+      expect(image('https://img.example.com/a.jpg'), 'https://img.example.com/a.jpg');
+      expect(image(<Object?>['https://img.example.com/a.jpg', 'https://img.example.com/b.jpg']),
+          'https://img.example.com/a.jpg');
+      expect(image(<String, Object?>{'@type': 'ImageObject', 'url': 'https://img.example.com/a.jpg'}),
+          'https://img.example.com/a.jpg');
+      expect(
+          image(<Object?>[
+            <String, Object?>{'@type': 'ImageObject', 'url': 'https://img.example.com/a.jpg'}
+          ]),
+          'https://img.example.com/a.jpg');
+    });
+
+    test('is made https, resolved against the page, and left out when it is not a web address', () {
+      expect(image('http://img.example.com/a.jpg'), 'https://img.example.com/a.jpg');
+      expect(image('//img.example.com/a.jpg'), 'https://img.example.com/a.jpg');
+      expect(image('/media/a.jpg'), 'https://www.example.com/media/a.jpg');
+      expect(image('data:image/png;base64,AAAA'), isNull);
+      expect(image('javascript:alert(1)'), isNull);
+      expect(image('   '), isNull);
+      expect(image(null), isNull);
+      expect(image('https://img.example.com/${'a' * 2100}.jpg'), isNull);
+    });
   });
 
   test('the site name comes from the publisher, then og:site_name, then the address', () {

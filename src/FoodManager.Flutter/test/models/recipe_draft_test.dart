@@ -13,6 +13,7 @@ RecipeDraftResult validate({
   String notes = '',
   String tags = '',
   String sourceUrl = '',
+  String imageUrl = '',
   List<IngredientInput> ingredients = const <IngredientInput>[
     IngredientInput(quantity: '1', unit: 'cup', name: 'lentils'),
   ],
@@ -27,10 +28,18 @@ RecipeDraftResult validate({
       notes: notes,
       tags: tags,
       sourceUrl: sourceUrl,
+      imageUrl: imageUrl,
       ingredients: ingredients,
     );
 
 void main() {
+  test('a picture link is kept when it is a web address, and left out when it is not', () {
+    expect(validate(imageUrl: 'https://img.example.com/a.jpg').recipe!.imageUrl, 'https://img.example.com/a.jpg');
+    expect(validate(imageUrl: '').recipe!.imageUrl, isNull);
+    expect(validate(imageUrl: 'javascript:alert(1)').recipe!.imageUrl, isNull);
+    expect(validate(imageUrl: 'not a link').recipe!.imageUrl, isNull);
+  });
+
   test('a minimal valid draft builds a recipe with the id and trimmed fields', () {
     final RecipeDraftResult r = validate(title: '  Dal  ');
     expect(r.ok, isTrue);
