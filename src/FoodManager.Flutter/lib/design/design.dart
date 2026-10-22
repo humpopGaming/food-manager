@@ -43,6 +43,7 @@ export 'lists/list_options_sheet.dart';
 export 'lists/lists_home_empty_state.dart';
 export 'lists/share_list_sheet.dart';
 export 'lists/shopping_empty_state.dart';
+export 'recipes/recipe_filter_chips.dart';
 export 'lists/shopping_progress_bar.dart';
 export 'nav/sub_page_header.dart';
 export 'nav/top_nav_bar.dart';

@@ -7,10 +7,14 @@ import 'package:uuid/uuid.dart';
 import '../design/design.dart';
 import '../models/ingredient_parser.dart';
 import '../models/recipe.dart';
+import '../models/recipe_category.dart';
+import '../models/recipe_list_filter.dart';
 import '../models/recipe_draft.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
+import '../services/recipe_category_service.dart';
 import 'recipe_account_gate.dart';
+import 'recipe_categories_page.dart' show RecipeCategoriesPage;
 import 'tag_chip.dart';
 
 /// What the edit drawer closed with: the recipe as saved, or that it was deleted.
@@ -30,6 +34,7 @@ Future<RecipeEditOutcome?> showRecipeEditSheet(
   RecipeAccountGate gate = RecipeAccountGate.open,
   Future<List<String>> Function()? ingredientNames,
   ErrorReporter? onError,
+  RecipeCategoryService? categories,
 }) {
   return showFmBottomSheet<RecipeEditOutcome>(
     context,
@@ -39,6 +44,7 @@ Future<RecipeEditOutcome?> showRecipeEditSheet(
       gate: gate,
       ingredientNames: ingredientNames,
       onError: onError,
+      categories: categories,
       sheet: true,
     ),
   );
@@ -84,6 +90,7 @@ class RecipeFormPage extends StatefulWidget {
     this.gate = RecipeAccountGate.open,
     this.ingredientNames,
     this.onError,
+    this.categories,
     this.sheet = false,
     super.key,
   });
@@ -109,6 +116,10 @@ class RecipeFormPage extends StatefulWidget {
   final Future<List<String>> Function()? ingredientNames;
   final ErrorReporter? onError;
 
+  /// The categories offered as one-tap choices (and where a new one is added). Without one the form
+  /// offers the defaults only.
+  final RecipeCategoryService? categories;
+
   /// Edit mode as a bottom drawer (see [showRecipeEditSheet]) instead of a full page.
   final bool sheet;
 
@@ -131,6 +142,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
   late final TextEditingController _tags = TextEditingController(text: _start?.tags.join(', ') ?? '');
   late final TextEditingController _source = TextEditingController(text: _start?.sourceUrl ?? '');
   late final List<_Row> _rows = _initialRows();
+  late final RecipeCategoryService _categories = widget.categories ?? RecipeCategoryService();
 
   Map<String, String> _errors = const <String, String>{};
   Recipe? _preview;
@@ -402,17 +414,9 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
 
   // ── The form ───────────────────────────────────────────────────────────────
 
-  /// Tags the Meal Planner understands, one tap each: when a recipe suits, and which diets it is
-  /// suitable for (only what the user says, never a guess).
-  static const List<String> _quickTagOptions = <String>[
-    'Breakfast',
-    'Lunch',
-    'Dinner',
-    'Vegetarian',
-    'Vegan',
-    'Gluten-free',
-    'Dairy-free',
-  ];
+  /// Tags offered one tap each: when a recipe suits and which diets it is suitable for (only what the
+  /// user says, never a guess). The Meal Planner reads them. Categories are offered separately above.
+  static const List<String> _quickTagOptions = recipeQuickTags;
 
   List<String> _tagList() => <String>[
         for (final String t in _tags.text.split(','))
@@ -430,6 +434,62 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
       }
       _tags.text = tags.join(', ');
     });
+  }
+
+  Future<void> _newCategory() async {
+    final String? typed = await showDialog<String>(context: context, builder: (_) => const _NewCategoryDialog());
+    if (typed == null || !mounted) return;
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+    final String clean = fmTitleCase(typed.trim().replaceAll(RegExp(r'\s+'), ' '));
+    final RecipeCategoryAdd result = await _categories.add(clean, defaultRecipeCategoryIcon);
+    if (!mounted) return;
+    if (result == RecipeCategoryAdd.added) {
+      // Ticked straight away: the user made it for this recipe.
+      if (!_tagList().any((String t) => t.toLowerCase() == clean.toLowerCase())) _toggleTag(clean);
+    } else if (result == RecipeCategoryAdd.duplicate) {
+      // The same name is already a category: just tick it.
+      final String existing = _categories.categories.value
+          .firstWhere((RecipeCategory c) => c.name.toLowerCase() == clean.toLowerCase())
+          .name;
+      if (!_tagList().any((String t) => t.toLowerCase() == existing.toLowerCase())) _toggleTag(existing);
+    } else {
+      messenger?.showSnackBar(SnackBar(content: Text(RecipeCategoriesPage.addMessage(result))));
+    }
+  }
+
+  Widget _categoryChips(FmColorScheme colors) {
+    return ValueListenableBuilder<List<RecipeCategory>>(
+      valueListenable: _categories.categories,
+      builder: (BuildContext context, List<RecipeCategory> list, Widget? child) {
+        final Set<String> on = <String>{for (final String t in _tagList()) t.toLowerCase()};
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('Categories', style: _heading(colors).copyWith(fontSize: 14)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: <Widget>[
+                for (final RecipeCategory category in list)
+                  fmFilterChip(
+                    context,
+                    key: Key('recipe-form-category-${category.name.toLowerCase()}'),
+                    label: '${category.icon} ${category.name}',
+                    selected: on.contains(category.name.toLowerCase()),
+                    onSelected: (_) => _toggleTag(category.name),
+                  ),
+                ActionChip(
+                  key: const Key('recipe-form-category-new'),
+                  label: const Text('＋ New category'),
+                  onPressed: _newCategory,
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Widget _quickTags(FmColorScheme colors) {
@@ -516,6 +576,11 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
         const SizedBox(height: 12),
         _field('recipe-form-tags', _tags, 'Tags (optional, separated by commas)'),
         const SizedBox(height: 8),
+        const SizedBox(height: 12),
+        _categoryChips(colors),
+        const SizedBox(height: 12),
+        Text('Meal and diet', style: _heading(colors).copyWith(fontSize: 14)),
+        const SizedBox(height: 6),
         _quickTags(colors),
         const SizedBox(height: 12),
         _field('recipe-form-source', _source, 'Source link (optional)', error: 'sourceUrl', url: true),
@@ -778,6 +843,48 @@ class _PasteDialogState extends State<_PasteDialog> {
         FilledButton(
           key: const Key('recipe-form-paste-confirm'),
           onPressed: () => Navigator.of(context).pop(_text.text),
+          child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks for the name of a new category. Owns its text box, so the box is only disposed once the dialog
+/// has finished closing.
+class _NewCategoryDialog extends StatefulWidget {
+  const _NewCategoryDialog();
+
+  @override
+  State<_NewCategoryDialog> createState() => _NewCategoryDialogState();
+}
+
+class _NewCategoryDialogState extends State<_NewCategoryDialog> {
+  final TextEditingController _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('New category'),
+      content: TextField(
+        key: const Key('recipe-form-category-name'),
+        controller: _name,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(hintText: 'e.g. Slow cooker'),
+        onSubmitted: (String v) => Navigator.of(context).pop(v),
+      ),
+      actions: <Widget>[
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        TextButton(
+          key: const Key('recipe-form-category-add'),
+          onPressed: () => Navigator.of(context).pop(_name.text),
           child: const Text('Add'),
         ),
       ],

@@ -38,7 +38,7 @@ class ImportedRecipe {
   final int? prepMinutes;
   final int? cookMinutes;
 
-  /// Only the tags the Meal Planner understands (breakfast, lunch, dinner and the four diets) that the
+  /// Only the tags the app knows (the course, breakfast, lunch, dinner and the four diets) that the
   /// page itself declares; a diet is never guessed from the ingredients.
   final List<String> tags;
 
@@ -132,6 +132,32 @@ const Map<String, String> _knownTags = <String, String>{
   'breakfast': 'Breakfast',
   'lunch': 'Lunch',
   'dinner': 'Dinner',
+  'starter': 'Starters',
+  'starters': 'Starters',
+  'appetizer': 'Starters',
+  'appetizers': 'Starters',
+  'appetiser': 'Starters',
+  'appetisers': 'Starters',
+  'main': 'Main',
+  'mains': 'Main',
+  'main course': 'Main',
+  'main dish': 'Main',
+  'side': 'Sides',
+  'sides': 'Sides',
+  'side dish': 'Sides',
+  'side dishes': 'Sides',
+  'dessert': 'Desserts',
+  'desserts': 'Desserts',
+  'snack': 'Snacks',
+  'snacks': 'Snacks',
+  'drink': 'Drinks',
+  'drinks': 'Drinks',
+  'beverage': 'Drinks',
+  'beverages': 'Drinks',
+  'sauce': 'Sauces',
+  'sauces': 'Sauces',
+  'condiment': 'Sauces',
+  'condiments': 'Sauces',
   'vegetarian': 'Vegetarian',
   'vegan': 'Vegan',
   'gluten-free': 'Gluten-free',

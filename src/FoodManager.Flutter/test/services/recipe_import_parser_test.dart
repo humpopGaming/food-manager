@@ -177,11 +177,26 @@ void main() {
           'suitableForDiet': 'https://schema.org/VeganDiet',
         })),
         _url)!;
-    expect(declared.tags, <String>['Vegan', 'Dinner', 'Gluten-free', 'Vegetarian', 'Dairy-free']);
+    expect(declared.tags, <String>['Vegan', 'Dinner', 'Main', 'Gluten-free', 'Vegetarian', 'Dairy-free']);
 
     // Plain plant ingredients, but the page does not say so: no diet tag.
     final ImportedRecipe silent = extractRecipeForImport(_page(_recipe()), _url)!;
     expect(silent.tags, isEmpty);
+  });
+
+  test('the course comes from the page\'s category or keywords, in the standard spelling', () {
+    List<String> courses(Object? category, [Object? keywords]) => extractRecipeForImport(
+            _page(_recipe(<String, Object?>{'recipeCategory': category, 'keywords': keywords})), _url)!
+        .tags;
+
+    expect(courses('Main course'), <String>['Main']);
+    expect(courses(<Object?>['Side dish']), <String>['Sides']);
+    expect(courses('Desserts'), <String>['Desserts']);
+    expect(courses('Appetizer'), <String>['Starters']);
+    expect(courses('Starters, Snack'), <String>['Starters', 'Snacks']);
+    expect(courses(null, 'drink, Sauces, easy'), <String>['Drinks', 'Sauces']);
+    expect(courses('Pudding'), isEmpty, reason: 'a Yorkshire pudding is not a dessert');
+    expect(courses('Weeknight'), isEmpty);
   });
 
   test('not a recipe page: no Recipe data, no title, or no ingredients', () {

@@ -159,8 +159,17 @@ class FmCustomizeCategorySheet extends StatefulWidget {
     required this.onDelete,
     this.premium = false,
     this.onLockedTap,
+    this.showColor = true,
+    this.nameEditable = true,
     super.key,
   });
+
+  /// Whether to offer the background colour. Recipe categories have an icon but no colour.
+  final bool showColor;
+
+  /// Whether the name can be changed. A recipe category's name is what its recipes are tagged with, so
+  /// it is fixed once made.
+  final bool nameEditable;
 
   /// True when the user has `Feature.moreIcons`. Free users see Premium icons
   /// and colours locked.
@@ -305,8 +314,10 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                     children: <Widget>[
                       _nameField(colors),
                       const SizedBox(height: 20),
-                      _colorSection(colors),
-                      const SizedBox(height: 20),
+                      if (widget.showColor) ...<Widget>[
+                        _colorSection(colors),
+                        const SizedBox(height: 20),
+                      ],
                       _iconSection(colors),
                     ],
                   ),
@@ -393,6 +404,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                 child: TextField(
                   key: const Key('fm-customize-category-name-field'),
                   controller: _nameController,
+                  readOnly: !widget.nameEditable,
                   style: TextStyle(
                     fontFamily: FmTypography.bodyFontFamily,
                     fontSize: 15,
@@ -407,7 +419,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   ),
                 ),
               ),
-              Icon(Icons.edit, size: 16, color: colors.outline),
+              if (widget.nameEditable) Icon(Icons.edit, size: 16, color: colors.outline),
             ],
           ),
         ),
@@ -791,6 +803,8 @@ Future<void> showFmCustomizeCategorySheet(
   required VoidCallback onDelete,
   bool premium = false,
   Future<bool> Function()? onLockedTap,
+  bool showColor = true,
+  bool nameEditable = true,
 }) {
   final Brightness brightness = Theme.of(context).brightness;
   return showModalBottomSheet<void>(
@@ -807,6 +821,8 @@ Future<void> showFmCustomizeCategorySheet(
         onDelete: onDelete,
         premium: premium,
         onLockedTap: onLockedTap,
+        showColor: showColor,
+        nameEditable: nameEditable,
       ),
     ),
   );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:food_manager/models/recipe.dart';
 import 'package:food_manager/pages/recipe_account_gate.dart';
 import 'package:food_manager/pages/recipe_form_page.dart';
@@ -177,6 +178,58 @@ void main() {
       await tester.tap(find.byKey(const Key('recipe-form-save')));
       await tester.pumpAndSettle();
       expect(repo.own.value.single.tags, <String>['comfort', 'Vegan']);
+    });
+
+    testWidgets('the form offers the categories as one-tap choices, and a recipe can take several', (tester) async {
+      await pumpForm(tester);
+      await fillMinimum(tester);
+
+      for (final String c in <String>['main', 'sides', 'desserts', 'starters', 'snacks', 'drinks', 'sauces']) {
+        expect(find.byKey(Key('recipe-form-category-$c')), findsOneWidget, reason: c);
+      }
+      for (final String c in <String>['sides', 'main']) {
+        await tester.ensureVisible(find.byKey(Key('recipe-form-category-$c')));
+        await tester.tap(find.byKey(Key('recipe-form-category-$c')));
+        await tester.pump();
+      }
+      expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text, 'Sides, Main');
+
+      await preview(tester);
+      await tester.tap(find.byKey(const Key('recipe-form-save')));
+      await tester.pumpAndSettle();
+      expect(repo.own.value.single.tags, <String>['Sides', 'Main']);
+    });
+
+    testWidgets('a new category made in the form is added to the list and ticked for this recipe', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await pumpForm(tester);
+      await fillMinimum(tester);
+
+      await tester.ensureVisible(find.byKey(const Key('recipe-form-category-new')));
+      await tester.tap(find.byKey(const Key('recipe-form-category-new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('recipe-form-category-name')), 'Slow cooker');
+      await tester.tap(find.byKey(const Key('recipe-form-category-add')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('recipe-form-category-slow cooker')), findsOneWidget);
+      expect(tester.widget<FilterChip>(find.byKey(const Key('recipe-form-category-slow cooker'))).selected, isTrue);
+      expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text, 'Slow Cooker');
+    });
+
+    testWidgets('naming a new category the same as one that exists just ticks that one', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await pumpForm(tester);
+      await fillMinimum(tester);
+
+      await tester.ensureVisible(find.byKey(const Key('recipe-form-category-new')));
+      await tester.tap(find.byKey(const Key('recipe-form-category-new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('recipe-form-category-name')), 'desserts');
+      await tester.tap(find.byKey(const Key('recipe-form-category-add')));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text, 'Desserts');
     });
 
     testWidgets('a tag typed in lower case shows its chip as chosen, and tapping it removes it', (tester) async {
