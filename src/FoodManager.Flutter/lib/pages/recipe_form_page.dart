@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../design/design.dart';
 import '../models/ingredient_parser.dart';
 import '../models/recipe.dart';
+import '../models/recipe_list_filter.dart';
 import '../models/recipe_draft.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
@@ -402,17 +403,10 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
 
   // ── The form ───────────────────────────────────────────────────────────────
 
-  /// Tags the Meal Planner understands, one tap each: when a recipe suits, and which diets it is
-  /// suitable for (only what the user says, never a guess).
-  static const List<String> _quickTagOptions = <String>[
-    'Breakfast',
-    'Lunch',
-    'Dinner',
-    'Vegetarian',
-    'Vegan',
-    'Gluten-free',
-    'Dairy-free',
-  ];
+  /// Tags offered one tap each: the course (Starter, Main, Side, Dessert, Snack, Drink, Sauce), when a
+  /// recipe suits and which diets it is suitable for (only what the user says, never a guess). The
+  /// Meal Planner and the filter chips on My recipes read them.
+  static const List<String> _quickTagOptions = recipeQuickTags;
 
   List<String> _tagList() => <String>[
         for (final String t in _tags.text.split(','))

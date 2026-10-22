@@ -179,6 +179,24 @@ void main() {
       expect(repo.own.value.single.tags, <String>['comfort', 'Vegan']);
     });
 
+    testWidgets('one-tap course tags: Starter, Main, Side, Dessert, Snack, Drink and Sauce', (tester) async {
+      await pumpForm(tester);
+      await fillMinimum(tester);
+
+      for (final String tag in <String>['starter', 'main', 'side', 'dessert', 'snack', 'drink', 'sauce']) {
+        expect(find.byKey(Key('recipe-form-tag-$tag')), findsOneWidget, reason: tag);
+      }
+      await tester.ensureVisible(find.byKey(const Key('recipe-form-tag-side')));
+      await tester.tap(find.byKey(const Key('recipe-form-tag-side')));
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text, 'Side');
+
+      await preview(tester);
+      await tester.tap(find.byKey(const Key('recipe-form-save')));
+      await tester.pumpAndSettle();
+      expect(repo.own.value.single.tags, <String>['Side']);
+    });
+
     testWidgets('a tag typed in lower case shows its chip as chosen, and tapping it removes it', (tester) async {
       await pumpForm(tester);
       await type(tester, 'recipe-form-tags', 'breakfast, quick');

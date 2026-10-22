@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../design/design.dart';
 import '../models/recipe.dart';
+import '../models/recipe_list_filter.dart';
 import '../services/directions_fetcher.dart';
 import '../services/entitlement_service.dart';
 import '../services/error_reporting_service.dart';
@@ -20,6 +21,7 @@ import 'recipe_detail_page.dart' show RecipeUrlOpener, openInAppBrowser, openRec
 import 'page_segments.dart';
 import 'recipe_widgets.dart';
 import 'recipes_browse_tab.dart';
+import 'tag_chip.dart';
 
 /// The Recipes root tab (#76). Free users keep the "Go Premium" upsell; Premium users (gated on
 /// [Feature.recipes], constitution Principle V) get their own recipes: written, imported from a
@@ -373,22 +375,11 @@ class _MyRecipesTab extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: ListenableBuilder(
-            listenable: Listenable.merge(<Listenable>[myRecipes.own, myRecipes.favourites]),
-            builder: (BuildContext context, Widget? child) {
-              final List<Recipe> own = myRecipes.own.value;
-              final List<Recipe> favourites =
-                  myRecipes.favourites.value.where((Recipe r) => !myRecipes.isOwn(r.id)).toList();
-              if (own.isEmpty && favourites.isEmpty) return _empty(colors);
-              return ListView(
-                key: const Key('recipes-my-list'),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                children: <Widget>[
-                  if (own.isNotEmpty) ..._section(context, colors, 'MY RECIPES', own, editable: true),
-                  if (favourites.isNotEmpty) ..._section(context, colors, 'FAVOURITES', favourites),
-                ],
-              );
-            },
+          child: _FilteredMyRecipes(
+            myRecipes: myRecipes,
+            empty: () => _empty(colors),
+            section: (BuildContext context, String heading, List<Recipe> recipes, {required bool editable}) =>
+                _section(context, colors, heading, recipes, editable: editable),
           ),
         ),
       ],
@@ -478,5 +469,107 @@ class _MyRecipesTab extends StatelessWidget {
           ),
         ),
     ];
+  }
+}
+
+/// My recipes with its filter chips: Favourites, then the course, meal and diet tags the recipes
+/// actually use. Kept in this widget, so it is forgotten when the tab is left (nothing to persist).
+class _FilteredMyRecipes extends StatefulWidget {
+  const _FilteredMyRecipes({required this.myRecipes, required this.empty, required this.section});
+
+  final MyRecipesRepository myRecipes;
+  final Widget Function() empty;
+  final List<Widget> Function(BuildContext context, String heading, List<Recipe> recipes, {required bool editable})
+      section;
+
+  @override
+  State<_FilteredMyRecipes> createState() => _FilteredMyRecipesState();
+}
+
+class _FilteredMyRecipesState extends State<_FilteredMyRecipes> {
+  RecipeListFilter _filter = const RecipeListFilter();
+
+  @override
+  Widget build(BuildContext context) {
+    final MyRecipesRepository repo = widget.myRecipes;
+    final FmColorScheme colors = context.fmColors;
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[repo.own, repo.favourites]),
+      builder: (BuildContext context, Widget? child) {
+        final List<Recipe> own = repo.own.value;
+        final List<Recipe> otherFavourites = repo.favourites.value.where((Recipe r) => !repo.isOwn(r.id)).toList();
+        if (own.isEmpty && otherFavourites.isEmpty) return widget.empty();
+
+        final List<String> available = availableFilterTags(<Recipe>[...own, ...otherFavourites]);
+        final RecipeListFilter filter = _filter.pruned(available);
+        bool shown(Recipe r) => filter.matches(r, isFavourite: repo.isFavourite(r.id));
+        final List<Recipe> ownShown = own.where(shown).toList();
+        final List<Recipe> favouritesShown = otherFavourites.where(shown).toList();
+
+        return Column(
+          children: <Widget>[
+            SingleChildScrollView(
+              key: const Key('recipes-filters'),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: <Widget>[
+                  fmFilterChip(
+                    context,
+                    key: const Key('recipes-filter-favourites'),
+                    label: 'Favourites',
+                    selected: filter.favouritesOnly,
+                    onSelected: (_) => setState(() => _filter = _filter.toggleFavourites()),
+                  ),
+                  for (final String tag in available) ...<Widget>[
+                    const SizedBox(width: 8),
+                    fmFilterChip(
+                      context,
+                      key: Key('recipes-filter-tag-${tag.toLowerCase()}'),
+                      label: tag,
+                      selected: filter.tags.any((String t) => t.toLowerCase() == tag.toLowerCase()),
+                      onSelected: (_) => setState(() => _filter = _filter.toggleTag(tag)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Expanded(
+              child: ownShown.isEmpty && favouritesShown.isEmpty
+                  ? Center(
+                      key: const Key('recipes-filter-none'),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              'No recipes match these filters',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colors.onSurface),
+                            ),
+                            TextButton(
+                              key: const Key('recipes-filters-clear'),
+                              onPressed: () => setState(() => _filter = const RecipeListFilter()),
+                              child: const Text('Clear filters'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView(
+                      key: const Key('recipes-my-list'),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      children: <Widget>[
+                        if (ownShown.isNotEmpty) ...widget.section(context, 'MY RECIPES', ownShown, editable: true),
+                        if (favouritesShown.isNotEmpty)
+                          ...widget.section(context, 'FAVOURITES', favouritesShown, editable: false),
+                      ],
+                    ),
+            ),
+          ],
+        );
+      },
+    );
   }
 }
