@@ -419,7 +419,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   ),
                 ),
               ),
-              Icon(Icons.edit, size: 16, color: colors.outline),
+              if (widget.nameEditable) Icon(Icons.edit, size: 16, color: colors.outline),
             ],
           ),
         ),

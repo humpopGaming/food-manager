@@ -62,8 +62,20 @@ class FmAddItemBar extends StatefulWidget {
     this.onAbandon,
     this.suggestions = const <String>[],
     this.onQueryChanged,
+    this.showQuantity = true,
+    this.hintText = 'Add item name (e.g. Oat milk)...',
+    this.maxLength = kMaxItemNameLength,
     super.key,
   });
+
+  /// Whether to show the quantity stepper. The recipe categories page reuses this bar for a name only.
+  final bool showQuantity;
+
+  /// The name field's hint.
+  final String hintText;
+
+  /// The longest name the field accepts.
+  final int maxLength;
 
   /// Item names to offer as one-tap chips above the name field (premium smart suggestions, #77).
   /// Empty — always, for a free user — draws no suggestion row at all, so the bar is exactly as
@@ -190,7 +202,7 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
       spacing: 8,
       children: [
         Expanded(child: _nameField(colors)),
-        _qtyStepper(colors, canSubmit),
+        if (widget.showQuantity) _qtyStepper(colors, canSubmit),
         _submitButton(colors, canSubmit),
       ],
     );
@@ -288,14 +300,14 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
         // keyboard glyph, but onSubmitted above actually submits the item
         // directly -- there's no second field this moves focus to.
         textInputAction: TextInputAction.done,
-        maxLength: kMaxItemNameLength,
+        maxLength: widget.maxLength,
         style: FmTypography.addBarInput.copyWith(color: colors.onSurface),
         decoration: InputDecoration(
           isDense: true,
           isCollapsed: true,
           counterText: '',
           border: InputBorder.none,
-          hintText: 'Add item name (e.g. Oat milk)...',
+          hintText: widget.hintText,
           hintStyle: FmTypography.addBarInput.copyWith(color: colors.textFaint),
         ),
       ),

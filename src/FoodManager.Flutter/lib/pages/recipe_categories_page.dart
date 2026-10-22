@@ -26,7 +26,7 @@ class RecipeCategoriesPage extends StatelessWidget {
 
   Future<void> _add(BuildContext context, String name) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final RecipeCategoryAdd result = await categories.add(name, defaultRecipeCategoryIcon);
+    final RecipeCategoryAdd result = await categories.add(fmTitleCase(name), defaultRecipeCategoryIcon);
     if (result == RecipeCategoryAdd.added) return;
     messenger.showSnackBar(SnackBar(content: Text(addMessage(result))));
   }
@@ -59,10 +59,17 @@ class RecipeCategoriesPage extends StatelessWidget {
               backgroundColor: colors.canvas,
               title: Text('Recipe categories', style: TextStyle(color: colors.onSurface)),
             ),
-            // The Shopping List's own add bar, at the bottom as it is there, kept above the keyboard.
+            // The Shopping List's own add bar (without the quantity), at the bottom as it is there, above the keyboard.
             bottomNavigationBar: Padding(
               padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-              child: SafeArea(child: FmAddCategoryBar(onSubmit: (String name) => unawaited(_add(context, name)))),
+              child: SafeArea(
+                child: FmAddItemBar(
+                  showQuantity: false,
+                  hintText: 'Add category (e.g. Slow cooker)...',
+                  maxLength: RecipeCategoryService.maxNameLength,
+                  onSubmit: (String name, int _, {required bool viaKeyboard}) => unawaited(_add(context, name)),
+                ),
+              ),
             ),
             body: Column(
               children: <Widget>[
@@ -85,25 +92,48 @@ class RecipeCategoriesPage extends StatelessWidget {
                       }
                       return ListView(
                         key: const Key('recipe-categories-list'),
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              'Double-tap a category to change its icon or remove it.',
+                              style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+                            ),
+                          ),
                           for (final RecipeCategory category in list)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
-                              child: Material(
-                                color: colors.surfaceContainerLowest,
-                                borderRadius: BorderRadius.circular(16),
-                                child: ListTile(
+                              child: Semantics(
+                                hint: 'Double tap to edit',
+                                child: GestureDetector(
                                   key: Key('recipe-category-${category.name.toLowerCase()}'),
-                                  minTileHeight: 56,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                  leading: Text(category.icon, style: const TextStyle(fontSize: 24)),
-                                  title: Text(
-                                    category.name,
-                                    style: TextStyle(fontWeight: FontWeight.w600, color: colors.onSurface),
+                                  behavior: HitTestBehavior.opaque,
+                                  onDoubleTap: () => _customize(context, category),
+                                  child: Container(
+                                    height: 56,
+                                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                                    decoration: BoxDecoration(
+                                      color: colors.surfaceContainerLowest,
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: Row(
+                                      children: <Widget>[
+                                        Text(category.icon, style: const TextStyle(fontSize: 24)),
+                                        const SizedBox(width: 16),
+                                        Expanded(
+                                          child: Text(
+                                            category.name,
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                              color: colors.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  trailing: Icon(Icons.chevron_right, color: colors.outline),
-                                  onTap: () => _customize(context, category),
                                 ),
                               ),
                             ),
