@@ -26,6 +26,7 @@ import 'onboarding_milestone_tracker.dart';
 import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
 import 'purchase_history_service.dart';
+import 'recipe_category_service.dart';
 import 'directions_fetcher.dart';
 import 'http_my_recipes_repository.dart';
 import 'http_recipe_source.dart';
@@ -69,6 +70,7 @@ class AppServices {
     HouseholdSyncService? householdSyncServiceOverride,
     EntitlementService? entitlementService,
     PurchaseHistoryService? purchaseHistoryService,
+    RecipeCategoryService? recipeCategoryService,
     RecipeSource? recipeSource,
     MyRecipesRepository? myRecipesRepository,
     DirectionsFetcher? directionsFetcher,
@@ -132,6 +134,8 @@ class AppServices {
         );
     this.purchaseHistoryService =
         purchaseHistoryService ?? PurchaseHistoryService(onError: errorReportingService.report);
+    recipeCategories = recipeCategoryService ?? RecipeCategoryService(onError: errorReportingService.report);
+    unawaited(recipeCategories.hydrate());
     // _embedder must be constructed before correctionService, and
     // AiCategorizationService after both (research.md §9).
     correctionService = CorrectionService(_embedder);
@@ -275,6 +279,9 @@ class AppServices {
 
   /// On-device add history behind the premium smart item suggestions (#77). Never leaves the device.
   late final PurchaseHistoryService purchaseHistoryService;
+
+  /// The user's recipe categories (the filter chips on My recipes), kept on the device.
+  late final RecipeCategoryService recipeCategories;
   late final HouseholdRepository householdRepository;
   final GoogleSignInService googleSignInService;
   final SessionTokenStore sessionTokenStore;

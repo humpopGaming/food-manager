@@ -6,6 +6,7 @@ import '../models/recipe.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import '../services/recipe_import_parser.dart';
+import '../services/recipe_category_service.dart';
 import '../services/recipe_importer.dart';
 import 'recipe_account_gate.dart';
 import 'recipe_form_page.dart';
@@ -23,6 +24,7 @@ class RecipeImportPage extends StatefulWidget {
     this.gate = RecipeAccountGate.open,
     this.ingredientNames,
     this.onError,
+    this.categories,
     super.key,
   });
 
@@ -34,6 +36,7 @@ class RecipeImportPage extends StatefulWidget {
   final RecipeAccountGate gate;
   final Future<List<String>> Function()? ingredientNames;
   final ErrorReporter? onError;
+  final RecipeCategoryService? categories;
 
   @override
   State<RecipeImportPage> createState() => _RecipeImportPageState();
@@ -88,6 +91,7 @@ class _RecipeImportPageState extends State<RecipeImportPage> {
           gate: widget.gate,
           ingredientNames: widget.ingredientNames,
           onError: widget.onError,
+          categories: widget.categories,
           prefill: Recipe(
             id: 'import',
             title: found.title,
@@ -119,6 +123,7 @@ class _RecipeImportPageState extends State<RecipeImportPage> {
           gate: widget.gate,
           ingredientNames: widget.ingredientNames,
           onError: widget.onError,
+          categories: widget.categories,
           prefill: link == null
               ? null
               : Recipe(

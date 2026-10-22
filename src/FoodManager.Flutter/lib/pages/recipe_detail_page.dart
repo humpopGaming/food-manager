@@ -8,6 +8,7 @@ import '../models/recipe.dart';
 import '../services/directions_fetcher.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
+import '../services/recipe_category_service.dart';
 import '../services/recipe_to_list_service.dart';
 import '../services/settings_service.dart';
 import '../models/recipe_scaling.dart';
@@ -36,6 +37,7 @@ Future<void> openRecipeDetail(
   RecipeAccountGate gate = RecipeAccountGate.open,
   Future<List<String>> Function()? ingredientNames,
   RecipeToListService? recipeToList,
+  RecipeCategoryService? categories,
 }) async {
   int cookFor = SettingsService.defaultCookForCount;
   try {
@@ -56,6 +58,7 @@ Future<void> openRecipeDetail(
         gate: gate,
         ingredientNames: ingredientNames,
         recipeToList: recipeToList,
+        categories: categories,
       ),
     ),
   );
@@ -75,6 +78,7 @@ class RecipeDetailPage extends StatefulWidget {
     this.gate = RecipeAccountGate.open,
     this.ingredientNames,
     this.recipeToList,
+    this.categories,
     super.key,
   });
 
@@ -95,6 +99,7 @@ class RecipeDetailPage extends StatefulWidget {
 
   /// Turns the ingredients into Shopping List Items; without it there is no "Add to shopping list".
   final RecipeToListService? recipeToList;
+  final RecipeCategoryService? categories;
 
   @override
   State<RecipeDetailPage> createState() => _RecipeDetailPageState();
@@ -284,6 +289,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
       gate: widget.gate,
       ingredientNames: widget.ingredientNames,
       onError: widget.onError,
+      categories: widget.categories,
     );
     if (outcome == null || !mounted) return;
     if (outcome.deleted) {

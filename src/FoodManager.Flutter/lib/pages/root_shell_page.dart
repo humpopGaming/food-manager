@@ -184,6 +184,7 @@ class _RootShellPageState extends State<RootShellPage> {
         ingredientNames: _seedItemNames,
         importer: widget.services.recipeImporter,
         recipeToList: widget.services.recipeToList,
+        categories: widget.services.recipeCategories,
       ),
       SettingsPage(services: widget.services),
     ];

@@ -238,7 +238,9 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
                   children: <Widget>[
                     ExcludeSemantics(
                       child: SizedBox(
-                          width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
                     ),
                     const SizedBox(width: 10),
                     Flexible(

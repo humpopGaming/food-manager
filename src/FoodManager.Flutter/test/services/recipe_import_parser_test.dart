@@ -190,11 +190,11 @@ void main() {
         .tags;
 
     expect(courses('Main course'), <String>['Main']);
-    expect(courses(<Object?>['Side dish']), <String>['Side']);
-    expect(courses('Desserts'), <String>['Dessert']);
-    expect(courses('Appetizer'), <String>['Starter']);
-    expect(courses('Starters, Snack'), <String>['Starter', 'Snack']);
-    expect(courses(null, 'drink, Sauces, easy'), <String>['Drink', 'Sauce']);
+    expect(courses(<Object?>['Side dish']), <String>['Sides']);
+    expect(courses('Desserts'), <String>['Desserts']);
+    expect(courses('Appetizer'), <String>['Starters']);
+    expect(courses('Starters, Snack'), <String>['Starters', 'Snacks']);
+    expect(courses(null, 'drink, Sauces, easy'), <String>['Drinks', 'Sauces']);
     expect(courses('Pudding'), isEmpty, reason: 'a Yorkshire pudding is not a dessert');
     expect(courses('Weeknight'), isEmpty);
   });

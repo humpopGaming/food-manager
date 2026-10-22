@@ -100,7 +100,8 @@ class _PaywallPageState extends State<PaywallPage> {
                           child: FilledButton(
                             onPressed: _busy ? null : () => _run(widget.entitlement.purchase, nothingMessage: ''),
                             child: _busy
-                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                ? const SizedBox(
+                                    width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                                 : const Text('Subscribe'),
                           ),
                         ),
