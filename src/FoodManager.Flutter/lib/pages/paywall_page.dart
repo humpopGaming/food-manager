@@ -10,9 +10,12 @@ import 'paywall_trial_page.dart';
 /// screenshots, and a docked price card. Continue opens [PaywallTrialPage], the one place a user
 /// can pay. Pops with `true` once premium is active, `null` when the user just closes it.
 class PaywallPage extends StatefulWidget {
-  const PaywallPage({required this.entitlement, super.key});
+  const PaywallPage({required this.entitlement, this.autoRotate = true, super.key});
 
   final EntitlementService entitlement;
+
+  /// Turn off the endless rotation (tests that wait for the screen to settle need this).
+  final bool autoRotate;
 
   @override
   State<PaywallPage> createState() => _PaywallPageState();
@@ -22,22 +25,22 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
   /// How long each slide stays before the next one slides in.
   static const Duration _slideTime = Duration(seconds: 2);
 
-  final PageController _pages = PageController();
+  // The carousel is endless: it starts far into an unbounded list of pages (slide = page mod count),
+  // so rotating forwards or swiping either way never reaches an end.
+  static const int _startPage = 1000 * 5;
+  final PageController _pages = PageController(initialPage: _startPage);
   late final AnimationController _fill = AnimationController(vsync: this, duration: _slideTime)
     ..addStatusListener(_onFillStatus);
-  int _page = 0;
-  // The slides go round once on their own, then rest; a swipe starts a fresh round.
-  int _advancesLeft = paywallSlides.length;
-  bool _autoMoving = false;
-  bool _reduceMotion = false;
+  int _page = _startPage;
+  bool _still = false;
 
   bool _started = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.of(context).disableAnimations;
-    if (_reduceMotion) {
+    _still = MediaQuery.of(context).disableAnimations || !widget.autoRotate;
+    if (_still) {
       _fill.value = 1; // a full bar, nothing moving
     } else if (!_started) {
       _started = true;
@@ -52,29 +55,15 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
     super.dispose();
   }
 
+  // Each slide shows for [_slideTime], then the next slides in, for ever.
   void _onFillStatus(AnimationStatus status) {
-    if (status != AnimationStatus.completed || _reduceMotion || _advancesLeft <= 0) return;
-    _advancesLeft--;
-    _autoMoving = true;
-    final int next = (_page + 1) % paywallSlides.length;
-    _pages
-        .animateToPage(next, duration: const Duration(milliseconds: 350), curve: Curves.easeInOut)
-        .whenComplete(() => _autoMoving = false);
+    if (status != AnimationStatus.completed || _still) return;
+    _pages.animateToPage(_page + 1, duration: const Duration(milliseconds: 350), curve: Curves.easeInOut);
   }
 
   void _onPageChanged(int i) {
     setState(() => _page = i);
-    if (_reduceMotion) return;
-    if (_autoMoving) {
-      if (_advancesLeft > 0) {
-        _fill.forward(from: 0);
-      } else {
-        _fill.value = 1; // the round is over: rest on a full bar
-      }
-    } else {
-      _advancesLeft = paywallSlides.length;
-      _fill.forward(from: 0);
-    }
+    if (!_still) _fill.forward(from: 0);
   }
 
   // A finger held on a slide pauses it, like a story. A swipe keeps it paused until the page has
@@ -98,7 +87,7 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
   }
 
   void _release() {
-    if (!_reduceMotion && _advancesLeft > 0 && _fill.value < 1) _fill.forward();
+    if (!_still && _fill.value < 1) _fill.forward();
   }
 
   Future<void> _continue() async {
@@ -157,7 +146,11 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
                       ],
                     ),
                   ),
-                  _Dots(count: paywallSlides.length, index: _page, progress: _fill, colors: colors),
+                  _Dots(
+                      count: paywallSlides.length,
+                      index: _page % paywallSlides.length,
+                      progress: _fill,
+                      colors: colors),
                   Expanded(
                     child: Listener(
                       onPointerDown: (_) => _hold(),
@@ -167,10 +160,11 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
                         onNotification: _onScroll,
                         child: PageView.builder(
                           controller: _pages,
-                          itemCount: paywallSlides.length,
                           onPageChanged: _onPageChanged,
-                          itemBuilder: (BuildContext context, int i) =>
-                              _Slide(slide: paywallSlides[i], icon: _iconFor(paywallSlides[i].feature), colors: colors),
+                          itemBuilder: (BuildContext context, int i) => _Slide(
+                              slide: paywallSlides[i % paywallSlides.length],
+                              icon: _iconFor(paywallSlides[i % paywallSlides.length].feature),
+                              colors: colors),
                         ),
                       ),
                     ),
@@ -251,7 +245,7 @@ class _Dots extends StatelessWidget {
                 key: Key('paywall-dot-$i'),
                 duration: const Duration(milliseconds: 200),
                 margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == index ? 36 : 7,
+                width: i == index ? 18 : 7,
                 height: 7,
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(color: colors.outlineVariant, borderRadius: BorderRadius.circular(4)),

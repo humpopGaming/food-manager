@@ -40,7 +40,7 @@ void main() {
         builder: (BuildContext context) => Scaffold(
           body: TextButton(
             onPressed: () => Navigator.of(context).push<bool>(
-              MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: entitlement)),
+              MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: entitlement, autoRotate: false)),
             ),
             child: const Text('open'),
           ),
@@ -198,11 +198,29 @@ void main() {
       expect(find.text(paywallSlides[1].title), findsOneWidget);
     });
 
-    testWidgets('goes round once, then rests on the first slide', (WidgetTester tester) async {
+    testWidgets('goes round for ever: after the last slide comes the first, again and again',
+        (WidgetTester tester) async {
       await openNoSettle(tester);
-      await tester.pumpAndSettle(
-          const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(minutes: 2));
-      expect(find.text(paywallSlides[0].title), findsOneWidget);
+      // Three full rounds, checking each slide in turn, each held for its two seconds.
+      for (int i = 0; i < paywallSlides.length * 3; i++) {
+        expect(find.text(paywallSlides[i % paywallSlides.length].title), findsOneWidget, reason: 'step $i');
+        await tester.pump(const Duration(milliseconds: 2100));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    });
+
+    testWidgets('swiping back from the first slide goes to the last', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text(paywallSlides.last.title), findsOneWidget);
+    });
+
+    testWidgets('the current dot is 18 px wide, half its earlier length', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      final double w = tester.getSize(find.byKey(const Key('paywall-dot-0'))).width;
+      // 18 px plus the 3 px margin each side.
+      expect(w, 24);
     });
 
     testWidgets('with reduced motion the slides do not move on their own', (WidgetTester tester) async {

@@ -38,7 +38,9 @@ void main() {
         lessThanOrEqualTo(tester.getTopLeft(find.byType(NavigationBar)).dy));
 
     await tester.tap(find.byType(FmHouseAdBanner));
-    await tester.pumpAndSettle();
+    // The paywall rotates for ever, so it never settles: let the route finish opening instead.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(PaywallPage), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
