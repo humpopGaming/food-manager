@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../design/design.dart';
 import '../design/core/app_mark.dart';
-import '../services/entitlement_service.dart';
-import 'paywall_page.dart';
 
 /// Shared body for the Pantry & Fridge and Recipes root tabs — both trace to
 /// the same Stitch screen ("Coming Soon - Pantry & Recipes"), which is
@@ -23,14 +21,11 @@ import 'paywall_page.dart';
 /// Stitch's screen, with a plain, honest "coming soon" message in place of
 /// the fictional widget.
 class ComingSoonBody extends StatelessWidget {
-  const ComingSoonBody({required this.icon, required this.title, required this.message, this.action, super.key});
+  const ComingSoonBody({required this.icon, required this.title, required this.message, super.key});
 
   final IconData icon;
   final String title;
   final String message;
-
-  /// Optional call-to-action under the message (e.g. the free-user "Go Premium" button).
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -60,10 +55,6 @@ class ComingSoonBody extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant, height: 1.4),
             ),
-            if (action != null) ...<Widget>[
-              const SizedBox(height: 20),
-              action!,
-            ],
             const SizedBox(height: 24),
             // Stitch's own "Micro-Quote / Brand Whisper" flourish
             // (coming-soon.html) — generic branding copy, not a fictional
@@ -121,31 +112,6 @@ class ComingSoonHeader extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// "Go Premium" call-to-action shown on the Premium tabs while the user is free; opens the paywall.
-/// Hides itself the moment the user subscribes.
-class GoPremiumButton extends StatelessWidget {
-  const GoPremiumButton({required this.entitlement, super.key});
-
-  final EntitlementService entitlement;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: entitlement.isPremiumListenable,
-      builder: (BuildContext context, bool premium, Widget? child) {
-        if (premium) return const SizedBox.shrink();
-        return FilledButton.icon(
-          onPressed: () => Navigator.of(context).push<bool>(
-            MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: entitlement)),
-          ),
-          icon: const Icon(Icons.workspace_premium, size: 18),
-          label: const Text('Go Premium'),
-        );
-      },
     );
   }
 }

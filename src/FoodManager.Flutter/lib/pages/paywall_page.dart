@@ -10,12 +10,25 @@ import 'paywall_trial_page.dart';
 /// screenshots, and a docked price card. Continue opens [PaywallTrialPage], the one place a user
 /// can pay. Pops with `true` once premium is active, `null` when the user just closes it.
 class PaywallPage extends StatefulWidget {
-  const PaywallPage({required this.entitlement, this.autoRotate = true, super.key});
+  const PaywallPage({
+    required this.entitlement,
+    this.autoRotate = true,
+    this.initialFeature,
+    this.embedded = false,
+    super.key,
+  });
 
   final EntitlementService entitlement;
 
   /// Turn off the endless rotation (tests that wait for the screen to settle need this).
   final bool autoRotate;
+
+  /// The slide to open on, e.g. the Meal Planner slide when reached from the Meal Planner tab.
+  final Feature? initialFeature;
+
+  /// Shown as a tab rather than pushed: no close button, and nothing to pop when the trial starts
+  /// (the tab swaps itself for the feature as soon as premium is active).
+  final bool embedded;
 
   @override
   State<PaywallPage> createState() => _PaywallPageState();
@@ -27,11 +40,17 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
 
   // The carousel is endless: it starts far into an unbounded list of pages (slide = page mod count),
   // so rotating forwards or swiping either way never reaches an end.
-  static const int _startPage = 1000 * 5;
-  final PageController _pages = PageController(initialPage: _startPage);
+  static const int _basePage = 1000 * 5;
+  late final int _startPage = _basePage +
+      (widget.initialFeature == null
+          ? 0
+          : paywallSlides
+              .indexWhere((PaywallSlide s) => s.feature == widget.initialFeature)
+              .clamp(0, paywallSlides.length));
+  late final PageController _pages = PageController(initialPage: _startPage);
   late final AnimationController _fill = AnimationController(vsync: this, duration: _slideTime)
     ..addStatusListener(_onFillStatus);
-  int _page = _startPage;
+  late int _page = _startPage;
   bool _still = false;
 
   bool _started = false;
@@ -94,7 +113,7 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
     final bool? premium = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(builder: (_) => PaywallTrialPage(entitlement: widget.entitlement)),
     );
-    if (premium == true && mounted) Navigator.of(context).pop(true);
+    if (premium == true && mounted && !widget.embedded) Navigator.of(context).pop(true);
   }
 
   static IconData _iconFor(Feature f) => switch (f) {
@@ -138,11 +157,14 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
                                   color: colors.onPrimary)),
                         ),
                         const Spacer(),
-                        IconButton(
-                          tooltip: 'Close',
-                          onPressed: () => Navigator.of(context).maybePop(),
-                          icon: Icon(Icons.close, color: colors.onSurface),
-                        ),
+                        if (!widget.embedded)
+                          IconButton(
+                            tooltip: 'Close',
+                            onPressed: () => Navigator.of(context).maybePop(),
+                            icon: Icon(Icons.close, color: colors.onSurface),
+                          )
+                        else
+                          const SizedBox(height: 48), // keeps the header the same height
                       ],
                     ),
                   ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/recipe.dart';
 import 'package:food_manager/pages/recipe_account_gate.dart';
+import 'package:food_manager/pages/paywall_page.dart';
 import 'package:food_manager/pages/recipes_page.dart';
 import 'package:food_manager/services/directions_fetcher.dart';
 import 'package:food_manager/services/entitlement_service.dart';
@@ -64,7 +65,12 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    // A free user sees the paywall, which rotates for ever and so never settles.
+    if (premium) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
   }
 
   Future<void> openNewRecipe(WidgetTester tester) async {
@@ -352,7 +358,7 @@ void main() {
     testWidgets('cannot reach My recipes, the + menu or the form', (tester) async {
       await myRecipes.saveOwn(mine);
       await pump(tester, premium: false);
-      expect(find.text('Go Premium'), findsOneWidget);
+      expect(find.byType(PaywallPage), findsOneWidget);
       expect(find.byKey(const Key('recipes-add')), findsNothing);
       expect(find.byKey(const Key('recipe-row-own-1')), findsNothing);
       expect(find.byKey(const Key('recipe-form-title')), findsNothing);
@@ -399,10 +405,10 @@ void main() {
       expect(find.byKey(const Key('recipes-my-empty')), findsNothing);
     });
 
-    testWidgets('a free user still gets the upsell, not the recipes', (tester) async {
+    testWidgets('a free user still gets the paywall, not the recipes', (tester) async {
       await pump(tester, premium: false, browse: false);
 
-      expect(find.text('Go Premium'), findsOneWidget);
+      expect(find.byType(PaywallPage), findsOneWidget);
       expect(find.byKey(const Key('recipes-add')), findsNothing);
     });
   });

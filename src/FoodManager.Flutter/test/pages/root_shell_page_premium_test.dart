@@ -15,7 +15,11 @@ void main() {
   setUp(() async {
     await createTempDocumentsDir();
     PackageInfo.setMockInitialValues(
-        appName: 'Food Manager', packageName: 'com.foodmanager.app', version: '0.1.0', buildNumber: '1', buildSignature: '');
+        appName: 'Food Manager',
+        packageName: 'com.foodmanager.app',
+        version: '0.1.0',
+        buildNumber: '1',
+        buildSignature: '');
   });
 
   Future<AppServices> servicesWith({required bool premium}) async {
@@ -23,8 +27,7 @@ void main() {
       if (premium) 'premium_until': DateTime.now().add(const Duration(days: 30)).toUtc().toIso8601String(),
     });
     final SettingsService settings = SettingsService();
-    final EntitlementService entitlement =
-        EntitlementService(provider: StubPurchaseProvider(), settings: settings);
+    final EntitlementService entitlement = EntitlementService(provider: StubPurchaseProvider(), settings: settings);
     await entitlement.hydrate();
     return AppServices(entitlementService: entitlement);
   }
@@ -46,6 +49,27 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a free user on Meal Planner or Recipes sees the paywall there and no house ad under it', (tester) async {
+    final AppServices services = await servicesWith(premium: false);
+    await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));
+    expect(find.byType(FmHouseAdBanner), findsOneWidget);
+
+    for (final String tab in <String>['Meal Planner', 'Recipes']) {
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(PaywallPage), findsOneWidget, reason: tab);
+      expect(find.byType(FmHouseAdBanner), findsNothing, reason: '$tab: the paywall is the upsell');
+    }
+
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('My Lists')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(FmHouseAdBanner), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a premium user sees no ad', (tester) async {
     final AppServices services = await servicesWith(premium: true);
     await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));
@@ -60,7 +84,8 @@ void main() {
     await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));
 
     for (final String label in <String>['My Lists', 'Meal Planner', 'Recipes', 'Settings']) {
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)), findsOneWidget, reason: label);
+      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)), findsOneWidget,
+          reason: label);
     }
     expect(find.text('Pantry & Fridge'), findsNothing);
 

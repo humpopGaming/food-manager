@@ -103,7 +103,12 @@ void main() {
             : null,
       ),
     ));
-    await tester.pumpAndSettle();
+    // A free user sees the paywall, which rotates for ever and so never settles.
+    if (premium) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
   }
 
   /// Finishes the wizard with its defaults (dinner, 7 days, 2 people), which also suggests.
@@ -119,18 +124,12 @@ void main() {
   }
 
   group('the gate', () {
-    testWidgets('a free user keeps the upsell', (tester) async {
+    testWidgets('a free user is shown the paywall instead of the planner', (tester) async {
       await pump(tester, premium: false);
 
-      expect(find.text('Go Premium'), findsOneWidget);
+      expect(find.byType(PaywallPage), findsOneWidget);
       expect(find.byKey(const Key('planner-tab-planner')), findsNothing);
       expect(repo.loads, 0, reason: 'a free user never touches the planner');
-
-      await tester.tap(find.text('Go Premium'));
-      // The paywall rotates for ever, so it never settles: let the route finish opening instead.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byType(PaywallPage), findsOneWidget);
     });
 
     testWidgets('a premium user sees the Planner and Plans tabs', (tester) async {
