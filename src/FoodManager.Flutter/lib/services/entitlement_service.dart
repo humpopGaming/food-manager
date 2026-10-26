@@ -18,6 +18,19 @@ extension FeatureLabel on Feature {
       };
 }
 
+/// What the paywall tells the user about the subscription. Play Billing's own price and trial
+/// terms replace [standard] in P7; until then these are the intended terms (14 days free, then
+/// £25 a year) so the paywall and the store listing say the same thing.
+class PaywallOffer {
+  const PaywallOffer({required this.trialDays, required this.yearlyPrice, required this.monthlyEquivalent});
+
+  static const PaywallOffer standard = PaywallOffer(trialDays: 14, yearlyPrice: '£25', monthlyEquivalent: '£2.08');
+
+  final int trialDays;
+  final String yearlyPrice;
+  final String monthlyEquivalent;
+}
+
 enum PurchaseOutcome { success, cancelled, nothingToRestore, failed }
 
 /// The store behind the paywall (Play Billing in production). Kept as a seam so the paywall can
@@ -54,11 +67,13 @@ class EntitlementService {
     required SettingsService settings,
     DateTime Function()? now,
     ErrorReporter? onError,
+    this.offer = PaywallOffer.standard,
   })  : _provider = provider,
         _settings = settings,
         _now = now ?? DateTime.now,
         _onError = onError;
 
+  final PaywallOffer offer;
   final PurchaseProvider _provider;
   final SettingsService _settings;
   final DateTime Function() _now;

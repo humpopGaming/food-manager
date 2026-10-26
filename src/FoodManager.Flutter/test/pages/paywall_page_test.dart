@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/pages/paywall_page.dart';
+import 'package:food_manager/pages/paywall_slides.dart';
 import 'package:food_manager/services/entitlement_service.dart';
 import 'package:food_manager/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,45 +51,160 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('lists what premium unlocks', (WidgetTester tester) async {
-    await open(tester);
-    for (final Feature f in Feature.values) {
-      expect(find.text(f.label), findsOneWidget, reason: '$f');
-    }
-    expect(find.text('Subscribe'), findsOneWidget);
-    expect(find.text('Restore purchase'), findsOneWidget);
+  Future<void> toTrialPage(WidgetTester tester) async {
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+  }
+
+  group('slides', () {
+    test('every paid Feature has a slide with a title, a subtitle and a screenshot', () {
+      for (final Feature f in Feature.values) {
+        final Iterable<PaywallSlide> forFeature = paywallSlides.where((PaywallSlide s) => s.feature == f);
+        expect(forFeature, hasLength(1), reason: '$f needs exactly one slide');
+        final PaywallSlide slide = forFeature.single;
+        expect(slide.title, isNotEmpty);
+        expect(slide.subtitle, isNotEmpty);
+        expect(slide.screenshots, isNotEmpty);
+      }
+      expect(paywallSlides, hasLength(Feature.values.length));
+    });
   });
 
-  testWidgets('a successful purchase closes the paywall and unlocks premium', (WidgetTester tester) async {
-    provider.purchase = DateTime.now().add(const Duration(days: 365));
-    await open(tester);
+  group('carousel', () {
+    testWidgets('opens on the first slide with a way to continue and to close', (WidgetTester tester) async {
+      await open(tester);
+      expect(find.text(paywallSlides.first.title), findsOneWidget);
+      expect(find.text('Continue'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
 
-    await tester.tap(find.text('Subscribe'));
-    await tester.pumpAndSettle();
+    testWidgets('swiping shows every slide in turn', (WidgetTester tester) async {
+      await open(tester);
+      for (int i = 0; i < paywallSlides.length; i++) {
+        expect(find.text(paywallSlides[i].title), findsOneWidget, reason: 'slide $i');
+        await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+        await tester.pumpAndSettle();
+      }
+    });
 
-    expect(find.byType(PaywallPage), findsNothing);
-    expect(entitlement.isPremium, isTrue);
+    testWidgets('names the 14 day trial and the yearly price under the slides', (WidgetTester tester) async {
+      await open(tester);
+      expect(find.textContaining('14-day free trial'), findsWidgets);
+      expect(find.textContaining('£25'), findsWidgets);
+    });
+
+    testWidgets('a missing screenshot never breaks a slide', (WidgetTester tester) async {
+      // The test bundle has no paywall images, so every slide here is on its fallback.
+      await open(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text(paywallSlides.first.title), findsOneWidget);
+    });
+
+    testWidgets('close leaves without unlocking anything', (WidgetTester tester) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PaywallPage), findsNothing);
+      expect(entitlement.isPremium, isFalse);
+    });
+
+    testWidgets('the connection note is shown for the online features', (WidgetTester tester) async {
+      await open(tester);
+      expect(find.textContaining('Your shopping lists stay free and work offline'), findsOneWidget);
+    });
   });
 
-  testWidgets('a failed purchase stays open with a plain message to try again', (WidgetTester tester) async {
-    provider.fail = true;
-    await open(tester);
+  group('how the free trial works', () {
+    testWidgets('Continue explains the trial before anything is bought', (WidgetTester tester) async {
+      await open(tester);
+      await toTrialPage(tester);
 
-    await tester.tap(find.text('Subscribe'));
-    await tester.pumpAndSettle();
+      expect(find.text('How your free trial works'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.textContaining('Day 12'), findsOneWidget);
+      expect(find.textContaining('Day 14'), findsOneWidget);
+      expect(find.text('Start 14-day free trial'), findsOneWidget);
+      expect(find.text('Restore purchase'), findsOneWidget);
+      expect(find.textContaining('Google Play'), findsWidgets);
+      expect(find.textContaining('Apple'), findsNothing);
+      expect(entitlement.isPremium, isFalse);
+    });
 
-    expect(find.byType(PaywallPage), findsOneWidget);
-    expect(find.textContaining("couldn't reach the store"), findsOneWidget);
-    expect(entitlement.isPremium, isFalse);
-  });
+    testWidgets('lists every feature that is included', (WidgetTester tester) async {
+      await open(tester);
+      await toTrialPage(tester);
+      for (final Feature f in Feature.values) {
+        expect(find.text(f.label), findsOneWidget, reason: '$f');
+      }
+    });
 
-  testWidgets('restore with nothing to restore says so', (WidgetTester tester) async {
-    await open(tester);
+    testWidgets('back returns to the carousel', (WidgetTester tester) async {
+      await open(tester);
+      await toTrialPage(tester);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text(paywallSlides.first.title), findsOneWidget);
+    });
 
-    await tester.tap(find.text('Restore purchase'));
-    await tester.pumpAndSettle();
+    testWidgets('a successful start closes the paywall and unlocks premium', (WidgetTester tester) async {
+      provider.purchase = DateTime.now().add(const Duration(days: 365));
+      await open(tester);
+      await toTrialPage(tester);
 
-    expect(find.byType(PaywallPage), findsOneWidget);
-    expect(find.textContaining('No previous purchase'), findsOneWidget);
+      await tester.tap(find.text('Start 14-day free trial'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PaywallPage), findsNothing);
+      expect(find.text('How your free trial works'), findsNothing);
+      expect(entitlement.isPremium, isTrue);
+    });
+
+    testWidgets('a cancelled purchase stays on the page with no error', (WidgetTester tester) async {
+      await open(tester);
+      await toTrialPage(tester);
+
+      await tester.tap(find.text('Start 14-day free trial'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('How your free trial works'), findsOneWidget);
+      expect(find.textContaining("couldn't reach the store"), findsNothing);
+      expect(entitlement.isPremium, isFalse);
+    });
+
+    testWidgets('a failed purchase stays open with a plain message to try again', (WidgetTester tester) async {
+      provider.fail = true;
+      await open(tester);
+      await toTrialPage(tester);
+
+      await tester.tap(find.text('Start 14-day free trial'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('How your free trial works'), findsOneWidget);
+      expect(find.textContaining("couldn't reach the store"), findsOneWidget);
+      expect(entitlement.isPremium, isFalse);
+    });
+
+    testWidgets('restore with nothing to restore says so', (WidgetTester tester) async {
+      await open(tester);
+      await toTrialPage(tester);
+
+      await tester.tap(find.text('Restore purchase'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('How your free trial works'), findsOneWidget);
+      expect(find.textContaining('No previous purchase'), findsOneWidget);
+    });
+
+    testWidgets('a successful restore closes the paywall', (WidgetTester tester) async {
+      provider.restoreResult = DateTime.now().add(const Duration(days: 200));
+      await open(tester);
+      await toTrialPage(tester);
+
+      await tester.tap(find.text('Restore purchase'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PaywallPage), findsNothing);
+      expect(entitlement.isPremium, isTrue);
+    });
   });
 }
