@@ -94,7 +94,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P6a | Meal Planner: wizard, filters, generate from My recipes, regenerate, reject | #75 | P4f | done 2026-10-22 (branch `premium/p6a-meal-planner`, merged into `feature/premium`) |
 | P6b | Meal Planner: Plans and Planner tabs, calendar, weekly menus | #75 | P6a | done 2026-10-22 (same branch) |
 | P6c | Meal Planner: add to shopping list, quantity summing, list picker | #75 | P6b, P4e | done 2026-10-22 (same branch) |
-| P6d | Paywall: a carousel slide per paid feature (real screenshots), then "How your free trial works" (14 days, £25 a year) | #74 | P6c | in progress 2026-10-26 (branch `premium/p6d-paywall-carousel`) |
+| P6d | Paywall: a carousel slide per paid feature (real screenshots), then "How your free trial works" (14 days, £25 a year) | #74 | P6c | built 2026-10-26 (branch `premium/p6d-paywall-carousel`), waiting for the maintainer's look on the emulator |
 | P7 | Real ads and Play Billing | #74 (part 2) | all | todo (needs maintainer accounts) |
 
 Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c, P7. P2 and P3 do not depend on the rest and could be swapped or moved.
@@ -358,7 +358,7 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c,
 - [x] `PaywallPage` is the carousel (page dots, close, docked price card, Continue); `PaywallTrialPage` is the timeline, included list, price, Start trial and Restore. Failed purchase or restore keeps the page open with the offline message.
 - [x] `paywallSlides`: one slide per `Feature`, enforced by a test so a new Feature cannot ship without one.
 - [x] `PaywallOffer` (trial days, price) on `EntitlementService`; P7 replaces `PaywallOffer.standard` with Play's own terms.
-- [ ] Real screenshots in `assets/paywall/`, from a repeatable emulator capture (`integration_test/paywall_screenshots_test.dart`, not part of any suite).
+- [x] Real screenshots in `assets/paywall/`, from a repeatable emulator capture (`integration_test/paywall_screenshots_test.dart`, not part of any suite; steps in `integration_test/README.md`).
 
 **Acceptance.**
 - [x] Widget tests: every slide, swipe, close, Continue, back, start (success, cancelled, failed), restore (none, success), a missing screenshot never breaks a slide.
