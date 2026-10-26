@@ -17,6 +17,7 @@ import '../services/recipe_to_list_service.dart';
 import '../services/recipe_service.dart';
 import '../services/settings_service.dart';
 import 'coming_soon_page.dart';
+import 'paywall_page.dart';
 import 'recipe_account_gate.dart';
 import 'recipe_categories_page.dart';
 import 'recipe_form_page.dart';
@@ -82,31 +83,26 @@ class RecipesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: FmAppTheme.of(Theme.of(context).brightness),
-      child: Builder(
-        builder: (BuildContext context) {
-          final FmColorScheme colors = context.fmColors;
-          return Scaffold(
-            backgroundColor: colors.canvas,
-            body: SafeArea(
-              child: Column(
-                children: <Widget>[
-                  const ComingSoonHeader(title: 'Recipes'),
-                  Expanded(
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: entitlement.isPremiumListenable,
-                      builder: (BuildContext context, bool _, Widget? child) {
-                        if (!entitlement.has(Feature.recipes)) {
-                          return ComingSoonBody(
-                            action: GoPremiumButton(entitlement: entitlement),
-                            icon: Icons.menu_book,
-                            title: 'Your recipes, in one place',
-                            message: 'Keep your own recipes, bring them in from any website and turn them into '
-                                'shopping lists. Your shopping lists work exactly as they do today.',
-                          );
-                        }
-                        return _RecipesHome(
+    // A free user is shown the paywall slideshow in place of the whole tab.
+    return ValueListenableBuilder<bool>(
+      valueListenable: entitlement.isPremiumListenable,
+      builder: (BuildContext context, bool _, Widget? child) {
+        if (!entitlement.has(Feature.recipes)) {
+          return PaywallPage(entitlement: entitlement, initialFeature: Feature.recipes, embedded: true);
+        }
+        return Theme(
+          data: FmAppTheme.of(Theme.of(context).brightness),
+          child: Builder(
+            builder: (BuildContext context) {
+              final FmColorScheme colors = context.fmColors;
+              return Scaffold(
+                backgroundColor: colors.canvas,
+                body: SafeArea(
+                  child: Column(
+                    children: <Widget>[
+                      const ComingSoonHeader(title: 'Recipes'),
+                      Expanded(
+                        child: _RecipesHome(
                           source: source,
                           settings: settings,
                           myRecipes: myRecipes,
@@ -118,16 +114,16 @@ class RecipesPage extends StatelessWidget {
                           importer: importer,
                           recipeToList: recipeToList,
                           categories: categories,
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

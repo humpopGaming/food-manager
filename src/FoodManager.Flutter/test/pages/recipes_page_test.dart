@@ -55,7 +55,12 @@ void main() {
         },
       ),
     ));
-    await tester.pumpAndSettle();
+    // A free user sees the paywall, which rotates for ever and so never settles.
+    if (premium) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
   }
 
   Future<void> search(WidgetTester tester, String text) async {
@@ -65,15 +70,11 @@ void main() {
   }
 
   group('gate', () {
-    testWidgets('a free user keeps the upsell and sees no recipes', (tester) async {
+    testWidgets('a free user is shown the paywall and sees no recipes', (tester) async {
       await pumpRecipes(tester, premium: false);
-      expect(find.text('Go Premium'), findsOneWidget);
+      expect(find.byType(PaywallPage), findsOneWidget);
       expect(find.byKey(const Key('recipes-tab-browse')), findsNothing);
       expect(source.searchCount, 0, reason: 'a free user never touches the recipe server');
-
-      await tester.tap(find.text('Go Premium'));
-      await tester.pumpAndSettle();
-      expect(find.byType(PaywallPage), findsOneWidget);
     });
 
     testWidgets('a premium user sees the My recipes and Browse tabs', (tester) async {

@@ -43,7 +43,11 @@ void main() {
     await openSheet(tester, services);
 
     await tester.tap(find.byKey(const Key('fm-customize-category-more-colours')));
-    await tester.pumpAndSettle();
+    // The paywall rotates for ever, so it never settles: let the route finish opening instead.
+
+    await tester.pump();
+
+    await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.byType(PaywallPage), findsOneWidget);
     await settleRealIO(tester);

@@ -94,6 +94,7 @@ Update your phase's row at the end of the session (`todo` → `done`, with the d
 | P6a | Meal Planner: wizard, filters, generate from My recipes, regenerate, reject | #75 | P4f | done 2026-10-22 (branch `premium/p6a-meal-planner`, merged into `feature/premium`) |
 | P6b | Meal Planner: Plans and Planner tabs, calendar, weekly menus | #75 | P6a | done 2026-10-22 (same branch) |
 | P6c | Meal Planner: add to shopping list, quantity summing, list picker | #75 | P6b, P4e | done 2026-10-22 (same branch) |
+| P6d | Paywall: a carousel slide per paid feature (real screenshots), then "How your free trial works" (14 days, £25 a year) | #74 | P6c | done 2026-10-26 (branch `premium/p6d-paywall-carousel`, merged into `feature/premium`) |
 | P7 | Real ads and Play Billing | #74 (part 2) | all | todo (needs maintainer accounts) |
 
 Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c, P7. P2 and P3 do not depend on the rest and could be swapped or moved.
@@ -347,6 +348,26 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c,
 
 ---
 
+## P6d — Paywall carousel and trial screen (#74)
+
+**Goal.** Raise the chance a free user starts the trial: one carousel slide per paid feature, each a real screenshot or two with a title that sells the benefit, then a "How your free trial works" screen. Design source: the Stitch project's "Behind paywall" (carousel) and "How your free trial works" screens, restyled to `DESIGN.md` (Stitch's blue-green palette, Fridge & Pantry and Apple wording are not carried over).
+
+**Decisions (maintainer, 2026-10-26).** 14-day free trial, then £25 a year. Carousel, Continue, then the trial screen holds Start trial and Restore. Real emulator screenshots. Five slides, one per `Feature`, headlines drafted by the agent.
+
+**Scope** (tick each box when its work is done and tested):
+- [x] `PaywallPage` is the carousel (page dots, close, docked price card, Continue); `PaywallTrialPage` is the timeline, included list, price, Start trial and Restore. Failed purchase or restore keeps the page open with the offline message.
+- [x] `paywallSlides`: one slide per `Feature`, enforced by a test so a new Feature cannot ship without one.
+- [x] `PaywallOffer` (trial days, price) on `EntitlementService`; P7 replaces `PaywallOffer.standard` with Play's own terms.
+- [x] Real screenshots in `assets/paywall/`, from a repeatable emulator capture (`integration_test/paywall_screenshots_test.dart`, not part of any suite; steps in `integration_test/README.md`).
+
+**Acceptance.**
+- [x] Widget tests: every slide, swipe, close, Continue, back, start (success, cancelled, failed), restore (none, success), a missing screenshot never breaks a slide.
+- [x] Shown on the emulator with the real screenshots; the maintainer approved the look (2026-10-26).
+
+**Verify.** Standard checks. No server change; no emulator suite is touched (the capture test is not a suite).
+
+---
+
 ## P7 — Real ads and Play Billing (#74 part 2)
 
 **Goal.** Replace the house ad and `StubPurchaseProvider` with the real thing. **Do not start without the maintainer supplying:** an AdMob app id and banner unit id, the Play subscription product id and base plan, and a decision on server-side receipt validation.
@@ -499,3 +520,10 @@ Not verified / not run: the add-category bar's look beside the Shopping List's w
 Follow-up (maintainer, 2026-10-22): the add field and button on the Recipe categories page are now the Shopping List's own `FmAddItemBar` (same tinted field, green rounded-square button), with two new options on that bar (`showQuantity: false`, `hintText`, `maxLength`) so the quantity stepper is left out; rows have no arrows and open the Customize Category card on **double-tap**, as an Item does, with a one-line hint above the list; a locked name shows no pencil. Verified on the emulator (double-tap on Sides opens the card). flutter 1485 pass, analyze 41 infos (unchanged).
 Found, not fixed: **the category list is on this device only**: the tag travels with each recipe, but a second device shows no chip for a custom category until it is added there too (a chip needs its icon and place in the list); existing recipes have no category until edited; **the Meal Planner ignores categories** (a dessert with no meal tag can still be picked for dinner); the add bar title-cases names ("Slow Cooker") as on the Shopping List.
 Test counts: flutter 1481 pass; analyze 41 infos (unchanged); dotnet not run, no .NET touched.
+### P6d — 2026-10-26 (maintainer request: a better paywall)
+Branch `premium/p6d-paywall-carousel` (from `feature/premium`), merged `--no-ff` into `feature/premium` after the maintainer tried it on the emulator and approved.
+Done: `PaywallPage` is a carousel that rotates for ever (2 s a slide, the current dot fills like a loading bar, swipe either way, a held finger pauses, reduced motion turns it off), one slide per `Feature` with real emulator screenshots (`assets/paywall/`, regenerate steps in `integration_test/README.md`); `PaywallTrialPage` ("How your free trial works", fits one screen, no scrolling); the Meal Planner and Recipes tabs show the carousel in place of the Coming soon page for a free user (starts on that feature's slide; the house ad is hidden there); `PaywallOffer` (14 days, £25 a year); `EntitlementService.refresh()` so a trial that ends while the app is open reverts the user to free (on resume and on tab change; nothing deleted).
+Decisions (maintainer, 2026-10-26): 14-day trial then £25 a year; carousel then trial screen; real emulator screenshots; endless rotation with a 2 s pause per slide.
+Not verified / not run: Play Billing and a real Play trial (P7; see RELEASE-CHECKLIST §7 'End of the free trial' and 'Paywall terms'); emulator `integration_test/` suites (none touched; the capture test is not a suite). The root-shell navigation widget test failed twice in full runs and passed alone and on re-runs (real-IO timing, cause not traced).
+Found, not fixed: the Recipes tab and the slide screenshots show a placeholder picture because the demo recipes have no photos.
+Test counts: flutter 1521 pass; analyze 41 infos (unchanged); dotnet not run, no .NET touched.

@@ -6,6 +6,7 @@ import '../design/design.dart';
 import '../models/meal_plan.dart';
 import '../models/recipe.dart';
 import '../services/entitlement_service.dart';
+import 'paywall_page.dart';
 import '../services/error_reporting_service.dart';
 import '../services/meal_planner_controller.dart';
 import '../services/my_recipes_repository.dart';
@@ -57,56 +58,55 @@ class MealPlannerPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: FmAppTheme.of(Theme.of(context).brightness),
-      child: Builder(
-        builder: (BuildContext context) {
-          final FmColorScheme colors = context.fmColors;
-          return Scaffold(
-            backgroundColor: colors.canvas,
-            body: SafeArea(
-              child: Column(
-                children: <Widget>[
-                  const ComingSoonHeader(title: 'Meal Planner'),
-                  Expanded(
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: entitlement.isPremiumListenable,
-                      builder: (BuildContext context, bool _, Widget? child) {
-                        final MealPlannerController? planner = controller;
-                        final MyRecipesRepository? recipes = myRecipes;
-                        final void Function(BuildContext, Recipe)? open = openRecipe;
-                        if (!entitlement.has(Feature.mealPlanner) ||
-                            planner == null ||
-                            recipes == null ||
-                            open == null) {
-                          return ComingSoonBody(
-                            action: GoPremiumButton(entitlement: entitlement),
-                            icon: Icons.calendar_month,
-                            title: 'Plan your week',
-                            message: 'Pick meals from your own recipes, see the week on a calendar and turn it into a '
-                                'shopping list. Your shopping lists work exactly as they do today.',
-                          );
-                        }
-                        return _PlannerHome(
-                          controller: planner,
-                          myRecipes: recipes,
-                          openRecipe: open,
-                          gate: gate,
-                          onAddToList: onAddToList,
-                          defaultPeople: defaultPeople,
-                          onError: onError,
-                          loadingDelay: loadingDelay,
-                          today: today,
-                        );
-                      },
-                    ),
+    // A free user is shown the paywall slideshow in place of the whole tab.
+    return ValueListenableBuilder<bool>(
+      valueListenable: entitlement.isPremiumListenable,
+      builder: (BuildContext context, bool _, Widget? child) {
+        if (!entitlement.has(Feature.mealPlanner)) {
+          return PaywallPage(entitlement: entitlement, initialFeature: Feature.mealPlanner, embedded: true);
+        }
+        return Theme(
+          data: FmAppTheme.of(Theme.of(context).brightness),
+          child: Builder(
+            builder: (BuildContext context) {
+              final FmColorScheme colors = context.fmColors;
+              final MealPlannerController? planner = controller;
+              final MyRecipesRepository? recipes = myRecipes;
+              final void Function(BuildContext, Recipe)? open = openRecipe;
+              return Scaffold(
+                backgroundColor: colors.canvas,
+                body: SafeArea(
+                  child: Column(
+                    children: <Widget>[
+                      const ComingSoonHeader(title: 'Meal Planner'),
+                      Expanded(
+                        child: planner == null || recipes == null || open == null
+                            ? const ComingSoonBody(
+                                icon: Icons.calendar_month,
+                                title: 'Plan your week',
+                                message: 'Pick meals from your own recipes, see the week on a calendar and turn it '
+                                    'into a shopping list. Your shopping lists work exactly as they do today.',
+                              )
+                            : _PlannerHome(
+                                controller: planner,
+                                myRecipes: recipes,
+                                openRecipe: open,
+                                gate: gate,
+                                onAddToList: onAddToList,
+                                defaultPeople: defaultPeople,
+                                onError: onError,
+                                loadingDelay: loadingDelay,
+                                today: today,
+                              ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

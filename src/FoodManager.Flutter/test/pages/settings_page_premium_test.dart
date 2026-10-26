@@ -35,7 +35,9 @@ void main() {
     expect(find.text('Go Premium'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('settings-premium-card')));
-    await tester.pumpAndSettle();
+    // The paywall rotates for ever, so it never settles: let the route finish opening instead.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(PaywallPage), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

@@ -228,7 +228,11 @@ class _RootShellPageState extends State<RootShellPage> {
                   ValueListenableBuilder<bool>(
                     valueListenable: widget.services.entitlementService.isPremiumListenable,
                     builder: (BuildContext context, bool _, Widget? child) =>
-                        widget.services.entitlementService.has(Feature.adFree)
+                        // Meal Planner and Recipes (tabs 1 and 2) show the paywall itself to a free
+                        // user, so an ad for the paywall under it would only repeat it.
+                        widget.services.entitlementService.has(Feature.adFree) ||
+                                _selectedIndex == 1 ||
+                                _selectedIndex == 2
                             ? const SizedBox.shrink()
                             : FmHouseAdBanner(onTap: _openPaywall),
                   ),
@@ -256,6 +260,8 @@ class _RootShellPageState extends State<RootShellPage> {
                       indicatorColor: colors.tertiaryFixed,
                       selectedIndex: _selectedIndex,
                       onDestinationSelected: (int index) {
+                        // A trial that ended while the app was open ends as soon as the user moves.
+                        widget.services.entitlementService.refresh();
                         if (index == 0 && _selectedIndex == 0 && _selectedList != null) {
                           _returnToListsHome();
                           return;

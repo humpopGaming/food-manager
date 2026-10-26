@@ -139,6 +139,8 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // A free trial or subscription that ended while the app was in the background ends here.
+      widget.services.entitlementService.refresh();
       // Debounced so a plain foregrounding doesn't hit the network every single time. This is also
       // how a connect that finished in the Alexa app gets picked up if the user reopens Food
       // Manager without tapping "I've enabled it".
