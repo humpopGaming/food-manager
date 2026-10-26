@@ -72,6 +72,8 @@ flutter:
     - assets/model/model.onnx
     - assets/model/vocab.txt
     - assets/icon/app_mark.png
+    # The paywall carousel's screenshots (integration_test/paywall_screenshots_test.dart).
+    - assets/paywall/
     # Test-only fixture (~2KB), registered as an asset purely so
     # integration_test/embedder_parity_test.dart can rootBundle.loadString it
     # on-device — integration tests run in the on-device Dart runtime, which

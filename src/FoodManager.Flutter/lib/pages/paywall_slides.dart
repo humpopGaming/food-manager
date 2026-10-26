@@ -50,7 +50,7 @@ const List<PaywallSlide> paywallSlides = <PaywallSlide>[
     feature: Feature.moreIcons,
     title: 'Make every list your own',
     subtitle:
-        'Over a hundred category icons and a full palette, so your list looks the way you think.',
+        '48 category icons and 18 colours, so your list looks the way you think.',
     screenshots: <String>[
       'assets/paywall/more_icons_1.png',
       'assets/paywall/more_icons_2.png'
