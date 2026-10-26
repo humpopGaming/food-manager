@@ -18,20 +18,92 @@ class PaywallPage extends StatefulWidget {
   State<PaywallPage> createState() => _PaywallPageState();
 }
 
-class _PaywallPageState extends State<PaywallPage> {
+class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStateMixin {
+  /// How long each slide stays before the next one slides in.
+  static const Duration _slideTime = Duration(seconds: 2);
+
   final PageController _pages = PageController();
+  late final AnimationController _fill = AnimationController(vsync: this, duration: _slideTime)
+    ..addStatusListener(_onFillStatus);
   int _page = 0;
+  // The slides go round once on their own, then rest; a swipe starts a fresh round.
+  int _advancesLeft = paywallSlides.length;
+  bool _autoMoving = false;
+  bool _reduceMotion = false;
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.of(context).disableAnimations;
+    if (_reduceMotion) {
+      _fill.value = 1; // a full bar, nothing moving
+    } else if (!_started) {
+      _started = true;
+      _fill.forward();
+    }
+  }
 
   @override
   void dispose() {
+    _fill.dispose();
     _pages.dispose();
     super.dispose();
   }
 
+  void _onFillStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _reduceMotion || _advancesLeft <= 0) return;
+    _advancesLeft--;
+    _autoMoving = true;
+    final int next = (_page + 1) % paywallSlides.length;
+    _pages
+        .animateToPage(next, duration: const Duration(milliseconds: 350), curve: Curves.easeInOut)
+        .whenComplete(() => _autoMoving = false);
+  }
+
+  void _onPageChanged(int i) {
+    setState(() => _page = i);
+    if (_reduceMotion) return;
+    if (_autoMoving) {
+      if (_advancesLeft > 0) {
+        _fill.forward(from: 0);
+      } else {
+        _fill.value = 1; // the round is over: rest on a full bar
+      }
+    } else {
+      _advancesLeft = paywallSlides.length;
+      _fill.forward(from: 0);
+    }
+  }
+
+  // A finger held on a slide pauses it, like a story. A swipe keeps it paused until the page has
+  // settled (a new page restarts it; a swipe that snaps back resumes it), so lifting the finger
+  // never lets the timer race the page that is still moving.
+  bool _userScrolling = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _userScrolling = true;
+      _hold();
+    } else if (n is ScrollEndNotification && _userScrolling) {
+      _userScrolling = false;
+      _release();
+    }
+    return false;
+  }
+
+  void _hold() {
+    if (_fill.isAnimating) _fill.stop();
+  }
+
+  void _release() {
+    if (!_reduceMotion && _advancesLeft > 0 && _fill.value < 1) _fill.forward();
+  }
+
   Future<void> _continue() async {
     final bool? premium = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-          builder: (_) => PaywallTrialPage(entitlement: widget.entitlement)),
+      MaterialPageRoute<bool>(builder: (_) => PaywallTrialPage(entitlement: widget.entitlement)),
     );
     if (premium == true && mounted) Navigator.of(context).pop(true);
   }
@@ -64,17 +136,11 @@ class _PaywallPageState extends State<PaywallPage> {
                         const FmAppMark(size: 28),
                         const SizedBox(width: 8),
                         Text('Food Manager',
-                            style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: colors.textHi)),
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: colors.textHi)),
                         const SizedBox(width: 6),
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                              color: colors.primary,
-                              borderRadius: BorderRadius.circular(6)),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(6)),
                           child: Text('PREMIUM',
                               style: TextStyle(
                                   fontSize: 10,
@@ -91,19 +157,22 @@ class _PaywallPageState extends State<PaywallPage> {
                       ],
                     ),
                   ),
-                  _Dots(
-                      count: paywallSlides.length,
-                      index: _page,
-                      colors: colors),
+                  _Dots(count: paywallSlides.length, index: _page, progress: _fill, colors: colors),
                   Expanded(
-                    child: PageView.builder(
-                      controller: _pages,
-                      itemCount: paywallSlides.length,
-                      onPageChanged: (int i) => setState(() => _page = i),
-                      itemBuilder: (BuildContext context, int i) => _Slide(
-                          slide: paywallSlides[i],
-                          icon: _iconFor(paywallSlides[i].feature),
-                          colors: colors),
+                    child: Listener(
+                      onPointerDown: (_) => _hold(),
+                      onPointerUp: (_) => _userScrolling ? null : _release(),
+                      onPointerCancel: (_) => _userScrolling ? null : _release(),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: _onScroll,
+                        child: PageView.builder(
+                          controller: _pages,
+                          itemCount: paywallSlides.length,
+                          onPageChanged: _onPageChanged,
+                          itemBuilder: (BuildContext context, int i) =>
+                              _Slide(slide: paywallSlides[i], icon: _iconFor(paywallSlides[i].feature), colors: colors),
+                        ),
+                      ),
                     ),
                   ),
                   Container(
@@ -111,37 +180,26 @@ class _PaywallPageState extends State<PaywallPage> {
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                     decoration: BoxDecoration(
                       color: colors.surfaceContainerLowest,
-                      borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(24)),
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                       boxShadow: const <BoxShadow>[
-                        BoxShadow(
-                            color: Color(0x1422201C),
-                            blurRadius: 24,
-                            offset: Offset(0, -6)),
+                        BoxShadow(color: Color(0x1422201C), blurRadius: 24, offset: Offset(0, -6)),
                       ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                            'Start your ${offer.trialDays}-day free trial, cancel any time.',
-                            style: TextStyle(
-                                fontSize: 13, color: colors.onSurfaceVariant)),
+                        Text('Start your ${offer.trialDays}-day free trial, cancel any time.',
+                            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
                         const SizedBox(height: 4),
                         Text.rich(
                           TextSpan(
-                            style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                color: colors.textHi),
+                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: colors.textHi),
                             children: <InlineSpan>[
                               TextSpan(text: '${offer.yearlyPrice} a year'),
                               TextSpan(
                                 text: '   ${offer.monthlyEquivalent} a month',
                                 style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: colors.onSurfaceVariant),
+                                    fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurfaceVariant),
                               ),
                             ],
                           ),
@@ -150,17 +208,12 @@ class _PaywallPageState extends State<PaywallPage> {
                         SizedBox(
                           width: double.infinity,
                           height: 52,
-                          child: FilledButton(
-                              onPressed: _continue,
-                              child: const Text('Continue')),
+                          child: FilledButton(onPressed: _continue, child: const Text('Continue')),
                         ),
                         const SizedBox(height: 8),
                         Center(
-                          child: Text(
-                              'Your shopping lists stay free and work offline either way.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  fontSize: 11, color: colors.textMuted)),
+                          child: Text('Your shopping lists stay free and work offline either way.',
+                              textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: colors.textMuted)),
                         ),
                       ],
                     ),
@@ -176,10 +229,11 @@ class _PaywallPageState extends State<PaywallPage> {
 }
 
 class _Dots extends StatelessWidget {
-  const _Dots({required this.count, required this.index, required this.colors});
+  const _Dots({required this.count, required this.index, required this.progress, required this.colors});
 
   final int count;
   final int index;
+  final Animation<double> progress;
   final FmColorScheme colors;
 
   @override
@@ -194,14 +248,27 @@ class _Dots extends StatelessWidget {
           children: <Widget>[
             for (int i = 0; i < count; i++)
               AnimatedContainer(
+                key: Key('paywall-dot-$i'),
                 duration: const Duration(milliseconds: 200),
                 margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == index ? 22 : 7,
+                width: i == index ? 36 : 7,
                 height: 7,
-                decoration: BoxDecoration(
-                  color: i == index ? colors.primary : colors.outlineVariant,
-                  borderRadius: BorderRadius.circular(4),
-                ),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(color: colors.outlineVariant, borderRadius: BorderRadius.circular(4)),
+                // The current dot stretches and fills like a loading bar over the time the slide stays.
+                child: i == index
+                    ? AnimatedBuilder(
+                        animation: progress,
+                        builder: (BuildContext context, Widget? _) => Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            key: const Key('paywall-dot-fill'),
+                            widthFactor: progress.value,
+                            child: ColoredBox(color: colors.primary, child: const SizedBox.expand()),
+                          ),
+                        ),
+                      )
+                    : null,
               ),
           ],
         ),
@@ -245,10 +312,7 @@ class _Slide extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(slide.subtitle,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 14,
-                          height: 1.4,
-                          color: colors.onSurfaceVariant)),
+                      style: TextStyle(fontSize: 14, height: 1.4, color: colors.onSurfaceVariant)),
                 ),
                 const SizedBox(height: 16),
                 SizedBox(

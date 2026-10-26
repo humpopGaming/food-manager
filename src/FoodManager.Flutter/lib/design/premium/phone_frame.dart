@@ -10,11 +10,7 @@ import '../tokens/colors.dart';
 /// an error, so a slide is never broken by a missing picture. Must be built under a
 /// `Theme(data: FmAppTheme.of(...))`.
 class FmPhoneFrame extends StatelessWidget {
-  const FmPhoneFrame(
-      {required this.screenshots,
-      required this.fallbackIcon,
-      required this.semanticLabel,
-      super.key});
+  const FmPhoneFrame({required this.screenshots, required this.fallbackIcon, required this.semanticLabel, super.key});
 
   final List<String> screenshots;
   final IconData fallbackIcon;
@@ -32,8 +28,7 @@ class FmPhoneFrame extends StatelessWidget {
           final bool pair = screenshots.length > 1;
           // Phone proportion of the captured screenshots (1080 x 2400 → 9:20).
           final double phoneHeight = height * (pair ? 0.94 : 1);
-          final double phoneWidth =
-              math.min(phoneHeight * 0.45, box.maxWidth * (pair ? 0.5 : 0.62));
+          final double phoneWidth = math.min(phoneHeight * 0.45, box.maxWidth * (pair ? 0.5 : 0.62));
           return SizedBox(
             height: height,
             child: Stack(
@@ -43,16 +38,10 @@ class FmPhoneFrame extends StatelessWidget {
                 for (int i = 0; i < screenshots.length; i++)
                   Transform.translate(
                     offset: pair
-                        ? Offset(
-                            (i == screenshots.length - 1 ? 1 : -1) *
-                                phoneWidth *
-                                0.42,
-                            i == 0 ? -4 : 8)
+                        ? Offset((i == screenshots.length - 1 ? 1 : -1) * phoneWidth * 0.42, i == 0 ? -4 : 8)
                         : Offset.zero,
                     child: Transform.rotate(
-                      angle: pair
-                          ? (i == screenshots.length - 1 ? 0.04 : -0.04)
-                          : 0,
+                      angle: pair ? (i == screenshots.length - 1 ? 0.04 : -0.04) : 0,
                       child: _Phone(
                         asset: screenshots[i],
                         width: phoneWidth,
@@ -71,11 +60,7 @@ class FmPhoneFrame extends StatelessWidget {
 }
 
 class _Phone extends StatelessWidget {
-  const _Phone(
-      {required this.asset,
-      required this.width,
-      required this.height,
-      required this.fallbackIcon});
+  const _Phone({required this.asset, required this.width, required this.height, required this.fallbackIcon});
 
   final String asset;
   final double width;
@@ -94,8 +79,7 @@ class _Phone extends StatelessWidget {
         color: colors.onSurface,
         borderRadius: BorderRadius.circular(22),
         boxShadow: const <BoxShadow>[
-          BoxShadow(
-              color: Color(0x3322201C), blurRadius: 24, offset: Offset(0, 12)),
+          BoxShadow(color: Color(0x3322201C), blurRadius: 24, offset: Offset(0, 12)),
         ],
       ),
       child: ClipRRect(
@@ -105,13 +89,9 @@ class _Phone extends StatelessWidget {
           fit: BoxFit.cover,
           alignment: Alignment.topCenter,
           excludeFromSemantics: true,
-          errorBuilder:
-              (BuildContext context, Object error, StackTrace? stack) =>
-                  ColoredBox(
+          errorBuilder: (BuildContext context, Object error, StackTrace? stack) => ColoredBox(
             color: colors.canvas,
-            child: Center(
-                child: Icon(fallbackIcon,
-                    size: width * 0.3, color: colors.greenMuted)),
+            child: Center(child: Icon(fallbackIcon, size: width * 0.3, color: colors.greenMuted)),
           ),
         ),
       ),

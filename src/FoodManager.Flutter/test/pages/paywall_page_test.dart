@@ -114,6 +114,104 @@ void main() {
     });
   });
 
+  group('rotation', () {
+    Future<void> openNoSettle(WidgetTester tester, {bool reduceMotion = false}) async {
+      await tester.pumpWidget(MaterialApp(
+        builder: (BuildContext context, Widget? child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+          child: child!,
+        ),
+        home: PaywallPage(entitlement: entitlement),
+      ));
+      await tester.pump();
+    }
+
+    testWidgets('moves to the next slide by itself after about two seconds', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      expect(find.text(paywallSlides[0].title), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(find.text(paywallSlides[0].title), findsOneWidget, reason: 'not yet');
+
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(paywallSlides[1].title), findsOneWidget);
+    });
+
+    testWidgets('the current dot fills like a loading bar', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      double fill() => tester.widget<FractionallySizedBox>(find.byKey(const Key('paywall-dot-fill'))).widthFactor!;
+      await tester.pump(const Duration(milliseconds: 100));
+      final double early = fill();
+      await tester.pump(const Duration(milliseconds: 1000));
+      final double later = fill();
+      expect(later, greaterThan(early));
+      expect(later, inExclusiveRange(0.0, 1.0));
+    });
+
+    testWidgets('one dot per slide', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      for (int i = 0; i < paywallSlides.length; i++) {
+        expect(find.byKey(Key('paywall-dot-$i')), findsOneWidget, reason: 'dot $i');
+      }
+      expect(find.byKey(Key('paywall-dot-${paywallSlides.length}')), findsNothing);
+    });
+
+    testWidgets('swiping goes to the next slide and restarts the two seconds', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text(paywallSlides[1].title), findsOneWidget);
+
+      // About 1 s since the swipe: still on slide 2, although 3.6 s have passed since opening.
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(find.text(paywallSlides[1].title), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 1300));
+      await tester.pump(const Duration(milliseconds: 1000));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(paywallSlides[2].title), findsOneWidget);
+    });
+
+    testWidgets('swiping back goes to the previous slide', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      await tester.pump(const Duration(milliseconds: 2100));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(paywallSlides[1].title), findsOneWidget);
+
+      await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text(paywallSlides[0].title), findsOneWidget);
+    });
+
+    testWidgets('holding a finger on a slide pauses it', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      final TestGesture hold = await tester.startGesture(tester.getCenter(find.byType(PageView)));
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text(paywallSlides[0].title), findsOneWidget);
+
+      await hold.up();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(paywallSlides[1].title), findsOneWidget);
+    });
+
+    testWidgets('goes round once, then rests on the first slide', (WidgetTester tester) async {
+      await openNoSettle(tester);
+      await tester.pumpAndSettle(
+          const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(minutes: 2));
+      expect(find.text(paywallSlides[0].title), findsOneWidget);
+    });
+
+    testWidgets('with reduced motion the slides do not move on their own', (WidgetTester tester) async {
+      await openNoSettle(tester, reduceMotion: true);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text(paywallSlides[0].title), findsOneWidget);
+    });
+  });
+
   group('how the free trial works', () {
     testWidgets('Continue explains the trial before anything is bought', (WidgetTester tester) async {
       await open(tester);

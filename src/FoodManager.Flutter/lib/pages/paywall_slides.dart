@@ -23,22 +23,14 @@ const List<PaywallSlide> paywallSlides = <PaywallSlide>[
   PaywallSlide(
     feature: Feature.mealPlanner,
     title: "Know what's for dinner, all week",
-    subtitle:
-        'Plan the week on a calendar, then send every ingredient to your shopping list in one tap.',
-    screenshots: <String>[
-      'assets/paywall/meal_planner_1.png',
-      'assets/paywall/meal_planner_2.png'
-    ],
+    subtitle: 'Plan the week on a calendar, then send every ingredient to your shopping list in one tap.',
+    screenshots: <String>['assets/paywall/meal_planner_1.png', 'assets/paywall/meal_planner_2.png'],
   ),
   PaywallSlide(
     feature: Feature.recipes,
     title: "Keep the recipes you'll actually cook",
-    subtitle:
-        'Save your own, import any recipe from a website, and scale it to however many are eating.',
-    screenshots: <String>[
-      'assets/paywall/recipes_1.png',
-      'assets/paywall/recipes_2.png'
-    ],
+    subtitle: 'Save your own, import any recipe from a website, and scale it to however many are eating.',
+    screenshots: <String>['assets/paywall/recipes_1.png', 'assets/paywall/recipes_2.png'],
   ),
   PaywallSlide(
     feature: Feature.listPrediction,
@@ -49,12 +41,8 @@ const List<PaywallSlide> paywallSlides = <PaywallSlide>[
   PaywallSlide(
     feature: Feature.moreIcons,
     title: 'Make every list your own',
-    subtitle:
-        '48 category icons and 18 colours, so your list looks the way you think.',
-    screenshots: <String>[
-      'assets/paywall/more_icons_1.png',
-      'assets/paywall/more_icons_2.png'
-    ],
+    subtitle: '48 category icons and 18 colours, so your list looks the way you think.',
+    screenshots: <String>['assets/paywall/more_icons_1.png', 'assets/paywall/more_icons_2.png'],
   ),
   PaywallSlide(
     feature: Feature.adFree,
