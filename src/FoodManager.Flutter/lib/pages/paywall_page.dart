@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../design/core/app_mark.dart';
 import '../design/design.dart';
 import '../services/entitlement_service.dart';
 import 'paywall_slides.dart';
@@ -221,7 +222,7 @@ class _Slide extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
         // The picture takes what the words leave; the whole slide scrolls if text is scaled up a lot.
-        final double pictureHeight = (box.maxHeight * 0.58).clamp(220.0, 520.0);
+        final double pictureHeight = (box.maxHeight * 0.68).clamp(220.0, 560.0);
         return SingleChildScrollView(
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: box.maxHeight),

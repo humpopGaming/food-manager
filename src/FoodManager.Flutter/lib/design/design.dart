@@ -21,7 +21,6 @@ export 'tokens/spacing.dart';
 export 'tokens/typography.dart';
 export 'theme.dart';
 
-export 'core/app_mark.dart';
 export 'core/chip.dart';
 export 'feedback/toast.dart';
 export 'list/category_header.dart';
