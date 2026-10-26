@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/pages/paywall_page.dart';
 import 'package:food_manager/pages/paywall_slides.dart';
+import 'package:food_manager/pages/paywall_trial_page.dart';
 import 'package:food_manager/services/entitlement_service.dart';
 import 'package:food_manager/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +31,14 @@ class _Provider implements PurchaseProvider {
 void main() {
   late _Provider provider;
   late EntitlementService entitlement;
+
+  // The test font is far wider than the app's own, so layout checks need the real one.
+  setUpAll(() async {
+    final FontLoader loader = FontLoader('PlusJakartaSans')
+      ..addFont(
+          Future<ByteData>.value(ByteData.sublistView(File('fonts/PlusJakartaSans-Variable.ttf').readAsBytesSync())));
+    await loader.load();
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -245,6 +257,33 @@ void main() {
       expect(find.textContaining('Apple'), findsNothing);
       expect(entitlement.isPremium, isFalse);
     });
+
+    for (final Size size in const <Size>[Size(360, 800), Size(360, 640), Size(320, 568)]) {
+      testWidgets('needs no scrolling and nothing is cut off on a ${size.width.toInt()}x${size.height.toInt()} phone',
+          (WidgetTester tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await open(tester);
+        await toTrialPage(tester);
+
+        expect(find.descendant(of: find.byType(PaywallTrialPage), matching: find.byType(Scrollable)), findsNothing);
+        for (final Finder f in <Finder>[
+          find.text('How your free trial works'),
+          find.text('Today'),
+          find.text('Day 14'),
+          find.text('Meal planner'),
+          find.text('No ads'),
+          find.text('Start 14-day free trial'),
+          find.text('Restore purchase'),
+        ]) {
+          final Rect r = tester.getRect(f);
+          expect(r.top, greaterThanOrEqualTo(0), reason: '$f');
+          expect(r.bottom, lessThanOrEqualTo(size.height), reason: '$f');
+          expect(r.right, lessThanOrEqualTo(size.width), reason: '$f');
+        }
+      });
+    }
 
     testWidgets('lists every feature that is included', (WidgetTester tester) async {
       await open(tester);

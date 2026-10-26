@@ -62,50 +62,60 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
               child: Column(
                 children: <Widget>[
                   const FmSubPageHeader(title: 'Go Premium'),
+                  // Everything must fit one screen with no scrolling: the content is written compactly,
+                  // and scales down as a last resort on a very small phone or a very large text size.
                   Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text('How your free trial works',
-                              style: TextStyle(
-                                  fontSize: 28,
-                                  height: 1.1,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.5,
-                                  color: colors.textHi)),
-                          const SizedBox(height: 8),
-                          Text('Try everything for ${offer.trialDays} days. Cancel before it ends and you pay nothing.',
-                              style: TextStyle(fontSize: 15, height: 1.4, color: colors.onSurfaceVariant)),
-                          const SizedBox(height: 24),
-                          const _Step(
-                            icon: Icons.lock_open,
-                            active: true,
-                            title: 'Today',
-                            body: 'Everything unlocks straight away: recipes, the meal planner, smart suggestions, '
-                                'more icons and no ads.',
+                    child: LayoutBuilder(
+                      builder: (BuildContext context, BoxConstraints box) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.topLeft,
+                        child: SizedBox(
+                          width: box.maxWidth,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text('How your free trial works',
+                                    style: TextStyle(
+                                        fontSize: 26,
+                                        height: 1.1,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.5,
+                                        color: colors.textHi)),
+                                const SizedBox(height: 4),
+                                Text('Try everything free for ${offer.trialDays} days.',
+                                    style: TextStyle(fontSize: 15, color: colors.onSurfaceVariant)),
+                                const SizedBox(height: 28),
+                                const _Step(
+                                  icon: Icons.lock_open,
+                                  active: true,
+                                  title: 'Today',
+                                  body: 'Everything unlocks straight away.',
+                                ),
+                                _Step(
+                                  icon: Icons.notifications_none,
+                                  title: 'Day ${offer.trialDays - 2}',
+                                  body: 'Google Play reminds you before the trial ends.',
+                                ),
+                                _Step(
+                                  icon: Icons.star_border,
+                                  title: 'Day ${offer.trialDays}',
+                                  body: 'Your ${offer.yearlyPrice} yearly plan begins, unless you cancel.',
+                                  last: true,
+                                ),
+                                const SizedBox(height: 28),
+                                _Included(colors: colors),
+                              ],
+                            ),
                           ),
-                          _Step(
-                            icon: Icons.notifications_none,
-                            title: 'Day ${offer.trialDays - 2}',
-                            body: 'Google Play reminds you before the trial ends. Cancel any time in Google Play.',
-                          ),
-                          _Step(
-                            icon: Icons.star_border,
-                            title: 'Day ${offer.trialDays}',
-                            body: 'Your yearly subscription starts at ${offer.yearlyPrice}. '
-                                'Cancelled before then, nothing is charged.',
-                            last: true,
-                          ),
-                          const SizedBox(height: 16),
-                          _Included(colors: colors),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
                     decoration: BoxDecoration(
                       color: colors.surfaceContainerLowest,
                       border: Border(top: BorderSide(color: colors.outlineVariant)),
@@ -135,7 +145,7 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
                         const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
-                          height: 52,
+                          height: 50,
                           child: FilledButton(
                             onPressed: _busy ? null : () => _run(widget.entitlement.purchase, nothingMessage: ''),
                             child: _busy
@@ -145,6 +155,7 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
                           ),
                         ),
                         TextButton(
+                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                           onPressed: _busy
                               ? null
                               : () => _run(widget.entitlement.restore,
@@ -186,24 +197,29 @@ class _Step extends StatelessWidget {
         children: <Widget>[
           Column(
             children: <Widget>[
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: active ? colors.primary : colors.greenFill,
+              // Today is solid green; the later steps are white with a green outline.
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: active ? colors.primary : colors.surfaceContainerLowest,
+                  border: Border.all(color: colors.primary, width: 2),
+                ),
                 child: Icon(icon, size: 18, color: active ? colors.onPrimary : colors.primary),
               ),
-              if (!last) Expanded(child: Container(width: 2, color: colors.outlineVariant)),
+              if (!last) Expanded(child: Container(width: 2, color: colors.primary.withValues(alpha: 0.35))),
             ],
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.only(bottom: last ? 0 : 20),
+              padding: EdgeInsets.only(bottom: last ? 0 : 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.textHi)),
-                  const SizedBox(height: 2),
-                  Text(body, style: TextStyle(fontSize: 14, height: 1.4, color: colors.onSurfaceVariant)),
+                  Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colors.textHi)),
+                  Text(body, style: TextStyle(fontSize: 14, height: 1.3, color: colors.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -222,7 +238,8 @@ class _Included extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(FmRadius.card),
@@ -233,18 +250,30 @@ class _Included extends StatelessWidget {
         children: <Widget>[
           Text('INCLUDED IN YOUR TRIAL',
               style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colors.textMuted)),
-          const SizedBox(height: 8),
-          for (final Feature f in Feature.values)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: <Widget>[
-                  Icon(Icons.check_circle, size: 20, color: colors.primary),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(f.label, style: TextStyle(fontSize: 15, color: colors.onSurface))),
-                ],
-              ),
-            ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final Feature f in Feature.values)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: colors.primary.withValues(alpha: 0.45), width: 1.5),
+                    borderRadius: BorderRadius.circular(FmRadius.pill),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(Icons.check_circle, size: 16, color: colors.primary),
+                      const SizedBox(width: 6),
+                      Text(f.label,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
