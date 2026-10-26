@@ -70,6 +70,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a trial that ends while the app is open: the next tab change brings the paywall and the ad back',
+      (tester) async {
+    final DateTime start = DateTime.now().toUtc();
+    DateTime clock = start;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'premium_until': start.add(const Duration(days: 14)).toIso8601String(),
+    });
+    final EntitlementService entitlement =
+        EntitlementService(provider: StubPurchaseProvider(), settings: SettingsService(), now: () => clock);
+    await entitlement.hydrate();
+    final AppServices services = AppServices(entitlementService: entitlement);
+    await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));
+    expect(find.byType(FmHouseAdBanner), findsNothing, reason: 'on the trial there are no ads');
+
+    clock = start.add(const Duration(days: 14, minutes: 1));
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Recipes')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(PaywallPage), findsOneWidget, reason: 'Recipes is locked again');
+
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('My Lists')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(FmHouseAdBanner), findsOneWidget, reason: 'the ad is back');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a premium user sees no ad', (tester) async {
     final AppServices services = await servicesWith(premium: true);
     await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));

@@ -120,4 +120,88 @@ void main() {
     await service.purchase();
     expect(notified, 1);
   });
+
+  group('the 14 day free trial ends', () {
+    late DateTime clock;
+    const Duration trial = Duration(days: 14);
+
+    EntitlementService makeWithClock() => EntitlementService(
+          provider: provider,
+          settings: settings,
+          now: () => clock,
+          onError: (Object e, StackTrace? s, String ctx) => reported.add(ctx),
+        );
+
+    setUp(() => clock = now);
+
+    test('a user whose trial has run its 14 days is back to free, with every feature locked again', () async {
+      provider.purchaseResult = now.add(trial);
+      final EntitlementService service = makeWithClock();
+      await service.hydrate();
+      await service.purchase();
+      expect(service.isPremium, isTrue);
+
+      clock = now.add(trial).add(const Duration(seconds: 1));
+      service.refresh();
+
+      expect(service.isPremium, isFalse);
+      for (final Feature f in Feature.values) {
+        expect(service.has(f), isFalse, reason: '$f is locked again');
+      }
+    });
+
+    test('until the last second of the 14 days the user keeps everything', () async {
+      provider.purchaseResult = now.add(trial);
+      final EntitlementService service = makeWithClock();
+      await service.hydrate();
+      await service.purchase();
+
+      clock = now.add(trial).subtract(const Duration(seconds: 1));
+      service.refresh();
+      expect(service.isPremium, isTrue);
+    });
+
+    test('the change is announced once, so screens swap back by themselves', () async {
+      provider.purchaseResult = now.add(trial);
+      final EntitlementService service = makeWithClock();
+      await service.hydrate();
+      await service.purchase();
+      final List<bool> seen = <bool>[];
+      service.isPremiumListenable.addListener(() => seen.add(service.isPremium));
+
+      service.refresh(); // nothing has changed yet
+      expect(seen, isEmpty);
+
+      clock = now.add(trial).add(const Duration(hours: 1));
+      service.refresh();
+      service.refresh();
+      expect(seen, <bool>[false]);
+    });
+
+    test('closing and reopening the app after the trial has ended starts the user as free', () async {
+      provider.purchaseResult = now.add(trial);
+      final EntitlementService first = makeWithClock();
+      await first.hydrate();
+      await first.purchase();
+
+      clock = now.add(trial).add(const Duration(days: 3));
+      final EntitlementService reopened = makeWithClock();
+      await reopened.hydrate();
+      expect(reopened.isPremium, isFalse);
+    });
+
+    test('a user who let the trial lapse can subscribe again', () async {
+      provider.purchaseResult = now.add(trial);
+      final EntitlementService service = makeWithClock();
+      await service.hydrate();
+      await service.purchase();
+      clock = now.add(trial).add(const Duration(days: 1));
+      service.refresh();
+      expect(service.isPremium, isFalse);
+
+      provider.purchaseResult = clock.add(const Duration(days: 365));
+      expect(await service.purchase(), PurchaseOutcome.success);
+      expect(service.isPremium, isTrue);
+    });
+  });
 }

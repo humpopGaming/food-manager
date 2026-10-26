@@ -94,6 +94,12 @@ class EntitlementService {
     _publish();
   }
 
+  /// Re-checks the cached expiry against the clock. Called when the app comes back to the
+  /// foreground and when the user changes tab, so a user whose free trial (or subscription) ended
+  /// while the app was open goes back to free without restarting it: every screen listening to
+  /// [isPremiumListenable] swaps back to the paywall. Their data is never touched.
+  void refresh() => _publish();
+
   Future<PurchaseOutcome> purchase() async {
     try {
       final DateTime? until = await _provider.purchaseAnnual();
