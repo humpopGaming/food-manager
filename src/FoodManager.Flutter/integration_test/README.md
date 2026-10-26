@@ -44,3 +44,22 @@ page loads asynchronously and runs a periodic sweep timer, so
 relying on `pumpAndSettle`. If the UI changes, expect to update finders here
 first: item names are capitalised on add, the add bar is keyed
 `fm-add-item-bar-*`, and list Delete lives in the edit-list sheet.
+
+## Paywall screenshots (not a regression test)
+
+`paywall_screenshots_test.dart` captures the eight pictures on the paywall carousel
+(`assets/paywall/*.png`, listed in `lib/pages/paywall_slides.dart`). It runs the real app on the emulator with
+invented demo data (in-memory recipes and meal plan, a signed-in demo account, premium switched on), calls no
+server, and is deliberately not part of `deploy/test-all.ps1` or CI. Re-capture whenever a premium screen
+changes visibly:
+
+```powershell
+cd src/FoodManager.Flutter
+# emulator FoodManager_API35 booted; --no-uninstall keeps the app so its files can be copied out
+flutter test --flavor dev --no-uninstall integration_test/paywall_screenshots_test.dart
+./integration_test/pull_paywall_shots.ps1
+adb uninstall com.humpopgaming.foodmanager   # optional: the dev and prod builds share this package
+```
+
+Each PNG is scaled to 600 px wide (about 120 KB). Look at them before committing: demo data only, no keyboard,
+no error toast, nothing cut off.
