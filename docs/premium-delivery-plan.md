@@ -372,6 +372,18 @@ Recommended order: P2, P3, P4a, P4b, P4c, P4d (parked), P4f, P4e, P6a, P6b, P6c,
 
 **Goal.** Replace the house ad and `StubPurchaseProvider` with the real thing. **Do not start without the maintainer supplying:** an AdMob app id and banner unit id, the Play subscription product id and base plan, and a decision on server-side receipt validation.
 
+**Supplied so far (2026-10-27).** These ids are public (they ship inside the app):
+- AdMob app id (`Food Manager`, Android): `ca-app-pub-4858044288211740~6299001722`
+- AdMob banner unit id (`shopping-list-banner`): `ca-app-pub-4858044288211740/8625782167`
+- AdMob payment profile is not complete yet. Apps stay "in review" and real ads may not serve until it is done. The maintainer must finish it before release.
+- Play subscription: **not created yet, blocked.** Play Console says "upload a new APK", because it only allows subscriptions once an uploaded build declares the billing permission, and no build does (no `in_app_purchase` dependency yet). Agreed plan: product id `premium`, name "Food Manager Premium", one yearly base plan at £25 with a 14-day free trial (matches `PaywallOffer.standard`).
+- Server-side receipt validation: not decided yet.
+
+**Unblocking the Play subscription (in order).**
+1. Maintainer: merge **PR #95** (`chore/add-billing-library` → `main`): it adds the `in_app_purchase` dependency (which puts `com.android.vending.BILLING` in the merged manifest) and bumps the version, and nothing uses it yet. Checks green; the APK's billing permission was confirmed with `aapt`.
+2. Maintainer: let **Deploy to Dev** upload that build to the closed testing track. Paused until GitHub Actions minutes reset at the start of November 2026 (free-plan limit reached in October).
+3. Maintainer: once Play has processed the build, go to Play Console → Food Manager → Monetize with Play → Products → Subscriptions → **Create subscription** and create the subscription and base plan above. Then decide on server-side validation, and P7 can start.
+
 **Read first.** `gh issue view 74`; `lib/services/entitlement_service.dart`, `lib/design/premium/house_ad_banner.dart`, `lib/pages/root_shell_page.dart`; `docs/google-play/`; `RELEASE-CHECKLIST.md` §3, §4, §7.
 
 **Scope** (tick each box when its work is done and tested):
