@@ -52,6 +52,15 @@ Facts that are easy to get wrong:
   does not prove that Alexa currently holds that token. Since #89, the skill events
   `SKILL_ACCOUNT_LINKED`/`SKILL_DISABLED` plus first-use binding keep this honest (see §4). Rows
   created before that can still be stale.
+- **"Connected", Alexa says "Added", but nothing arrives in the app: the voice list is not on this phone
+  (issue #93).** The voice list belongs to the *account* (`DesignatedHouseholdId`), but only a *device*
+  that is a member of that household can see it, and only its owner device can designate it. After a
+  reinstall, a data clear or a new phone the account is still linked and still names the list, items are
+  still written to that household (`Source = Voice`), and the phone has no list bound to it. Check:
+  account META `DesignatedHouseholdId` -> household META `OwnerDeviceId` vs the phone's `deviceId` in
+  `household.json`. The app now shows a blocking dialog (`VoiceListGapDialog`, started from `main.dart`)
+  asking the user to choose a list on this phone; nothing is lost server-side, but the old list's items
+  are not brought across (a claim endpoint was designed and left for a follow-up).
 - The Alexa Lambda **logs nothing** when it refuses a request with "link your account", and the API
   has no per-request access log. A refusal leaves no trace in CloudWatch, so you have to reproduce
   it and read DynamoDB.
@@ -267,7 +276,9 @@ Side issues hit along the way, all fixed:
 | Piece | Where |
 |---|---|
 | `POST /link-status/poll` `not_linked` carries `alexaPreviouslyLinked` (account has a revoked row) | `LinkStatusController.NotLinkedAsync`, `IAlexaOAuthTokenRepository.WasEverLinkedAsync` |
-| App fails such a check as `ConnectFailureReason.relinkInAlexa`; help page shows "Disable Skill, then Enable to Use, and sign in with <method>" | `alexa_connection_service.dart`, `alexa_troubleshooting_page.dart` (`_relinkSteps`, `_methodNames`) |
+| App fails such a check as `ConnectFailureReason.relinkInAlexa`; help page shows "Disable Skill, then Enable to Use, and sign in with <method>" | `alexa_connection_service.dart`, `alexa_diagnosis.dart` (`forReason`) |
+| Help page shows **one diagnosis card per failure reason** (not linked, disconnected here, sign-in failed, no connection, our server) instead of a tip list; the old tips are folded under "Still stuck?" with a copyable diagnostics code `FM-<reason>-<version>-<build>-<yyMMddHHmm UTC>` (no personal data) | `alexa_diagnosis.dart` (all Alexa-app wording, `DiagnosticsCode`), `alexa_troubleshooting_page.dart` (spec 031) |
+| While the help page is open after a failed check it **re-checks by itself** (every 5 s, at most 24 times, at once on app resume, never offline) and closes onto Connected when the link appears | `LinkRecheckSession` (`link_recheck_session.dart`), `AlexaConnectionService.recheckQuietly` |
 | Connect instructions, the "Skill already enabled?" tip and the Disconnect dialog give the same step | `alexa_connect_flow.dart`, `alexa_troubleshooting_page.dart`, `settings_page.dart` |
 | Skill subscribes to `SKILL_ACCOUNT_LINKED` / `SKILL_DISABLED` | `src/FoodManager.Alexa/skill-package/skill.json` `manifest.events` (needs a **Deploy Alexa Skill** run per env) |
 | Events: link → bind token to Alexa user and revoke that user's other link; disable → revoke | `AlexaController.Post` (event cases), `BindAlexaUserAsync`, `RevokeForAlexaUserAsync` |
@@ -278,6 +289,11 @@ Known limits:
 
 - Token rows created before #89 and never used again can still read as "Connected". Revoke them by
   hand on dev if they confuse a test, or let the user Disconnect.
+- **The link-account prompt Alexa shows after a refusal is a dead end** (checked 2026-10-19, Alexa app
+  2.2.720364.0). When Alexa still shows the skill as linked but our token is revoked, asking it to use
+  the skill opens "Food Manager (dev) – Account Setup: …please link your account" by itself, but the
+  page has no button or link, only Close. It cannot relink; Disable Skill, then Enable to Use is still
+  the way back. The skill already sends this card (`AlexaController.BuildLinkAccountResponse`).
 - After an account merge, the `ALEXAUSER#` pointer still names the source account's row, so a later
   `SKILL_DISABLED` won't find it. It's harmless but leaves a stale "Connected".
 - Prod needs **Deploy Alexa Skill (prod)** at promotion time, or it gets no events

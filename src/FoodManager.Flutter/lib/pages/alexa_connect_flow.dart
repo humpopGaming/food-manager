@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -21,11 +22,15 @@ class AlexaConnectFlowPage extends StatefulWidget {
     required this.connectionService,
     required this.analytics,
     this.authService,
+    this.isOffline,
     super.key,
   });
 
   final AlexaConnectionService connectionService;
   final AnalyticsService analytics;
+
+  /// Passed on to the help page so a failed check shows the no-connection card while offline.
+  final ValueListenable<bool>? isOffline;
 
   /// When given, "Check connection" first asks a signed-out user to sign in (any method), because
   /// the connection is checked by account. Null keeps the check unconditional (tests/legacy).
@@ -103,6 +108,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
               connectionService: widget.connectionService,
               analytics: widget.analytics,
               authService: widget.authService,
+              isOffline: widget.isOffline,
             ),
           ),
         );

@@ -39,6 +39,7 @@ Future<void> launchAlexaConnectFlow(
         connectionService: service,
         analytics: services.analyticsService,
         authService: services.authService,
+        isOffline: services.connectivityService.isOffline,
       ),
     ),
   );
