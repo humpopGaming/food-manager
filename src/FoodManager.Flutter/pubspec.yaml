@@ -3,7 +3,7 @@ description: >
   FoodManager — grouped shopping list, category management, and settings,
   with on-device semantic auto-categorization.
 publish_to: 'none'
-version: 0.1.025+9
+version: 0.1.026+9
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -65,6 +65,8 @@ flutter:
     - assets/data/shopping-list.json
     - assets/data/categories.json
     - assets/data/outbox.json
+    - assets/data/purchase_history.json
+    - assets/data/my_recipes.json
     - assets/data/household.json
     - assets/data/voice_link_status.json
     - assets/data/signed_in_account.json
@@ -73,6 +75,8 @@ flutter:
     - assets/model/model.onnx
     - assets/model/vocab.txt
     - assets/icon/app_mark.png
+    # The paywall carousel's screenshots (integration_test/paywall_screenshots_test.dart).
+    - assets/paywall/
     # Test-only fixture (~2KB), registered as an asset purely so
     # integration_test/embedder_parity_test.dart can rootBundle.loadString it
     # on-device — integration tests run in the on-device Dart runtime, which

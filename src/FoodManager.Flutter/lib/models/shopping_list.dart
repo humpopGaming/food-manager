@@ -25,9 +25,7 @@ class ShoppingList {
       id: json['id'] as String,
       name: json['name'] as String,
       displayOrder: (json['displayOrder'] as num).toInt(),
-      categoryOrder: (json['categoryOrder'] as List<dynamic>? ?? <dynamic>[])
-          .map((dynamic e) => e as String)
-          .toList(),
+      categoryOrder: (json['categoryOrder'] as List<dynamic>? ?? <dynamic>[]).map((dynamic e) => e as String).toList(),
       items: (json['items'] as List<dynamic>? ?? <dynamic>[])
           .map((dynamic e) => ShoppingItem.fromJson(e as Map<String, dynamic>))
           .toList(),

@@ -2,17 +2,26 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../design/theme.dart';
-import '../design/tokens/colors.dart';
+import '../design/design.dart';
+import '../models/meal_plan.dart';
+import '../models/recipe.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
-import 'fridge_page.dart';
+import '../services/entitlement_service.dart';
+import '../services/recipe_to_list_service.dart';
+import '../services/seed_dictionary.dart';
 import 'lists_home_page.dart';
+import 'meal_planner_page.dart';
+import 'paywall_page.dart';
+import 'recipe_account_gate.dart';
+import 'recipe_detail_page.dart' show openInAppBrowser, openRecipeDetail;
+import 'recipe_to_list_sheet.dart';
 import 'recipes_page.dart';
 import 'settings_page.dart';
+import 'sign_in_page.dart';
 import 'shopping_list_page.dart';
 
-/// App-level 4-tab shell (spec 014, T-SL-17): List / Fridge / Recipes /
+/// App-level 4-tab shell (spec 014, T-SL-17): List / Meal Planner / Recipes /
 /// Settings, matching Stitch's Shopping List mockup's persistent bottom bar.
 /// The app previously had no persistent bottom navigation at all — just a
 /// single `Navigator` stack rooted directly at [ListsHomePage] (see
@@ -36,7 +45,7 @@ import 'shopping_list_page.dart';
 /// as before (nothing about Fridge/Recipes/Settings changes here).
 ///
 /// Fridge and Recipes (T-SL-17 follow-up) are placeholder tabs — see
-/// [FridgePage]/[RecipesPage]'s own headers; Settings is the same
+/// [MealPlannerPage]/[RecipesPage]'s own headers; Settings is the same
 /// [SettingsPage] also reachable via each list's List Options sheet, now
 /// also a top-level destination (both entry points push/show the same
 /// widget, no conflict).
@@ -81,6 +90,41 @@ class _RootShellPageState extends State<RootShellPage> {
     setState(() => _selectedIndex = 3);
   }
 
+  Future<void> _openPaywall() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: widget.services.entitlementService)),
+    );
+  }
+
+  /// Curated grocery names for ingredient suggestions in the recipe form. Loaded the first time the
+  /// form asks; an empty or missing dictionary just means no suggestions.
+  Future<List<String>> _seedItemNames() async {
+    final SeedDictionary dictionary = await SeedDictionary.load();
+    return dictionary.entries.map((SeedEntry e) => e.name).toList();
+  }
+
+  /// Puts the ingredients of planned meals on a Shopping List, amounts added up (#75).
+  Future<void> _addPlanToList(BuildContext context, List<PlanEntry> entries) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final List<PlannedMeal> meals = <PlannedMeal>[
+      for (final PlanEntry e in entries)
+        if (widget.services.mealPlanner.recipeById(e.recipeId) != null)
+          (recipe: widget.services.mealPlanner.recipeById(e.recipeId)!, servings: e.servings),
+    ];
+    if (meals.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Those recipes are no longer in your recipes, so there is nothing to add.')),
+      );
+      return;
+    }
+    final RecipeToListDone? done = await showPlanToListSheet(
+      context,
+      service: widget.services.recipeToList,
+      meals: meals,
+    );
+    if (done != null) messenger.showSnackBar(SnackBar(content: Text(listResultMessage(done))));
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget tab0 = _selectedList == null
@@ -97,10 +141,51 @@ class _RootShellPageState extends State<RootShellPage> {
             onOpenSettings: _openSettingsTab,
           );
 
+    final RecipeAccountGate recipeGate = RecipeAccountGate(
+      isSignedIn: () => widget.services.authService.account.value != null,
+      signIn: (BuildContext context) async {
+        final bool? signedIn = await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(builder: (_) => SignInPage(authService: widget.services.authService)),
+        );
+        return signedIn == true;
+      },
+    );
+
     final List<Widget> tabs = <Widget>[
       tab0,
-      const FridgePage(),
-      const RecipesPage(),
+      MealPlannerPage(
+        entitlement: widget.services.entitlementService,
+        controller: widget.services.mealPlanner,
+        myRecipes: widget.services.myRecipes,
+        gate: recipeGate,
+        onError: widget.services.errorReportingService.report,
+        onAddToList: _addPlanToList,
+        defaultPeople: widget.services.settingsService.getCookForCount,
+        openRecipe: (BuildContext context, Recipe recipe) => unawaited(openRecipeDetail(
+          context,
+          recipe: recipe,
+          settings: widget.services.settingsService,
+          openUrl: openInAppBrowser,
+          myRecipes: widget.services.myRecipes,
+          directions: widget.services.directions,
+          onError: widget.services.errorReportingService.report,
+          gate: recipeGate,
+          ingredientNames: _seedItemNames,
+          recipeToList: widget.services.recipeToList,
+        )),
+      ),
+      RecipesPage(
+        entitlement: widget.services.entitlementService,
+        myRecipes: widget.services.myRecipes,
+        directions: widget.services.directions,
+        settings: widget.services.settingsService,
+        onError: widget.services.errorReportingService.report,
+        gate: recipeGate,
+        ingredientNames: _seedItemNames,
+        importer: widget.services.recipeImporter,
+        recipeToList: widget.services.recipeToList,
+        categories: widget.services.recipeCategories,
+      ),
       SettingsPage(services: widget.services),
     ];
 
@@ -135,43 +220,63 @@ class _RootShellPageState extends State<RootShellPage> {
             final FmColorScheme colors = context.fmColors;
             return Scaffold(
               body: IndexedStack(index: _selectedIndex, children: tabs),
-              bottomNavigationBar: NavigationBarTheme(
-                data: NavigationBarThemeData(
-                  labelTextStyle: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-                    final bool selected = states.contains(WidgetState.selected);
-                    return TextStyle(
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? colors.primary : colors.onSurfaceVariant,
-                    );
-                  }),
-                  iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-                    final bool selected = states.contains(WidgetState.selected);
-                    return IconThemeData(color: selected ? colors.primary : colors.onSurfaceVariant);
-                  }),
-                ),
-                child: NavigationBar(
-                  backgroundColor: colors.surfaceContainerLowest.withValues(alpha: 0.95),
-                  surfaceTintColor: Colors.transparent,
-                  // STITCH-HANDOVER.md §2.6/my-lists.html's real nav markup:
-                  // a pill behind the icon only, `tertiaryFixed` (pale sage),
-                  // not the darker `secondaryContainer` guess round 3 shipped.
-                  indicatorColor: colors.tertiaryFixed,
-                  selectedIndex: _selectedIndex,
-                  onDestinationSelected: (int index) {
-                    if (index == 0 && _selectedIndex == 0 && _selectedList != null) {
-                      _returnToListsHome();
-                      return;
-                    }
-                    setState(() => _selectedIndex = index);
-                  },
-                  destinations: const <NavigationDestination>[
-                    NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
-                    NavigationDestination(icon: Icon(Icons.kitchen_outlined), label: 'Pantry & Fridge'),
-                    NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
-                    NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
-                  ],
-                ),
+              bottomNavigationBar: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  // Free users see the house ad directly above the nav bar (#74); the app is
+                  // otherwise unchanged once Feature.adFree is held.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: widget.services.entitlementService.isPremiumListenable,
+                    builder: (BuildContext context, bool _, Widget? child) =>
+                        // Meal Planner and Recipes (tabs 1 and 2) show the paywall itself to a free
+                        // user, so an ad for the paywall under it would only repeat it.
+                        widget.services.entitlementService.has(Feature.adFree) ||
+                                _selectedIndex == 1 ||
+                                _selectedIndex == 2
+                            ? const SizedBox.shrink()
+                            : FmHouseAdBanner(onTap: _openPaywall),
+                  ),
+                  NavigationBarTheme(
+                    data: NavigationBarThemeData(
+                      labelTextStyle: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+                        final bool selected = states.contains(WidgetState.selected);
+                        return TextStyle(
+                          fontSize: 11,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          color: selected ? colors.primary : colors.onSurfaceVariant,
+                        );
+                      }),
+                      iconTheme: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+                        final bool selected = states.contains(WidgetState.selected);
+                        return IconThemeData(color: selected ? colors.primary : colors.onSurfaceVariant);
+                      }),
+                    ),
+                    child: NavigationBar(
+                      backgroundColor: colors.surfaceContainerLowest.withValues(alpha: 0.95),
+                      surfaceTintColor: Colors.transparent,
+                      // STITCH-HANDOVER.md §2.6/my-lists.html's real nav markup:
+                      // a pill behind the icon only, `tertiaryFixed` (pale sage),
+                      // not the darker `secondaryContainer` guess round 3 shipped.
+                      indicatorColor: colors.tertiaryFixed,
+                      selectedIndex: _selectedIndex,
+                      onDestinationSelected: (int index) {
+                        // A trial that ended while the app was open ends as soon as the user moves.
+                        widget.services.entitlementService.refresh();
+                        if (index == 0 && _selectedIndex == 0 && _selectedList != null) {
+                          _returnToListsHome();
+                          return;
+                        }
+                        setState(() => _selectedIndex = index);
+                      },
+                      destinations: const <NavigationDestination>[
+                        NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
+                        NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Meal Planner'),
+                        NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
+                        NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             );
           },

@@ -117,8 +117,7 @@ class _MergeAccountsDialogState extends State<MergeAccountsDialog> {
                 children: <Widget>[
                   Icon(Icons.check_circle_outline, size: 18, color: colors.primary),
                   const SizedBox(width: 10),
-                  Expanded(
-                      child: Text(line, style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.4))),
+                  Expanded(child: Text(line, style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.4))),
                 ],
               ),
             ),
@@ -162,7 +161,9 @@ class _MergeAccountsDialogState extends State<MergeAccountsDialog> {
                     label: 'Merging accounts…',
                     liveRegion: true,
                     child: SizedBox(
-                        width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimary)))
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimary)))
                 : const Text('Merge accounts', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
       ],

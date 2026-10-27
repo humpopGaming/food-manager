@@ -22,6 +22,8 @@ Future<void> _open(
   VoidCallback? onConnectToAlexa,
   VoidCallback? onUseThisListForAlexa,
   VoidCallback? onStopUsingThisListForAlexa,
+  bool premium = false,
+  Future<bool> Function()? onLockedTap,
   ValueListenable<FmEditListAlexaView>? alexaView,
 }) async {
   await tester.pumpWidget(
@@ -49,6 +51,8 @@ Future<void> _open(
                 onConnectToAlexa: onConnectToAlexa,
                 onUseThisListForAlexa: onUseThisListForAlexa,
                 onStopUsingThisListForAlexa: onStopUsingThisListForAlexa,
+                premium: premium,
+                onLockedTap: onLockedTap,
                 alexaView: alexaView,
               ),
               child: const Text('open'),
@@ -101,8 +105,12 @@ void main() {
     testWidgets('has no emoji picker; the preview shows the list initials', (tester) async {
       await _open(tester, currentName: 'Whole Foods');
 
-      expect(find.byWidgetPredicate((Widget w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fm-edit-list-icon-')), findsNothing);
-      expect(find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.text('WF')), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((Widget w) =>
+              w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fm-edit-list-icon-')),
+          findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.text('WF')),
+          findsOneWidget);
     });
 
     testWidgets('the preview follows the name as it is edited', (tester) async {
@@ -111,10 +119,12 @@ void main() {
       await tester.enterText(find.byKey(const Key('fm-edit-list-name-field')), 'Lidl');
       await tester.pump();
 
-      expect(find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.text('L')), findsOneWidget);
+      expect(
+          find.descendant(of: find.byKey(const Key('fm-edit-list-preview')), matching: find.text('L')), findsOneWidget);
     });
 
-    testWidgets('offers 6 background swatches; letters/outline add White and Black; plus Auto and None', (tester) async {
+    testWidgets('offers 6 background swatches; letters/outline add White and Black; plus Auto and None',
+        (tester) async {
       await _open(tester);
 
       for (final FmListSwatch swatch in fmListSwatches) {
@@ -186,7 +196,8 @@ void main() {
 
     testWidgets('saved white/black text and outline ids are kept', (tester) async {
       FmEditListResult? saved;
-      await _open(tester, currentTextColor: 'white', currentOutlineColor: 'black', onSave: (FmEditListResult r) => saved = r);
+      await _open(tester,
+          currentTextColor: 'white', currentOutlineColor: 'black', onSave: (FmEditListResult r) => saved = r);
 
       await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
       await tester.tap(find.byKey(const Key('fm-edit-list-save')));
@@ -211,7 +222,8 @@ void main() {
 
     testWidgets('a saved dusty-teal text/outline colour resolves to Auto/None', (tester) async {
       FmEditListResult? saved;
-      await _open(tester, currentTextColor: 'dusty-teal', currentOutlineColor: 'dusty-teal', onSave: (FmEditListResult r) => saved = r);
+      await _open(tester,
+          currentTextColor: 'dusty-teal', currentOutlineColor: 'dusty-teal', onSave: (FmEditListResult r) => saved = r);
 
       await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
       await tester.tap(find.byKey(const Key('fm-edit-list-save')));
@@ -223,7 +235,8 @@ void main() {
 
     testWidgets('Auto and None clear previously saved text and outline colours', (tester) async {
       FmEditListResult? saved;
-      await _open(tester, currentTextColor: 'coral', currentOutlineColor: 'sky-blue', onSave: (FmEditListResult r) => saved = r);
+      await _open(tester,
+          currentTextColor: 'coral', currentOutlineColor: 'sky-blue', onSave: (FmEditListResult r) => saved = r);
 
       await tester.ensureVisible(find.byKey(const Key('fm-edit-list-text-auto')));
       await tester.tap(find.byKey(const Key('fm-edit-list-text-auto')));
@@ -286,7 +299,8 @@ void main() {
       expect(connect, isTrue);
     });
 
-    testWidgets('thisList: toggle is on, turning it off calls onStopUsingThisListForAlexa (owner only)', (tester) async {
+    testWidgets('thisList: toggle is on, turning it off calls onStopUsingThisListForAlexa (owner only)',
+        (tester) async {
       bool stopped = false;
       await _open(
         tester,
@@ -470,6 +484,100 @@ void main() {
       expect(find.byKey(const Key('fm-edit-list-sheet')), findsNothing);
       expect(saved?.name, 'Weekly Shop');
       expect(saved?.color, 'lavender-berry');
+    });
+  });
+
+  group('FmEditListSheet — Premium colours (P2)', () {
+    final String first = fmPremiumListSwatches.first.id;
+    final Finder more = find.byKey(const Key('fm-edit-list-swatch-more'));
+    final Finder save = find.byKey(const Key('fm-edit-list-save'));
+
+    testWidgets('free: Premium colours are hidden and one More colours button is shown', (tester) async {
+      await _open(tester);
+
+      expect(more, findsOneWidget);
+      expect(find.textContaining('+${fmPremiumListSwatches.length} More'), findsOneWidget);
+      expect(find.byIcon(Icons.lock), findsNothing);
+      for (final String prefix in <String>['swatch', 'text', 'outline']) {
+        expect(find.byKey(Key('fm-edit-list-$prefix-$first')), findsNothing);
+      }
+      for (final FmListSwatch swatch in fmListSwatches) {
+        expect(find.byKey(Key('fm-edit-list-swatch-${swatch.id}')), findsOneWidget);
+      }
+    });
+
+    testWidgets('free: tapping More colours calls onLockedTap and does not change the colour', (tester) async {
+      int taps = 0;
+      FmEditListResult? saved;
+      await _open(
+        tester,
+        currentColor: 'coral',
+        onLockedTap: () async {
+          taps++;
+          return false;
+        },
+        onSave: (FmEditListResult r) => saved = r,
+      );
+
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pump();
+      expect(taps, 1);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saved?.color, 'coral');
+    });
+
+    testWidgets('free: subscribing from More colours shows the Premium colours in all three rows', (tester) async {
+      await _open(tester, onLockedTap: () async => true);
+
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+
+      expect(more, findsNothing);
+      for (final String prefix in <String>['swatch', 'text', 'outline']) {
+        expect(find.byKey(Key('fm-edit-list-$prefix-$first')), findsOneWidget);
+      }
+    });
+
+    testWidgets('premium: a Premium colour can be chosen for background, letters and outline and is saved', (
+      tester,
+    ) async {
+      FmEditListResult? saved;
+      await _open(tester, premium: true, onSave: (FmEditListResult r) => saved = r);
+
+      expect(more, findsNothing);
+      final Map<String, String> picks = <String, String>{
+        'swatch': first,
+        'text': fmPremiumListSwatches[1].id,
+        'outline': fmPremiumListSwatches[2].id,
+      };
+      for (final MapEntry<String, String> e in picks.entries) {
+        final Finder swatch = find.byKey(Key('fm-edit-list-${e.key}-${e.value}'));
+        await tester.ensureVisible(swatch);
+        await tester.tap(swatch);
+      }
+      await tester.pump();
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(saved?.color, first);
+      expect(saved?.textColor, fmPremiumListSwatches[1].id);
+      expect(saved?.outlineColor, fmPremiumListSwatches[2].id);
+    });
+
+    testWidgets('lapsed: a list saved with a Premium colour keeps it selected and on save', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester, currentColor: first, onSave: (FmEditListResult r) => saved = r);
+
+      expect(find.byKey(Key('fm-edit-list-swatch-$first')), findsOneWidget);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saved?.color, first);
     });
   });
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../models/category.dart';
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
 import 'account_deletion_service.dart';
@@ -12,6 +13,7 @@ import 'category_repository.dart';
 import 'connectivity_service.dart';
 import 'correction_service.dart';
 import 'embedder.dart';
+import 'entitlement_service.dart';
 import 'error_reporting_service.dart';
 import 'events_client.dart';
 import 'google_sign_in_service.dart';
@@ -23,6 +25,20 @@ import 'membership_service.dart';
 import 'onboarding_milestone_tracker.dart';
 import 'categorisation_outcome_tracker.dart';
 import 'outbox_repository.dart';
+import 'purchase_history_service.dart';
+import 'recipe_category_service.dart';
+import 'directions_fetcher.dart';
+import 'http_my_recipes_repository.dart';
+import 'http_recipe_source.dart';
+import 'page_fetcher.dart';
+import 'recipe_api_client.dart';
+import 'meal_plan_generator.dart';
+import 'meal_planner_controller.dart';
+import 'planner_repository.dart';
+import 'recipe_importer.dart';
+import 'recipe_to_list_service.dart';
+import 'my_recipes_repository.dart';
+import 'recipe_service.dart';
 import 'session_token_store.dart';
 import 'settings_service.dart';
 import 'signed_in_account_store.dart';
@@ -52,6 +68,15 @@ class AppServices {
     VoiceLinkStatusStore? voiceLinkStatusStore,
     MembershipService? membershipService,
     HouseholdSyncService? householdSyncServiceOverride,
+    EntitlementService? entitlementService,
+    PurchaseHistoryService? purchaseHistoryService,
+    RecipeCategoryService? recipeCategoryService,
+    RecipeSource? recipeSource,
+    MyRecipesRepository? myRecipesRepository,
+    DirectionsFetcher? directionsFetcher,
+    RecipeImporter? recipeImporter,
+    RecipeToListService? recipeToListService,
+    PlannerRepository? plannerRepository,
     AuthService? authService,
     String? authBaseUrl,
   })  : listRepository = ListRepository(),
@@ -60,8 +85,7 @@ class AppServices {
         outboxRepository = OutboxRepository(),
         sessionTokenStore = sessionTokenStore ?? SessionTokenStore(),
         googleSignInService = googleSignInService ?? GoogleSignInService() {
-    this.analyticsService =
-        analyticsService ?? AnalyticsService(settingsService: settingsService);
+    this.analyticsService = analyticsService ?? AnalyticsService(settingsService: settingsService);
     onboardingMilestoneTracker = OnboardingMilestoneTracker(settingsService, this.analyticsService);
     categorisationOutcomeTracker = CategorisationOutcomeTracker(this.analyticsService);
     // Built first so every service below can be handed `errorReportingService.report` for the
@@ -71,6 +95,47 @@ class AppServices {
       eventsClient: EventsClient(baseUrl: apiBaseUrl),
       isEnabled: settingsService.getAnalyticsEnabled,
     );
+    // The single paywall gate (premium plan, phase 1). Uses the stub purchase provider until the
+    // real Play Billing one lands (RELEASE-CHECKLIST.md §7).
+    this.entitlementService = entitlementService ??
+        EntitlementService(
+          provider: StubPurchaseProvider(),
+          settings: settingsService,
+          onError: errorReportingService.report,
+        );
+    // Browse and the user's own recipes and favourites live on the server (#76); the fixture-backed
+    // FakeRecipeSource and the in-memory repository are test overrides only.
+    final RecipeApiClient recipeApi = RecipeApiClient(baseUrl: apiBaseUrl);
+    this.recipeSource = recipeSource ?? HttpRecipeSource(client: recipeApi, onError: errorReportingService.report);
+    myRecipes = myRecipesRepository ??
+        HttpMyRecipesRepository(
+          client: recipeApi,
+          sessionToken: this.sessionTokenStore.readSessionToken,
+          local: JsonMyRecipesRepository(onError: errorReportingService.report),
+          onError: errorReportingService.report,
+        );
+    // The meal planner: the account's plans, picked from the user's own recipes (#75).
+    mealPlanner = MealPlannerController(
+      repository: plannerRepository ??
+          HttpPlannerRepository(
+            client: recipeApi,
+            sessionToken: this.sessionTokenStore.readSessionToken,
+            onError: errorReportingService.report,
+          ),
+      recipes: myRecipes,
+      generator: MealPlanGenerator(),
+      onError: errorReportingService.report,
+    );
+    directions = directionsFetcher ?? HttpDirectionsFetcher(onError: errorReportingService.report);
+    this.recipeImporter = recipeImporter ??
+        RecipeImporter(
+          pages: HttpPageFetcher(errorArea: 'recipes.import', onError: errorReportingService.report),
+          onError: errorReportingService.report,
+        );
+    this.purchaseHistoryService =
+        purchaseHistoryService ?? PurchaseHistoryService(onError: errorReportingService.report);
+    recipeCategories = recipeCategoryService ?? RecipeCategoryService(onError: errorReportingService.report);
+    unawaited(recipeCategories.hydrate());
     // _embedder must be constructed before correctionService, and
     // AiCategorizationService after both (research.md §9).
     correctionService = CorrectionService(_embedder);
@@ -93,11 +158,36 @@ class AppServices {
           deviceId: () async => (await householdRepository.read()).deviceId,
           onError: errorReportingService.report,
         );
+    // The recipes belong to the account: signing out (or deleting it) forgets this device's copy,
+    // and signing in brings the account's copy down.
+    this.authService.account.addListener(() {
+      final bool signedIn = this.authService.account.value != null;
+      unawaited(signedIn ? myRecipes.refresh() : myRecipes.clearLocal());
+      // The planner is account data too: forget it on sign-out, read the new account's on sign-in.
+      if (signedIn) {
+        unawaited(mealPlanner.load());
+      } else {
+        mealPlanner.reset();
+      }
+    });
     aiCategorizationService = AiCategorizationService(
       _embedder,
       correctionService: correctionService,
       onError: errorReportingService.report,
     );
+    // "Add to shopping list" on a recipe (#76): which list, what is already on it, and the add itself,
+    // through the same Categorise-and-save path as an Item typed on the list.
+    recipeToList = recipeToListService ??
+        RecipeToListService(
+          lists: listRepository.getAllOrdered,
+          categories: categoryRepository.getAll,
+          categorise: (String name, List<Category> categories) async =>
+              (await aiCategorizationService.suggestCategoryWithConfidence(name, categories)).categoryId,
+          repositoryFor: shoppingListRepositoryFor,
+          voiceHouseholdId: () => this.alexaConnectionService.status.value?.designatedHouseholdId,
+          settings: settingsService,
+          onError: errorReportingService.report,
+        );
     householdSyncService = householdSyncServiceOverride ??
         HouseholdSyncService(
           outboxRepository: outboxRepository,
@@ -173,6 +263,25 @@ class AppServices {
   late final AiCategorizationService aiCategorizationService;
   final OutboxRepository outboxRepository;
   late final ErrorReportingService errorReportingService;
+  late final EntitlementService entitlementService;
+
+  /// Where the Recipes tab gets its recipes (#76). Overridable in tests.
+  late final RecipeSource recipeSource;
+
+  /// The user's favourite recipes (and, later, their own), kept on the device. Overridable in tests.
+  late final MyRecipesRepository myRecipes;
+
+  /// Fetches a recipe's directions from its source page when the user asks (#76). Overridable in tests.
+  late final DirectionsFetcher directions;
+  late final RecipeImporter recipeImporter;
+  late final RecipeToListService recipeToList;
+  late final MealPlannerController mealPlanner;
+
+  /// On-device add history behind the premium smart item suggestions (#77). Never leaves the device.
+  late final PurchaseHistoryService purchaseHistoryService;
+
+  /// The user's recipe categories (the filter chips on My recipes), kept on the device.
+  late final RecipeCategoryService recipeCategories;
   late final HouseholdRepository householdRepository;
   final GoogleSignInService googleSignInService;
   final SessionTokenStore sessionTokenStore;

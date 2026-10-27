@@ -11,6 +11,7 @@ import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show SignOutResult, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
+import '../services/entitlement_service.dart';
 import '../services/feedback_service.dart';
 import '../services/household_repository.dart';
 import '../services/invite_service.dart';
@@ -19,6 +20,7 @@ import '../services/settings_service.dart';
 import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
+import 'paywall_page.dart';
 import 'linked_sign_in_methods_page.dart';
 import 'sign_in_page.dart';
 import 'voice_list_picker.dart';
@@ -48,6 +50,9 @@ class _SettingsPageState extends State<SettingsPage> {
   String _buildNumber = '';
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
   ListItemSize _listItemSize = ListItemSize.medium;
+  bool _suggestionsEnabled = true;
+  int _suggestionCount = SettingsService.defaultSuggestionCount;
+  int _cookForCount = SettingsService.defaultCookForCount;
   GoogleAccount? _googleAccount;
   bool _alexaBusy = false;
 
@@ -84,6 +89,9 @@ class _SettingsPageState extends State<SettingsPage> {
     final PackageInfo info = await PackageInfo.fromPlatform();
     final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
     final ListItemSize itemSize = await widget.services.settingsService.getListItemSize();
+    final bool suggestionsEnabled = await widget.services.settingsService.getSuggestionsEnabled();
+    final int suggestionCount = await widget.services.settingsService.getSuggestionCount();
+    final int cookForCount = await widget.services.settingsService.getCookForCount();
     if (!mounted) {
       return;
     }
@@ -92,6 +100,9 @@ class _SettingsPageState extends State<SettingsPage> {
       _buildNumber = info.buildNumber;
       _autoDeleteMinutes = autoDelete;
       _listItemSize = itemSize;
+      _suggestionsEnabled = suggestionsEnabled;
+      _suggestionCount = suggestionCount;
+      _cookForCount = cookForCount;
       _googleAccount = widget.services.googleSignInService.currentAccount;
     });
     await widget.services.alexaConnectionService.refresh();
@@ -305,6 +316,23 @@ class _SettingsPageState extends State<SettingsPage> {
     await widget.services.settingsService.setAutoDeleteMinutes(value);
   }
 
+  Future<void> _setSuggestionsEnabled(bool value) async {
+    setState(() => _suggestionsEnabled = value);
+    await widget.services.settingsService.setSuggestionsEnabled(value);
+  }
+
+  Future<void> _setCookForCount(int value) async {
+    final int clamped = value.clamp(1, SettingsService.maxCookForCount);
+    setState(() => _cookForCount = clamped);
+    await widget.services.settingsService.setCookForCount(clamped);
+  }
+
+  Future<void> _setSuggestionCount(int value) async {
+    final int clamped = value.clamp(0, SettingsService.maxSuggestionCount);
+    setState(() => _suggestionCount = clamped);
+    await widget.services.settingsService.setSuggestionCount(clamped);
+  }
+
   Future<void> _selectItemSize(ListItemSize value) async {
     setState(() => _listItemSize = value);
     await widget.services.settingsService.setListItemSize(value);
@@ -375,6 +403,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: <Widget>[
+                        _premiumCard(colors),
+                        const SizedBox(height: 14),
                         _feedbackCard(colors),
                         const SizedBox(height: 14),
                         if (kDarkModeEnabled) ...<Widget>[
@@ -389,6 +419,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         const SizedBox(height: 14),
                         _behaviorCard(colors),
                         const SizedBox(height: 14),
+                        _suggestionsCard(colors),
+                        _cookingCard(colors),
                         _aboutCard(colors),
                       ],
                     ),
@@ -575,8 +607,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         const SizedBox(width: 4),
                         Expanded(
-                          child: Text(methodCaption,
-                              style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                          child: Text(methodCaption, style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
                         ),
                       ],
                     ),
@@ -990,6 +1021,132 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
+  /// Smart item suggestions (#77, Premium): an on/off switch and how many chips the add bar shows.
+  /// Free users have nothing to configure, so the card is not shown to them. Everything here is
+  /// on-device; the history it draws on never leaves the phone.
+  Widget _suggestionsCard(FmColorScheme colors) {
+    final EntitlementService entitlement = widget.services.entitlementService;
+    return ValueListenableBuilder<bool>(
+      valueListenable: entitlement.isPremiumListenable,
+      builder: (BuildContext context, bool premium, Widget? child) {
+        if (!entitlement.has(Feature.listPrediction)) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: _card(colors, children: <Widget>[
+            _cardHeader(colors,
+                icon: Icons.auto_awesome,
+                title: 'Smart suggestions',
+                subtitle: 'Items you usually buy, while you type'),
+            const SizedBox(height: 4),
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile(
+                key: const Key('settings-suggestions-switch'),
+                value: _suggestionsEnabled,
+                onChanged: (bool value) {
+                  HapticFeedback.selectionClick();
+                  unawaited(_setSuggestionsEnabled(value));
+                },
+                activeThumbColor: colors.primary,
+                contentPadding: EdgeInsets.zero,
+                title: Text('Suggest items as I type', style: TextStyle(fontSize: 15, color: colors.onSurface)),
+                subtitle: Text(
+                  'Based on what you have added before. Kept on this phone only.',
+                  style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
+                ),
+              ),
+            ),
+            if (_suggestionsEnabled)
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text('Suggestions to show', style: TextStyle(fontSize: 15, color: colors.onSurface)),
+                  ),
+                  IconButton(
+                    key: const Key('settings-suggestions-count-dec'),
+                    tooltip: 'Show fewer suggestions',
+                    onPressed: _suggestionCount > 0 ? () => unawaited(_setSuggestionCount(_suggestionCount - 1)) : null,
+                    icon: const Icon(Icons.remove),
+                  ),
+                  SizedBox(
+                    key: const Key('settings-suggestions-count'),
+                    width: 28,
+                    child: Text(
+                      '$_suggestionCount',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('settings-suggestions-count-inc'),
+                    tooltip: 'Show more suggestions',
+                    onPressed: _suggestionCount < SettingsService.maxSuggestionCount
+                        ? () => unawaited(_setSuggestionCount(_suggestionCount + 1))
+                        : null,
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
+          ]),
+        );
+      },
+    );
+  }
+
+  /// "I usually cook for N" (#76, Premium): how many servings a recipe opens scaled to. Shared by
+  /// Recipes and, later, the Meal Planner. Free users have no recipes, so the card is not shown.
+  Widget _cookingCard(FmColorScheme colors) {
+    final EntitlementService entitlement = widget.services.entitlementService;
+    return ValueListenableBuilder<bool>(
+      valueListenable: entitlement.isPremiumListenable,
+      builder: (BuildContext context, bool premium, Widget? child) {
+        if (!entitlement.has(Feature.recipes)) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: _card(colors, children: <Widget>[
+            _cardHeader(colors,
+                icon: Icons.restaurant, title: 'Cooking', subtitle: 'Used to scale recipes to your household'),
+            const SizedBox(height: 4),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text('I usually cook for', style: TextStyle(fontSize: 15, color: colors.onSurface)),
+                ),
+                IconButton(
+                  key: const Key('settings-cookfor-dec'),
+                  tooltip: 'Cook for fewer people',
+                  onPressed: _cookForCount > 1 ? () => unawaited(_setCookForCount(_cookForCount - 1)) : null,
+                  icon: const Icon(Icons.remove),
+                ),
+                SizedBox(
+                  key: const Key('settings-cookfor-count'),
+                  width: 28,
+                  child: Text(
+                    '$_cookForCount',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface),
+                  ),
+                ),
+                IconButton(
+                  key: const Key('settings-cookfor-inc'),
+                  tooltip: 'Cook for more people',
+                  onPressed: _cookForCount < SettingsService.maxCookForCount
+                      ? () => unawaited(_setCookForCount(_cookForCount + 1))
+                      : null,
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+          ]),
+        );
+      },
+    );
+  }
+
   String _densityLabel(ListItemSize size) => switch (size) {
         ListItemSize.small => 'Compact',
         ListItemSize.medium => 'Comfortable (Default)',
@@ -1130,6 +1287,35 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
+  /// Paywall entry (#74): "Go Premium" for a free user, a plain confirmation once subscribed.
+  Widget _premiumCard(FmColorScheme colors) {
+    final EntitlementService entitlement = widget.services.entitlementService;
+    return ValueListenableBuilder<bool>(
+      valueListenable: entitlement.isPremiumListenable,
+      builder: (BuildContext context, bool premium, Widget? child) {
+        return InkWell(
+          key: const Key('settings-premium-card'),
+          onTap: premium
+              ? null
+              : () => Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: entitlement)),
+                  ),
+          borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+          child: _card(colors, children: <Widget>[
+            _cardHeader(
+              colors,
+              icon: premium ? Icons.verified : Icons.workspace_premium,
+              title: premium ? 'Premium active' : 'Go Premium',
+              subtitle: premium
+                  ? 'No ads, recipes and meal planning are unlocked'
+                  : 'Remove ads and unlock recipes and meal planning',
+            ),
+          ]),
+        );
+      },
+    );
+  }
+
   /// "Send feedback" (spec 020, US1) — first thing on the page. Opens the mail app; see
   /// [FeedbackService] for what the message carries (version/device only, never user content).
   Widget _feedbackCard(FmColorScheme colors) {
@@ -1185,7 +1371,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: <Widget>[
                   Text('Food Manager',
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-                  Text('Version $_version (Build $_buildNumber)', style: TextStyle(fontSize: 13, color: colors.outline)),
+                  Text('Version $_version (Build $_buildNumber)',
+                      style: TextStyle(fontSize: 13, color: colors.outline)),
                 ],
               ),
             ),

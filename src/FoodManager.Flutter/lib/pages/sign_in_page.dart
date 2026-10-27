@@ -95,12 +95,14 @@ class _SignInPageState extends State<SignInPage> {
       setState(() => _message = "That doesn't look like an email address.");
       return;
     }
-    await _run(() => widget.authService.startEmailCode(address), onOk: () {
-      _address = address;
-      _codeCtrl.clear();
-      setState(() => _step = _Step.code);
-      _startTicker();
-    }, retry: () => _sendCode(resend: resend));
+    await _run(() => widget.authService.startEmailCode(address),
+        onOk: () {
+          _address = address;
+          _codeCtrl.clear();
+          setState(() => _step = _Step.code);
+          _startTicker();
+        },
+        retry: () => _sendCode(resend: resend));
   }
 
   Future<void> _verify() async {
@@ -305,7 +307,8 @@ class _SignInPageState extends State<SignInPage> {
         children: <Widget>[
           Semantics(
             liveRegion: true,
-            child: Text(message, style: TextStyle(color: colors.red, fontSize: 14, height: 1.4, fontWeight: FontWeight.w600)),
+            child: Text(message,
+                style: TextStyle(color: colors.red, fontSize: 14, height: 1.4, fontWeight: FontWeight.w600)),
           ),
           if (_retry != null)
             Align(
@@ -332,20 +335,33 @@ class _SignInPageState extends State<SignInPage> {
                 : 'Use Alexa and share lists with one account. Your shopping list works without one.'),
         const SizedBox(height: 20),
         _providerButton(colors,
-            key: const Key('sign-in-amazon'), icon: Icons.shopping_bag_outlined, label: 'Continue with Amazon', onPressed: () => _signInWith(SignInProvider.amazon)),
+            key: const Key('sign-in-amazon'),
+            icon: Icons.shopping_bag_outlined,
+            label: 'Continue with Amazon',
+            onPressed: () => _signInWith(SignInProvider.amazon)),
         _providerButton(colors,
-            key: const Key('sign-in-google'), icon: Icons.account_circle_outlined, label: 'Continue with Google', onPressed: () => _signInWith(SignInProvider.google)),
+            key: const Key('sign-in-google'),
+            icon: Icons.account_circle_outlined,
+            label: 'Continue with Google',
+            onPressed: () => _signInWith(SignInProvider.google)),
         _providerButton(colors,
-            key: const Key('sign-in-microsoft'), icon: Icons.grid_view_outlined, label: 'Continue with Microsoft', onPressed: () => _signInWith(SignInProvider.microsoft)),
+            key: const Key('sign-in-microsoft'),
+            icon: Icons.grid_view_outlined,
+            label: 'Continue with Microsoft',
+            onPressed: () => _signInWith(SignInProvider.microsoft)),
         _providerButton(colors,
-            key: const Key('sign-in-email'), icon: Icons.mail_outline, label: 'Continue with email', onPressed: _showEmail),
+            key: const Key('sign-in-email'),
+            icon: Icons.mail_outline,
+            label: 'Continue with email',
+            onPressed: _showEmail),
         if (_busy)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
+                SizedBox(
+                    width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
                 const SizedBox(width: 10),
                 Semantics(
                     liveRegion: true,
@@ -373,7 +389,8 @@ class _SignInPageState extends State<SignInPage> {
           decoration: _fieldDecoration(colors, label: 'Email address'),
         ),
         const SizedBox(height: 16),
-        _primaryButton(colors, key: const Key('email-send-code'), label: 'Send code', busyLabel: 'Sending…', onPressed: _sendCode),
+        _primaryButton(colors,
+            key: const Key('email-send-code'), label: 'Send code', busyLabel: 'Sending…', onPressed: _sendCode),
         _messageArea(colors),
       ];
 
@@ -400,8 +417,7 @@ class _SignInPageState extends State<SignInPage> {
         decoration: _fieldDecoration(colors, label: '6-digit code'),
       ),
       const SizedBox(height: 16),
-      _primaryButton(
-          colors,
+      _primaryButton(colors,
           key: const Key('email-verify'),
           label: widget.addMode ? 'Add' : 'Sign in',
           busyLabel: 'Checking…',
@@ -427,10 +443,11 @@ class _SignInPageState extends State<SignInPage> {
         labelText: label,
         filled: true,
         fillColor: colors.canvas,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: colors.border)),
+        border:
+            OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: colors.border)),
         enabledBorder:
             OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: colors.border)),
-        focusedBorder:
-            OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: colors.primary, width: 2)),
+        focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: colors.primary, width: 2)),
       );
 }
