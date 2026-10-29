@@ -204,21 +204,10 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Start your ${offer.trialDays}-day free trial, cancel any time.',
-                            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
-                        const SizedBox(height: 4),
-                        Text.rich(
-                          TextSpan(
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: colors.textHi),
-                            children: <InlineSpan>[
-                              TextSpan(text: '${offer.yearlyPrice} a year'),
-                              TextSpan(
-                                text: '   ${offer.monthlyEquivalent} a month',
-                                style: TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurfaceVariant),
-                              ),
-                            ],
-                          ),
+                        Center(
+                          child: Text('Start your ${offer.trialDays}-day free trial, cancel any time.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(

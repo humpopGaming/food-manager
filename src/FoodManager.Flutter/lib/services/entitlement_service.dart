@@ -22,13 +22,12 @@ extension FeatureLabel on Feature {
 /// terms replace [standard] in P7; until then these are the intended terms (14 days free, then
 /// £25 a year) so the paywall and the store listing say the same thing.
 class PaywallOffer {
-  const PaywallOffer({required this.trialDays, required this.yearlyPrice, required this.monthlyEquivalent});
+  const PaywallOffer({required this.trialDays, required this.yearlyPrice});
 
-  static const PaywallOffer standard = PaywallOffer(trialDays: 14, yearlyPrice: '£25', monthlyEquivalent: '£2.08');
+  static const PaywallOffer standard = PaywallOffer(trialDays: 14, yearlyPrice: '£25');
 
   final int trialDays;
   final String yearlyPrice;
-  final String monthlyEquivalent;
 }
 
 enum PurchaseOutcome { success, cancelled, nothingToRestore, failed }
