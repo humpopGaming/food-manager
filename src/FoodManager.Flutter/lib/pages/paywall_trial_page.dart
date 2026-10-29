@@ -135,7 +135,7 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
                             children: <InlineSpan>[
                               TextSpan(text: '${offer.yearlyPrice} a year'),
                               TextSpan(
-                                text: '  (${offer.monthlyEquivalent} a month)',
+                                text: '  (billed annually)',
                                 style: TextStyle(
                                     fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurfaceVariant),
                               ),

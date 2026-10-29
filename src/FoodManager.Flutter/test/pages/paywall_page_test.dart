@@ -99,10 +99,10 @@ void main() {
       }
     });
 
-    testWidgets('names the 14 day trial and the yearly price under the slides', (WidgetTester tester) async {
+    testWidgets('names the 14 day trial under the slides, with no price', (WidgetTester tester) async {
       await open(tester);
       expect(find.textContaining('14-day free trial'), findsWidgets);
-      expect(find.textContaining('£25'), findsWidgets);
+      expect(find.textContaining('£'), findsNothing);
     });
 
     testWidgets('a missing screenshot never breaks a slide', (WidgetTester tester) async {
