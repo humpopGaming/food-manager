@@ -127,8 +127,7 @@ class MergeOffer {
   final bool currentHasVoiceList;
 
   /// Both accounts have an Alexa link or a voice list, so the current account's are kept.
-  bool get currentWins =>
-      (currentAlexaLinked && otherAlexaLinked) || (currentHasVoiceList && otherHasVoiceList);
+  bool get currentWins => (currentAlexaLinked && otherAlexaLinked) || (currentHasVoiceList && otherHasVoiceList);
 
   factory MergeOffer.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic> other = (json['otherAccount'] as Map<String, dynamic>?) ?? <String, dynamic>{};

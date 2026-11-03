@@ -2,6 +2,8 @@ import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/recipe_filters.dart';
+
 /// How long a checked-off item stays on the list before it's auto-deleted.
 enum AutoDeleteMinutes { five, ten, twenty, thirty }
 
@@ -74,6 +76,16 @@ class SettingsService {
   static const String _autoDeleteKey = 'auto_delete_minutes';
   static const String _listItemSizeKey = 'list_item_size';
   static const String _themeModeKey = 'theme_mode';
+
+  /// When the paid entitlement lapses (premium plan, phase 1); absent for a free user. A cache of
+  /// what the purchase provider last confirmed, so ads stay hidden offline for a paying user.
+  static const String _premiumUntilKey = 'premium_until';
+
+  static const String _cookForCountKey = 'cook_for_count';
+  static const String _recipeListKey = 'recipe_default_list_id';
+  static const String _recipeFiltersKey = 'recipe_filters';
+  static const String _suggestionsEnabledKey = 'suggestions_enabled';
+  static const String _suggestionCountKey = 'suggestion_count';
 
   /// Anonymous usage analytics (spec 012, FR-038/FR-039). Collection defaults **on**; the
   /// first-run one-line disclosure is shown once, tracked by [_analyticsDisclosureSeenKey].
@@ -192,5 +204,91 @@ class SettingsService {
   Future<void> setOnboardingTotalItemsAdded(int value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_onboardingTotalItemsAddedKey, value);
+  }
+
+  /// Smart item suggestions in the add bar (premium `Feature.listPrediction`, #77). On by default;
+  /// the user can switch them off, or choose how many chips to show (0 to [maxSuggestionCount]).
+  static const int defaultSuggestionCount = 5;
+  static const int maxSuggestionCount = 10;
+
+  Future<bool> getSuggestionsEnabled() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_suggestionsEnabledKey) ?? true;
+  }
+
+  Future<void> setSuggestionsEnabled(bool value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_suggestionsEnabledKey, value);
+  }
+
+  Future<int> getSuggestionCount() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return (prefs.getInt(_suggestionCountKey) ?? defaultSuggestionCount).clamp(0, maxSuggestionCount);
+  }
+
+  Future<void> setSuggestionCount(int value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_suggestionCountKey, value.clamp(0, maxSuggestionCount));
+  }
+
+  /// "I usually cook for N" (default 2), shared by Recipes (how many servings a recipe opens
+  /// scaled to) and, later, the Meal Planner (#76, #75).
+  static const int defaultCookForCount = 2;
+  static const int maxCookForCount = 12;
+
+  Future<int> getCookForCount() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return (prefs.getInt(_cookForCountKey) ?? defaultCookForCount).clamp(1, maxCookForCount);
+  }
+
+  Future<void> setCookForCount(int value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_cookForCountKey, value.clamp(1, maxCookForCount));
+  }
+
+  /// The Shopping List that "Add to shopping list" on a recipe sends to, once the user has chosen
+  /// one. Null until they do; the caller checks it still exists.
+  Future<String?> getRecipeDefaultListId() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_recipeListKey);
+  }
+
+  Future<void> setRecipeDefaultListId(String? listId) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (listId == null) {
+      await prefs.remove(_recipeListKey);
+    } else {
+      await prefs.setString(_recipeListKey, listId);
+    }
+  }
+
+  /// The Recipes Browse filters, kept on the device so they are still on next visit.
+  Future<RecipeFilters> getRecipeFilters() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return RecipeFilters.decode(prefs.getString(_recipeFiltersKey));
+  }
+
+  Future<void> setRecipeFilters(RecipeFilters value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (value.isEmpty) {
+      await prefs.remove(_recipeFiltersKey);
+    } else {
+      await prefs.setString(_recipeFiltersKey, value.encode());
+    }
+  }
+
+  Future<DateTime?> getPremiumUntil() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? stored = prefs.getString(_premiumUntilKey);
+    return stored == null ? null : DateTime.tryParse(stored);
+  }
+
+  Future<void> setPremiumUntil(DateTime? value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (value == null) {
+      await prefs.remove(_premiumUntilKey);
+    } else {
+      await prefs.setString(_premiumUntilKey, value.toUtc().toIso8601String());
+    }
   }
 }

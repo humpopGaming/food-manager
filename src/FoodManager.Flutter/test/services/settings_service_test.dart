@@ -23,4 +23,30 @@ void main() {
     await service.setAnalyticsDisclosureSeen(true);
     expect(await service.getAnalyticsDisclosureSeen(), isTrue);
   });
+
+  test('item suggestions default to on, showing 5', () async {
+    final service = SettingsService();
+    expect(await service.getSuggestionsEnabled(), isTrue);
+    expect(await service.getSuggestionCount(), 5);
+  });
+
+  test('item suggestions can be switched off and back on', () async {
+    final service = SettingsService();
+    await service.setSuggestionsEnabled(false);
+    expect(await service.getSuggestionsEnabled(), isFalse);
+    await service.setSuggestionsEnabled(true);
+    expect(await service.getSuggestionsEnabled(), isTrue);
+  });
+
+  test('suggestion count round-trips and is kept within 0 to 10', () async {
+    final service = SettingsService();
+    await service.setSuggestionCount(8);
+    expect(await service.getSuggestionCount(), 8);
+    await service.setSuggestionCount(0);
+    expect(await service.getSuggestionCount(), 0);
+    await service.setSuggestionCount(99);
+    expect(await service.getSuggestionCount(), 10);
+    await service.setSuggestionCount(-3);
+    expect(await service.getSuggestionCount(), 0);
+  });
 }

@@ -9,6 +9,8 @@ import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
+import 'paywall_page.dart';
+import '../services/entitlement_service.dart' show Feature;
 import '../services/duplicate_category_name_exception.dart';
 import '../services/list_repository.dart';
 
@@ -223,7 +225,16 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
         ));
       },
       onDelete: () => unawaited(_delete(category)),
+      premium: widget.services.entitlementService.has(Feature.moreIcons),
+      onLockedTap: _openPaywall,
     );
+  }
+
+  Future<bool> _openPaywall() async {
+    final bool? subscribed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: widget.services.entitlementService)),
+    );
+    return subscribed == true;
   }
 
   void _handleNameDoubleTap(Category category) {

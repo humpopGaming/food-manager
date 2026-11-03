@@ -44,6 +44,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../overlays/destructive_confirm_dialog.dart';
+import '../premium/more_options_pill.dart';
 import '../theme.dart';
 import '../tokens/category_swatches.dart';
 import '../tokens/colors.dart';
@@ -68,20 +69,20 @@ class _IconOption {
   final String group;
 }
 
-/// Issue #44: the picker offers only the first this-many icons of
-/// [_iconCatalog]. The rest stay in the catalog (not deleted) so they remain
-/// available in code; a category already saved with one of them keeps
-/// rendering it everywhere (icons are stored and drawn as plain emoji, never
-/// looked up in the catalog) and keeps it on save unless another is picked.
+/// Issue #44 / P2: free users can pick only the first this-many icons of
+/// [_iconCatalog]; the rest are Premium (`Feature.moreIcons`). A free user never
+/// sees them; a "+N More" pill after the grid opens the paywall instead. A category already saved
+/// with a Premium icon keeps rendering it everywhere (icons are stored and drawn
+/// as plain emoji, never looked up in the catalog) and keeps it on save unless
+/// another is picked, even after the subscription lapses.
 const int fmCustomizeCategoryPickerIconCount = 12;
 
 // Ground truth: `customize-category-wrapped.txt` lines 433-556 (the 30 emoji,
 // in this order). The order matters: it decides which 12 the picker shows.
 //
-// INTENTIONALLY DORMANT: only the first [fmCustomizeCategoryPickerIconCount]
-// (12) entries below are offered by the picker; the remaining 18 are kept on
-// purpose (maintainer decision, issue #44: don't delete, picker shows the
-// first 12) so they can be re-offered later. Do not remove them as dead code.
+// Only the first [fmCustomizeCategoryPickerIconCount] (12) entries are free;
+// the remaining ones are unlocked by Premium (P2, re-offering what issue #44
+// had hidden, plus extra emoji).
 const List<_IconOption> _iconCatalog = <_IconOption>[
   _IconOption('🥫', 'Pantry & Spices'),
   _IconOption('🥬', 'Produce & Fruit'),
@@ -113,19 +114,36 @@ const List<_IconOption> _iconCatalog = <_IconOption>[
   _IconOption('🐶', 'Household'),
   _IconOption('🍫', 'Snacks'),
   _IconOption('🌾', 'Bakery & Grains'),
+  // P2 (premium): extra emoji, appended so the free 12 keep their position.
+  _IconOption('🍇', 'Produce & Fruit'),
+  _IconOption('🍓', 'Produce & Fruit'),
+  _IconOption('🍊', 'Produce & Fruit'),
+  _IconOption('🍋', 'Produce & Fruit'),
+  _IconOption('🍅', 'Produce & Fruit'),
+  _IconOption('🌽', 'Produce & Fruit'),
+  _IconOption('🥔', 'Produce & Fruit'),
+  _IconOption('🧅', 'Produce & Fruit'),
+  _IconOption('🥓', 'Meat & Seafood'),
+  _IconOption('🦐', 'Meat & Seafood'),
+  _IconOption('🧈', 'Dairy'),
+  _IconOption('🍝', 'Pantry & Spices'),
+  _IconOption('🍚', 'Pantry & Spices'),
+  _IconOption('🥜', 'Snacks'),
+  _IconOption('🍪', 'Snacks'),
+  _IconOption('🧻', 'Household'),
+  _IconOption('🍼', 'Household'),
+  _IconOption('🐱', 'Household'),
 ];
 
-/// What the picker actually offers: the first
-/// [fmCustomizeCategoryPickerIconCount] catalog icons. Search and group
-/// filters reach only these.
-final List<_IconOption> _pickerIcons = _iconCatalog.take(fmCustomizeCategoryPickerIconCount).toList(growable: false);
+/// The icons a free user may pick.
+final List<_IconOption> _freeIcons = _iconCatalog.take(fmCustomizeCategoryPickerIconCount).toList(growable: false);
 
-/// The picker's group chips: only groups with at least one icon among the
-/// picker's icons, in catalog order (no empty chips).
-final List<String> fmCustomizeCategoryIconGroups = _pickerIcons
-    .map((_IconOption o) => o.group)
-    .toSet()
-    .toList(growable: false);
+List<String> _groupsOf(List<_IconOption> icons) =>
+    icons.map((_IconOption o) => o.group).toSet().toList(growable: false);
+
+/// The group chips a free user gets: only groups with an icon among the free
+/// ones, in catalog order (no empty chips). Premium users get every group.
+final List<String> fmCustomizeCategoryIconGroups = _groupsOf(_freeIcons);
 
 /// The Customize Category sheet (opened via double-tap on an unlocked
 /// `CategoryManagementPage` row): name field, background-color swatch grid,
@@ -139,8 +157,28 @@ class FmCustomizeCategorySheet extends StatefulWidget {
     required this.currentColor,
     required this.onSave,
     required this.onDelete,
+    this.premium = false,
+    this.onLockedTap,
+    this.showColor = true,
+    this.nameEditable = true,
     super.key,
   });
+
+  /// Whether to offer the background colour. Recipe categories have an icon but no colour.
+  final bool showColor;
+
+  /// Whether the name can be changed. A recipe category's name is what its recipes are tagged with, so
+  /// it is fixed once made.
+  final bool nameEditable;
+
+  /// True when the user has `Feature.moreIcons`. Free users see Premium icons
+  /// and colours locked.
+  final bool premium;
+
+  /// Called when a free user taps a locked icon or colour. Opens the paywall
+  /// and completes with true if they subscribed, which unlocks the sheet in
+  /// place. Null = taps on locked options do nothing.
+  final Future<bool> Function()? onLockedTap;
 
   final String currentName;
 
@@ -174,6 +212,13 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
   late String _selectedIcon = widget.currentIcon ?? _iconCatalog.first.emoji;
   late String _selectedSwatchId = fmCategorySwatchOrDefault(widget.currentColor).id;
   String? _selectedGroup;
+  late bool _premium = widget.premium;
+
+  Future<void> _lockedTapped() async {
+    HapticFeedback.selectionClick();
+    final bool unlocked = await (widget.onLockedTap?.call() ?? Future<bool>.value(false));
+    if (unlocked && mounted) setState(() => _premium = true);
+  }
 
   @override
   void initState() {
@@ -189,9 +234,19 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
     super.dispose();
   }
 
+  /// Free swatches, plus a Premium one the category already uses (after a
+  /// lapse it stays visible and selected, never stripped).
+  List<FmCategorySwatch> get _availableSwatches => <FmCategorySwatch>[
+        ...fmCategorySwatches,
+        ...fmPremiumCategorySwatches.where((FmCategorySwatch s) => s.id == _selectedSwatchId),
+      ];
+
+  /// What this user can pick: the whole catalog for Premium, the free icons otherwise.
+  List<_IconOption> get _visibleIcons => _premium ? _iconCatalog : _freeIcons;
+
   List<_IconOption> get _filteredIcons {
     final String query = _searchController.text.trim().toLowerCase();
-    return _pickerIcons.where((_IconOption option) {
+    return _visibleIcons.where((_IconOption option) {
       final bool matchesGroup = _selectedGroup == null || option.group == _selectedGroup;
       final bool matchesSearch = query.isEmpty || option.group.toLowerCase().contains(query);
       return matchesGroup && matchesSearch;
@@ -259,8 +314,10 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                     children: <Widget>[
                       _nameField(colors),
                       const SizedBox(height: 20),
-                      _colorSection(colors),
-                      const SizedBox(height: 20),
+                      if (widget.showColor) ...<Widget>[
+                        _colorSection(colors),
+                        const SizedBox(height: 20),
+                      ],
                       _iconSection(colors),
                     ],
                   ),
@@ -347,6 +404,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                 child: TextField(
                   key: const Key('fm-customize-category-name-field'),
                   controller: _nameController,
+                  readOnly: !widget.nameEditable,
                   style: TextStyle(
                     fontFamily: FmTypography.bodyFontFamily,
                     fontSize: 15,
@@ -361,7 +419,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   ),
                 ),
               ),
-              Icon(Icons.edit, size: 16, color: colors.outline),
+              if (widget.nameEditable) Icon(Icons.edit, size: 16, color: colors.outline),
             ],
           ),
         ),
@@ -382,7 +440,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
           spacing: 10,
           runSpacing: 10,
           children: <Widget>[
-            for (final FmCategorySwatch swatch in fmCategorySwatches)
+            for (final FmCategorySwatch swatch in _premium ? fmAllCategorySwatches : _availableSwatches)
               GestureDetector(
                 key: Key('fm-customize-category-swatch-${swatch.id}'),
                 onTap: () {
@@ -404,6 +462,13 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
                   child: swatch.id == _selectedSwatchId ? Icon(Icons.check, size: 16, color: swatch.checkColor) : null,
                 ),
               ),
+            if (!_premium)
+              FmMoreOptionsPill(
+                key: const Key('fm-customize-category-more-colours'),
+                emoji: '🎨',
+                label: '+${fmPremiumCategorySwatches.length} More',
+                onTap: _lockedTapped,
+              ),
           ],
         ),
       ],
@@ -416,7 +481,7 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
       children: <Widget>[
         _sectionLabel(colors, 'ICON'),
         const SizedBox(height: 8),
-        if (!_pickerIcons.any((_IconOption o) => o.emoji == _selectedIcon)) ...<Widget>[
+        if (!_visibleIcons.any((_IconOption o) => o.emoji == _selectedIcon)) ...<Widget>[
           _currentIconPreview(colors),
           const SizedBox(height: 8),
         ],
@@ -455,10 +520,10 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
           child: ListView.separated(
             key: const Key('fm-customize-category-chips-scroll'),
             scrollDirection: Axis.horizontal,
-            itemCount: fmCustomizeCategoryIconGroups.length + 1,
+            itemCount: _groupsOf(_visibleIcons).length + 1,
             separatorBuilder: (_, __) => const SizedBox(width: 6),
             itemBuilder: (BuildContext context, int index) {
-              final String? group = index == 0 ? null : fmCustomizeCategoryIconGroups[index - 1];
+              final String? group = index == 0 ? null : _groupsOf(_visibleIcons)[index - 1];
               final String label = group ?? 'All';
               final bool selected = _selectedGroup == group;
               return GestureDetector(
@@ -488,7 +553,9 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
         const SizedBox(height: 8),
         Container(
           key: const Key('fm-customize-category-icon-grid'),
-          height: 208,
+          // Grows with the number of icons shown (issue #69): the sheet body
+          // already scrolls, so the grid itself never does.
+          constraints: const BoxConstraints(minHeight: 96),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: colors.surfaceContainerLow.withValues(alpha: 0.7),
@@ -498,45 +565,69 @@ class _FmCustomizeCategorySheetState extends State<FmCustomizeCategorySheet> {
           child: Builder(
             builder: (BuildContext context) {
               final List<_IconOption> icons = _filteredIcons;
-              if (icons.isEmpty) {
-                return Center(
-                  child: Text(
-                    'No icons match.',
-                    style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.outline),
-                  ),
-                );
-              }
-              return GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 6,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1,
-                ),
-                itemCount: icons.length,
-                itemBuilder: (BuildContext context, int index) {
-                  final _IconOption option = icons[index];
-                  final bool selected = option.emoji == _selectedIcon;
-                  return GestureDetector(
-                    key: Key('fm-customize-category-icon-${option.emoji}'),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _selectedIcon = option.emoji);
-                    },
-                    child: Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: selected ? colors.primaryContainer : colors.outlineVariant,
-                          width: selected ? 2 : 1,
+              final Widget grid = icons.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Center(
+                        child: Text(
+                          'No icons match.',
+                          style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily,
+                            fontSize: 13,
+                            color: colors.outline,
+                          ),
                         ),
                       ),
-                      child: Text(option.emoji, style: const TextStyle(fontSize: 18)),
+                    )
+                  : GridView.builder(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 6,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 1,
+                      ),
+                      itemCount: icons.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        final _IconOption option = icons[index];
+                        final bool selected = option.emoji == _selectedIcon;
+                        return GestureDetector(
+                          key: Key('fm-customize-category-icon-${option.emoji}'),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _selectedIcon = option.emoji);
+                          },
+                          child: Container(
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLowest,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected ? colors.primaryContainer : colors.outlineVariant,
+                                width: selected ? 2 : 1,
+                              ),
+                            ),
+                            child: Text(option.emoji, style: const TextStyle(fontSize: 18)),
+                          ),
+                        );
+                      },
+                    );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  grid,
+                  if (!_premium) ...<Widget>[
+                    const SizedBox(height: 10),
+                    FmMoreOptionsPill(
+                      key: const Key('fm-customize-category-more-icons'),
+                      emoji: '✨',
+                      label: '+${_iconCatalog.length - _freeIcons.length} More',
+                      onTap: _lockedTapped,
                     ),
-                  );
-                },
+                  ],
+                ],
               );
             },
           ),
@@ -710,6 +801,10 @@ Future<void> showFmCustomizeCategorySheet(
   required String? currentColor,
   required ValueChanged<FmCustomizeCategoryResult> onSave,
   required VoidCallback onDelete,
+  bool premium = false,
+  Future<bool> Function()? onLockedTap,
+  bool showColor = true,
+  bool nameEditable = true,
 }) {
   final Brightness brightness = Theme.of(context).brightness;
   return showModalBottomSheet<void>(
@@ -724,6 +819,10 @@ Future<void> showFmCustomizeCategorySheet(
         currentColor: currentColor,
         onSave: onSave,
         onDelete: onDelete,
+        premium: premium,
+        onLockedTap: onLockedTap,
+        showColor: showColor,
+        nameEditable: nameEditable,
       ),
     ),
   );

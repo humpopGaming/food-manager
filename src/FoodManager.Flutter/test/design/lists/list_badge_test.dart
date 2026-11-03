@@ -8,6 +8,7 @@ Future<void> _pump(WidgetTester tester, Widget badge) {
 }
 
 void main() {
+  premiumListSwatchTests();
   group('fmListSwatches', () {
     test('has the 6 colours (max 6, incl. blue and orange) with the pinned exact hex values', () {
       expect(fmListSwatches.map((FmListSwatch s) => s.id), <String>[
@@ -95,7 +96,8 @@ void main() {
       for (final FmListSwatch swatch in fmListSwatches) {
         final Color text = fmAutoTextColorOn(swatch.color);
         final Color other = text == Colors.white ? fmListBadgeDarkText : Colors.white;
-        expect(_contrast(text, swatch.color), greaterThanOrEqualTo(_contrast(other, swatch.color)), reason: swatch.label);
+        expect(_contrast(text, swatch.color), greaterThanOrEqualTo(_contrast(other, swatch.color)),
+            reason: swatch.label);
       }
     });
   });
@@ -105,14 +107,16 @@ void main() {
       await _pump(tester, const FmListBadge(name: 'Whole Foods', color: 'coral'));
 
       expect(find.text('WF'), findsOneWidget);
-      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      final BoxDecoration box =
+          tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
       expect(box.color, fmListSwatchById('coral')!.color);
     });
 
     testWidgets('defaults to the default swatch and auto text colour', (tester) async {
       await _pump(tester, const FmListBadge(name: 'Tesco'));
 
-      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      final BoxDecoration box =
+          tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
       expect(box.color, fmDefaultListSwatch.color);
       expect(tester.widget<Text>(find.text('T')).style!.color, fmAutoTextColorOn(fmDefaultListSwatch.color));
       expect(find.byKey(const Key('fm-list-badge-outline')), findsNothing);
@@ -133,7 +137,8 @@ void main() {
     testWidgets('a list saved with a white/black background falls back to the default', (tester) async {
       await _pump(tester, const FmListBadge(name: 'Tesco', color: 'white'));
 
-      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      final BoxDecoration box =
+          tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
       expect(box.color, fmDefaultListSwatch.color);
     });
 
@@ -146,7 +151,8 @@ void main() {
     testWidgets('a list saved with a removed colour (dusty-teal) falls back to the default', (tester) async {
       await _pump(tester, const FmListBadge(name: 'Tesco', color: 'dusty-teal'));
 
-      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      final BoxDecoration box =
+          tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
       expect(box.color, fmDefaultListSwatch.color);
     });
 
@@ -168,7 +174,8 @@ void main() {
     testWidgets('unknown colour ids fall back to the defaults', (tester) async {
       await _pump(tester, const FmListBadge(name: 'Tesco', color: 'gone', textColor: 'gone', outlineColor: 'gone'));
 
-      final BoxDecoration box = tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
+      final BoxDecoration box =
+          tester.widget<Container>(find.byKey(const Key('fm-list-badge'))).decoration! as BoxDecoration;
       expect(box.color, fmDefaultListSwatch.color);
       expect(find.byKey(const Key('fm-list-badge-outline')), findsNothing);
     });
@@ -187,4 +194,18 @@ double _contrast(Color a, Color b) {
   final double la = a.computeLuminance();
   final double lb = b.computeLuminance();
   return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+}
+
+void premiumListSwatchTests() {
+  group('fmPremiumListSwatches (P2)', () {
+    test('are unique, never collide with the free swatches or White/Black, and resolve by id', () {
+      final Set<String> free = fmListAccentSwatches.map((FmListSwatch s) => s.id).toSet();
+      for (final FmListSwatch s in fmPremiumListSwatches) {
+        expect(free, isNot(contains(s.id)));
+        expect(fmListSwatchById(s.id), same(s));
+        expect(fmListAccentSwatchById(s.id), same(s));
+      }
+      expect(fmPremiumListSwatches.map((FmListSwatch s) => s.id).toSet(), hasLength(fmPremiumListSwatches.length));
+    });
+  });
 }

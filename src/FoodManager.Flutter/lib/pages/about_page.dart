@@ -297,8 +297,7 @@ class _AboutPageState extends State<AboutPage> {
 
   Widget _deleteAccountCard(FmColorScheme colors) {
     return _card(colors, children: <Widget>[
-      Text('Delete account',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: colors.onSurface)),
+      Text('Delete account', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: colors.onSurface)),
       const SizedBox(height: 4),
       Text(
         'Permanently removes your Food Manager account and Alexa connection. Your lists stay on this phone.',

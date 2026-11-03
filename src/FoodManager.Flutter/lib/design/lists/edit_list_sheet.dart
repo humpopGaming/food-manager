@@ -50,6 +50,7 @@ import '../tokens/colors.dart';
 import '../tokens/list_swatches.dart';
 import '../tokens/shape.dart';
 import '../tokens/typography.dart';
+import '../premium/more_options_pill.dart';
 import 'list_badge.dart';
 
 /// Mirrors `services/alexa_connection_service.dart`'s `DrawerAlexaState`
@@ -124,9 +125,19 @@ class FmEditListSheet extends StatefulWidget {
     this.onConnectToAlexa,
     this.onUseThisListForAlexa,
     this.onStopUsingThisListForAlexa,
+    this.premium = false,
+    this.onLockedTap,
     this.alexaView,
     super.key,
   });
+
+  /// True when the user has `Feature.moreIcons`: the extra badge colours are
+  /// then selectable. Free users see them locked.
+  final bool premium;
+
+  /// Called when a free user taps a locked colour. Opens the paywall and
+  /// completes with true if they subscribed, which unlocks the sheet in place.
+  final Future<bool> Function()? onLockedTap;
 
   final String currentName;
   final String? currentColor;
@@ -178,6 +189,13 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   late String? _selectedTextColor = fmListAccentSwatchById(widget.currentTextColor)?.id;
   late String? _selectedOutlineColor = fmListAccentSwatchById(widget.currentOutlineColor)?.id;
   bool _deleteZoneOpen = false;
+  late bool _premium = widget.premium;
+
+  Future<void> _lockedTapped() async {
+    HapticFeedback.selectionClick();
+    final bool unlocked = await (widget.onLockedTap?.call() ?? Future<bool>.value(false));
+    if (unlocked && mounted) setState(() => _premium = true);
+  }
 
   @override
   void initState() {
@@ -318,13 +336,18 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
               children: <Widget>[
                 Text(
                   'Edit List Details',
-                  style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 16, fontWeight: FontWeight.w700, color: colors.onSurface),
+                  style: TextStyle(
+                      fontFamily: FmTypography.bodyFontFamily,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface),
                 ),
                 Text(
                   widget.currentName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, color: colors.onSurfaceVariant),
+                  style:
+                      TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, color: colors.onSurfaceVariant),
                 ),
               ],
             ),
@@ -372,7 +395,11 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
           key: const Key('fm-edit-list-name-field'),
           controller: _nameController,
           focusNode: _nameFocusNode,
-          style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface),
+          style: TextStyle(
+              fontFamily: FmTypography.bodyFontFamily,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurface),
           decoration: InputDecoration(
             isDense: true,
             filled: true,
@@ -411,6 +438,8 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
           label: 'Background',
           keyPrefix: 'fm-edit-list-swatch',
           swatches: fmListSwatches,
+          premiumSwatches: fmPremiumListSwatches,
+          showMore: true,
           selectedId: _selectedSwatchId,
           onSelect: (String? id) => setState(() => _selectedSwatchId = id!),
         ),
@@ -420,6 +449,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
           label: 'Letters',
           keyPrefix: 'fm-edit-list-text',
           swatches: fmListAccentSwatches,
+          premiumSwatches: fmPremiumListSwatches,
           selectedId: _selectedTextColor,
           noneKey: 'auto',
           noneLabel: 'Auto',
@@ -431,6 +461,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
           label: 'Outline',
           keyPrefix: 'fm-edit-list-outline',
           swatches: fmListAccentSwatches,
+          premiumSwatches: fmPremiumListSwatches,
           selectedId: _selectedOutlineColor,
           noneKey: 'none',
           noneLabel: 'None',
@@ -447,6 +478,8 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
     required String label,
     required String keyPrefix,
     required List<FmListSwatch> swatches,
+    required List<FmListSwatch> premiumSwatches,
+    bool showMore = false,
     required String? selectedId,
     required ValueChanged<String?> onSelect,
     String? noneKey,
@@ -458,7 +491,12 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(label, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        Text(label,
+            style: TextStyle(
+                fontFamily: FmTypography.bodyFontFamily,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
@@ -475,13 +513,25 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                   decoration: BoxDecoration(
                     color: colors.surfaceContainerLowest,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: noneSelected ? colors.onSurface : colors.outlineVariant, width: noneSelected ? 2 : 1),
+                    border: Border.all(
+                        color: noneSelected ? colors.onSurface : colors.outlineVariant, width: noneSelected ? 2 : 1),
                   ),
                   // widthFactor keeps the chip as wide as its label inside the Wrap.
-                  child: Align(widthFactor: 1, child: Text(noneLabel!, style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, fontWeight: FontWeight.w700, color: colors.onSurface))),
+                  child: Align(
+                      widthFactor: 1,
+                      child: Text(noneLabel!,
+                          style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: colors.onSurface))),
                 ),
               ),
-            for (final FmListSwatch swatch in swatches)
+            for (final FmListSwatch swatch in <FmListSwatch>[
+              ...swatches,
+              // A Premium colour already in use stays visible and selected after a lapse.
+              ...premiumSwatches.where((FmListSwatch s) => _premium || s.id == selectedId),
+            ])
               GestureDetector(
                 key: Key('$keyPrefix-${swatch.id}'),
                 onTap: () => onSelect(swatch.id),
@@ -496,8 +546,17 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                         ? Border.all(color: colors.onSurface, width: 2)
                         : (swatch.color.computeLuminance() > 0.85 ? Border.all(color: colors.outlineVariant) : null),
                   ),
-                  child: swatch.id == selectedId ? Icon(Icons.check, size: 14, color: fmAutoTextColorOn(swatch.color)) : null,
+                  child: swatch.id == selectedId
+                      ? Icon(Icons.check, size: 14, color: fmAutoTextColorOn(swatch.color))
+                      : null,
                 ),
+              ),
+            if (showMore && !_premium)
+              FmMoreOptionsPill(
+                key: Key('$keyPrefix-more'),
+                emoji: '🎨',
+                label: '+${premiumSwatches.length} More',
+                onTap: _lockedTapped,
               ),
           ],
         ),
@@ -508,16 +567,21 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   Widget _quickActionsRow(FmColorScheme colors) {
     return Row(
       children: <Widget>[
-        Expanded(child: _quickActionButton(colors, key: 'fm-edit-list-duplicate', icon: Icons.content_copy, label: 'Duplicate List', onTap: _duplicate)),
+        Expanded(
+            child: _quickActionButton(colors,
+                key: 'fm-edit-list-duplicate', icon: Icons.content_copy, label: 'Duplicate List', onTap: _duplicate)),
         if (widget.onShare != null) ...<Widget>[
           const SizedBox(width: 10),
-          Expanded(child: _quickActionButton(colors, key: 'fm-edit-list-share', icon: Icons.share, label: 'Share & Invite', onTap: _share)),
+          Expanded(
+              child: _quickActionButton(colors,
+                  key: 'fm-edit-list-share', icon: Icons.share, label: 'Share & Invite', onTap: _share)),
         ],
       ],
     );
   }
 
-  Widget _quickActionButton(FmColorScheme colors, {required String key, required IconData icon, required String label, required VoidCallback onTap}) {
+  Widget _quickActionButton(FmColorScheme colors,
+      {required String key, required IconData icon, required String label, required VoidCallback onTap}) {
     return Material(
       color: colors.surfaceContainerLowest,
       borderRadius: BorderRadius.circular(12),
@@ -528,7 +592,8 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
         child: Container(
           height: 42,
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(border: Border.all(color: colors.outlineVariant), borderRadius: BorderRadius.circular(12)),
+          decoration:
+              BoxDecoration(border: Border.all(color: colors.outlineVariant), borderRadius: BorderRadius.circular(12)),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -539,7 +604,11 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w700, color: colors.onSurface),
+                  style: TextStyle(
+                      fontFamily: FmTypography.bodyFontFamily,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface),
                 ),
               ),
             ],
@@ -620,12 +689,18 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text('Sync with Amazon Alexa', style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w700, color: colors.onSurface)),
+                    Text('Sync with Amazon Alexa',
+                        style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: colors.onSurface)),
                     Text(
                       _alexaSubtitle(view),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
                     ),
                     if (view.errorMessage != null)
                       Padding(
@@ -643,7 +718,8 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                     if (view.offline && view.state == FmEditListAlexaState.notConnected)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text('No network connection', style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.red)),
+                        child: Text('No network connection',
+                            style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.red)),
                       ),
                   ],
                 ),
@@ -691,7 +767,12 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                 children: <Widget>[
                   Icon(Icons.delete_outline, size: 15, color: colors.red),
                   const SizedBox(width: 6),
-                  Text('Delete List', style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w700, color: colors.red)),
+                  Text('Delete List',
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: colors.red)),
                 ],
               ),
             ),
@@ -720,11 +801,20 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text("Delete '${widget.currentName}'?", style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w700, color: colors.red)),
+                    Text("Delete '${widget.currentName}'?",
+                        style: TextStyle(
+                            fontFamily: FmTypography.bodyFontFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: colors.red)),
                     const SizedBox(height: 2),
                     Text(
                       'All its items will be removed. You can undo this for a few seconds after.',
-                      style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant, height: 1.3),
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 11,
+                          color: colors.onSurfaceVariant,
+                          height: 1.3),
                     ),
                   ],
                 ),
@@ -745,8 +835,14 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                     child: Container(
                       height: 36,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(border: Border.all(color: colors.outlineVariant), borderRadius: BorderRadius.circular(10)),
-                      child: Text('Cancel', style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w700, color: colors.onSurface)),
+                      decoration: BoxDecoration(
+                          border: Border.all(color: colors.outlineVariant), borderRadius: BorderRadius.circular(10)),
+                      child: Text('Cancel',
+                          style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: colors.onSurface)),
                     ),
                   ),
                 ),
@@ -763,7 +859,12 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
                     child: Container(
                       height: 36,
                       alignment: Alignment.center,
-                      child: Text('Delete Forever', style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                      child: Text('Delete Forever',
+                          style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white)),
                     ),
                   ),
                 ),
@@ -787,7 +888,12 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
         child: Container(
           height: 46,
           alignment: Alignment.center,
-          child: Text('Save List Changes', style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 14, fontWeight: FontWeight.w700, color: colors.onPrimary)),
+          child: Text('Save List Changes',
+              style: TextStyle(
+                  fontFamily: FmTypography.bodyFontFamily,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: colors.onPrimary)),
         ),
       ),
     );
@@ -816,6 +922,8 @@ Future<void> showFmEditListSheet(
   VoidCallback? onConnectToAlexa,
   VoidCallback? onUseThisListForAlexa,
   VoidCallback? onStopUsingThisListForAlexa,
+  bool premium = false,
+  Future<bool> Function()? onLockedTap,
   ValueListenable<FmEditListAlexaView>? alexaView,
 }) {
   final Brightness brightness = Theme.of(context).brightness;
@@ -842,6 +950,8 @@ Future<void> showFmEditListSheet(
         onConnectToAlexa: onConnectToAlexa,
         onUseThisListForAlexa: onUseThisListForAlexa,
         onStopUsingThisListForAlexa: onStopUsingThisListForAlexa,
+        premium: premium,
+        onLockedTap: onLockedTap,
         alexaView: alexaView,
       ),
     ),

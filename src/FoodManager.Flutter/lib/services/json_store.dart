@@ -54,6 +54,18 @@ class JsonStore {
     return result;
   }
 
+  /// Replaces the whole document without reading it first — the only way to
+  /// recover a file that [read] can no longer parse.
+  Future<void> overwrite(Map<String, dynamic> document) {
+    final Future<void> result = _writeChain.then((_) async {
+      final File file = await _resolveFile();
+      await file.parent.create(recursive: true);
+      await _writeAtomically(file, const JsonEncoder.withIndent('  ').convert(document));
+    });
+    _writeChain = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   Future<T> _readMutateWrite<T>(
     Future<T> Function(Map<String, dynamic> document) mutate,
   ) async {

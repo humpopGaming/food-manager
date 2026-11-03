@@ -2,15 +2,15 @@
 
 _Regenerated on every run of [`deployment-status.yml`](../.github/workflows/deployment-status.yml) (daily + on demand); this file changes only when live state changes._
 
-**pubspec version:** `0.1.024+9`  ·  **latest tag:** `v0.1.014+9`
+**pubspec version:** `0.1.027+9`  ·  **latest tag:** `v0.1.014+9`
 
 | Component | dev | prod | baseline | |
 |---|---|---|---|---|
-| API · Api | ?  ·   | ?  ·   | — | ✅  |
-| API · AlexaLambda | ? | ? | — | ✅  |
-| API · SmokeTest | ? | ? | — | ✅  |
-| Alexa skill | ? | ? | — | ✅  |
-| Android app | 0.1.024 (completed)  ·  internal | (no release)  ·  production | 0.1.024+9 | ✅  |
+| API · Api | v44  ·  2026-11-02 | v7  ·  2026-09-30 | — | ⚠️ prod v7 vs dev v44 |
+| API · AlexaLambda | 2026-11-02T20:55:18 | 2026-09-30T19:37:55 | — | ✅  |
+| API · SmokeTest | 2026-11-02T20:55:26 | 2026-09-30T19:37:57 | — | ✅  |
+| Alexa skill | SUCCEEDED | SUCCEEDED | — | ✅  |
+| Android app | 0.1.027 (completed)  ·  internal | (no release)  ·  production | 0.1.027+9 | ✅  |
 
 ## Topology
 
@@ -27,6 +27,7 @@ flowchart LR
   APP --> APIGW
   classDef drift fill:#fff4cc,stroke:#b58105,stroke-width:2px;
   classDef fail fill:#fdd,stroke:#c00,stroke-width:2px;
+  class APIL drift
 ```
 
 <sub>Cells show what is live now. ⚠️ / amber marks drift (prod behind dev, an unpromoted build, a skill build still in progress) — expected until the next Promote to Prod. ❌ / red marks a failure (a failed skill build, or a query that could not run). This file is regenerated daily — do not edit by hand.</sub>

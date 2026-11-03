@@ -138,6 +138,8 @@ if (string.Equals(storageBackend, "DynamoDb", StringComparison.OrdinalIgnoreCase
     builder.Services.AddSingleton<IAppSessionTokenRepository>(sp => new DynamoDbAppSessionTokenRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IEmailCodeRepository>(sp => new DynamoDbEmailCodeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IWebAuthRepository>(sp => new DynamoDbWebAuthRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IRecipeRepository>(sp => new DynamoDbRecipeRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IPlannerRepository>(sp => new DynamoDbPlannerRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
 }
 else
 {
@@ -165,6 +167,8 @@ else
     builder.Services.AddSingleton<IAppSessionTokenRepository>(_ => new SqliteAppSessionTokenRepository(householdsDbPath));
     builder.Services.AddSingleton<IEmailCodeRepository>(_ => new SqliteEmailCodeRepository(householdsDbPath));
     builder.Services.AddSingleton<IWebAuthRepository>(_ => new SqliteWebAuthRepository(householdsDbPath));
+    builder.Services.AddSingleton<IRecipeRepository>(_ => new SqliteRecipeRepository(householdsDbPath));
+    builder.Services.AddSingleton<IPlannerRepository>(_ => new SqlitePlannerRepository(householdsDbPath));
 }
 
 // Email one-time-code sign-in (spec 030). SES in every deployed environment; the in-memory
@@ -263,6 +267,8 @@ app.UseExceptionHandler(errorApp =>
 
 if (app.Environment.IsDevelopment())
 {
+    // Browse needs an index to show; the real one comes from the scraper tool, never from here.
+    await DevSampleRecipes.SeedIfEmptyAsync(app.Services.GetRequiredService<IRecipeRepository>());
     app.UseSwagger();
     app.UseSwaggerUI();
 }

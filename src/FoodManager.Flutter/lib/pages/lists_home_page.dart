@@ -10,6 +10,8 @@ import '../services/alexa_connection_service.dart'
     show AlexaConnectionService, DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
+import 'paywall_page.dart';
+import '../services/entitlement_service.dart' show Feature;
 import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart' show DuplicateListMode;
@@ -315,6 +317,13 @@ class ListsHomePageState extends State<ListsHomePage> {
                 outlineColor: result.outlineColor,
               ),
             );
+      },
+      premium: widget.services.entitlementService.has(Feature.moreIcons),
+      onLockedTap: () async {
+        final bool? subscribed = await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(builder: (_) => PaywallPage(entitlement: widget.services.entitlementService)),
+        );
+        return subscribed == true;
       },
       onDuplicate: () => unawaited(_handleDuplicate(list)),
       onDelete: () => unawaited(_deleteList(list)),
@@ -1032,7 +1041,8 @@ class ListsHomePageState extends State<ListsHomePage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              FmListBadge(name: list.name, color: list.color, textColor: list.textColor, outlineColor: list.outlineColor),
+              FmListBadge(
+                  name: list.name, color: list.color, textColor: list.textColor, outlineColor: list.outlineColor),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
