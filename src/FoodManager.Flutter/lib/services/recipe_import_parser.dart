@@ -87,7 +87,7 @@ ImportedRecipe? extractRecipeForImport(String html, Uri pageUrl) {
       cookMinutes: cook ?? (prep == null ? total : null),
       tags: _plannerTags(node),
       method: _method(node),
-      imageUrl: _imageUrl(node['image'], pageUrl),
+      imageUrl: _imageUrl(node['image'], pageUrl, html) ?? _metaImage(html, pageUrl),
     );
   }
   return null;
@@ -110,15 +110,42 @@ String? _method(Map<Object?, Object?> node) {
 
 /// The first usable picture link: a string, a list of them, or an ImageObject (`url`/`contentUrl`),
 /// resolved against the page and made https. Anything that is not a web address is dropped.
-String? _imageUrl(Object? value, Uri pageUrl) {
+String? _imageUrl(Object? value, Uri pageUrl, String html) {
   if (value is List) {
     for (final Object? v in value) {
-      final String? found = _imageUrl(v, pageUrl);
+      final String? found = _imageUrl(v, pageUrl, html);
       if (found != null) return found;
     }
     return null;
   }
-  final Object? raw = value is Map ? (value['url'] ?? value['contentUrl']) : value;
+  Object? target = value;
+  if (target is Map && target['url'] == null && target['contentUrl'] == null && target['@id'] is String) {
+    target = jsonLdNodeById(html, target['@id']! as String);
+  }
+  final Object? raw = target is Map ? (target['url'] ?? target['contentUrl']) : target;
+  return _webLink(raw, pageUrl);
+}
+
+final RegExp _metaTag = RegExp(r'<meta\b[^>]*>', caseSensitive: false);
+final RegExp _metaKey = RegExp(r'''\b(?:property|name)\s*=\s*["'](og:image|twitter:image)["']''', caseSensitive: false);
+final RegExp _metaContent = RegExp(r'''\bcontent\s*=\s*["']([^"']*)["']''', caseSensitive: false);
+
+/// The page's own preview picture (`og:image`, then `twitter:image`), for pages whose recipe data
+/// carries none.
+String? _metaImage(String html, Uri pageUrl) {
+  final Map<String, String?> found = <String, String?>{};
+  for (final RegExpMatch tag in _metaTag.allMatches(html)) {
+    final String text = tag.group(0)!;
+    final String? key = _metaKey.firstMatch(text)?.group(1)?.toLowerCase();
+    final String? content = _metaContent.firstMatch(text)?.group(1);
+    if (key == null || content == null || found.containsKey(key)) continue;
+    found[key] = _webLink(plainText(content), pageUrl);
+  }
+  return found['og:image'] ?? found['twitter:image'];
+}
+
+/// [raw] as an https link resolved against the page, or null when it is not a usable web address.
+String? _webLink(Object? raw, Uri pageUrl) {
   if (raw is! String || raw.trim().isEmpty) return null;
   final Uri? uri = Uri.tryParse(raw.trim());
   if (uri == null) return null;
