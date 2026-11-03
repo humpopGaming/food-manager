@@ -32,6 +32,26 @@ void main() {
     expect(all.any((ShoppingItem i) => i.name == 'Bananas'), isTrue);
   });
 
+  test('add capitalises the first letter of the name and trims it', () async {
+    final ListRepository listRepository = ListRepository();
+    final ShoppingListRepository repo = await repoForSeededList(listRepository);
+    final ShoppingItem added = await repo.add(buildItem('  oat milk '));
+
+    expect(added.name, 'Oat milk');
+    expect((await repo.getAll()).any((ShoppingItem i) => i.name == 'Oat milk'), isTrue);
+  });
+
+  test('add reports a duplicate by its capitalised name', () async {
+    final ListRepository listRepository = ListRepository();
+    final ShoppingListRepository repo = await repoForSeededList(listRepository);
+    await repo.add(buildItem('milk'));
+
+    await expectLater(
+      repo.add(buildItem('milk')),
+      throwsA(isA<DuplicateItemException>().having((DuplicateItemException e) => e.itemName, 'itemName', 'Milk')),
+    );
+  });
+
   test('add throws DuplicateItemException for a case-insensitive name match', () async {
     final ListRepository listRepository = ListRepository();
     final ShoppingListRepository repo = await repoForSeededList(listRepository);

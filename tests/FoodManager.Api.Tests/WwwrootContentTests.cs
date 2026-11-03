@@ -61,6 +61,18 @@ public sealed class WwwrootContentTests : IDisposable
     }
 
     [Fact]
+    public async Task PrivacyPolicy_SaysWhatAlexaSendsUs_AndWhereRecipesAndMealPlansAreKept()
+    {
+        var html = await PageAsync("/privacy-policy.html");
+
+        // Alexa certification: the skill's privacy URL must describe what the skill collects.
+        Assert.Contains("never receive recordings of your", html);
+        Assert.Contains("identifier Amazon gives us for your Alexa user", html);
+        Assert.Contains("Recipes, favourites and meal plans", html);
+        Assert.Contains("everything on our server is removed when you delete your account", html);
+    }
+
+    [Fact]
     public async Task DataDeletion_ExplainsRemovingAMethod_AndThatAccountDeletionRemovesThemAll()
     {
         var html = await PageAsync("/data-deletion.html");
