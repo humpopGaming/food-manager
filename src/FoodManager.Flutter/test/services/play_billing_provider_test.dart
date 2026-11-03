@@ -1,0 +1,173 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/services/entitlement_service.dart';
+import 'package:food_manager/services/play_billing_provider.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+
+// The real Play Billing provider behind the paywall, driven through a fake store so no Play Store,
+// account or emulator is needed. What Play itself does is checked by hand with a licence tester.
+
+class _FakeStore implements BillingStore {
+  bool available = true;
+  bool productExists = true;
+  bool buyStarts = true;
+  Object? failPastPurchases;
+  List<PurchaseDetails> past = <PurchaseDetails>[];
+  final List<PurchaseDetails> completed = <PurchaseDetails>[];
+  int buyCalls = 0;
+
+  /// What the store reports once a purchase is started.
+  List<PurchaseDetails> onBuy = <PurchaseDetails>[];
+  final StreamController<List<PurchaseDetails>> _controller = StreamController<List<PurchaseDetails>>.broadcast();
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<ProductDetails?> product(String id) async => productExists
+      ? ProductDetails(id: id, title: 'Premium', description: '', price: '£25', rawPrice: 25, currencyCode: 'GBP')
+      : null;
+
+  @override
+  Stream<List<PurchaseDetails>> get purchases => _controller.stream;
+
+  @override
+  Future<bool> buy(ProductDetails product) async {
+    buyCalls++;
+    if (buyStarts) {
+      scheduleMicrotask(() => _controller.add(onBuy));
+    }
+    return buyStarts;
+  }
+
+  @override
+  Future<void> complete(PurchaseDetails purchase) async => completed.add(purchase);
+
+  @override
+  Future<List<PurchaseDetails>> pastPurchases() async {
+    if (failPastPurchases != null) throw failPastPurchases!;
+    return past;
+  }
+
+  void emit(List<PurchaseDetails> list) => _controller.add(list);
+}
+
+PurchaseDetails _purchase(PurchaseStatus status, {String product = 'premium', bool needsComplete = false}) {
+  final PurchaseDetails d = PurchaseDetails(
+    purchaseID: 'order-1',
+    productID: product,
+    verificationData: PurchaseVerificationData(localVerificationData: '', serverVerificationData: '', source: 'test'),
+    transactionDate: '1',
+    status: status,
+  );
+  d.pendingCompletePurchase = needsComplete;
+  return d;
+}
+
+void main() {
+  final DateTime now = DateTime.utc(2026, 11, 3);
+  late _FakeStore store;
+  late PlayBillingProvider provider;
+
+  setUp(() {
+    store = _FakeStore();
+    provider = PlayBillingProvider(store: store, now: () => now, lease: const Duration(days: 7));
+  });
+
+  group('purchaseAnnual', () {
+    test('a completed purchase grants a short lease from now and acknowledges the purchase', () async {
+      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.purchased, needsComplete: true)];
+
+      final DateTime? until = await provider.purchaseAnnual();
+
+      expect(until, now.add(const Duration(days: 7)));
+      expect(store.completed, hasLength(1), reason: 'an unacknowledged purchase is refunded by Play after 3 days');
+    });
+
+    test('waits through a pending purchase until it completes', () async {
+      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.pending)];
+      final Future<DateTime?> result = provider.purchaseAnnual();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      store.emit(<PurchaseDetails>[_purchase(PurchaseStatus.purchased)]);
+
+      expect(await result, now.add(const Duration(days: 7)));
+    });
+
+    test('the user closing the Play sheet is a cancel, not a failure', () async {
+      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.canceled)];
+      expect(await provider.purchaseAnnual(), isNull);
+    });
+
+    test('a billing error is thrown so the paywall can say so', () async {
+      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.error)];
+      await expectLater(provider.purchaseAnnual(), throwsA(isA<BillingException>()));
+    });
+
+    test('ignores events about other products', () async {
+      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.purchased, product: 'something-else')];
+      await expectLater(
+        provider.purchaseAnnual().timeout(const Duration(milliseconds: 100)),
+        throwsA(isA<TimeoutException>()),
+      );
+    });
+
+    test('Play being unavailable, or the product missing, is BillingUnavailableException', () async {
+      store.available = false;
+      await expectLater(provider.purchaseAnnual(), throwsA(isA<BillingUnavailableException>()));
+      store.available = true;
+      store.productExists = false;
+      await expectLater(provider.purchaseAnnual(), throwsA(isA<BillingUnavailableException>()));
+      expect(store.buyCalls, 0);
+    });
+
+    test('a purchase that cannot be started is BillingUnavailableException', () async {
+      store.buyStarts = false;
+      await expectLater(provider.purchaseAnnual(), throwsA(isA<BillingUnavailableException>()));
+    });
+  });
+
+  group('restore', () {
+    test('an active purchase on the account grants a lease', () async {
+      store.past = <PurchaseDetails>[_purchase(PurchaseStatus.purchased, needsComplete: true)];
+
+      expect(await provider.restore(), now.add(const Duration(days: 7)));
+      expect(store.completed, hasLength(1));
+    });
+
+    test('a restored purchase counts', () async {
+      store.past = <PurchaseDetails>[_purchase(PurchaseStatus.restored)];
+      expect(await provider.restore(), isNotNull);
+    });
+
+    test('no purchase, or only unusable ones, is null (nothing to restore)', () async {
+      expect(await provider.restore(), isNull);
+      store.past = <PurchaseDetails>[
+        _purchase(PurchaseStatus.canceled),
+        _purchase(PurchaseStatus.error),
+        _purchase(PurchaseStatus.pending),
+        _purchase(PurchaseStatus.purchased, product: 'something-else'),
+      ];
+      expect(await provider.restore(), isNull);
+    });
+
+    test('a store failure is thrown, never read as "no purchase"', () async {
+      store.failPastPurchases = StateError('billing broke');
+      await expectLater(provider.restore(), throwsA(isA<StateError>()));
+      store.failPastPurchases = null;
+      store.available = false;
+      await expectLater(provider.restore(), throwsA(isA<BillingUnavailableException>()));
+    });
+  });
+
+  group('defaultPurchaseProvider', () {
+    test('a release build always gets real Play Billing, never the free stand-in', () {
+      expect(defaultPurchaseProvider(releaseMode: true), isA<PlayBillingProvider>());
+      expect(defaultPurchaseProvider(releaseMode: true), isNot(isA<StubPurchaseProvider>()));
+    });
+
+    test('debug and test builds keep the stand-in so the UI can be walked without a Play account', () {
+      expect(defaultPurchaseProvider(releaseMode: false), isA<StubPurchaseProvider>());
+    });
+  });
+}

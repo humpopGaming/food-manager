@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/services/entitlement_service.dart';
 import 'package:food_manager/services/settings_service.dart';
@@ -17,8 +19,12 @@ class _FakeProvider implements PurchaseProvider {
     return purchaseResult;
   }
 
+  int restoreCalls = 0;
+
   @override
   Future<DateTime?> restore() async {
+    restoreCalls++;
+    await Future<void>.delayed(Duration.zero);
     if (throwOnRestore != null) throw throwOnRestore!;
     return restoreResult;
   }
@@ -202,6 +208,81 @@ void main() {
       provider.purchaseResult = clock.add(const Duration(days: 365));
       expect(await service.purchase(), PurchaseOutcome.success);
       expect(service.isPremium, isTrue);
+    });
+  });
+
+  group('syncWithStore', () {
+    test('an active purchase on the store extends the entitlement', () async {
+      provider.restoreResult = now.add(const Duration(days: 7));
+      final EntitlementService service = make();
+      await service.hydrate();
+
+      await service.syncWithStore();
+
+      expect(service.isPremium, isTrue);
+      expect(await settings.getPremiumUntil(), now.add(const Duration(days: 7)));
+    });
+
+    test('the store reporting no purchase takes premium away, even with a long cached lease', () async {
+      await settings.setPremiumUntil(now.add(const Duration(days: 300)));
+      final EntitlementService service = make();
+      await service.hydrate();
+      expect(service.isPremium, isTrue);
+      provider.restoreResult = null;
+
+      await service.syncWithStore();
+
+      expect(service.isPremium, isFalse);
+      expect(await settings.getPremiumUntil(), isNull);
+    });
+
+    test('a store failure keeps what the user already has and reports a real error', () async {
+      await settings.setPremiumUntil(now.add(const Duration(days: 3)));
+      final EntitlementService service = make();
+      await service.hydrate();
+      provider.throwOnRestore = StateError('billing broke');
+
+      await service.syncWithStore();
+
+      expect(service.isPremium, isTrue);
+      expect(reported, <String>['entitlement.sync']);
+    });
+
+    test('Play being unavailable or the network being down is not reported', () async {
+      await settings.setPremiumUntil(now.add(const Duration(days: 3)));
+      final EntitlementService service = make();
+      await service.hydrate();
+      for (final Object e in <Object>[const BillingUnavailableException(), TimeoutException('slow')]) {
+        provider.throwOnRestore = e;
+        await service.syncWithStore();
+      }
+
+      expect(service.isPremium, isTrue);
+      expect(reported, isEmpty);
+    });
+
+    test('the debug stand-in is never asked, so a developer keeps what they "bought"', () async {
+      await settings.setPremiumUntil(now.add(const Duration(days: 300)));
+      final EntitlementService service = EntitlementService(
+        provider: StubPurchaseProvider(now: () => now),
+        settings: settings,
+        now: () => now,
+      );
+      await service.hydrate();
+
+      await service.syncWithStore();
+
+      expect(service.isPremium, isTrue);
+    });
+
+    test('two syncs at once make one call to the store', () async {
+      provider.restoreResult = now.add(const Duration(days: 7));
+      final EntitlementService service = make();
+      await service.hydrate();
+
+      await Future.wait(<Future<void>>[service.syncWithStore(), service.syncWithStore()]);
+
+      expect(provider.restoreCalls, 1);
     });
   });
 }

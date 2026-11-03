@@ -14,6 +14,7 @@ import 'connectivity_service.dart';
 import 'correction_service.dart';
 import 'embedder.dart';
 import 'entitlement_service.dart';
+import 'play_billing_provider.dart';
 import 'error_reporting_service.dart';
 import 'events_client.dart';
 import 'google_sign_in_service.dart';
@@ -95,11 +96,11 @@ class AppServices {
       eventsClient: EventsClient(baseUrl: apiBaseUrl),
       isEnabled: settingsService.getAnalyticsEnabled,
     );
-    // The single paywall gate (premium plan, phase 1). Uses the stub purchase provider until the
-    // real Play Billing one lands (RELEASE-CHECKLIST.md §7).
+    // The single paywall gate (premium plan, phase 1). A release build is always real Play
+    // Billing; debug and test builds keep the free stand-in (`defaultPurchaseProvider`).
     this.entitlementService = entitlementService ??
         EntitlementService(
-          provider: StubPurchaseProvider(),
+          provider: defaultPurchaseProvider(),
           settings: settingsService,
           onError: errorReportingService.report,
         );
