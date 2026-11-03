@@ -99,6 +99,39 @@ void main() {
       expect(image(null), isNull);
       expect(image('https://img.example.com/${'a' * 2100}.jpg'), isNull);
     });
+
+    test('is found by reference when the recipe only points at an image elsewhere in the page data', () {
+      final Map<String, Object?> graph = <String, Object?>{
+        '@context': 'https://schema.org',
+        '@graph': <Object?>[
+          <String, Object?>{'@type': 'ImageObject', '@id': 'https://www.example.com/r/#primaryimage', 'url': '/media/pic.jpg'},
+          _recipe(<String, Object?>{
+            'image': <Object?>[
+              <String, Object?>{'@id': 'https://www.example.com/r/#primaryimage'}
+            ],
+          }),
+        ],
+      };
+
+      expect(extractRecipeForImport(_page(graph), _url)!.imageUrl, 'https://www.example.com/media/pic.jpg');
+    });
+
+    test('falls back to the page\'s og:image, then twitter:image, when the recipe data has none', () {
+      String? withHead(String head, [Object? image]) => extractRecipeForImport(
+            _page(_recipe(<String, Object?>{'image': image}), head: head),
+            _url,
+          )?.imageUrl;
+
+      expect(withHead('<meta property="og:image" content="https://img.example.com/og.jpg">'),
+          'https://img.example.com/og.jpg');
+      expect(withHead('<meta content="https://img.example.com/og.jpg?a=1&amp;b=2" property="og:image">'),
+          'https://img.example.com/og.jpg?a=1&b=2');
+      expect(withHead('<meta name="twitter:image" content="/media/tw.jpg">'), 'https://www.example.com/media/tw.jpg');
+      expect(withHead('<meta property="og:image" content="data:image/png;base64,AAAA">'), isNull);
+      // The recipe's own picture still wins.
+      expect(withHead('<meta property="og:image" content="https://img.example.com/og.jpg">', 'https://img.example.com/a.jpg'),
+          'https://img.example.com/a.jpg');
+    });
   });
 
   test('the site name comes from the publisher, then og:site_name, then the address', () {

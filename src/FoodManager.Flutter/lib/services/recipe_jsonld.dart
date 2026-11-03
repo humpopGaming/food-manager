@@ -36,6 +36,36 @@ Map<Object?, Object?>? _findRecipe(Object? node) {
   return null;
 }
 
+/// The object with this `@id` anywhere in the page's JSON-LD (sites often give the recipe's picture
+/// as a reference like `{"@id": "#primaryimage"}` to an `ImageObject` elsewhere in the `@graph`).
+Map<Object?, Object?>? jsonLdNodeById(String html, String id) {
+  Map<Object?, Object?>? search(Object? node) {
+    if (node is List) {
+      for (final Object? n in node) {
+        final Map<Object?, Object?>? found = search(n);
+        if (found != null) return found;
+      }
+    } else if (node is Map) {
+      // A bare reference ({"@id": ...} alone) is not the object itself.
+      if (node['@id'] == id && node.length > 1) return node;
+      return search(node['@graph']);
+    }
+    return null;
+  }
+
+  for (final RegExpMatch match in _ldJson.allMatches(html)) {
+    final Object? data;
+    try {
+      data = jsonDecode(match.group(1)!.trim());
+    } on FormatException {
+      continue;
+    }
+    final Map<Object?, Object?>? found = search(data);
+    if (found != null) return found;
+  }
+  return null;
+}
+
 bool isJsonLdType(Object? type, String name) => type == name || (type is List && type.contains(name));
 
 /// Strips tags, decodes the common entities and tidies whitespace.
