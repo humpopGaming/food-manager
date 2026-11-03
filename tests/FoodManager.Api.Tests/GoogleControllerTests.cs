@@ -54,7 +54,7 @@ public class GoogleControllerTests
         await _controller.Post(BuildRequest("Add Item", new() { ["item"] = "milk" }));
 
         _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i =>
-            i.Name == "milk" && i.CategoryId == category.Id && i.Source == ItemSource.Voice)), Times.Once);
+            i.Name == "Milk" && i.CategoryId == category.Id && i.Source == ItemSource.Voice)), Times.Once);
     }
 
     [Fact]
