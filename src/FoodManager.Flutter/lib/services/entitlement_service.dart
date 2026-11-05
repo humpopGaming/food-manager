@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'error_reporting_service.dart';
@@ -41,6 +43,25 @@ abstract class PurchaseProvider {
 
   /// Returns when an existing entitlement lapses, or null if the account has none. Throws on failure.
   Future<DateTime?> restore();
+}
+
+/// Play Billing is not usable right now: no Play Store or Play Services on the device, Play not
+/// reachable, or the subscription product is not set up. Not an app bug, so it is never reported.
+class BillingUnavailableException implements Exception {
+  const BillingUnavailableException([this.reason = 'Google Play billing is not available']);
+  final String reason;
+
+  @override
+  String toString() => 'BillingUnavailableException: $reason';
+}
+
+/// Play answered, and the answer was an error.
+class BillingException implements Exception {
+  const BillingException(this.message);
+  final String message;
+
+  @override
+  String toString() => 'BillingException: $message';
 }
 
 /// Development stand-in: "purchases" succeed immediately and cost nothing. MUST be replaced by the
@@ -120,6 +141,37 @@ class EntitlementService {
     } catch (e, st) {
       _onError?.call(e, st, 'entitlement.restore');
       return PurchaseOutcome.failed;
+    }
+  }
+
+  Future<void>? _syncing;
+
+  /// Asks the store what the user currently owns, so a subscription that renewed extends the
+  /// entitlement and one that was cancelled or lapsed ends it (the store is the truth, a cached
+  /// lease is only a convenience). Called on start and on returning to the app. When the store
+  /// cannot be reached the user keeps what they have until their lease runs out; only real
+  /// errors are reported, not "no Play" or "no network". Calls overlapping share one request.
+  Future<void> syncWithStore() => _syncing ??= _syncOnce().whenComplete(() => _syncing = null);
+
+  Future<void> _syncOnce() async {
+    // The debug stand-in owns nothing in any store, so asking it would take away what a developer
+    // just "bought". Only the real store is allowed to end an entitlement.
+    if (_provider is StubPurchaseProvider) return;
+    try {
+      final DateTime? until = await _provider.restore();
+      if (until != null) {
+        await _grant(until);
+      } else if (_premiumUntil != null) {
+        _premiumUntil = null;
+        await _settings.setPremiumUntil(null);
+        _publish();
+      }
+    } on BillingUnavailableException {
+      // No Play on this device, or the product is not set up: nothing to learn, nothing to report.
+    } on TimeoutException {
+      // Offline or Play slow: keep what the user has.
+    } catch (e, st) {
+      _onError?.call(e, st, 'entitlement.sync');
     }
   }
 

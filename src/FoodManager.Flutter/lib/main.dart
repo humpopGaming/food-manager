@@ -35,6 +35,9 @@ Future<void> main() async {
   await services.settingsService.getThemeMode();
   // Cached entitlement, so a paying user never sees an ad flash before the first frame.
   await services.entitlementService.hydrate();
+  // Asked of Google Play without holding up the first frame: a renewed subscription extends the
+  // cached entitlement, a cancelled one ends it. Offline it quietly keeps what the user has.
+  unawaited(services.entitlementService.syncWithStore());
   // Rehydrates Google sign-in state left over from a previous session (e.g.
   // the "Set as Alexa voice list" option on Lists Home depends on it) —
   // otherwise every cold start reads as signed-out until the user re-signs
@@ -148,6 +151,7 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     if (state == AppLifecycleState.resumed) {
       // A free trial or subscription that ended while the app was in the background ends here.
       widget.services.entitlementService.refresh();
+      unawaited(widget.services.entitlementService.syncWithStore());
       // Debounced so a plain foregrounding doesn't hit the network every single time. This is also
       // how a connect that finished in the Alexa app gets picked up if the user reopens Food
       // Manager without tapping "I've enabled it".

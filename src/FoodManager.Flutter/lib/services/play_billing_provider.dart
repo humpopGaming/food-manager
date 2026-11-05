@@ -1,0 +1,175 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
+
+import 'entitlement_service.dart';
+
+export 'entitlement_service.dart' show BillingException, BillingUnavailableException;
+
+/// The Play subscription product id (permanent: Play Console, Monetize with Play, Subscriptions).
+const String premiumProductId = 'premium';
+
+/// The few store operations the provider needs, so the logic is tested without a Play Store.
+abstract class BillingStore {
+  Future<bool> isAvailable();
+
+  /// The subscription's details, or null when Play has no such product.
+  Future<ProductDetails?> product(String id);
+
+  /// Every purchase update Play pushes (a purchase in progress, completed, cancelled, failed).
+  Stream<List<PurchaseDetails>> get purchases;
+
+  /// Opens Play's purchase sheet. False when it could not be started.
+  Future<bool> buy(ProductDetails product);
+
+  /// Acknowledges a purchase. Play refunds one that is not acknowledged within 3 days.
+  Future<void> complete(PurchaseDetails purchase);
+
+  /// The purchases currently on the signed-in Play account (an ended subscription is not listed).
+  Future<List<PurchaseDetails>> pastPurchases();
+}
+
+/// The real store, through the `in_app_purchase` plugin. Thin on purpose: it is checked by hand with
+/// a licence tester on a Play-installed build, since no fake can stand in for Play itself.
+class InAppPurchaseBillingStore implements BillingStore {
+  InAppPurchaseBillingStore({InAppPurchase? iap}) : _iap = iap;
+
+  InAppPurchase? _iap;
+
+  // Looked up on first use, so building the app's services never touches the plugin.
+  InAppPurchase get _plugin => _iap ??= InAppPurchase.instance;
+
+  @override
+  Future<bool> isAvailable() => _plugin.isAvailable();
+
+  @override
+  Future<ProductDetails?> product(String id) async {
+    final ProductDetailsResponse response = await _plugin.queryProductDetails(<String>{id});
+    final IAPError? error = response.error;
+    if (error != null) throw BillingException(error.message);
+    if (response.productDetails.isEmpty) return null;
+    // Play lists one entry per offer. Take the free-trial offer when there is one (its first phase
+    // costs nothing), so a new subscriber gets the 14 days the paywall promises.
+    return response.productDetails.firstWhere(
+      (ProductDetails d) => d.rawPrice == 0,
+      orElse: () => response.productDetails.first,
+    );
+  }
+
+  @override
+  Stream<List<PurchaseDetails>> get purchases => _plugin.purchaseStream;
+
+  @override
+  Future<bool> buy(ProductDetails product) =>
+      _plugin.buyNonConsumable(purchaseParam: PurchaseParam(productDetails: product));
+
+  @override
+  Future<void> complete(PurchaseDetails purchase) => _plugin.completePurchase(purchase);
+
+  @override
+  Future<List<PurchaseDetails>> pastPurchases() async {
+    final InAppPurchaseAndroidPlatformAddition android =
+        _plugin.getPlatformAddition<InAppPurchaseAndroidPlatformAddition>();
+    final QueryPurchaseDetailsResponse response = await android.queryPastPurchases();
+    final IAPError? error = response.error;
+    if (error != null) throw BillingException(error.message);
+    return response.pastPurchases;
+  }
+}
+
+/// Play Billing behind the paywall.
+///
+/// Play does not tell the app when a subscription ends, so an entitlement is a short **lease**:
+/// every time Play confirms an active purchase the lease runs [lease] from then, and
+/// [EntitlementService.syncWithStore] renews it on each start and return to the app. A subscriber
+/// offline keeps premium until the lease ends; a cancelled or lapsed one loses it as soon as Play
+/// reports no purchase.
+///
+/// No server-side check of the purchase token yet: Play's own purchase state on the device is the
+/// source of truth. That stops the "tap Go Premium, get it free" case; a rooted phone faking the
+/// store is out of scope for v1 (RELEASE-CHECKLIST §7).
+class PlayBillingProvider implements PurchaseProvider {
+  PlayBillingProvider({
+    BillingStore? store,
+    this.lease = const Duration(days: 7),
+    this.purchaseTimeout = const Duration(minutes: 10),
+    DateTime Function()? now,
+  })  : _store = store ?? InAppPurchaseBillingStore(),
+        _now = now ?? DateTime.now;
+
+  final BillingStore _store;
+  final Duration lease;
+
+  /// How long to wait for Play to settle a purchase before giving up (a pending payment can take
+  /// longer; it is picked up on the next start).
+  final Duration purchaseTimeout;
+  final DateTime Function() _now;
+
+  DateTime get _leaseEnd => _now().add(lease);
+
+  bool _isOurs(PurchaseDetails p) => p.productID == premiumProductId;
+
+  bool _isActive(PurchaseDetails p) =>
+      _isOurs(p) && (p.status == PurchaseStatus.purchased || p.status == PurchaseStatus.restored);
+
+  Future<void> _acknowledge(PurchaseDetails p) async {
+    if (p.pendingCompletePurchase) await _store.complete(p);
+  }
+
+  @override
+  Future<DateTime?> purchaseAnnual() async {
+    if (!await _store.isAvailable()) throw const BillingUnavailableException();
+    final ProductDetails? product = await _store.product(premiumProductId);
+    if (product == null) throw const BillingUnavailableException('The subscription is not set up in Google Play');
+
+    final Completer<DateTime?> done = Completer<DateTime?>();
+    final StreamSubscription<List<PurchaseDetails>> sub =
+        _store.purchases.listen((List<PurchaseDetails> updates) async {
+      for (final PurchaseDetails p in updates.where(_isOurs)) {
+        if (done.isCompleted) return;
+        switch (p.status) {
+          case PurchaseStatus.pending:
+            break; // Play is still taking payment; keep waiting.
+          case PurchaseStatus.purchased:
+          case PurchaseStatus.restored:
+            try {
+              await _acknowledge(p);
+              if (!done.isCompleted) done.complete(_leaseEnd);
+            } catch (e, st) {
+              if (!done.isCompleted) done.completeError(e, st);
+            }
+          case PurchaseStatus.canceled:
+            done.complete(null);
+          case PurchaseStatus.error:
+            done.completeError(BillingException(p.error?.message ?? 'Google Play reported an error'));
+        }
+      }
+    });
+    try {
+      if (!await _store.buy(product)) throw const BillingUnavailableException('The purchase could not be started');
+      return await done.future.timeout(purchaseTimeout);
+    } finally {
+      await sub.cancel();
+    }
+  }
+
+  @override
+  Future<DateTime?> restore() async {
+    if (!await _store.isAvailable()) throw const BillingUnavailableException();
+    final List<PurchaseDetails> owned = await _store.pastPurchases();
+    final List<PurchaseDetails> active = owned.where(_isActive).toList();
+    if (active.isEmpty) return null;
+    for (final PurchaseDetails p in active) {
+      await _acknowledge(p);
+    }
+    return _leaseEnd;
+  }
+}
+
+/// The purchase provider a build uses. A release build is always real Play Billing, so the free
+/// stand-in can never ship; debug and test builds keep the stand-in so screens can be walked on an
+/// emulator that cannot buy anything.
+PurchaseProvider defaultPurchaseProvider({bool releaseMode = kReleaseMode}) =>
+    releaseMode ? PlayBillingProvider() : StubPurchaseProvider();
