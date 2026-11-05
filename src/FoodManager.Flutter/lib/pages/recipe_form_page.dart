@@ -15,7 +15,6 @@ import '../services/my_recipes_repository.dart';
 import '../services/recipe_category_service.dart';
 import 'recipe_account_gate.dart';
 import 'recipe_categories_page.dart' show RecipeCategoriesPage;
-import 'tag_chip.dart';
 
 /// What the edit drawer closed with: the recipe as saved, or that it was deleted.
 class RecipeEditOutcome {
