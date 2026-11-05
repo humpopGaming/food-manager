@@ -15,7 +15,6 @@ import '../services/my_recipes_repository.dart';
 import '../services/recipe_category_service.dart';
 import 'recipe_account_gate.dart';
 import 'recipe_categories_page.dart' show RecipeCategoriesPage;
-import 'tag_chip.dart';
 
 /// What the edit drawer closed with: the recipe as saved, or that it was deleted.
 class RecipeEditOutcome {
@@ -457,35 +456,53 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
     }
   }
 
+  /// A title over a single row of chips that scrolls sideways, like the list filters, so a long set
+  /// of choices never takes more than one line of the form.
+  Widget _chipRow(FmColorScheme colors, {required String title, required Key rowKey, required List<Widget> chips}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(title, style: _heading(colors).copyWith(fontSize: 14)),
+        SingleChildScrollView(
+          key: rowKey,
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: <Widget>[
+              for (int i = 0; i < chips.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 8),
+                chips[i],
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _categoryChips(FmColorScheme colors) {
     return ValueListenableBuilder<List<RecipeCategory>>(
       valueListenable: _categories.categories,
       builder: (BuildContext context, List<RecipeCategory> list, Widget? child) {
         final Set<String> on = <String>{for (final String t in _tagList()) t.toLowerCase()};
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('Categories', style: _heading(colors).copyWith(fontSize: 14)),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: <Widget>[
-                for (final RecipeCategory category in list)
-                  fmFilterChip(
-                    context,
-                    key: Key('recipe-form-category-${category.name.toLowerCase()}'),
-                    label: '${category.icon} ${category.name}',
-                    selected: on.contains(category.name.toLowerCase()),
-                    onSelected: (_) => _toggleTag(category.name),
-                  ),
-                ActionChip(
-                  key: const Key('recipe-form-category-new'),
-                  label: const Text('＋ New category'),
-                  onPressed: _newCategory,
-                ),
-              ],
+        return _chipRow(
+          colors,
+          title: 'Categories',
+          rowKey: const Key('recipe-form-categories-row'),
+          chips: <Widget>[
+            // First, so a new category is always one tap away however many there are.
+            Semantics(
+              label: 'New category',
+              button: true,
+              excludeSemantics: true,
+              child: FmChip(key: const Key('recipe-form-category-new'), label: '＋', onTap: _newCategory),
             ),
+            for (final RecipeCategory category in list)
+              FmChip(
+                key: Key('recipe-form-category-${category.name.toLowerCase()}'),
+                label: '${category.icon} ${category.name}',
+                selected: on.contains(category.name.toLowerCase()),
+                onTap: () => _toggleTag(category.name),
+              ),
           ],
         );
       },
@@ -494,17 +511,17 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
 
   Widget _quickTags(FmColorScheme colors) {
     final Set<String> on = <String>{for (final String t in _tagList()) t.toLowerCase()};
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: <Widget>[
+    return _chipRow(
+      colors,
+      title: 'Meal and diet',
+      rowKey: const Key('recipe-form-diet-row'),
+      chips: <Widget>[
         for (final String tag in _quickTagOptions)
-          fmFilterChip(
-            context,
+          FmChip(
             key: Key('recipe-form-tag-${tag.toLowerCase()}'),
             label: tag,
             selected: on.contains(tag.toLowerCase()),
-            onSelected: (_) => _toggleTag(tag),
+            onTap: () => _toggleTag(tag),
           ),
       ],
     );
@@ -532,6 +549,10 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
             ),
           ),
         _field('recipe-form-title', _title, 'Name', error: 'title', capitalise: true),
+        const SizedBox(height: 12),
+        _categoryChips(colors),
+        const SizedBox(height: 4),
+        _quickTags(colors),
         const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -575,13 +596,6 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
         _field('recipe-form-notes', _notes, 'Notes (optional)', lines: 3, capitalise: true),
         const SizedBox(height: 12),
         _field('recipe-form-tags', _tags, 'Tags (optional, separated by commas)'),
-        const SizedBox(height: 8),
-        const SizedBox(height: 12),
-        _categoryChips(colors),
-        const SizedBox(height: 12),
-        Text('Meal and diet', style: _heading(colors).copyWith(fontSize: 14)),
-        const SizedBox(height: 6),
-        _quickTags(colors),
         const SizedBox(height: 12),
         _field('recipe-form-source', _source, 'Source link (optional)', error: 'sourceUrl', url: true),
         const SizedBox(height: 24),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:food_manager/design/core/chip.dart';
 import 'package:food_manager/models/recipe.dart';
 import 'package:food_manager/pages/recipe_account_gate.dart';
 import 'package:food_manager/pages/recipe_form_page.dart';
@@ -167,8 +168,8 @@ void main() {
       }
       expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text,
           'comfort, Dinner, Vegan');
-      expect(tester.widget<FilterChip>(find.byKey(const Key('recipe-form-tag-dinner'))).selected, isTrue);
-      expect(tester.widget<FilterChip>(find.byKey(const Key('recipe-form-tag-lunch'))).selected, isFalse);
+      expect(tester.widget<FmChip>(find.byKey(const Key('recipe-form-tag-dinner'))).selected, isTrue);
+      expect(tester.widget<FmChip>(find.byKey(const Key('recipe-form-tag-lunch'))).selected, isFalse);
 
       await tester.tap(find.byKey(const Key('recipe-form-tag-dinner')));
       await tester.pump();
@@ -178,6 +179,44 @@ void main() {
       await tester.tap(find.byKey(const Key('recipe-form-save')));
       await tester.pumpAndSettle();
       expect(repo.own.value.single.tags, <String>['comfort', 'Vegan']);
+    });
+
+    testWidgets('Categories and Meal and diet sit near the top, one scrollable row each, with the plus first',
+        (tester) async {
+      await pumpForm(tester);
+
+      final double nameTop = tester.getTopLeft(find.byKey(const Key('recipe-form-title'))).dy;
+      final double categoriesTitle = tester.getTopLeft(find.text('Categories')).dy;
+      final double dietTitle = tester.getTopLeft(find.text('Meal and diet')).dy;
+      final double servesTop = tester.getTopLeft(find.byKey(const Key('recipe-form-servings'))).dy;
+      expect(categoriesTitle, greaterThan(nameTop));
+      expect(dietTitle, greaterThan(categoriesTitle));
+      expect(servesTop, greaterThan(dietTitle), reason: 'both rows come before the amounts and ingredients');
+
+      for (final String row in <String>['recipe-form-categories-row', 'recipe-form-diet-row']) {
+        expect(tester.widget<SingleChildScrollView>(find.byKey(Key(row))).scrollDirection, Axis.horizontal,
+            reason: row);
+      }
+
+      // One row each: every chip in a row sits at the same height.
+      final List<Finder> categoryChips = <Finder>[
+        find.byKey(const Key('recipe-form-category-new')),
+        for (final String c in <String>['main', 'sides', 'desserts', 'starters', 'snacks', 'drinks', 'sauces'])
+          find.byKey(Key('recipe-form-category-$c')),
+      ];
+      final Set<double> categoryTops = <double>{for (final Finder f in categoryChips) tester.getTopLeft(f).dy};
+      expect(categoryTops, hasLength(1), reason: 'categories stay on one row');
+      final Set<double> dietTops = <double>{
+        for (final String t in <String>['breakfast', 'lunch', 'dinner', 'vegan'])
+          tester.getTopLeft(find.byKey(Key('recipe-form-tag-$t'))).dy,
+      };
+      expect(dietTops, hasLength(1), reason: 'meal and diet stay on one row');
+
+      // The plus is the first item of the categories row.
+      final double plusLeft = tester.getTopLeft(categoryChips.first).dx;
+      for (final Finder f in categoryChips.skip(1)) {
+        expect(tester.getTopLeft(f).dx, greaterThan(plusLeft));
+      }
     });
 
     testWidgets('the form offers the categories as one-tap choices, and a recipe can take several', (tester) async {
@@ -213,7 +252,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('recipe-form-category-slow cooker')), findsOneWidget);
-      expect(tester.widget<FilterChip>(find.byKey(const Key('recipe-form-category-slow cooker'))).selected, isTrue);
+      expect(tester.widget<FmChip>(find.byKey(const Key('recipe-form-category-slow cooker'))).selected, isTrue);
       expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text, 'Slow Cooker');
     });
 
@@ -237,7 +276,7 @@ void main() {
       await type(tester, 'recipe-form-tags', 'breakfast, quick');
       await tester.pump();
 
-      expect(tester.widget<FilterChip>(find.byKey(const Key('recipe-form-tag-breakfast'))).selected, isTrue);
+      expect(tester.widget<FmChip>(find.byKey(const Key('recipe-form-tag-breakfast'))).selected, isTrue);
       await tester.ensureVisible(find.byKey(const Key('recipe-form-tag-breakfast')));
       await tester.tap(find.byKey(const Key('recipe-form-tag-breakfast')));
       await tester.pump();
