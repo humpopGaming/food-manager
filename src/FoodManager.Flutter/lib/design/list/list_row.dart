@@ -105,13 +105,13 @@
 //   independent (an item can be struck without being purchased).
 library;
 
-import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
+import '../feedback/hold_radiate.dart';
 import '../tokens/colors.dart';
 import '../tokens/shape.dart';
 import '../tokens/spacing.dart';
@@ -157,7 +157,7 @@ class FmListRow extends StatelessWidget {
     this.density = FmDensity.large,
     this.onToggle,
     this.onTitleTap,
-    this.onTitleDoubleTap,
+    this.onTitleHold,
     this.drag = FmRowDrag.disabled,
     this.cardStyle = false,
     super.key,
@@ -187,7 +187,10 @@ class FmListRow extends StatelessWidget {
   final FmDensity density;
   final ValueChanged<bool>? onToggle;
   final VoidCallback? onTitleTap;
-  final VoidCallback? onTitleDoubleTap;
+
+  /// Run after the user holds still on the title (a ring grows from the finger until it fires).
+  /// Holding then MOVING is a drag-to-reorder instead (see [drag]).
+  final VoidCallback? onTitleHold;
 
   /// Drag visuals + gesture callbacks supplied by `FmReorderableRowList`.
   /// [FmRowDrag.disabled] for rows that never participate.
@@ -206,7 +209,7 @@ class FmListRow extends StatelessWidget {
         (drag.onDragStart != null ||
             drag.onDragUpdate != null ||
             drag.onDragEnd != null);
-    final bool hasTitleTap = onTitleTap != null || onTitleDoubleTap != null;
+    final bool hasTitleTap = onTitleTap != null || onTitleHold != null;
 
     // Real Stitch markup (`shopping-list.html`'s checked `<article>`): a
     // checked/struck card swaps its whole background from
@@ -268,13 +271,13 @@ class FmListRow extends StatelessWidget {
       label: titleSemanticsLabel,
       button: hasTitleTap,
       onTap: onTitleTap,
-      // Flutter's Semantics/SemanticsAction has no native "double tap"
+      // Flutter's Semantics/SemanticsAction has no native "press and hold"
       // action — this is exposed as a custom action so TalkBack/VoiceOver
       // users can reach rename/edit from the accessibility actions menu
-      // instead of only via the raw two-finger-tap gesture.
-      customSemanticsActions: onTitleDoubleTap != null
+      // instead of only via the raw hold gesture.
+      customSemanticsActions: onTitleHold != null
           ? <CustomSemanticsAction, VoidCallback>{
-              const CustomSemanticsAction(label: 'Rename'): onTitleDoubleTap!,
+              const CustomSemanticsAction(label: 'Rename'): onTitleHold!,
             }
           : null,
       excludeSemantics: true,
@@ -364,8 +367,10 @@ class FmListRow extends StatelessWidget {
     // SAME subtree, as a sibling of the checkbox (never an ancestor), so
     // there is no gesture-arena ambiguity between "tap to check" and
     // "long-press to drag" (L-10, L-12).
-    final Widget titleRegion = (draggable || hasTitleTap)
-        ? _TitleTapRegion(
+    Widget titleRegionFor(FmRowHoldState hold) => (draggable || hasTitleTap)
+        ? FmRowTapRegion(
+            hold: hold,
+            deferDrag: onTitleHold != null,
             // `titleColumn` already carries an explicit `Semantics` node
             // describing this region's label/button/tap/custom-actions —
             // without this, GestureDetector's own default (unlabeled)
@@ -374,7 +379,6 @@ class FmListRow extends StatelessWidget {
             // (found in review round 2, verified via debugDumpSemanticsTree).
             excludeFromSemantics: true,
             onTap: onTitleTap,
-            onDoubleTap: onTitleDoubleTap,
             onLongPressStart: draggable ? drag.onDragStart : null,
             onLongPressMoveUpdate: draggable ? drag.onDragUpdate : null,
             onLongPressEnd: draggable ? drag.onDragEnd : null,
@@ -417,34 +421,45 @@ class FmListRow extends StatelessWidget {
         ..translateByDouble(0.0, translateY, 0.0, 1.0)
         ..scaleByDouble(scale, scale, scale, 1),
       decoration: decoration,
-      padding: EdgeInsets.fromLTRB(
-        FmSpacing.rowPadXLeft,
-        sz.rowPadY,
-        FmSpacing.rowPadXRight,
-        sz.rowPadY,
-      ),
-      child: Row(
-        children: [
-          if (showCheckbox) ...[
-            Semantics(
-              label: checked
-                  ? 'Mark $title as unchecked'
-                  : 'Mark $title as checked',
-              button: true,
-              checked: checked,
-              onTap: onToggle == null ? null : () => onToggle!(!checked),
-              excludeSemantics: true,
-              child: _Checkbox(
-                checked: checked,
-                boxSize: sz.checkboxSize,
-                iconSize: sz.checkIconSize,
-                onChanged: onToggle,
-              ),
-            ),
-            SizedBox(width: sz.gap),
-          ],
-          Expanded(child: titleRegion),
-        ],
+      child: FmRowHoldHost(
+        enabled: onTitleHold != null,
+        onHold: onTitleHold,
+        borderRadius: cardStyle ? BorderRadius.circular(FmRadius.card) : BorderRadius.zero,
+        // A press on the checkbox is a check, never the start of an edit.
+        shouldStart: (Offset local) =>
+            !showCheckbox || local.dx > FmSpacing.rowPadXLeft + sz.checkboxSize + sz.gap,
+        builder: (BuildContext context, FmRowHoldState hold) => Padding(
+          // The padding lives inside the ring so the ring fills the whole card.
+          padding: EdgeInsets.fromLTRB(
+            FmSpacing.rowPadXLeft,
+            sz.rowPadY,
+            FmSpacing.rowPadXRight,
+            sz.rowPadY,
+          ),
+          child: Row(
+            children: [
+              if (showCheckbox) ...[
+                Semantics(
+                  label: checked
+                      ? 'Mark $title as unchecked'
+                      : 'Mark $title as checked',
+                  button: true,
+                  checked: checked,
+                  onTap: onToggle == null ? null : () => onToggle!(!checked),
+                  excludeSemantics: true,
+                  child: _Checkbox(
+                    checked: checked,
+                    boxSize: sz.checkboxSize,
+                    iconSize: sz.checkIconSize,
+                    onChanged: onToggle,
+                  ),
+                ),
+                SizedBox(width: sz.gap),
+              ],
+              Expanded(child: titleRegionFor(hold)),
+            ],
+          ),
+        ),
       ),
     );
 
@@ -476,28 +491,65 @@ class FmListRow extends StatelessWidget {
   }
 }
 
-/// Manual single/double-tap disambiguation for the title region, standing
-/// in for a plain `GestureDetector` with both `onTap` and `onDoubleTap` set.
+/// Shared between the hold ring (which owns "the edit already fired") and the title region (which
+/// must not lift the row for a drag once it has).
+class FmRowHoldState {
+  bool fired = false;
+}
+
+/// Wraps the card's content in the radiating hold ring and hands the title region the shared
+/// [FmRowHoldState]. A stateful widget so the state object survives rebuilds mid-press.
+class FmRowHoldHost extends StatefulWidget {
+  const FmRowHoldHost({
+    required this.enabled,
+    required this.onHold,
+    required this.borderRadius,
+    required this.shouldStart,
+    required this.builder,
+  });
+
+  final bool enabled;
+  final VoidCallback? onHold;
+  final BorderRadius borderRadius;
+  final bool Function(Offset local) shouldStart;
+  final Widget Function(BuildContext context, FmRowHoldState hold) builder;
+
+  @override
+  State<FmRowHoldHost> createState() => _FmRowHoldHostState();
+}
+
+class _FmRowHoldHostState extends State<FmRowHoldHost> {
+  final FmRowHoldState _hold = FmRowHoldState();
+
+  @override
+  Widget build(BuildContext context) {
+    return FmHoldRadiate(
+      enabled: widget.enabled,
+      borderRadius: widget.borderRadius,
+      shouldStart: widget.shouldStart,
+      onStarted: () => _hold.fired = false,
+      onTriggered: () {
+        _hold.fired = true;
+        widget.onHold?.call();
+      },
+      child: widget.builder(context, _hold),
+    );
+  }
+}
+
+/// The title's tap and long-press detector.
 ///
-/// Giving one `GestureDetector` both callbacks makes Flutter's own gesture
-/// arena hold `onTap` for the full, fixed `kDoubleTapTimeout` (300ms) on
-/// EVERY tap, waiting to see whether a second tap promotes it to
-/// `onDoubleTap` — a lag a user directly noticed on the shopping list's
-/// single-tap-to-strike-through gesture (found 2026-09-18, after an
-/// earlier round already removed a separate, redundant page-level delay
-/// stacked on top of this same native one). Resolving the ambiguity here
-/// instead, with our own shorter timer, cuts that wait to
-/// [_doubleTapWindow] (220ms) — still a comfortable double-tap gap, just
-/// not artificially padded out to Flutter's one-size-fits-all constant.
-/// [onDoubleTap] null (no double-tap need at this call site) skips the
-/// wait entirely: [onTap] fires immediately, like a plain `GestureDetector`
-/// with only `onTap` set.
-class _TitleTapRegion extends StatefulWidget {
-  const _TitleTapRegion({
+/// A tap fires at once (there is no double-tap any more, so nothing to wait for). A long-press
+/// drives drag-to-reorder, but only once the finger MOVES: holding still is the edit gesture,
+/// handled by the ring around the card ([FmHoldRadiate]). [deferDrag] is false for a row with no
+/// hold action, which keeps the old behaviour of lifting the instant the long-press is recognised.
+class FmRowTapRegion extends StatefulWidget {
+  const FmRowTapRegion({
     required this.child,
     required this.excludeFromSemantics,
+    required this.hold,
+    required this.deferDrag,
     this.onTap,
-    this.onDoubleTap,
     this.onLongPressStart,
     this.onLongPressMoveUpdate,
     this.onLongPressEnd,
@@ -506,56 +558,75 @@ class _TitleTapRegion extends StatefulWidget {
 
   final Widget child;
   final bool excludeFromSemantics;
+  final FmRowHoldState hold;
+  final bool deferDrag;
   final VoidCallback? onTap;
-  final VoidCallback? onDoubleTap;
   final GestureLongPressStartCallback? onLongPressStart;
   final GestureLongPressMoveUpdateCallback? onLongPressMoveUpdate;
   final GestureLongPressEndCallback? onLongPressEnd;
   final GestureLongPressCancelCallback? onLongPressCancel;
 
   @override
-  State<_TitleTapRegion> createState() => _TitleTapRegionState();
+  State<FmRowTapRegion> createState() => _FmRowTapRegionState();
 }
 
-class _TitleTapRegionState extends State<_TitleTapRegion> {
-  static const Duration _doubleTapWindow = Duration(milliseconds: 220);
+class _FmRowTapRegionState extends State<FmRowTapRegion> {
+  LongPressStartDetails? _pendingStart;
+  bool _dragging = false;
 
-  Timer? _pendingTap;
-
-  @override
-  void dispose() {
-    _pendingTap?.cancel();
-    super.dispose();
+  void _reset() {
+    _pendingStart = null;
+    _dragging = false;
   }
 
-  void _handleTap() {
-    if (widget.onDoubleTap == null) {
-      widget.onTap?.call();
-      return;
+  void _startDrag(LongPressStartDetails d) {
+    _dragging = true;
+    widget.onLongPressStart?.call(d);
+  }
+
+  void _handleLongPressStart(LongPressStartDetails d) {
+    if (widget.hold.fired) return;
+    if (widget.deferDrag) {
+      _pendingStart = d;
+    } else {
+      _startDrag(d);
     }
-    final Timer? pending = _pendingTap;
-    if (pending != null) {
-      pending.cancel();
-      _pendingTap = null;
-      widget.onDoubleTap!();
-      return;
+  }
+
+  void _handleLongPressMove(LongPressMoveUpdateDetails d) {
+    if (!_dragging) {
+      final LongPressStartDetails? pending = _pendingStart;
+      if (pending == null || widget.hold.fired) return;
+      if (d.localOffsetFromOrigin.distance <= FmHoldRadiate.cancelSlop) return;
+      _startDrag(pending);
     }
-    _pendingTap = Timer(_doubleTapWindow, () {
-      _pendingTap = null;
-      widget.onTap?.call();
-    });
+    widget.onLongPressMoveUpdate?.call(d);
+  }
+
+  void _handleLongPressEnd(LongPressEndDetails d) {
+    final bool wasDragging = _dragging;
+    _reset();
+    if (wasDragging) widget.onLongPressEnd?.call(d);
+  }
+
+  void _handleLongPressCancel() {
+    final bool wasDragging = _dragging;
+    _reset();
+    if (wasDragging) widget.onLongPressCancel?.call();
   }
 
   @override
   Widget build(BuildContext context) {
+    final bool dragWired = widget.onLongPressStart != null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: widget.excludeFromSemantics,
-      onTap: (widget.onTap != null || widget.onDoubleTap != null) ? _handleTap : null,
-      onLongPressStart: widget.onLongPressStart,
-      onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
-      onLongPressEnd: widget.onLongPressEnd,
-      onLongPressCancel: widget.onLongPressCancel,
+      // A hold that already opened the editor is not also a tap when the finger lifts.
+      onTap: widget.onTap == null ? null : () => widget.hold.fired ? null : widget.onTap!(),
+      onLongPressStart: dragWired ? _handleLongPressStart : null,
+      onLongPressMoveUpdate: dragWired ? _handleLongPressMove : null,
+      onLongPressEnd: dragWired ? _handleLongPressEnd : null,
+      onLongPressCancel: dragWired ? _handleLongPressCancel : null,
       // Bug #12 (2026-09-26 QA pass): measured 20dp tall on a real device —
       // just the title text's own line height, since `widget.child`'s row
       // sizes to its content, not the card's full height. The enclosing

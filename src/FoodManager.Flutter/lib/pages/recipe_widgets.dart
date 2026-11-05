@@ -119,15 +119,14 @@ class FavouriteButton extends StatelessWidget {
 /// One recipe in a list (Browse or My recipes): picture (a placeholder when there is none), name,
 /// prep and cook time, and the favourite heart.
 ///
-/// With [onDoubleTap] (the user's own recipes) a double-tap opens the edit drawer, as it does on a
-/// Shopping List Item. A plain tap then waits a short 220ms (the Shopping List's own window) to tell
-/// the two apart; without it a tap opens at once.
+/// With [onHold] (the user's own recipes) holding still opens the edit drawer, as it does on a
+/// Shopping List Item: a ring grows from the finger until it fires. A tap always opens at once.
 class RecipeRow extends StatefulWidget {
   const RecipeRow({
     required this.recipe,
     required this.myRecipes,
     required this.onTap,
-    this.onDoubleTap,
+    this.onHold,
     this.onError,
     this.gate = RecipeAccountGate.open,
     super.key,
@@ -136,7 +135,7 @@ class RecipeRow extends StatefulWidget {
   final Recipe recipe;
   final MyRecipesRepository myRecipes;
   final VoidCallback onTap;
-  final VoidCallback? onDoubleTap;
+  final VoidCallback? onHold;
   final ErrorReporter? onError;
   final RecipeAccountGate gate;
 
@@ -145,33 +144,6 @@ class RecipeRow extends StatefulWidget {
 }
 
 class _RecipeRowState extends State<RecipeRow> {
-  static const Duration _doubleTapWindow = Duration(milliseconds: 220);
-
-  Timer? _pendingTap;
-
-  @override
-  void dispose() {
-    _pendingTap?.cancel();
-    super.dispose();
-  }
-
-  void _handleTap() {
-    if (widget.onDoubleTap == null) {
-      widget.onTap();
-      return;
-    }
-    if (_pendingTap != null) {
-      _pendingTap!.cancel();
-      _pendingTap = null;
-      widget.onDoubleTap!();
-      return;
-    }
-    _pendingTap = Timer(_doubleTapWindow, () {
-      _pendingTap = null;
-      widget.onTap();
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final Recipe recipe = widget.recipe;
@@ -182,8 +154,14 @@ class _RecipeRowState extends State<RecipeRow> {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: _handleTap,
-        child: Padding(
+        onTap: widget.onTap,
+        // The ring fills the card; a press on the heart at the right is a favourite, not an edit.
+        child: FmHoldRadiate(
+          enabled: widget.onHold != null,
+          borderRadius: BorderRadius.circular(16),
+          vetoZone: (Size size) => Rect.fromLTWH(size.width - 64, 0, 64, size.height),
+          onTriggered: () => widget.onHold?.call(),
+          child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
             children: <Widget>[
@@ -209,6 +187,7 @@ class _RecipeRowState extends State<RecipeRow> {
               FavouriteButton(recipe: recipe, myRecipes: widget.myRecipes, onError: widget.onError, gate: widget.gate),
             ],
           ),
+        ),
         ),
       ),
     );

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/hold_to_edit.dart';
 import 'package:food_manager/design/lists/customize_category_sheet.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/category_management_page.dart';
@@ -31,9 +33,7 @@ void main() {
     final ShoppingList list =
         (await tester.runAsync(() async => (await services.listRepository.getAllOrdered()).first))!;
     await pumpWithRealIO(tester, MaterialApp(home: CategoryManagementPage(services: services, list: list)));
-    await tester.tap(find.text('Produce'));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.text('Produce'));
+    await holdToEdit(tester, find.text('Produce'));
     await tester.pumpAndSettle();
     expect(find.byType(FmCustomizeCategorySheet), findsOneWidget);
   }

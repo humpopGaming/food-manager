@@ -264,10 +264,10 @@ void main() {
 
     // L-12
     testWidgets(
-        'onTitleTap/onTitleDoubleTap fire from the title region and do not '
-        'toggle the checkbox', (tester) async {
-      var tapped = false;
-      var doubleTapped = false;
+        'onTitleTap fires at once, onTitleHold fires only after holding still, '
+        'and neither toggles the checkbox', (tester) async {
+      var tapped = 0;
+      var held = 0;
       bool? toggled;
       await tester.pumpWidget(
         _wrap(
@@ -275,29 +275,51 @@ void main() {
             title: 'Milk',
             showCheckbox: true,
             onToggle: (v) => toggled = v,
-            onTitleTap: () => tapped = true,
-            onTitleDoubleTap: () => doubleTapped = true,
+            onTitleTap: () => tapped++,
+            onTitleHold: () => held++,
           ),
         ),
       );
 
-      // `FmListRow` disambiguates single vs. double tap itself (a
-      // `_TitleTapRegion` timer, not a plain `GestureDetector`'s native
-      // `onTap`+`onDoubleTap` combo — that forces Flutter's own gesture
-      // arena to hold `onTap` for the full, fixed `kDoubleTapTimeout`
-      // (300ms) on every tap, a lag found 2026-09-18) — so a single tap
-      // resolves after its own shorter 220ms window, not Flutter's.
+      // No double-tap window any more: a tap lands on the same frame.
       await tester.tap(find.text('Milk'));
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(tapped, isTrue);
+      await tester.pump();
+      expect(tapped, 1);
+      expect(held, 0);
       expect(toggled, isNull);
 
-      await tester.tap(find.text('Milk'));
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.text('Milk'));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(doubleTapped, isTrue);
+      final TestGesture g = await tester.startGesture(tester.getCenter(find.text('Milk')));
+      await tester.pump(FmHoldRadiate.holdDuration + const Duration(milliseconds: 50));
+      await g.up();
+      await tester.pump();
+      expect(held, 1);
+      expect(tapped, 1, reason: 'a long hold is not also a tap');
       expect(toggled, isNull);
+    });
+
+    testWidgets('a ring grows from the finger while holding the title', (tester) async {
+      await tester.pumpWidget(_wrap(FmListRow(title: 'Milk', onTitleHold: () {})));
+      final TestGesture g = await tester.startGesture(tester.getCenter(find.text('Milk')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.state<FmHoldRadiateState>(find.byType(FmHoldRadiate)).ring, isNotNull);
+      await g.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('pressing the checkbox never starts a hold', (tester) async {
+      var held = 0;
+      await tester.pumpWidget(_wrap(FmListRow(
+        title: 'Milk',
+        showCheckbox: true,
+        onToggle: (_) {},
+        onTitleHold: () => held++,
+      )));
+      final Rect box = tester.getRect(find.byType(FmHoldRadiate));
+      final TestGesture g = await tester.startGesture(box.topLeft + const Offset(20, 24));
+      await tester.pump(FmHoldRadiate.holdDuration + const Duration(milliseconds: 50));
+      await g.up();
+      expect(held, 0);
     });
 
     // Bug #12 (2026-09-26 QA pass): the title's tap area measured 20dp
@@ -369,20 +391,23 @@ void main() {
       },
     );
 
-    // L-11
+    // L-11 (hold-to-edit changed this: a drag now starts when the finger MOVES after the
+    // long-press is recognised, not the instant it is, so holding still can edit instead)
     testWidgets(
-      'long-pressing the name/note/qty region starts, updates, and ends a '
-      'drag',
+      'holding then moving the name/note/qty region starts, updates, and ends '
+      'a drag',
       (tester) async {
         var started = false;
         double? updatedDy;
         var ended = false;
+        var held = 0;
 
         await tester.pumpWidget(
           _wrap(
             FmListRow(
               title: 'Whole milk',
               trailing: FmRowTrailing.grip,
+              onTitleHold: () => held++,
               drag: FmRowDrag(
                 onDragStart: (_) => started = true,
                 onDragUpdate: (d) => updatedDy = d.localOffsetFromOrigin.dy,
@@ -396,17 +421,82 @@ void main() {
           tester.getCenter(find.text('Whole milk')),
         );
         await tester.pump(kLongPressTimeout + kPressTimeout);
-        expect(started, isTrue);
+        expect(started, isFalse, reason: 'still holding: it might become an edit');
 
         await gesture.moveBy(const Offset(0, 40));
         await tester.pump();
+        expect(started, isTrue);
         expect(updatedDy, 40);
+
+        await tester.pump(FmHoldRadiate.holdDuration);
+        expect(held, 0, reason: 'moving turned it into a drag, so the hold is cancelled');
 
         await gesture.up();
         await tester.pump();
         expect(ended, isTrue);
       },
     );
+
+    testWidgets(
+      'holding still fires the edit and never lifts the row for a drag',
+      (tester) async {
+        var started = false;
+        var ended = false;
+        var cancelled = false;
+        var held = 0;
+
+        await tester.pumpWidget(
+          _wrap(
+            FmListRow(
+              title: 'Whole milk',
+              trailing: FmRowTrailing.grip,
+              onTitleHold: () => held++,
+              drag: FmRowDrag(
+                onDragStart: (_) => started = true,
+                onDragUpdate: (_) {},
+                onDragEnd: (_) => ended = true,
+                onDragCancel: () => cancelled = true,
+              ),
+            ),
+          ),
+        );
+
+        final TestGesture gesture = await tester.startGesture(
+          tester.getCenter(find.text('Whole milk')),
+        );
+        await tester.pump(FmHoldRadiate.holdDuration + const Duration(milliseconds: 50));
+        expect(held, 1);
+
+        // Moving after the edit has fired must not start a drag underneath the edit sheet.
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump();
+        await gesture.up();
+        await tester.pump();
+
+        expect(started, isFalse);
+        expect(ended, isFalse);
+        expect(cancelled, isFalse);
+      },
+    );
+
+    testWidgets('a row with drag but no hold action still drags on hold-then-move', (tester) async {
+      var started = false;
+      await tester.pumpWidget(
+        _wrap(
+          FmListRow(
+            title: 'Whole milk',
+            trailing: FmRowTrailing.grip,
+            drag: FmRowDrag(onDragStart: (_) => started = true, onDragUpdate: (_) {}, onDragEnd: (_) {}),
+          ),
+        ),
+      );
+      final TestGesture gesture = await tester.startGesture(tester.getCenter(find.text('Whole milk')));
+      await tester.pump(kLongPressTimeout + kPressTimeout);
+      await gesture.moveBy(const Offset(0, 30));
+      await tester.pump();
+      expect(started, isTrue);
+      await gesture.up();
+    });
 
     testWidgets(
       'a checked row is never draggable, even if drag callbacks are '
@@ -572,7 +662,7 @@ void main() {
       testWidgets(
         'the title region exposes a label plus a tap semantics action that '
         'fires onTitleTap, and a custom "rename" action that fires '
-        'onTitleDoubleTap',
+        'onTitleHold',
         (tester) async {
           final SemanticsHandle handle = tester.ensureSemantics();
           var tapped = false;
@@ -583,7 +673,7 @@ void main() {
               FmListRow(
                 title: 'Milk',
                 onTitleTap: () => tapped = true,
-                onTitleDoubleTap: () => doubleTapped = true,
+                onTitleHold: () => doubleTapped = true,
               ),
             ),
           );
@@ -604,7 +694,7 @@ void main() {
           tester.semantics.tap(find.semantics.byLabel('Milk'));
           expect(tapped, isTrue);
 
-          // Fire the custom "Rename" action directly (double-tap has no
+          // Fire the custom "Rename" action directly (holding has no
           // native SemanticsAction — it's exposed as a custom action so
           // TalkBack/VoiceOver users can reach it from the actions menu).
           final int customActionId = CustomSemanticsAction.getIdentifier(
@@ -667,19 +757,15 @@ void main() {
         _wrap(const FmListRow(title: 'Rice', density: FmDensity.small)),
       );
 
-      final AnimatedContainer animated = tester.widget<AnimatedContainer>(
-        find.byType(AnimatedContainer),
-      );
-      final EdgeInsets padding = animated.padding! as EdgeInsets;
+      // The padding sits inside the hold ring so the ring fills the whole card.
+      final Finder insideRing = find.descendant(of: find.byType(FmHoldRadiate), matching: find.byType(Padding));
+      final EdgeInsets padding = tester.widget<Padding>(insideRing.first).padding as EdgeInsets;
       expect(padding.top, FmSpacing.itemRow[FmDensity.small]!.rowPadY);
 
       await tester.pumpWidget(
         _wrap(const FmListRow(title: 'Rice', density: FmDensity.large)),
       );
-      final AnimatedContainer animatedLarge = tester.widget<AnimatedContainer>(
-        find.byType(AnimatedContainer),
-      );
-      final EdgeInsets paddingLarge = animatedLarge.padding! as EdgeInsets;
+      final EdgeInsets paddingLarge = tester.widget<Padding>(insideRing.first).padding as EdgeInsets;
       expect(paddingLarge.top, FmSpacing.itemRow[FmDensity.large]!.rowPadY);
     });
   });

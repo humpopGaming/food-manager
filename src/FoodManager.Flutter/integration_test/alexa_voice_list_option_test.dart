@@ -7,6 +7,8 @@ import 'package:food_manager/pages/lists_home_page.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:integration_test/integration_test.dart';
+
+import '../test/support/hold_to_edit.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,9 +49,7 @@ class _FakeGoogleAuthClient implements GoogleAuthClient {
 }
 
 Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
-  await tester.tap(finder);
-  await tester.pump(const Duration(milliseconds: 100));
-  await tester.tap(finder);
+  await holdToEdit(tester, finder);
   await tester.pumpAndSettle();
 }
 
@@ -63,7 +63,7 @@ void main() {
   // of a Playwright end-to-end run: it drives the actual app on the actual
   // emulator `deploy/run.ps1` boots, not just Dart-side widget simulation.
   testWidgets(
-    'double-tapping an owned list shows the Alexa toggle in the edit-list sheet once restoreSession() runs at startup',
+    'holding an owned list shows the Alexa toggle in the edit-list sheet once restoreSession() runs at startup',
     (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final Directory tempDir = await (await getTemporaryDirectory()).createTemp('fm_alexa_');

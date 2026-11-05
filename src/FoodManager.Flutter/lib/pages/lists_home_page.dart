@@ -1201,8 +1201,14 @@ class ListsHomePageState extends State<ListsHomePage> {
           child: InkWell(
             borderRadius: BorderRadius.circular(FmRadius.card),
             onTap: () => _open(list),
-            onDoubleTap: () => _openActions(list),
-            child: card,
+            // Hold still to open the list's actions (a ring grows from the finger). The drag grip
+            // at the top right has its own long-press for reordering, so presses there never start it.
+            child: FmHoldRadiate(
+              borderRadius: BorderRadius.circular(FmRadius.card),
+              vetoZone: (Size size) => reorderable ? Rect.fromLTWH(size.width - 60, 0, 60, 68) : Rect.zero,
+              onTriggered: () => _openActions(list),
+              child: card,
+            ),
           ),
         ),
       ),

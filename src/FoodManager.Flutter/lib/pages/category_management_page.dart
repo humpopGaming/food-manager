@@ -237,7 +237,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     return subscribed == true;
   }
 
-  void _handleNameDoubleTap(Category category) {
+  void _handleNameHold(Category category) {
     _pendingSingleTaps[category.id]?.cancel();
     _pendingSingleTaps.remove(category.id);
     unawaited(_customize(category));
@@ -659,7 +659,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       badgeColor: _badgeColorForCategory(category, index, colors),
       drag: drag,
       onSingleTap: locked ? null : () => _handleNameSingleTap(category),
-      onDoubleTap: locked ? null : () => _handleNameDoubleTap(category),
+      onHold: locked ? null : () => _handleNameHold(category),
     );
     if (locked) {
       return card;
@@ -753,7 +753,7 @@ class _CategoryCard extends StatelessWidget {
     required this.badgeColor,
     required this.drag,
     this.onSingleTap,
-    this.onDoubleTap,
+    this.onHold,
     super.key,
   });
 
@@ -763,7 +763,7 @@ class _CategoryCard extends StatelessWidget {
   final Color badgeColor;
   final FmRowDrag drag;
   final VoidCallback? onSingleTap;
-  final VoidCallback? onDoubleTap;
+  final VoidCallback? onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -849,15 +849,23 @@ class _CategoryCard extends StatelessWidget {
       ),
     );
 
-    final Widget gestureWrapped = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onSingleTap,
-      onDoubleTap: onDoubleTap,
-      onLongPressStart: draggable ? drag.onDragStart : null,
-      onLongPressMoveUpdate: draggable ? drag.onDragUpdate : null,
-      onLongPressEnd: draggable ? drag.onDragEnd : null,
-      onLongPressCancel: draggable ? drag.onDragCancel : null,
-      child: content,
+    // Hold still to open the Customize sheet (a ring grows from the finger); hold then move to drag.
+    final Widget gestureWrapped = FmRowHoldHost(
+      enabled: onHold != null,
+      onHold: onHold,
+      borderRadius: BorderRadius.circular(FmRadius.card),
+      shouldStart: (_) => true,
+      builder: (BuildContext context, FmRowHoldState hold) => FmRowTapRegion(
+        hold: hold,
+        deferDrag: onHold != null,
+        excludeFromSemantics: false,
+        onTap: onSingleTap,
+        onLongPressStart: draggable ? drag.onDragStart : null,
+        onLongPressMoveUpdate: draggable ? drag.onDragUpdate : null,
+        onLongPressEnd: draggable ? drag.onDragEnd : null,
+        onLongPressCancel: draggable ? drag.onDragCancel : null,
+        child: content,
+      ),
     );
 
     return AnimatedContainer(

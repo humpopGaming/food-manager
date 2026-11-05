@@ -97,7 +97,7 @@ class RecipeCategoriesPage extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: Text(
-                              'Double-tap a category to change its icon or remove it.',
+                              'Press and hold a category to change its icon or remove it.',
                               style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
                             ),
                           ),
@@ -105,11 +105,11 @@ class RecipeCategoriesPage extends StatelessWidget {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: Semantics(
-                                hint: 'Double tap to edit',
-                                child: GestureDetector(
+                                hint: 'Press and hold to edit',
+                                child: FmHoldRadiate(
                                   key: Key('recipe-category-${category.name.toLowerCase()}'),
-                                  behavior: HitTestBehavior.opaque,
-                                  onDoubleTap: () => _customize(context, category),
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTriggered: () => _customize(context, category),
                                   child: Container(
                                     height: 56,
                                     padding: const EdgeInsets.symmetric(horizontal: 16),

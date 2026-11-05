@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/hold_to_edit.dart';
 import 'package:food_manager/models/category_correction.dart';
 import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
@@ -35,7 +37,7 @@ void main() {
   setUp(createTempDocumentsDir);
 
   testWidgets(
-      'double-tapping an item, picking a different category in the edit '
+      'holding an item, picking a different category in the edit '
       'sheet, and pressing Done recategorises the item and records a '
       'correction', (tester) async {
     late final AppServices services;
@@ -50,9 +52,7 @@ void main() {
     expect(find.text('Produce'), findsOneWidget);
     expect(find.text('Dairy'), findsNothing); // no Dairy section yet — no items in it
 
-    await tester.tap(find.text('Apples'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Apples'));
+    await holdToEdit(tester, find.text('Apples'));
     await tester.pumpAndSettle();
 
     // The edit drawer is open, pre-selecting Apples' current category (Produce).
@@ -102,9 +102,7 @@ void main() {
     });
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    await tester.tap(find.text('Apples'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Apples'));
+    await holdToEdit(tester, find.text('Apples'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('fm-edit-item-save')));

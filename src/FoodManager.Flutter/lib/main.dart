@@ -30,30 +30,33 @@ Future<void> main() async {
     await services.errorReportingService.captureError(error, stackTrace, screen: 'startup_migration');
     rethrow;
   }
-  // Hydrate the dark-mode preference before the first frame so
-  // `MaterialApp.themeMode` never flashes the wrong theme on cold start.
-  await services.settingsService.getThemeMode();
-  // Cached entitlement, so a paying user never sees an ad flash before the first frame.
-  await services.entitlementService.hydrate();
+  // Everything the first frame needs is independent of the others, so it is read concurrently
+  // rather than one after another (cold start was ~3 s with these awaited in sequence).
+  final List<Object?> started = await Future.wait<Object?>(<Future<Object?>>[
+    // Hydrate the dark-mode preference before the first frame so
+    // `MaterialApp.themeMode` never flashes the wrong theme on cold start.
+    services.settingsService.getThemeMode(),
+    // Cached entitlement, so a paying user never sees an ad flash before the first frame.
+    services.entitlementService.hydrate(),
+    // Rehydrates Google sign-in state left over from a previous session (e.g.
+    // the "Set as Alexa voice list" option on Lists Home depends on it) —
+    // otherwise every cold start reads as signed-out until the user re-signs
+    // in manually, even though Google itself still remembers them.
+    services.googleSignInService.restoreSession(),
+    // Assume the last-known Alexa link status immediately on cold start, so the Lists Home drawer
+    // renders the right state without waiting on the background refresh below (spec 012 follow-up).
+    services.alexaConnectionService.hydrate(),
+    // The signed-in account (any sign-in method), from the local cache, before the first frame.
+    services.authService.hydrate(),
+    // Firebase Analytics (spec 012, FR-036). Guarded: without
+    // android/app/google-services.json (T003, maintainer-manual) initializeApp
+    // throws — the app must still run, analytics simply stays inert.
+    _initFirebase(services),
+  ]);
+  final FirebaseAnalyticsObserver? analyticsObserver = started.last as FirebaseAnalyticsObserver?;
   // Asked of Google Play without holding up the first frame: a renewed subscription extends the
   // cached entitlement, a cancelled one ends it. Offline it quietly keeps what the user has.
   unawaited(services.entitlementService.syncWithStore());
-  // Rehydrates Google sign-in state left over from a previous session (e.g.
-  // the "Set as Alexa voice list" option on Lists Home depends on it) —
-  // otherwise every cold start reads as signed-out until the user re-signs
-  // in manually, even though Google itself still remembers them.
-  await services.googleSignInService.restoreSession();
-
-  // Assume the last-known Alexa link status immediately on cold start, so the Lists Home drawer
-  // renders the right state without waiting on the background refresh below (spec 012 follow-up).
-  await services.alexaConnectionService.hydrate();
-  // The signed-in account (any sign-in method), from the local cache, before the first frame.
-  await services.authService.hydrate();
-
-  // Firebase Analytics (spec 012, FR-036). Guarded: without
-  // android/app/google-services.json (T003, maintainer-manual) initializeApp
-  // throws — the app must still run, analytics simply stays inert.
-  final FirebaseAnalyticsObserver? analyticsObserver = await _initFirebase(services);
 
   // Spec 018 onboarding milestones — first-occurrence only, never refires on a later
   // launch. After Firebase init so the consent gate is already hydrated.

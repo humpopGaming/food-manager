@@ -686,17 +686,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     await _shoppingListRepository.update(item);
   }
 
-  // `FmListRow`'s title `GestureDetector` already wires `onTap`/
-  // `onDoubleTap` natively (see `list_row_test.dart`'s "L-12" case) —
-  // Flutter's own gesture arena holds `onTap` for `kDoubleTapTimeout`
-  // (~300ms) precisely so a second tap can promote it to `onDoubleTap`
-  // instead. This method previously ALSO ran its own separate
-  // `Timer`-based single/double-tap disambiguation on top of that native
-  // one — a redundant second wait that stacked to a visibly sluggish
-  // ~550ms lag before a single tap's strike-through took effect (found
-  // 2026-09-18). Removed: `onTap` firing this method now means "resolved
-  // as a single tap" and strikes through immediately; `onDoubleTap`
-  // firing `_handleNameDoubleTap` (below) is the only double-tap path.
+  // A tap strikes through at once: there is no double-tap any more (it made every tap wait for a
+  // possible second one). Editing is press-and-hold, `_handleNameHold` below.
   void _handleNameSingleTap(ShoppingItem item) {
     // Same light tier as the checkbox — a peer state change, not a
     // heavier or lighter class of action (MOTION-HAPTICS-SOUND-AUDIT.md
@@ -705,7 +696,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     unawaited(_toggleStruck(item));
   }
 
-  Future<void> _handleNameDoubleTap(ShoppingItem item) async {
+  Future<void> _handleNameHold(ShoppingItem item) async {
     final String originalCategoryId = item.categoryId;
     await showFmEditItemSheet(
       context,
@@ -1416,7 +1407,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         density: density,
         onToggle: (_) => _togglePurchased(item),
         onTitleTap: () => _handleNameSingleTap(item),
-        onTitleDoubleTap: () => _handleNameDoubleTap(item),
+        onTitleHold: () => _handleNameHold(item),
         drag: drag,
         cardStyle: true,
       ),

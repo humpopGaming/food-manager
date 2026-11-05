@@ -468,7 +468,7 @@ class _MyRecipesTab extends StatelessWidget {
             myRecipes: myRecipes,
             onError: onError,
             gate: gate,
-            onDoubleTap: editable
+            onHold: editable
                 ? () => showRecipeEditSheet(
                       context,
                       recipe: recipe,
