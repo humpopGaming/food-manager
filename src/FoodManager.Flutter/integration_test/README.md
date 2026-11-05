@@ -63,3 +63,22 @@ adb uninstall com.humpopgaming.foodmanager   # optional: the dev and prod builds
 
 Each PNG is scaled to 600 px wide (about 120 KB). Look at them before committing: demo data only, no keyboard,
 no error toast, nothing cut off.
+
+## Store screenshots (not a regression test)
+
+`store_screenshots_test.dart` captures the Google Play phone screenshots from the real app on the emulator, with
+invented demo data (a "Weekly shop" list, recipes, a meal plan) and premium switched on. Like the paywall capture it
+calls no server and is not part of `deploy/test-all.ps1` or CI. Re-capture whenever the UI changes visibly:
+
+```powershell
+cd src/FoodManager.Flutter
+# emulator FoodManager_API35 booted
+flutter test --flavor dev --no-uninstall integration_test/store_screenshots_test.dart
+./integration_test/pull_store_shots.ps1
+```
+
+The pull script writes the PNGs (1080x2400, full size) into
+`android/fastlane/metadata/android/en-GB/images/phoneScreenshots/`; copy them to `deploy/store-listing/` as
+`screenshot-<name>.png` too. Look at each before committing: demo data only, no keyboard, no toast. Avoid demo
+categories with exactly one item (the app words that "1 items"). The Play listing picks them up with **Play
+Store: Update Listing**.
