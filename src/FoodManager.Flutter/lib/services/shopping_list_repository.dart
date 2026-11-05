@@ -36,18 +36,23 @@ class ShoppingListRepository {
   /// insensitive) is already on this list. With [ignoreCollected], an Item
   /// that has been collected (checked off) does not count: buying it again
   /// is a new Item (the Meal Planner's shopping does this).
+  ///
+  /// The name is trimmed and its first letter upper-cased here, not in the
+  /// UI, so every way of adding an item reads the same (the server applies
+  /// the same rule to voice-added items).
   Future<ShoppingItem> add(ShoppingItem item, {bool ignoreCollected = false}) {
+    final String name = _capitalised(item.name);
     return _listRepository.updateItems<ShoppingItem>(_listId, (List<ShoppingItem> items) async {
       final bool exists = items.any(
-        (ShoppingItem i) => i.name.toLowerCase() == item.name.toLowerCase() && !(ignoreCollected && i.isPurchased),
+        (ShoppingItem i) => i.name.toLowerCase() == name.toLowerCase() && !(ignoreCollected && i.isPurchased),
       );
       if (exists) {
-        throw DuplicateItemException(item.name);
+        throw DuplicateItemException(name);
       }
       final DateTime now = DateTime.now().toUtc();
       final ShoppingItem added = ShoppingItem(
         id: _uuid.v4(),
-        name: item.name,
+        name: name,
         categoryId: item.categoryId,
         quantity: item.quantity,
         unit: item.unit,
@@ -63,6 +68,11 @@ class ShoppingListRepository {
       onLocalAdd?.call(added);
       return added;
     });
+  }
+
+  static String _capitalised(String raw) {
+    final String trimmed = raw.trim();
+    return trimmed.isEmpty ? trimmed : trimmed[0].toUpperCase() + trimmed.substring(1);
   }
 
   Future<void> update(ShoppingItem item) {

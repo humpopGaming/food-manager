@@ -635,28 +635,28 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (raw.isEmpty) {
       return;
     }
-    final String name = raw[0].toUpperCase() + raw.substring(1);
     final int quantity = rawQuantity < 1 ? 1 : rawQuantity;
     await _initialLoad;
     if (!mounted) {
       return;
     }
-    final (:String categoryId, :double similarity) =
-        await widget.services.aiCategorizationService.suggestCategoryWithConfidence(name, _categories);
+    final (:String categoryId, :double similarity) = await widget
+        .services.aiCategorizationService
+        .suggestCategoryWithConfidence(raw, _categories);
 
     try {
       final DateTime addedAt = DateTime.now().toUtc();
       final ShoppingItem added = await _shoppingListRepository.add(
         ShoppingItem(
           id: '',
-          name: name,
+          name: raw,
           categoryId: categoryId,
           quantity: quantity.toDouble(),
           createdAt: addedAt,
           updatedAt: addedAt,
         ),
       );
-      unawaited(_recordPurchaseHistory(name));
+      unawaited(_recordPurchaseHistory(added.name));
       unawaited(widget.services.onboardingMilestoneTracker.recordItemAdded());
       unawaited(widget.services.analyticsService.itemAdded(submitMethod, quantity != 1));
       widget.services.categorisationOutcomeTracker.suggested(added.id, similarity, addedAt);
@@ -668,8 +668,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       final String categoryName =
           _categories.firstWhere((Category c) => c.id == categoryId, orElse: () => _categories.first).name;
       _showToast('Sorted into $categoryName');
-    } on DuplicateItemException {
-      _showToast('"$name" is already on your list');
+    } on DuplicateItemException catch (e) {
+      _showToast('"${e.itemName}" is already on your list');
     }
   }
 
