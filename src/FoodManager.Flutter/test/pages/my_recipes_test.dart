@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/hold_to_edit.dart';
 import 'package:food_manager/models/recipe.dart';
 import 'package:food_manager/pages/recipe_account_gate.dart';
 import 'package:food_manager/pages/paywall_page.dart';
@@ -155,11 +157,9 @@ void main() {
     });
   });
 
-  group('edit and delete (double-tap opens the drawer)', () {
+  group('edit and delete (holding opens the drawer)', () {
     Future<void> doubleTap(WidgetTester tester, Finder target) async {
-      await tester.tap(target);
-      await tester.pump(const Duration(milliseconds: 60));
-      await tester.tap(target);
+      await holdToEdit(tester, target);
       await tester.pumpAndSettle();
     }
 
@@ -188,7 +188,7 @@ void main() {
       expect(find.text('Edit Recipe'), findsNothing);
     });
 
-    testWidgets('double-tapping your own recipe opens an Edit Recipe drawer, pre-filled', (tester) async {
+    testWidgets('holding your own recipe opens an Edit Recipe drawer, pre-filled', (tester) async {
       await pumpWithMine(tester);
       await doubleTap(tester, find.byKey(const Key('recipe-row-own-1')));
 
@@ -256,7 +256,7 @@ void main() {
       expect(myRecipes.own.value, hasLength(1));
     });
 
-    testWidgets('on the recipe page, double-tapping the name opens the same drawer', (tester) async {
+    testWidgets('on the recipe page, holding the name opens the same drawer', (tester) async {
       await pumpWithMine(tester);
       await tester.tap(find.byKey(const Key('recipe-row-own-1')));
       await tester.pumpAndSettle();

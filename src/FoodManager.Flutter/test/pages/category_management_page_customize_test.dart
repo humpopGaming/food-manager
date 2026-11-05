@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/hold_to_edit.dart';
 import 'package:food_manager/design/lists/customize_category_sheet.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/category_management_page.dart';
@@ -22,7 +24,7 @@ void main() {
   // (`CategoryRepository.update`), which `settleRealIO` at the end lets
   // resolve; per test_support.dart's doc comment, a test using it for an
   // interaction must not be followed by another test in the same file.
-  testWidgets('double-tapping a category opens the Customize Category sheet '
+  testWidgets('holding a category opens the Customize Category sheet '
       'and Save Category commits name/icon/color', (tester) async {
     // The Customize Category sheet's full body doesn't fit the default
     // 800x600 test surface — taps below the fold fail hit-testing.
@@ -38,9 +40,7 @@ void main() {
       MaterialApp(home: CategoryManagementPage(services: services, list: list)),
     );
 
-    await tester.tap(find.text('Produce'));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.text('Produce'));
+    await holdToEdit(tester, find.text('Produce'));
     await tester.pumpAndSettle();
 
     expect(find.byType(FmCustomizeCategorySheet), findsOneWidget);

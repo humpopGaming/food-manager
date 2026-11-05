@@ -23,6 +23,7 @@ export 'theme.dart';
 
 export 'core/chip.dart';
 export 'feedback/toast.dart';
+export 'feedback/hold_radiate.dart';
 export 'list/category_header.dart';
 export 'list/list_row.dart' hide FmRowDragGrip;
 export 'list/reorderable_row_list.dart';

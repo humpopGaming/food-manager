@@ -198,10 +198,11 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                GestureDetector(
+                FmHoldRadiate(
                   key: const Key('recipe-title'),
-                  behavior: HitTestBehavior.opaque,
-                  onDoubleTap: _isOwn ? _edit : null,
+                  enabled: _isOwn,
+                  borderRadius: BorderRadius.circular(8),
+                  onTriggered: _edit,
                   child: Text(
                     recipe.title,
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: colors.onSurface, height: 1.2),
@@ -279,7 +280,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
     messenger.showSnackBar(SnackBar(content: Text(listResultMessage(done))));
   }
 
-  /// Double-tapping an own recipe's name opens the edit drawer, as on a Shopping List Item.
+  /// Holding still on an own recipe's name opens the edit drawer, as on a Shopping List Item.
   Future<void> _edit() async {
     final NavigatorState navigator = Navigator.of(context);
     final RecipeEditOutcome? outcome = await showRecipeEditSheet(

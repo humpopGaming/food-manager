@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/hold_to_edit.dart';
 import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/models/signed_in_account.dart';
@@ -106,10 +108,8 @@ void main() {
     items = (await tester.runAsync(() => services.shoppingListRepositoryFor(list).getAll()))!;
     expect(items.firstWhere((ShoppingItem i) => i.name == 'Milk').isStruck, isTrue);
 
-    // Delete (double-tap opens the edit sheet, whose footer deletes the Item)
-    await tester.tap(find.text('Milk', findRichText: true));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Milk', findRichText: true));
+    // Delete (holding opens the edit sheet, whose footer deletes the Item)
+    await holdToEdit(tester, find.text('Milk', findRichText: true));
     await settleRealIO(tester);
     await tester.ensureVisible(find.text('Delete Item'));
     await tester.tap(find.text('Delete Item'));

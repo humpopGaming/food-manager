@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/hold_to_edit.dart';
 import 'package:food_manager/design/design.dart' show FmAddItemBar;
 import 'package:food_manager/models/recipe_category.dart';
 import 'package:food_manager/pages/recipe_categories_page.dart';
@@ -26,9 +28,7 @@ void main() {
   }
 
   Future<void> doubleTap(WidgetTester tester, Finder finder) async {
-    await tester.tap(finder);
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(finder);
+    await holdToEdit(tester, finder);
     await tester.pumpAndSettle();
   }
 
@@ -57,7 +57,7 @@ void main() {
     await tester.tap(find.byKey(const Key('recipe-category-sides')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('fm-customize-category-sheet')), findsNothing);
-    expect(find.textContaining('Double-tap'), findsOneWidget);
+    expect(find.textContaining('Press and hold'), findsOneWidget);
   });
 
   testWidgets('adding a name makes a category of the user\'s own', (tester) async {

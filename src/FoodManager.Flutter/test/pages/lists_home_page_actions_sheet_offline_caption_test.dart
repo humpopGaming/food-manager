@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/hold_to_edit.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/pages/lists_home_page.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -39,11 +41,7 @@ class _OfflineProbe implements ConnectivityProbe {
   Stream<bool> onChange() => const Stream<bool>.empty();
 }
 
-Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
-  await tester.tap(finder);
-  await tester.pump(const Duration(milliseconds: 100));
-  await tester.tap(finder);
-}
+Future<void> _doubleTap(WidgetTester tester, Finder finder) => holdToEdit(tester, finder);
 
 void main() {
   setUp(createTempDocumentsDir);

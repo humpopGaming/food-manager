@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/pages/lists_home_page.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:integration_test/integration_test.dart';
+
+import '../test/support/hold_to_edit.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,21 +26,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// only `TextField` on Lists Home, the add-item field is keyed
 /// `fm-add-item-bar-name`, and the list Delete flow lives in the edit-list
 /// sheet ("Delete List" → "Delete Forever").
-/// Double-taps [finder] and retries the two-tap sequence until [confirm] appears. A single
-/// attempt occasionally misses Flutter's real-time double-tap recognition window on a loaded
+/// Press-and-holds [finder] (the edit gesture) and retries until [confirm] appears. A single
+/// attempt occasionally misses the hold on a loaded
 /// device (the on-device embedder running inference, the list's sync-polling timer competing
 /// for the UI thread) — found live 2026-10-04 (issue #54): under `ff regression`'s full suite
 /// sequence this failed the "edit → delete" scenario 2/2 times with `ensureVisible` throwing on
 /// a sheet that never opened, but passed standalone with nothing else loading the device.
 Future<void> _doubleTap(WidgetTester tester, Finder finder, {required Finder confirm, int maxAttempts = 3}) async {
   for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-    await tester.tap(finder);
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(finder);
+    await holdToEdit(tester, finder);
     await tester.pumpAndSettle();
     if (confirm.evaluate().isNotEmpty) return;
     if (attempt == maxAttempts) {
-      throw TestFailure('Double-tap on $finder never produced $confirm after $maxAttempts attempts');
+      throw TestFailure('Hold on $finder never produced $confirm after $maxAttempts attempts');
     }
     // Let whatever background work caused this attempt to miss (categorisation, a sync tick)
     // finish before retrying, so the retry isn't just racing the same transient load again.
@@ -121,7 +121,7 @@ void main() {
     );
   });
 
-  testWidgets('edit an item via double-tap, strike it through, then delete it', (tester) async {
+  testWidgets('edit an item by holding it, strike it through, then delete it', (tester) async {
     final AppServices services = AppServices();
     await tester.pumpWidget(MaterialApp(home: ListsHomePage(services: services)));
     await tester.pumpAndSettle();
@@ -133,7 +133,7 @@ void main() {
     await _addItem(tester, 'bread');
     expect(find.text('Bread', findRichText: true), findsOneWidget);
 
-    // Double-tapping the item name opens the edit sheet.
+    // Holding the item name opens the edit sheet.
     await _doubleTap(tester, find.text('Bread', findRichText: true), confirm: find.text('Edit Item'));
     expect(find.text('Edit Item'), findsOneWidget);
 
