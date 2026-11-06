@@ -266,6 +266,9 @@ class _RootShellPageState extends State<RootShellPage> {
                           _returnToListsHome();
                           return;
                         }
+                        // A list can be added behind this tab's back (joining an invite code in Settings),
+                        // so coming back to My Lists reloads it.
+                        if (index == 0 && _selectedIndex != 0) unawaited(_listsHomeKey.currentState?.refresh());
                         setState(() => _selectedIndex = index);
                       },
                       destinations: const <NavigationDestination>[

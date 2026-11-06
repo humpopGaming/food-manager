@@ -29,8 +29,13 @@ flutter test --flavor dev integration_test/alexa_voice_list_option_test.dart
   `ASPNETCORE_ENVIRONMENT=Development`, then
   `flutter test --flavor dev integration_test/multi_provider_sign_in_and_identity_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001`.
   Never point it at the dev or prod AWS API.
-- **Not covered here**: household sharing/sync (needs a second device/API
-  round trip) and real Alexa voice commands (needs the Lambda + a linked
+- `household_sync_test.dart` - a shared list stays in step with another phone in both directions:
+  joins with an invite code, the other phone's item arrives after a pull-to-refresh, an item added here
+  reaches the server. The "other phone" is played over HTTP by the test. Needs the branch API running
+  locally in Development (`dotnet run --project src/FoodManager.Api --urls https://0.0.0.0:5001`), then
+  `flutter test --flavor dev integration_test/household_sync_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001`.
+  Never point it at the dev or prod AWS API.
+- **Not covered here**: real Alexa voice commands (needs the Lambda + a linked
   account). Those are covered by `deploy/alexa-lambda/regression/` instead —
   see that folder's README.
 
