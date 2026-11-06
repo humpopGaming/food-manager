@@ -1,13 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- firebase_analytics -> play-services-measurement pulls in these ad-framework
-         permissions transitively. The app has no ads and collects no advertising id
-         (google_analytics_adid_collection_enabled=false below;
-         deploy/store-listing/data_safety_export.csv), and Play rejects a "completed"
-         release whose AD_ID permission contradicts the "no advertising ID" data-safety
-         declaration — so strip all three. -->
-    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <!-- The app now shows AdMob banners to free users, which read the advertising id, so
+         com.google.android.gms.permission.AD_ID is kept (google_mobile_ads declares it). Play
+         requires the Data safety form and the Advertising ID declaration to say so. Analytics
+         itself still collects no advertising id (google_analytics_adid_collection_enabled=false
+         below). The two Privacy Sandbox permissions stay stripped. -->
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
     <application
@@ -53,6 +51,8 @@
         </activity>
         <!-- GA4 privacy posture (spec 012, contracts/analytics-events.md): no advertising id,
              no ad-personalisation signals. -->
+        <!-- AdMob app id (public). The banner unit is chosen in Dart (ads_service.dart). -->
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4858044288211740~6299001722" />
         <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
         <!-- Don't delete the meta-data below.

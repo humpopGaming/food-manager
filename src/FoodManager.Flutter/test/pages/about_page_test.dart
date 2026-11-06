@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/pages/about_page.dart';
 import 'package:food_manager/services/account_deletion_service.dart';
+import 'package:food_manager/services/ads_service.dart';
 import 'package:food_manager/services/analytics_service.dart';
 import 'package:food_manager/services/api_config.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -54,6 +55,15 @@ AccountDeletionService _deletion({required bool succeeds, Completer<void>? gate,
       signOutLocally: () async => calls?.add('signOutLocally'),
       isOffline: () => false,
     );
+
+class _CountingAds implements AdsPlatform {
+  int optionsShown = 0;
+  @override
+  Future<AdsConsentResult> gatherConsentAndStart() async =>
+      const AdsConsentResult(canRequestAds: false, privacyOptionsRequired: true);
+  @override
+  Future<void> showPrivacyOptions() async => optionsShown++;
+}
 
 void main() {
   setUp(createTempDocumentsDir);
@@ -108,6 +118,25 @@ void main() {
     expect(find.byKey(const Key('about-privacy-policy')), findsOneWidget);
     expect(find.text('Share anonymous usage data'), findsOneWidget);
     expect(find.byKey(const Key('about-licenses')), findsOneWidget);
+  });
+
+  testWidgets('Ad privacy choices appears only where consent choices are required, and reopens them', (tester) async {
+    final _CountingAds platform = _CountingAds();
+    final AdsService ads = AdsService(platform: platform);
+    final AppServices services = AppServices(
+      googleSignInService: GoogleSignInService(client: _FakeGoogleAuthClient()),
+      analyticsService: AnalyticsService(settingsService: SettingsService(), sink: _RecordingSink(), enabled: true),
+      adsService: ads,
+    );
+    await pumpAbout(tester, services);
+    expect(find.byKey(const Key('about-ad-privacy')), findsNothing);
+
+    await ads.ensureStarted(); // the platform reports UK/EU
+    await tester.pump();
+    expect(find.byKey(const Key('about-ad-privacy')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('about-ad-privacy')));
+    await tester.pump();
+    expect(platform.optionsShown, 1);
   });
 
   testWidgets('signed out: there is no Delete account entry', (tester) async {

@@ -234,7 +234,7 @@ class _RootShellPageState extends State<RootShellPage> {
                                 _selectedIndex == 1 ||
                                 _selectedIndex == 2
                             ? const SizedBox.shrink()
-                            : FmHouseAdBanner(onTap: _openPaywall),
+                            : FmAdSlot(ads: widget.services.adsService, onUpgrade: _openPaywall),
                   ),
                   NavigationBarTheme(
                     data: NavigationBarThemeData(
