@@ -73,6 +73,17 @@ public sealed class WwwrootContentTests : IDisposable
     }
 
     [Fact]
+    public async Task PrivacyPolicy_SaysThePhoneContactsRecipeSitesDirectly_AndHowItIdentifiesItself()
+    {
+        var html = await PageAsync("/privacy-policy.html");
+
+        Assert.Contains("Importing a recipe and showing directions", html);
+        Assert.Contains("your phone contacts", html);
+        Assert.Contains("does not pass through our servers", html);
+        Assert.Contains("https://foodmanager.online", html);
+    }
+
+    [Fact]
     public async Task DataDeletion_ExplainsRemovingAMethod_AndThatAccountDeletionRemovesThemAll()
     {
         var html = await PageAsync("/data-deletion.html");

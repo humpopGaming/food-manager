@@ -81,6 +81,16 @@ account on our server (recipe text and notes, plus meal-plan dates and recipe ti
 your device. Signed-out users keep nothing on our server. The copy on your device is removed when you
 sign out, and everything on our server is removed when you delete your account.</p>
 
+<h2>Importing a recipe and showing directions</h2>
+<p>When you paste a recipe web address to import it, or tap "Show directions", your phone contacts
+that recipe website directly, like a browser would. The page does not pass through our servers, and
+the fetch itself sends us nothing. The phone first checks the site's robots.txt and stops if the site
+asks not to be read, never sends cookies, and identifies itself to the site as
+"FoodManagerApp" with a link to https://foodmanager.online so the site can see who is asking and get
+in touch. The recipe website will see your phone's internet address and the page you asked for, as with any
+website you visit. If you are signed in and save an imported recipe, its text and the address of the
+page it came from are stored on your account as described above. "Show directions" stores nothing.</p>
+
 <h2>What we don't do</h2>
 <p>We don't show ads, sell your data, or share it with third parties beyond what's needed to
 operate the features above (e.g. Amazon, Google and Microsoft, for the sign-in method you choose, Google for Firebase
