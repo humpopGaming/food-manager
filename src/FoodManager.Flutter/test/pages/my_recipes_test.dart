@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -254,6 +256,42 @@ void main() {
 
       expect(find.textContaining("Couldn't delete"), findsOneWidget);
       expect(myRecipes.own.value, hasLength(1));
+    });
+
+    testWidgets('a delete with no connection says so plainly, keeps the recipe, and works once back online',
+        (tester) async {
+      await pumpWithMine(tester);
+      await doubleTap(tester, find.byKey(const Key('recipe-row-own-1')));
+      myRecipes
+        ..failWrites = true
+        ..failWith = const SocketException('offline');
+      await confirmDelete(tester);
+
+      expect(find.textContaining('connection'), findsOneWidget);
+      expect(myRecipes.own.value, hasLength(1));
+      // The drawer stays open, so the user simply deletes again once they are back online.
+      myRecipes.failWrites = false;
+      await tester.tap(find.byKey(const Key('recipe-edit-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recipe-delete-confirm')));
+      await tester.pumpAndSettle();
+      expect(myRecipes.own.value, isEmpty);
+    });
+
+    testWidgets('a favourite with no connection says so plainly and offers Retry', (tester) async {
+      await pump(tester);
+      myRecipes
+        ..failWrites = true
+        ..failWith = const SocketException('offline');
+      await tester.tap(find.byKey(const Key('recipe-favourite-fx01')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('connection'), findsOneWidget);
+      expect(myRecipes.isFavourite('fx01'), isFalse);
+      myRecipes.failWrites = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(myRecipes.isFavourite('fx01'), isTrue);
     });
 
     testWidgets('on the recipe page, holding the name opens the same drawer', (tester) async {

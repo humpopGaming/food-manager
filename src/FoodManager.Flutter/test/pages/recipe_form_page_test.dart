@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -281,6 +283,22 @@ void main() {
       await tester.tap(find.byKey(const Key('recipe-form-tag-breakfast')));
       await tester.pump();
       expect(tester.widget<TextField>(find.byKey(const Key('recipe-form-tags'))).controller!.text, 'quick');
+    });
+
+    testWidgets('a save with no connection says so, offers Retry, and is not reported as a bug', (tester) async {
+      await pumpForm(tester);
+      await fillMinimum(tester);
+      await preview(tester);
+      repo
+        ..failWrites = true
+        ..failWith = const SocketException('offline');
+      await tester.tap(find.byKey(const Key('recipe-form-save')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('connection'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.byKey(const Key('recipe-form-save')), findsOneWidget);
+      expect(reported, isEmpty);
     });
 
     testWidgets('a failed save keeps the user on the preview with a message, and reports it', (tester) async {

@@ -17,30 +17,24 @@ void main() {
     final List<File> files = listing
         .listSync(recursive: true)
         .whereType<File>()
-        .where(
-            (File f) => f.path.endsWith('.txt') || f.path.contains('whatsnew'))
+        .where((File f) => f.path.endsWith('.txt') || f.path.contains('whatsnew'))
         .toList();
-    expect(files, isNotEmpty,
-        reason: 'the fastlane listing text must be found');
+    expect(files, isNotEmpty, reason: 'the fastlane listing text must be found');
     for (final File f in files) {
-      expect(_catalogueClaim.hasMatch(f.readAsStringSync()), isFalse,
-          reason: f.path);
+      expect(_catalogueClaim.hasMatch(f.readAsStringSync()), isFalse, reason: f.path);
     }
   });
 
   test('the paywall never promises a library of recipes', () {
     for (final PaywallSlide s in paywallSlides) {
-      expect(_catalogueClaim.hasMatch('${s.title} ${s.subtitle}'), isFalse,
-          reason: s.title);
+      expect(_catalogueClaim.hasMatch('${s.title} ${s.subtitle}'), isFalse, reason: s.title);
     }
   });
 
   test('the app gives the Recipes tab no catalogue source', () {
-    final String shell =
-        File('lib/pages/root_shell_page.dart').readAsStringSync();
+    final String shell = File('lib/pages/root_shell_page.dart').readAsStringSync();
     final int start = shell.indexOf('RecipesPage(');
     final String call = shell.substring(start, shell.indexOf('),', start));
-    expect(call.contains('source:'), isFalse,
-        reason: 'passing a source turns on the public Browse tab');
+    expect(call.contains('source:'), isFalse, reason: 'passing a source turns on the public Browse tab');
   });
 }

@@ -27,8 +27,7 @@ extension FeatureLabel on Feature {
 class PaywallOffer {
   const PaywallOffer({required this.trialDays, required this.yearlyPrice});
 
-  static const PaywallOffer standard =
-      PaywallOffer(trialDays: 14, yearlyPrice: '£25');
+  static const PaywallOffer standard = PaywallOffer(trialDays: 14, yearlyPrice: '£25');
 
   final int trialDays;
   final String yearlyPrice;
@@ -38,9 +37,7 @@ class PaywallOffer {
 
   @override
   bool operator ==(Object other) =>
-      other is PaywallOffer &&
-      other.trialDays == trialDays &&
-      other.yearlyPrice == yearlyPrice;
+      other is PaywallOffer && other.trialDays == trialDays && other.yearlyPrice == yearlyPrice;
 
   @override
   int get hashCode => Object.hash(trialDays, yearlyPrice);
@@ -69,8 +66,7 @@ abstract class PurchaseProvider {
 /// Play Billing is not usable right now: no Play Store or Play Services on the device, Play not
 /// reachable, or the subscription product is not set up. Not an app bug, so it is never reported.
 class BillingUnavailableException implements Exception {
-  const BillingUnavailableException(
-      [this.reason = 'Google Play billing is not available']);
+  const BillingUnavailableException([this.reason = 'Google Play billing is not available']);
   final String reason;
 
   @override
@@ -94,8 +90,7 @@ class StubPurchaseProvider implements PurchaseProvider {
   final DateTime Function() _now;
 
   @override
-  Future<DateTime?> purchaseAnnual() async =>
-      _now().add(const Duration(days: 365));
+  Future<DateTime?> purchaseAnnual() async => _now().add(const Duration(days: 365));
 
   @override
   Future<DateTime?> restore() async => null;
@@ -197,8 +192,7 @@ class EntitlementService {
   /// lease is only a convenience). Called on start and on returning to the app. When the store
   /// cannot be reached the user keeps what they have until their lease runs out; only real
   /// errors are reported, not "no Play" or "no network". Calls overlapping share one request.
-  Future<void> syncWithStore() =>
-      _syncing ??= _syncOnce().whenComplete(() => _syncing = null);
+  Future<void> syncWithStore() => _syncing ??= _syncOnce().whenComplete(() => _syncing = null);
 
   Future<void> _syncOnce() async {
     // The debug stand-in owns nothing in any store, so asking it would take away what a developer

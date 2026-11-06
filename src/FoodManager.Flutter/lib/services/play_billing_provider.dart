@@ -7,8 +7,7 @@ import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 import 'entitlement_service.dart';
 
-export 'entitlement_service.dart'
-    show BillingException, BillingUnavailableException;
+export 'entitlement_service.dart' show BillingException, BillingUnavailableException;
 
 /// The Play subscription product id (permanent: Play Console, Monetize with Play, Subscriptions).
 const String premiumProductId = 'premium';
@@ -48,8 +47,7 @@ class InAppPurchaseBillingStore implements BillingStore {
 
   @override
   Future<ProductDetails?> product(String id) async {
-    final ProductDetailsResponse response =
-        await _plugin.queryProductDetails(<String>{id});
+    final ProductDetailsResponse response = await _plugin.queryProductDetails(<String>{id});
     final IAPError? error = response.error;
     if (error != null) throw BillingException(error.message);
     if (response.productDetails.isEmpty) return null;
@@ -65,19 +63,17 @@ class InAppPurchaseBillingStore implements BillingStore {
   Stream<List<PurchaseDetails>> get purchases => _plugin.purchaseStream;
 
   @override
-  Future<bool> buy(ProductDetails product) => _plugin.buyNonConsumable(
-      purchaseParam: PurchaseParam(productDetails: product));
+  Future<bool> buy(ProductDetails product) =>
+      _plugin.buyNonConsumable(purchaseParam: PurchaseParam(productDetails: product));
 
   @override
-  Future<void> complete(PurchaseDetails purchase) =>
-      _plugin.completePurchase(purchase);
+  Future<void> complete(PurchaseDetails purchase) => _plugin.completePurchase(purchase);
 
   @override
   Future<List<PurchaseDetails>> pastPurchases() async {
     final InAppPurchaseAndroidPlatformAddition android =
         _plugin.getPlatformAddition<InAppPurchaseAndroidPlatformAddition>();
-    final QueryPurchaseDetailsResponse response =
-        await android.queryPastPurchases();
+    final QueryPurchaseDetailsResponse response = await android.queryPastPurchases();
     final IAPError? error = response.error;
     if (error != null) throw BillingException(error.message);
     return response.pastPurchases;
@@ -117,9 +113,7 @@ class PlayBillingProvider implements PurchaseProvider, OfferSource {
   bool _isOurs(PurchaseDetails p) => p.productID == premiumProductId;
 
   bool _isActive(PurchaseDetails p) =>
-      _isOurs(p) &&
-      (p.status == PurchaseStatus.purchased ||
-          p.status == PurchaseStatus.restored);
+      _isOurs(p) && (p.status == PurchaseStatus.purchased || p.status == PurchaseStatus.restored);
 
   Future<void> _acknowledge(PurchaseDetails p) async {
     if (p.pendingCompletePurchase) await _store.complete(p);
@@ -129,9 +123,7 @@ class PlayBillingProvider implements PurchaseProvider, OfferSource {
   Future<DateTime?> purchaseAnnual() async {
     if (!await _store.isAvailable()) throw const BillingUnavailableException();
     final ProductDetails? product = await _store.product(premiumProductId);
-    if (product == null)
-      throw const BillingUnavailableException(
-          'The subscription is not set up in Google Play');
+    if (product == null) throw const BillingUnavailableException('The subscription is not set up in Google Play');
 
     final Completer<DateTime?> done = Completer<DateTime?>();
     final StreamSubscription<List<PurchaseDetails>> sub =
@@ -152,15 +144,12 @@ class PlayBillingProvider implements PurchaseProvider, OfferSource {
           case PurchaseStatus.canceled:
             done.complete(null);
           case PurchaseStatus.error:
-            done.completeError(BillingException(
-                p.error?.message ?? 'Google Play reported an error'));
+            done.completeError(BillingException(p.error?.message ?? 'Google Play reported an error'));
         }
       }
     });
     try {
-      if (!await _store.buy(product))
-        throw const BillingUnavailableException(
-            'The purchase could not be started');
+      if (!await _store.buy(product)) throw const BillingUnavailableException('The purchase could not be started');
       return await done.future.timeout(purchaseTimeout);
     } finally {
       await sub.cancel();
@@ -187,8 +176,7 @@ class PlayBillingProvider implements PurchaseProvider, OfferSource {
   }
 }
 
-final RegExp _isoPeriod =
-    RegExp(r'^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?$');
+final RegExp _isoPeriod = RegExp(r'^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?$');
 
 /// Days in a Play billing period such as `P14D`, `P2W` or `P1M` (a month counts as 30), or null if
 /// it is not one we can read.
@@ -202,33 +190,23 @@ int? _periodDays(String period) {
 /// The price and trial Play will actually charge for [product], or null when it is not a Play
 /// subscription (or has no recurring price). Play lists one entry per offer, so pass them all as
 /// [alternatives] and the free-trial offer is used when there is one, as the purchase does.
-PaywallOffer? paywallOfferFromProduct(ProductDetails product,
-    {List<ProductDetails>? alternatives}) {
+PaywallOffer? paywallOfferFromProduct(ProductDetails product, {List<ProductDetails>? alternatives}) {
   GooglePlayProductDetails? subscription(ProductDetails d) =>
-      d is GooglePlayProductDetails &&
-              d.subscriptionIndex != null &&
-              d.productDetails.subscriptionOfferDetails != null
+      d is GooglePlayProductDetails && d.subscriptionIndex != null && d.productDetails.subscriptionOfferDetails != null
           ? d
           : null;
-  List<PricingPhaseWrapper> phases(GooglePlayProductDetails d) => d
-      .productDetails
-      .subscriptionOfferDetails![d.subscriptionIndex!]
-      .pricingPhases;
+  List<PricingPhaseWrapper> phases(GooglePlayProductDetails d) =>
+      d.productDetails.subscriptionOfferDetails![d.subscriptionIndex!].pricingPhases;
 
   final Iterable<GooglePlayProductDetails> candidates =
-      (alternatives ?? <ProductDetails>[product])
-          .map(subscription)
-          .whereType<GooglePlayProductDetails>();
+      (alternatives ?? <ProductDetails>[product]).map(subscription).whereType<GooglePlayProductDetails>();
   if (candidates.isEmpty) return null;
-  bool hasFreePhase(GooglePlayProductDetails d) =>
-      phases(d).any((PricingPhaseWrapper p) => p.priceAmountMicros == 0);
-  final GooglePlayProductDetails chosen =
-      candidates.firstWhere(hasFreePhase, orElse: () => candidates.first);
+  bool hasFreePhase(GooglePlayProductDetails d) => phases(d).any((PricingPhaseWrapper p) => p.priceAmountMicros == 0);
+  final GooglePlayProductDetails chosen = candidates.firstWhere(hasFreePhase, orElse: () => candidates.first);
 
   final List<PricingPhaseWrapper> all = phases(chosen);
-  final Iterable<PricingPhaseWrapper> recurring = all.where(
-      (PricingPhaseWrapper p) =>
-          p.recurrenceMode == RecurrenceMode.infiniteRecurring);
+  final Iterable<PricingPhaseWrapper> recurring =
+      all.where((PricingPhaseWrapper p) => p.recurrenceMode == RecurrenceMode.infiniteRecurring);
   if (recurring.isEmpty) return null;
   final PricingPhaseWrapper paid = recurring.first;
   final PricingPhaseWrapper? free = all.cast<PricingPhaseWrapper?>().firstWhere(
@@ -236,8 +214,7 @@ PaywallOffer? paywallOfferFromProduct(ProductDetails product,
         orElse: () => null,
       );
   return PaywallOffer(
-      trialDays: free == null ? 0 : (_periodDays(free.billingPeriod) ?? 0),
-      yearlyPrice: paid.formattedPrice);
+      trialDays: free == null ? 0 : (_periodDays(free.billingPeriod) ?? 0), yearlyPrice: paid.formattedPrice);
 }
 
 /// The purchase provider a build uses. A release build is always real Play Billing, so the free

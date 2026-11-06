@@ -15,6 +15,7 @@ import '../services/my_recipes_repository.dart';
 import '../services/recipe_category_service.dart';
 import 'recipe_account_gate.dart';
 import 'recipe_categories_page.dart' show RecipeCategoriesPage;
+import 'recipe_widgets.dart' show isOfflineError, showRecipeWriteFailure;
 
 /// What the edit drawer closed with: the recipe as saved, or that it was deleted.
 class RecipeEditOutcome {
@@ -226,9 +227,17 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
     try {
       await widget.myRecipes.saveOwn(recipe);
     } catch (e, st) {
-      if (e is! SocketException && e is! TimeoutException) widget.onError?.call(e, st, 'recipes.saveOwn');
+      if (!isOfflineError(e)) widget.onError?.call(e, st, 'recipes.saveOwn');
       if (mounted) setState(() => _saving = false);
-      messenger.showSnackBar(const SnackBar(content: Text("Couldn't save your recipe. Please try again.")));
+      showRecipeWriteFailure(
+        messenger,
+        e,
+        fallback: "Couldn't save your recipe. Please try again.",
+        what: 'your recipe',
+        retry: () {
+          if (mounted) unawaited(_save(outcome: outcome));
+        },
+      );
       return;
     }
     if (mounted) navigator.pop(outcome ? RecipeEditOutcome(saved: recipe) : recipe);
@@ -401,11 +410,23 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
       ),
     );
     if (sure != true) return;
+    await _performDelete(messenger, navigator);
+  }
+
+  Future<void> _performDelete(ScaffoldMessengerState messenger, NavigatorState navigator) async {
     try {
       await widget.myRecipes.deleteOwn(_id);
     } catch (e, st) {
-      if (e is! SocketException && e is! TimeoutException) widget.onError?.call(e, st, 'recipes.deleteOwn');
-      messenger.showSnackBar(const SnackBar(content: Text("Couldn't delete the recipe. Please try again.")));
+      if (!isOfflineError(e)) widget.onError?.call(e, st, 'recipes.deleteOwn');
+      showRecipeWriteFailure(
+        messenger,
+        e,
+        fallback: "Couldn't delete the recipe. Please try again.",
+        what: 'the deletion',
+        retry: () {
+          if (navigator.mounted) unawaited(_performDelete(messenger, navigator));
+        },
+      );
       return;
     }
     navigator.pop(const RecipeEditOutcome(deleted: true));

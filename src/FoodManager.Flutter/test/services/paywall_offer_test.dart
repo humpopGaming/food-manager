@@ -7,9 +7,7 @@ import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-PricingPhaseWrapper _phase(
-        String period, int micros, String price, RecurrenceMode mode,
-        {int cycles = 1}) =>
+PricingPhaseWrapper _phase(String period, int micros, String price, RecurrenceMode mode, {int cycles = 1}) =>
     PricingPhaseWrapper(
       billingCycleCount: cycles,
       billingPeriod: period,
@@ -19,8 +17,7 @@ PricingPhaseWrapper _phase(
       recurrenceMode: mode,
     );
 
-SubscriptionOfferDetailsWrapper _offer(List<PricingPhaseWrapper> phases,
-        {String? offerId}) =>
+SubscriptionOfferDetailsWrapper _offer(List<PricingPhaseWrapper> phases, {String? offerId}) =>
     SubscriptionOfferDetailsWrapper(
       basePlanId: 'yearly',
       offerId: offerId,
@@ -29,8 +26,7 @@ SubscriptionOfferDetailsWrapper _offer(List<PricingPhaseWrapper> phases,
       pricingPhases: phases,
     );
 
-List<GooglePlayProductDetails> _product(
-        List<SubscriptionOfferDetailsWrapper> offers) =>
+List<GooglePlayProductDetails> _product(List<SubscriptionOfferDetailsWrapper> offers) =>
     GooglePlayProductDetails.fromProductDetails(ProductDetailsWrapper(
       description: '',
       name: 'Food Manager Premium',
@@ -40,11 +36,8 @@ List<GooglePlayProductDetails> _product(
       subscriptionOfferDetails: offers,
     ));
 
-final PricingPhaseWrapper _yearly = _phase(
-    'P1Y', 25000000, '£25.00', RecurrenceMode.infiniteRecurring,
-    cycles: 0);
-final PricingPhaseWrapper _trial14 =
-    _phase('P14D', 0, 'Free', RecurrenceMode.finiteRecurring);
+final PricingPhaseWrapper _yearly = _phase('P1Y', 25000000, '£25.00', RecurrenceMode.infiniteRecurring, cycles: 0);
+final PricingPhaseWrapper _trial14 = _phase('P14D', 0, 'Free', RecurrenceMode.finiteRecurring);
 
 class _FakeStore implements BillingStore {
   _FakeStore(this.details, {this.available = true, this.error});
@@ -63,8 +56,7 @@ class _FakeStore implements BillingStore {
   }
 
   @override
-  Stream<List<PurchaseDetails>> get purchases =>
-      const Stream<List<PurchaseDetails>>.empty();
+  Stream<List<PurchaseDetails>> get purchases => const Stream<List<PurchaseDetails>>.empty();
 
   @override
   Future<bool> buy(ProductDetails product) async => true;
@@ -78,9 +70,7 @@ class _FakeStore implements BillingStore {
 
 void main() {
   group('paywallOfferFromProduct', () {
-    test(
-        'reads the trial length and the yearly price from the free-trial offer',
-        () {
+    test('reads the trial length and the yearly price from the free-trial offer', () {
       final ProductDetails p = _product(<SubscriptionOfferDetailsWrapper>[
         _offer(<PricingPhaseWrapper>[_trial14, _yearly], offerId: 'trial'),
       ]).single;
@@ -89,31 +79,23 @@ void main() {
       expect(offer.yearlyPrice, '£25.00');
     });
 
-    test('uses the trial offer even when the plain base plan is listed first',
-        () {
-      final List<GooglePlayProductDetails> all =
-          _product(<SubscriptionOfferDetailsWrapper>[
+    test('uses the trial offer even when the plain base plan is listed first', () {
+      final List<GooglePlayProductDetails> all = _product(<SubscriptionOfferDetailsWrapper>[
         _offer(<PricingPhaseWrapper>[_yearly]),
         _offer(<PricingPhaseWrapper>[_trial14, _yearly], offerId: 'trial'),
       ]);
-      final PaywallOffer? offer =
-          paywallOfferFromProduct(all.first, alternatives: all);
+      final PaywallOffer? offer = paywallOfferFromProduct(all.first, alternatives: all);
       expect(offer!.trialDays, 14);
     });
 
     test('a weekly-expressed trial is converted to days', () {
       final ProductDetails p = _product(<SubscriptionOfferDetailsWrapper>[
-        _offer(<PricingPhaseWrapper>[
-          _phase('P2W', 0, 'Free', RecurrenceMode.finiteRecurring),
-          _yearly
-        ]),
+        _offer(<PricingPhaseWrapper>[_phase('P2W', 0, 'Free', RecurrenceMode.finiteRecurring), _yearly]),
       ]).single;
       expect(paywallOfferFromProduct(p)!.trialDays, 14);
     });
 
-    test(
-        'a plan with no trial has zero trial days and still shows the real price',
-        () {
+    test('a plan with no trial has zero trial days and still shows the real price', () {
       final ProductDetails p = _product(<SubscriptionOfferDetailsWrapper>[
         _offer(<PricingPhaseWrapper>[_yearly]),
       ]).single;
@@ -127,21 +109,15 @@ void main() {
       final ProductDetails p = _product(<SubscriptionOfferDetailsWrapper>[
         _offer(<PricingPhaseWrapper>[
           _trial14,
-          _phase('P1Y', 29990000, '€29.99', RecurrenceMode.infiniteRecurring,
-              cycles: 0),
+          _phase('P1Y', 29990000, '€29.99', RecurrenceMode.infiniteRecurring, cycles: 0),
         ]),
       ]).single;
       expect(paywallOfferFromProduct(p)!.yearlyPrice, '€29.99');
     });
 
     test('anything that is not a Play subscription gives no offer', () {
-      final ProductDetails p = ProductDetails(
-          id: 'premium',
-          title: 't',
-          description: '',
-          price: '£25',
-          rawPrice: 25,
-          currencyCode: 'GBP');
+      final ProductDetails p =
+          ProductDetails(id: 'premium', title: 't', description: '', price: '£25', rawPrice: 25, currencyCode: 'GBP');
       expect(paywallOfferFromProduct(p), isNull);
     });
   });
@@ -154,25 +130,20 @@ void main() {
     });
 
     test('starts on the standard terms so the paywall is never blank', () {
-      final EntitlementService s = EntitlementService(
-          provider: PlayBillingProvider(store: _FakeStore(null)),
-          settings: settings);
+      final EntitlementService s =
+          EntitlementService(provider: PlayBillingProvider(store: _FakeStore(null)), settings: settings);
       expect(s.offer, PaywallOffer.standard);
     });
 
-    test(
-        'replaces the standard terms with what Play reports and tells listeners',
-        () async {
+    test('replaces the standard terms with what Play reports and tells listeners', () async {
       final ProductDetails p = _product(<SubscriptionOfferDetailsWrapper>[
         _offer(<PricingPhaseWrapper>[
           _phase('P7D', 0, 'Free', RecurrenceMode.finiteRecurring),
-          _phase('P1Y', 19990000, '£19.99', RecurrenceMode.infiniteRecurring,
-              cycles: 0),
+          _phase('P1Y', 19990000, '£19.99', RecurrenceMode.infiniteRecurring, cycles: 0),
         ]),
       ]).single;
-      final EntitlementService s = EntitlementService(
-          provider: PlayBillingProvider(store: _FakeStore(p)),
-          settings: settings);
+      final EntitlementService s =
+          EntitlementService(provider: PlayBillingProvider(store: _FakeStore(p)), settings: settings);
       int notified = 0;
       s.offerListenable.addListener(() => notified++);
       await s.refreshOffer();
@@ -181,13 +152,10 @@ void main() {
       expect(notified, 1);
     });
 
-    test(
-        'keeps the standard terms when Play is not available, and reports nothing',
-        () async {
+    test('keeps the standard terms when Play is not available, and reports nothing', () async {
       final List<String> reported = <String>[];
       final EntitlementService s = EntitlementService(
-        provider:
-            PlayBillingProvider(store: _FakeStore(null, available: false)),
+        provider: PlayBillingProvider(store: _FakeStore(null, available: false)),
         settings: settings,
         onError: (Object e, StackTrace? st, String ctx) => reported.add(ctx),
       );
@@ -196,11 +164,9 @@ void main() {
       expect(reported, isEmpty);
     });
 
-    test('keeps the standard terms when the product is not set up in Play',
-        () async {
-      final EntitlementService s = EntitlementService(
-          provider: PlayBillingProvider(store: _FakeStore(null)),
-          settings: settings);
+    test('keeps the standard terms when the product is not set up in Play', () async {
+      final EntitlementService s =
+          EntitlementService(provider: PlayBillingProvider(store: _FakeStore(null)), settings: settings);
       await s.refreshOffer();
       expect(s.offer, PaywallOffer.standard);
     });
@@ -208,8 +174,7 @@ void main() {
     test('a Play error keeps the standard terms and is reported', () async {
       final List<String> reported = <String>[];
       final EntitlementService s = EntitlementService(
-        provider: PlayBillingProvider(
-            store: _FakeStore(null, error: const BillingException('boom'))),
+        provider: PlayBillingProvider(store: _FakeStore(null, error: const BillingException('boom'))),
         settings: settings,
         onError: (Object e, StackTrace? st, String ctx) => reported.add(ctx),
       );
@@ -218,11 +183,8 @@ void main() {
       expect(reported, <String>['entitlement.offer']);
     });
 
-    test(
-        'a provider that cannot report terms (the debug stand-in) leaves the standard terms',
-        () async {
-      final EntitlementService s = EntitlementService(
-          provider: StubPurchaseProvider(), settings: settings);
+    test('a provider that cannot report terms (the debug stand-in) leaves the standard terms', () async {
+      final EntitlementService s = EntitlementService(provider: StubPurchaseProvider(), settings: settings);
       await s.refreshOffer();
       expect(s.offer, PaywallOffer.standard);
     });
