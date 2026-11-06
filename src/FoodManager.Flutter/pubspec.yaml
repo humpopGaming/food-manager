@@ -3,7 +3,7 @@ description: >
   FoodManager — grouped shopping list, category management, and settings,
   with on-device semantic auto-categorization.
 publish_to: 'none'
-version: 0.1.035+9
+version: 0.1.036+9
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -32,6 +32,7 @@ dependencies:
   # needs in an uploaded build before the subscription can be created in the Play Console.
   in_app_purchase: ^3.3.1
   in_app_purchase_android: ^0.5.5
+  google_mobile_ads: ^9.2.0
 
 dev_dependencies:
   flutter_test:

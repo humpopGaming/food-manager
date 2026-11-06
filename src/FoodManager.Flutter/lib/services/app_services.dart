@@ -13,6 +13,7 @@ import 'category_repository.dart';
 import 'connectivity_service.dart';
 import 'correction_service.dart';
 import 'embedder.dart';
+import 'ads_service.dart';
 import 'entitlement_service.dart';
 import 'play_billing_provider.dart';
 import 'error_reporting_service.dart';
@@ -70,6 +71,7 @@ class AppServices {
     MembershipService? membershipService,
     HouseholdSyncService? householdSyncServiceOverride,
     EntitlementService? entitlementService,
+    AdsService? adsService,
     PurchaseHistoryService? purchaseHistoryService,
     RecipeCategoryService? recipeCategoryService,
     RecipeSource? recipeSource,
@@ -104,6 +106,8 @@ class AppServices {
           settings: settingsService,
           onError: errorReportingService.report,
         );
+    // Consent and the ad banner for free users; a no-op in debug builds and tests (`defaultAdsPlatform`).
+    this.adsService = adsService ?? AdsService(onError: errorReportingService.report);
     // Browse and the user's own recipes and favourites live on the server (#76); the fixture-backed
     // FakeRecipeSource and the in-memory repository are test overrides only.
     final RecipeApiClient recipeApi = RecipeApiClient(baseUrl: apiBaseUrl);
@@ -265,6 +269,7 @@ class AppServices {
   final OutboxRepository outboxRepository;
   late final ErrorReportingService errorReportingService;
   late final EntitlementService entitlementService;
+  late final AdsService adsService;
 
   /// Where the Recipes tab gets its recipes (#76). Overridable in tests.
   late final RecipeSource recipeSource;
