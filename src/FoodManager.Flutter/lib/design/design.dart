@@ -51,5 +51,6 @@ export 'nav/top_nav_bar.dart';
 export 'overlays/bottom_sheet_shell.dart';
 export 'overlays/confirm_dialog.dart';
 export 'overlays/destructive_confirm_dialog.dart';
+export 'premium/ad_slot.dart';
 export 'premium/house_ad_banner.dart';
 export 'premium/phone_frame.dart';

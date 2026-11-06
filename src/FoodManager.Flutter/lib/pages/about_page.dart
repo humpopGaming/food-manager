@@ -282,6 +282,19 @@ class _AboutPageState extends State<AboutPage> {
           ),
         ),
       ),
+      // UK/EU users must be able to reopen their ad consent choices (UMP); hidden elsewhere and
+      // for Premium users, who never see the consent form.
+      ValueListenableBuilder<bool>(
+        valueListenable: widget.services.adsService.privacyOptionsRequired,
+        builder: (BuildContext context, bool required, Widget? _) => required
+            ? _row(
+                colors,
+                key: const Key('about-ad-privacy'),
+                label: 'Ad privacy choices',
+                onTap: () => widget.services.adsService.showPrivacyOptions(),
+              )
+            : const SizedBox.shrink(),
+      ),
       _row(
         colors,
         key: const Key('about-licenses'),

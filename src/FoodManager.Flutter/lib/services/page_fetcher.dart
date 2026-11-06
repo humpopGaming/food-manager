@@ -48,8 +48,10 @@ class HttpPageFetcher implements PageFetcher {
     this.onError,
   });
 
-  /// Names us honestly to the site. TODO before release: add a contact URL (RELEASE-CHECKLIST.md §7).
-  static const String defaultUserAgent = 'FoodManagerApp/0.1 (Android; fetched at a user\'s request)';
+  /// Names us honestly to the site and gives it a URL to find out who we are and to contact us. The
+  /// first token ("FoodManagerApp") is what robots.txt groups are matched against.
+  static const String defaultUserAgent =
+      'FoodManagerApp/0.1 (Android; fetched at a user\'s request; +https://foodmanager.online)';
 
   final String userAgent;
   final Duration timeout;
