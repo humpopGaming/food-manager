@@ -20,16 +20,37 @@ extension FeatureLabel on Feature {
       };
 }
 
-/// What the paywall tells the user about the subscription. Play Billing's own price and trial
-/// terms replace [standard] in P7; until then these are the intended terms (14 days free, then
-/// £25 a year) so the paywall and the store listing say the same thing.
+/// What the paywall tells the user about the subscription. The real price and trial come from
+/// Play ([OfferSource]); [standard] (14 days free, then £25 a year, the terms the Play base plan is
+/// created with) is what the paywall shows until Play has answered, or when it cannot (no network,
+/// no Play, product not set up), so the screen is never blank.
 class PaywallOffer {
   const PaywallOffer({required this.trialDays, required this.yearlyPrice});
 
-  static const PaywallOffer standard = PaywallOffer(trialDays: 14, yearlyPrice: '£25');
+  static const PaywallOffer standard =
+      PaywallOffer(trialDays: 14, yearlyPrice: '£25');
 
   final int trialDays;
   final String yearlyPrice;
+
+  /// False when the Play plan has no free trial, so the paywall must not promise one.
+  bool get hasTrial => trialDays > 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PaywallOffer &&
+      other.trialDays == trialDays &&
+      other.yearlyPrice == yearlyPrice;
+
+  @override
+  int get hashCode => Object.hash(trialDays, yearlyPrice);
+}
+
+/// Implemented by a [PurchaseProvider] that can tell the app the real subscription terms.
+abstract class OfferSource {
+  /// The terms Play will actually charge, or null when it has no such subscription. Throws
+  /// [BillingUnavailableException] when Play cannot be used right now.
+  Future<PaywallOffer?> currentOffer();
 }
 
 enum PurchaseOutcome { success, cancelled, nothingToRestore, failed }
@@ -48,7 +69,8 @@ abstract class PurchaseProvider {
 /// Play Billing is not usable right now: no Play Store or Play Services on the device, Play not
 /// reachable, or the subscription product is not set up. Not an app bug, so it is never reported.
 class BillingUnavailableException implements Exception {
-  const BillingUnavailableException([this.reason = 'Google Play billing is not available']);
+  const BillingUnavailableException(
+      [this.reason = 'Google Play billing is not available']);
   final String reason;
 
   @override
@@ -72,7 +94,8 @@ class StubPurchaseProvider implements PurchaseProvider {
   final DateTime Function() _now;
 
   @override
-  Future<DateTime?> purchaseAnnual() async => _now().add(const Duration(days: 365));
+  Future<DateTime?> purchaseAnnual() async =>
+      _now().add(const Duration(days: 365));
 
   @override
   Future<DateTime?> restore() async => null;
@@ -87,13 +110,14 @@ class EntitlementService {
     required SettingsService settings,
     DateTime Function()? now,
     ErrorReporter? onError,
-    this.offer = PaywallOffer.standard,
-  })  : _provider = provider,
+    PaywallOffer offer = PaywallOffer.standard,
+  })  : _offer = ValueNotifier<PaywallOffer>(offer),
+        _provider = provider,
         _settings = settings,
         _now = now ?? DateTime.now,
         _onError = onError;
 
-  final PaywallOffer offer;
+  final ValueNotifier<PaywallOffer> _offer;
   final PurchaseProvider _provider;
   final SettingsService _settings;
   final DateTime Function() _now;
@@ -104,6 +128,28 @@ class EntitlementService {
 
   ValueListenable<bool> get isPremiumListenable => _isPremium;
   bool get isPremium => _isPremium.value;
+
+  /// The terms the paywall shows; changes once Play reports the real ones.
+  PaywallOffer get offer => _offer.value;
+  ValueListenable<PaywallOffer> get offerListenable => _offer;
+
+  /// Asks Play for the real price and trial and publishes them. Never throws: when Play cannot be
+  /// reached (no network, no Play, product not set up) the paywall keeps the terms it has, and only
+  /// a genuine error is reported.
+  Future<void> refreshOffer() async {
+    final PurchaseProvider provider = _provider;
+    if (provider is! OfferSource) return;
+    try {
+      final PaywallOffer? real = await (provider as OfferSource).currentOffer();
+      if (real != null) _offer.value = real;
+    } on BillingUnavailableException {
+      // Nothing to learn; the paywall keeps its current terms.
+    } on TimeoutException {
+      // Offline or Play slow: same.
+    } catch (e, st) {
+      _onError?.call(e, st, 'entitlement.offer');
+    }
+  }
 
   /// Every feature is currently unlocked by the one subscription.
   bool has(Feature feature) => isPremium;
@@ -151,7 +197,8 @@ class EntitlementService {
   /// lease is only a convenience). Called on start and on returning to the app. When the store
   /// cannot be reached the user keeps what they have until their lease runs out; only real
   /// errors are reported, not "no Play" or "no network". Calls overlapping share one request.
-  Future<void> syncWithStore() => _syncing ??= _syncOnce().whenComplete(() => _syncing = null);
+  Future<void> syncWithStore() =>
+      _syncing ??= _syncOnce().whenComplete(() => _syncing = null);
 
   Future<void> _syncOnce() async {
     // The debug stand-in owns nothing in any store, so asking it would take away what a developer
