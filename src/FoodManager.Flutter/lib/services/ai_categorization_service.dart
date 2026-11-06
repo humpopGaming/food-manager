@@ -105,7 +105,7 @@ class AiCategorizationService {
     }
 
     // Seed items — weight 0.7. One neighbour per seed item whose label
-    // resolved to a user category at cosine >= threshold (research.md §3).
+    // resolved to a user category at cosine >= kLabelResolveThreshold (research.md §3).
     final SeedDictionary seedDictionary = await _ensureSeedDictionary();
     if (!seedDictionary.isEmpty && _labelToCategoryId.isNotEmpty) {
       for (final SeedEntry entry in seedDictionary.entries) {
@@ -174,7 +174,7 @@ class AiCategorizationService {
       final List<double> labelEmbedding = seedDictionary.labelEmbeddings[labelIndex];
 
       String? bestCategoryId;
-      double bestSim = kConfidenceThreshold;
+      double bestSim = kLabelResolveThreshold;
       for (final MapEntry<String, List<double>> entry in _categoryNameEmbeddings.entries) {
         final double sim = _dot(labelEmbedding, entry.value);
         if (sim >= bestSim) {
