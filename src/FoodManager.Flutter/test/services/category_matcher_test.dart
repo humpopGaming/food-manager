@@ -84,32 +84,27 @@ void main() {
     });
 
     test('threshold gates on the winners best raw cosine, not the weighted sum', () {
-      // Five weak (0.4-cosine) categoryName neighbours for "weak" sum to
-      // 5 * 0.4 * 0.5 = 1.0 in weighted score, comfortably above 0.35 — but
-      // each individual sim (0.4) *is* above 0.35, so this should still win
-      // (sanity: gate uses raw sim of best neighbour, which is 0.4 >= 0.35).
+      // Five (0.6-cosine) categoryName neighbours for "weak" sum to
+      // 5 * 0.6 * 0.5 = 1.5 in weighted score, and each individual sim (0.6)
+      // clears kConfidenceThreshold (0.50), so this should win.
       final CategoryMatch above = matchCategory(
         itemEmbedding: _v(1, 0),
-        pool: List<Neighbor>.generate(5, (_) => _n('weak', _v(0.4, _sqrt1m(0.4)), NeighborSource.categoryName)),
+        pool: List<Neighbor>.generate(5, (_) => _n('weak', _v(0.6, _sqrt1m(0.6)), NeighborSource.categoryName)),
       );
       expect(above.categoryId, 'weak');
 
-      // A single strong (0.9) neighbour on its own beats threshold with a
-      // small weighted score (0.9*0.5=0.45); a lower-threshold sanity check
-      // that gating truly reads raw sim, not accumulated score, by using a
-      // below-threshold neighbour whose accumulated weighted score would
-      // still exceed 0.35 only if incorrectly gated on weighted-sum: use 5
-      // neighbours at raw sim 0.34 (< 0.35 threshold) each — weighted sum
-      // would be 5*0.34*0.5=0.85 > 0.35, but raw sim 0.34 < 0.35 so the
-      // category must be rejected as Uncategorized.
+      // Gating reads the raw sim, not the accumulated score: 5 neighbours at
+      // raw sim 0.49 (< 0.50 threshold) each have a weighted sum of
+      // 5*0.49*0.5=1.2 — well above the threshold — but the category must
+      // still be rejected as Uncategorized.
       final CategoryMatch below = matchCategory(
         itemEmbedding: _v(1, 0),
-        pool: List<Neighbor>.generate(5, (_) => _n('weak', _v(0.34, _sqrt1m(0.34)), NeighborSource.categoryName)),
+        pool: List<Neighbor>.generate(5, (_) => _n('weak', _v(0.49, _sqrt1m(0.49)), NeighborSource.categoryName)),
       );
       expect(below.categoryId, kUncategorizedId);
     });
 
-    test('sub-0.35 winner falls back to Uncategorized', () {
+    test('sub-threshold winner falls back to Uncategorized', () {
       final CategoryMatch match = matchCategory(
         itemEmbedding: _v(1, 0),
         pool: <Neighbor>[_n('a', _v(0.2, _sqrt1m(0.2)), NeighborSource.categoryName)],
@@ -117,6 +112,26 @@ void main() {
       expect(match.categoryId, kUncategorizedId);
       expect(match.score, 0);
       expect(match.topSimilarity, 0);
+    });
+
+    test('not-sure outcome: the 0.468 similarity gibberish scored on-device is Uncategorized', () {
+      // Regression for "gibberish gets categorised": random letters scored
+      // 0.468 against the old 0.35 threshold and got a real category. The
+      // threshold is now 0.50, chosen from the on-device accuracy suite.
+      final CategoryMatch match = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[_n('dairy', _v(0.468, _sqrt1m(0.468)), NeighborSource.seed)],
+      );
+      expect(match.categoryId, kUncategorizedId);
+      expect(match.topSimilarity, 0);
+    });
+
+    test('a similarity exactly at kConfidenceThreshold is still categorised', () {
+      final CategoryMatch match = matchCategory(
+        itemEmbedding: _v(1, 0),
+        pool: <Neighbor>[_n('dairy', _v(kConfidenceThreshold, _sqrt1m(kConfidenceThreshold)), NeighborSource.seed)],
+      );
+      expect(match.categoryId, 'dairy');
     });
 
     test('result is deterministic under pool reordering', () {

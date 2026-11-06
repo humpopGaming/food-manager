@@ -88,6 +88,29 @@ void main() {
     expect(medianMs, lessThanOrEqualTo(300), reason: 'SC-004: median suggestion latency must be <= ~300ms warm');
   }, timeout: const Timeout(Duration(minutes: 5)));
 
+  test('not-sure outcome: gibberish is left Uncategorised, not given a category', () async {
+    final List<Category> categories = await loadDefaultCategories();
+    final AiCategorizationService service = AiCategorizationService(
+      Embedder(),
+      correctionService: _EmptyCorrectionService(),
+    );
+
+    final String raw = await rootBundle.loadString('integration_test/fixtures/categorization_accuracy.json');
+    final Map<String, dynamic> fixture = jsonDecode(raw) as Map<String, dynamic>;
+    final List<String> gibberish = (fixture['gibberish'] as List<dynamic>).cast<String>();
+    expect(gibberish, isNotEmpty);
+
+    final Map<String, String> nameById = <String, String>{for (final Category c in categories) c.id: c.name};
+    final List<String> categorised = <String>[];
+    for (final String item in gibberish) {
+      final String resultId = await service.suggestCategory(item, categories);
+      if (resultId != kUncategorizedId) {
+        categorised.add('"$item" -> ${nameById[resultId]}');
+      }
+    }
+    expect(categorised, isEmpty, reason: 'gibberish must stay Uncategorised: $categorised');
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   test('SC-002: a correction is suggested deterministically on exact re-add', () async {
     final List<Category> categories = await loadDefaultCategories();
     final Category fridgeTarget = categories.firstWhere((Category c) => c.name == 'Dairy');

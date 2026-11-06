@@ -6,7 +6,20 @@ import '../models/category.dart';
 enum NeighborSource { correction, seed, categoryName }
 
 const int kNeighborCount = 5;
-const double kConfidenceThreshold = 0.35;
+/// Minimum raw cosine for an item to be given a category at all; below it the
+/// item is Uncategorised (the "not sure" outcome). Re-tuned 0.35 -> 0.50 after
+/// random-letter strings scored up to 0.47 and were categorised. Chosen with the
+/// on-device accuracy suite (`integration_test/categorization_accuracy_test.dart`):
+/// real items sit at 0.47+ only for rare words (tilapia, fudge, clams), while
+/// gibberish clusters at 0.35-0.47. A small number of genuine rare words are now
+/// Uncategorised; a few gibberish strings (e.g. keyboard runs like "plokij")
+/// still score above 0.50.
+const double kConfidenceThreshold = 0.50;
+
+/// Minimum cosine for a seed *label* to resolve to one of the user's categories
+/// (`AiCategorizationService`). Deliberately separate from [kConfidenceThreshold]:
+/// it gates which seed neighbours join the pool, not whether an item is categorised.
+const double kLabelResolveThreshold = 0.35;
 
 const double kCorrectionWeight = 1.0;
 const double kSeedWeight = 0.7;

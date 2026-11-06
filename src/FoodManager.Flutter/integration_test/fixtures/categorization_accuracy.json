@@ -62,5 +62,6 @@
     { "item": "multi surface spray", "expected": "Household" },
     { "item": "recycling bags", "expected": "Household" },
     { "item": "dishwasher salt", "expected": "Household" }
-  ]
+  ],
+  "gibberish": ["asdfgh", "qwertyuiop", "xzkqjv", "hjkl", "zzzzzz", "bnmvcx", "lkjhgfdsa", "pqowieur", "ghfjdk", "fgfgfgfg", "xkcd qzv", "mnbvcxz", "wxyzab", "jjjjj", "tgbnhy", "vvbbnn", "qaz wsx", "zxcvbnm", "rtyfghvbn", "qwerty", "asdf", "zxcv", "xqzjk", "lorem", "blah", "aaaaaa", "kjhgf", "xyz", "dsfsdf", "fhdjks"]
 }

@@ -46,10 +46,10 @@ enum AnalyticsMilestone { firstLaunch, firstList, firstItem, fifthItem }
 enum CategorisationOutcome { accepted, corrected }
 
 /// Confidence-bucket boundaries for `categorisation_outcome` (spec 018 §Clarifications
-/// 2026-09-22): low 0.35–0.55, medium 0.55–0.75, high 0.75–1.0, off the existing
-/// `kConfidenceThreshold` (0.35) resolve floor in `category_matcher.dart` — similarity
-/// below that floor doesn't resolve to a category at all, so it's the bucket floor, not a
-/// bucket boundary itself.
+/// 2026-09-22): low 0.35–0.55, medium 0.55–0.75, high 0.75–1.0, off the original
+/// 0.35 resolve floor. The item-level floor `kConfidenceThreshold` in `category_matcher.dart`
+/// was later raised to 0.50 (not-sure outcome), so in practice the low bucket now spans
+/// 0.50–0.55; the boundaries are kept so historical GA4 data stays comparable.
 enum ConfidenceBucket {
   low,
   medium,
