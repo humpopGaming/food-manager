@@ -32,6 +32,21 @@ void main() {
     return AppServices(entitlementService: entitlement);
   }
 
+  testWidgets('a list added behind My Lists (joining an invite in Settings) shows when the user comes back to it',
+      (tester) async {
+    final AppServices services = await servicesWith(premium: false);
+    await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));
+    await tester.tap(find.text('Settings').last);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.runAsync(() => services.listRepository.create('Joined elsewhere'));
+    await tester.tap(find.text('My Lists').last);
+    await settleRealIO(tester);
+
+    expect(find.text('Joined elsewhere'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a free user sees the house ad above the nav bar; tapping it opens the paywall', (tester) async {
     final AppServices services = await servicesWith(premium: false);
     await pumpWithRealIO(tester, MaterialApp(home: RootShellPage(services: services)));

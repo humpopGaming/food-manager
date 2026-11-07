@@ -28,6 +28,13 @@ class _Provider implements PurchaseProvider {
   }
 }
 
+class _OfferProvider extends _Provider implements OfferSource {
+  PaywallOffer? offer;
+
+  @override
+  Future<PaywallOffer?> currentOffer() async => offer;
+}
+
 void main() {
   late _Provider provider;
   late EntitlementService entitlement;
@@ -123,6 +130,47 @@ void main() {
     testWidgets('the connection note is shown for the online features', (WidgetTester tester) async {
       await open(tester);
       expect(find.textContaining('Your shopping lists stay free and work offline'), findsOneWidget);
+    });
+  });
+
+  group('terms from Play', () {
+    EntitlementService withOffer(PaywallOffer o) =>
+        EntitlementService(provider: provider, settings: SettingsService(), offer: o);
+
+    testWidgets('the trial page shows the trial length and price Play reports, not the built-in ones',
+        (WidgetTester tester) async {
+      entitlement = withOffer(const PaywallOffer(trialDays: 7, yearlyPrice: '£19.99'));
+      await open(tester);
+      expect(find.textContaining('7-day free trial'), findsWidgets);
+      await toTrialPage(tester);
+      expect(find.text('Start 7-day free trial'), findsOneWidget);
+      expect(find.textContaining('£19.99'), findsWidgets);
+      expect(find.textContaining('£25'), findsNothing);
+      expect(find.textContaining('14'), findsNothing);
+    });
+
+    testWidgets('terms arriving from Play while the paywall is open replace the built-in ones',
+        (WidgetTester tester) async {
+      final _OfferProvider offerProvider = _OfferProvider();
+      entitlement = EntitlementService(provider: offerProvider, settings: SettingsService());
+      await open(tester);
+      expect(find.textContaining('14-day free trial'), findsWidgets);
+      offerProvider.offer = const PaywallOffer(trialDays: 30, yearlyPrice: '£20');
+      await entitlement.refreshOffer();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('30-day free trial'), findsWidgets);
+      expect(find.textContaining('14-day'), findsNothing);
+    });
+
+    testWidgets('a plan with no trial never promises one', (WidgetTester tester) async {
+      entitlement = withOffer(const PaywallOffer(trialDays: 0, yearlyPrice: '£25'));
+      await open(tester);
+      expect(find.textContaining('free trial'), findsNothing);
+      expect(find.textContaining('£25 a year'), findsOneWidget);
+      await toTrialPage(tester);
+      expect(find.textContaining('free trial'), findsNothing);
+      expect(find.text('Start your subscription'), findsOneWidget);
+      expect(find.textContaining('Day '), findsNothing);
     });
   });
 

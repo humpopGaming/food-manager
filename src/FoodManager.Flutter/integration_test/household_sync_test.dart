@@ -1,0 +1,204 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/pages/root_shell_page.dart';
+import 'package:food_manager/services/app_services.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+/// Household (shared list) sync device suite: a list shared from "another phone" stays in step with
+/// this app, in both directions, over the real API round trip.
+///
+/// "The other phone" is played over HTTP by this test (the household endpoints identify a device by
+/// its `deviceId`, with no sign-in), and this app is the real app on the emulator. Run against the
+/// branch API started locally in Development, never the dev or prod AWS API:
+///
+/// ```powershell
+/// $env:ASPNETCORE_ENVIRONMENT = 'Development'
+/// dotnet run --project src/FoodManager.Api --urls https://0.0.0.0:5001   # in another terminal
+/// cd src/FoodManager.Flutter
+/// flutter test --flavor dev integration_test/household_sync_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001
+/// ```
+///
+/// Covers: joining with an invite code; another phone's item appearing after a refresh; and an item
+/// added here reaching the server.
+const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://10.0.2.2:5001');
+const String _otherDevice = 'integration-test-other-phone';
+
+class _Api {
+  final HttpClient _client = HttpClient()..badCertificateCallback = (_, __, ___) => true;
+
+  /// Decoded JSON (or null for an empty body) and the status.
+  Future<(int, Object?)> send(String method, String path, {Object? body}) async {
+    final HttpClientRequest request = await _client.openUrl(method, Uri.parse('$_apiBaseUrl$path'));
+    if (body != null) {
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode(body));
+    }
+    final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 20));
+    final String text = await utf8.decodeStream(response);
+    return (response.statusCode, text.isEmpty ? null : jsonDecode(text));
+  }
+
+  /// The other phone starts a shared list with one item and invites "this phone".
+  Future<({String householdId, String code, String categoryId})> startSharedList(String name, String firstItem) async {
+    // The built-in categories have the same ids on every install; a custom category would not.
+    const String categoryId = '00000000-0002-0002-0002-000000000000'; // Bakery
+    final DateTime now = DateTime.now().toUtc();
+    final (int status, Object? json) = await send('POST', '/households/invites', body: <String, Object?>{
+      'deviceId': _otherDevice,
+      'name': name,
+      'inviteeLabel': 'This phone',
+      'categories': <Object>[
+        <String, Object?>{'id': categoryId, 'name': 'Bakery', 'displayOrder': 2, 'isSystemDefault': true},
+      ],
+      'items': <Object>[
+        <String, Object?>{
+          'id': const Uuid().v4(),
+          'name': firstItem,
+          'quantity': null,
+          'unit': null,
+          'categoryId': categoryId,
+          'categoryName': 'Bakery',
+          'source': 'Manual',
+          'isPurchased': false,
+          'createdAt': now.toIso8601String(),
+          'updatedAt': now.toIso8601String(),
+        },
+      ],
+    });
+    expect(status, 201, reason: 'the local API should create the shared list: $json');
+    final Map<String, Object?> map = (json as Map<Object?, Object?>).cast<String, Object?>();
+    return (
+      householdId: map['householdId']! as String,
+      code: map['inviteCode']! as String,
+      categoryId: categoryId,
+    );
+  }
+
+  Future<void> otherPhoneAdds(String householdId, String categoryId, String name) async {
+    final (int status, Object? json) = await send('POST', '/households/$householdId/items', body: <String, Object?>{
+      'deviceId': _otherDevice,
+      'id': const Uuid().v4(),
+      'name': name,
+      'categoryId': categoryId,
+      'source': 'Manual',
+    });
+    expect(status, 201, reason: 'the other phone should be able to add an item: $json');
+  }
+
+  Future<List<String>> itemNames(String householdId) async {
+    final (int status, Object? json) = await send('GET', '/households/$householdId/items?deviceId=$_otherDevice');
+    expect(status, 200);
+    return <String>[for (final Object? i in json! as List<Object?>) (i! as Map<Object?, Object?>)['name']! as String];
+  }
+}
+
+class _FreshDirPathProvider extends PathProviderPlatform {
+  _FreshDirPathProvider(this.dir);
+  final Directory dir;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => dir.path;
+
+  @override
+  Future<String?> getTemporaryPath() async => dir.path;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => dir.path;
+}
+
+Future<void> _waitFor(WidgetTester tester, Finder finder, {Duration timeout = const Duration(seconds: 30)}) async {
+  final DateTime deadline = DateTime.now().add(timeout);
+  while (finder.evaluate().isEmpty) {
+    if (DateTime.now().isAfter(deadline)) {
+      final String onScreen = find
+          .byType(RichText)
+          .evaluate()
+          .map((Element e) => (e.widget as RichText).text.toPlainText())
+          .where((String t) => t.isNotEmpty)
+          .join(' | ');
+      throw TestFailure('Timed out waiting for $finder. On screen: $onScreen');
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _waitUntil(WidgetTester tester, Future<bool> Function() condition, String what,
+    {Duration timeout = const Duration(seconds: 30)}) async {
+  final DateTime deadline = DateTime.now().add(timeout);
+  while (!await condition()) {
+    if (DateTime.now().isAfter(deadline)) throw TestFailure('Timed out waiting for $what');
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+}
+
+/// An item or list name, ignoring capitalisation (the app capitalises names typed here, while items
+/// that arrive from another phone are shown as that phone sent them).
+Finder _text(String s) =>
+    find.byWidgetPredicate((Widget w) => w is RichText && w.text.toPlainText().toLowerCase() == s.toLowerCase());
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final Directory root = await getTemporaryDirectory();
+    PathProviderPlatform.instance = _FreshDirPathProvider(await root.createTemp('fm_sync_'));
+  });
+
+  testWidgets('a shared list stays in step with another phone, in both directions', (WidgetTester tester) async {
+    final _Api api = _Api();
+    final String listName = 'Sync ${DateTime.now().millisecondsSinceEpoch % 100000}';
+    final ({String householdId, String code, String categoryId}) shared = await api.startSharedList(listName, 'bread');
+
+    final AppServices services = AppServices();
+    await tester.pumpWidget(MaterialApp(home: RootShellPage(services: services)));
+    await tester.pump(const Duration(seconds: 1));
+
+    // Join with the invite code (Settings -> Shared Lists -> Redeem invite code).
+    await tester.tap(find.text('Settings').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    final Finder codeField =
+        find.byWidgetPredicate((Widget w) => w is TextField && w.decoration?.hintText == 'Enter 5-digit code');
+    await tester.scrollUntilVisible(codeField, 300, scrollable: find.byType(Scrollable).first, maxScrolls: 40);
+    await tester.enterText(codeField, shared.code);
+    await tester.pump();
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Join'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Join'));
+    await tester.pump(const Duration(seconds: 3)); // the redeem round trip; the list itself is the proof
+
+    // The shared list is on My Lists with the other phone's first item.
+    await tester.tap(find.text('My Lists').last);
+    await _waitFor(tester, _text(listName));
+    await tester.tap(_text(listName));
+    await _waitFor(tester, _text('Bread'));
+
+    // Another phone adds Milk; pulling down to refresh brings it in.
+    await api.otherPhoneAdds(shared.householdId, shared.categoryId, 'milk');
+    for (int attempt = 0; attempt < 5 && _text('Milk').evaluate().isEmpty; attempt++) {
+      await tester.fling(find.byType(Scrollable).first, const Offset(0, 500), 1500);
+      await tester.pump(const Duration(seconds: 2));
+    }
+    await _waitFor(tester, _text('Milk'));
+
+    // An item added here reaches the server (and so the other phone).
+    await _waitFor(tester, find.byKey(const Key('fm-add-item-bar-name')));
+    await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'eggs');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
+    await _waitFor(tester, _text('Eggs'));
+    await _waitUntil(
+        tester,
+        () async => (await api.itemNames(shared.householdId)).map((String n) => n.toLowerCase()).contains('eggs'),
+        'the server to receive Eggs from this phone');
+    expect((await api.itemNames(shared.householdId)).map((String n) => n.toLowerCase()),
+        containsAll(<String>['bread', 'milk', 'eggs']));
+  });
+}

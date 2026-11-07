@@ -126,110 +126,116 @@ class _PaywallPageState extends State<PaywallPage> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final PaywallOffer offer = widget.entitlement.offer;
-    return Theme(
-      data: FmAppTheme.of(Theme.of(context).brightness),
-      child: Builder(
-        builder: (BuildContext context) {
-          final FmColorScheme colors = context.fmColors;
-          return Scaffold(
-            backgroundColor: colors.canvas,
-            body: SafeArea(
-              child: Column(
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
-                    child: Row(
-                      children: <Widget>[
-                        const FmAppMark(size: 28),
-                        const SizedBox(width: 8),
-                        Text('Food Manager',
-                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: colors.textHi)),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(6)),
-                          child: Text('PREMIUM',
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.6,
-                                  color: colors.onPrimary)),
-                        ),
-                        const Spacer(),
-                        if (!widget.embedded)
-                          IconButton(
-                            tooltip: 'Close',
-                            onPressed: () => Navigator.of(context).maybePop(),
-                            icon: Icon(Icons.close, color: colors.onSurface),
-                          )
-                        else
-                          const SizedBox(height: 48), // keeps the header the same height
-                      ],
-                    ),
-                  ),
-                  _Dots(
-                      count: paywallSlides.length,
-                      index: _page % paywallSlides.length,
-                      progress: _fill,
-                      colors: colors),
-                  Expanded(
-                    child: Listener(
-                      onPointerDown: (_) => _hold(),
-                      onPointerUp: (_) => _userScrolling ? null : _release(),
-                      onPointerCancel: (_) => _userScrolling ? null : _release(),
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _onScroll,
-                        child: PageView.builder(
-                          controller: _pages,
-                          onPageChanged: _onPageChanged,
-                          itemBuilder: (BuildContext context, int i) => _Slide(
-                              slide: paywallSlides[i % paywallSlides.length],
-                              icon: _iconFor(paywallSlides[i % paywallSlides.length].feature),
+    return ValueListenableBuilder<PaywallOffer>(
+        valueListenable: widget.entitlement.offerListenable,
+        builder: (BuildContext context, PaywallOffer offer, Widget? _) => Theme(
+              data: FmAppTheme.of(Theme.of(context).brightness),
+              child: Builder(
+                builder: (BuildContext context) {
+                  final FmColorScheme colors = context.fmColors;
+                  return Scaffold(
+                    backgroundColor: colors.canvas,
+                    body: SafeArea(
+                      child: Column(
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+                            child: Row(
+                              children: <Widget>[
+                                const FmAppMark(size: 28),
+                                const SizedBox(width: 8),
+                                Text('Food Manager',
+                                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: colors.textHi)),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration:
+                                      BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(6)),
+                                  child: Text('PREMIUM',
+                                      style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.6,
+                                          color: colors.onPrimary)),
+                                ),
+                                const Spacer(),
+                                if (!widget.embedded)
+                                  IconButton(
+                                    tooltip: 'Close',
+                                    onPressed: () => Navigator.of(context).maybePop(),
+                                    icon: Icon(Icons.close, color: colors.onSurface),
+                                  )
+                                else
+                                  const SizedBox(height: 48), // keeps the header the same height
+                              ],
+                            ),
+                          ),
+                          _Dots(
+                              count: paywallSlides.length,
+                              index: _page % paywallSlides.length,
+                              progress: _fill,
                               colors: colors),
-                        ),
+                          Expanded(
+                            child: Listener(
+                              onPointerDown: (_) => _hold(),
+                              onPointerUp: (_) => _userScrolling ? null : _release(),
+                              onPointerCancel: (_) => _userScrolling ? null : _release(),
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: _onScroll,
+                                child: PageView.builder(
+                                  controller: _pages,
+                                  onPageChanged: _onPageChanged,
+                                  itemBuilder: (BuildContext context, int i) => _Slide(
+                                      slide: paywallSlides[i % paywallSlides.length],
+                                      icon: _iconFor(paywallSlides[i % paywallSlides.length].feature),
+                                      colors: colors),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLowest,
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                              boxShadow: const <BoxShadow>[
+                                BoxShadow(color: Color(0x1422201C), blurRadius: 24, offset: Offset(0, -6)),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Center(
+                                  child: Text(
+                                      offer.hasTrial
+                                          ? 'Start your ${offer.trialDays}-day free trial, cancel any time.'
+                                          : '${offer.yearlyPrice} a year, cancel any time.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
+                                ),
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 52,
+                                  child: FilledButton(onPressed: _continue, child: const Text('Continue')),
+                                ),
+                                const SizedBox(height: 8),
+                                Center(
+                                  child: Text('Your shopping lists stay free and work offline either way.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(fontSize: 11, color: colors.textMuted)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLowest,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                      boxShadow: const <BoxShadow>[
-                        BoxShadow(color: Color(0x1422201C), blurRadius: 24, offset: Offset(0, -6)),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Center(
-                          child: Text('Start your ${offer.trialDays}-day free trial, cancel any time.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: FilledButton(onPressed: _continue, child: const Text('Continue')),
-                        ),
-                        const SizedBox(height: 8),
-                        Center(
-                          child: Text('Your shopping lists stay free and work offline either way.',
-                              textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: colors.textMuted)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
-            ),
-          );
-        },
-      ),
-    );
+            ));
   }
 }
 

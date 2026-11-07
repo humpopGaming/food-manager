@@ -57,6 +57,8 @@ Future<void> main() async {
   // Asked of Google Play without holding up the first frame: a renewed subscription extends the
   // cached entitlement, a cancelled one ends it. Offline it quietly keeps what the user has.
   unawaited(services.entitlementService.syncWithStore());
+  // The paywall's price and trial come from Play too, so it can never disagree with the store.
+  unawaited(services.entitlementService.refreshOffer());
 
   // Spec 018 onboarding milestones — first-occurrence only, never refires on a later
   // launch. After Firebase init so the consent gate is already hydrated.
@@ -155,6 +157,7 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
       // A free trial or subscription that ended while the app was in the background ends here.
       widget.services.entitlementService.refresh();
       unawaited(widget.services.entitlementService.syncWithStore());
+      unawaited(widget.services.entitlementService.refreshOffer());
       // Debounced so a plain foregrounding doesn't hit the network every single time. This is also
       // how a connect that finished in the Alexa app gets picked up if the user reopens Food
       // Manager without tapping "I've enabled it".

@@ -9,6 +9,28 @@ import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import 'recipe_account_gate.dart';
 
+/// True for a failure that just means there is no usable connection (never an app bug).
+bool isOfflineError(Object error) => error is SocketException || error is TimeoutException;
+
+/// Tells the user a recipe change (save, delete, favourite) did not go through. With no connection
+/// it says so plainly and offers Retry; any other failure keeps [fallback]. Nothing is lost either
+/// way: the change simply was not made.
+void showRecipeWriteFailure(
+  ScaffoldMessengerState messenger,
+  Object error, {
+  required String fallback,
+  required String what,
+  required VoidCallback retry,
+}) {
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(isOfflineError(error)
+      ? SnackBar(
+          content: Text("You're offline, so $what couldn't be saved. Check your connection and try again."),
+          action: SnackBarAction(label: 'Retry', onPressed: retry),
+        )
+      : SnackBar(content: Text(fallback)));
+}
+
 /// "Prep 20 min" and "Cook 35 min", each shown only when known.
 class RecipeTimes extends StatelessWidget {
   const RecipeTimes({required this.recipe, super.key});
@@ -89,11 +111,21 @@ class FavouriteButton extends StatelessWidget {
   Future<void> _toggle(BuildContext context, bool isFavourite) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     if (!isFavourite && !await gate.ensureSignedIn(context, what: 'keep favourites')) return;
+    await _apply(messenger, !isFavourite);
+  }
+
+  Future<void> _apply(ScaffoldMessengerState messenger, bool favourite) async {
     try {
-      await myRecipes.setFavourite(recipe, !isFavourite);
+      await myRecipes.setFavourite(recipe, favourite);
     } catch (e, st) {
-      if (e is! SocketException && e is! TimeoutException) onError?.call(e, st, 'recipes.favourite');
-      messenger.showSnackBar(const SnackBar(content: Text("Couldn't save your favourite. Please try again.")));
+      if (!isOfflineError(e)) onError?.call(e, st, 'recipes.favourite');
+      showRecipeWriteFailure(
+        messenger,
+        e,
+        fallback: "Couldn't save your favourite. Please try again.",
+        what: 'your favourite',
+        retry: () => unawaited(_apply(messenger, favourite)),
+      );
     }
   }
 
@@ -162,32 +194,33 @@ class _RecipeRowState extends State<RecipeRow> {
           vetoZone: (Size size) => Rect.fromLTWH(size.width - 64, 0, 64, size.height),
           onTriggered: () => widget.onHold?.call(),
           child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: <Widget>[
-              RecipePicture(imageUrl: recipe.imageUrl, size: 72, radius: 12),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      recipe.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
-                    ),
-                    if (recipe.prepMinutes != null || recipe.cookMinutes != null) ...<Widget>[
-                      const SizedBox(height: 4),
-                      RecipeTimes(recipe: recipe),
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: <Widget>[
+                RecipePicture(imageUrl: recipe.imageUrl, size: 72, radius: 12),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        recipe.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
+                      ),
+                      if (recipe.prepMinutes != null || recipe.cookMinutes != null) ...<Widget>[
+                        const SizedBox(height: 4),
+                        RecipeTimes(recipe: recipe),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              FavouriteButton(recipe: recipe, myRecipes: widget.myRecipes, onError: widget.onError, gate: widget.gate),
-            ],
+                FavouriteButton(
+                    recipe: recipe, myRecipes: widget.myRecipes, onError: widget.onError, gate: widget.gate),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );

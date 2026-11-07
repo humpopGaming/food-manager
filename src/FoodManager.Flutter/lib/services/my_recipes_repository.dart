@@ -201,6 +201,9 @@ class InMemoryMyRecipesRepository implements MyRecipesRepository {
   /// While true, writes fail like a full or broken disk.
   bool failWrites = false;
 
+  /// What a failing write throws; a [SocketException] stands for "no connection".
+  Object failWith = const FileSystemException('write failed');
+
   @override
   ValueListenable<List<Recipe>> get favourites => _favourites;
 
@@ -215,7 +218,7 @@ class InMemoryMyRecipesRepository implements MyRecipesRepository {
 
   @override
   Future<void> saveOwn(Recipe recipe) async {
-    if (failWrites) throw const FileSystemException('write failed');
+    if (failWrites) throw failWith;
     final int at = _own.value.indexWhere((Recipe r) => r.id == recipe.id);
     _own.value = at < 0
         ? <Recipe>[recipe, ..._own.value]
@@ -225,7 +228,7 @@ class InMemoryMyRecipesRepository implements MyRecipesRepository {
 
   @override
   Future<void> deleteOwn(String recipeId) async {
-    if (failWrites) throw const FileSystemException('write failed');
+    if (failWrites) throw failWith;
     _own.value = _own.value.where((Recipe r) => r.id != recipeId).toList();
     _favourites.value = _favourites.value.where((Recipe r) => r.id != recipeId).toList();
   }
@@ -241,7 +244,7 @@ class InMemoryMyRecipesRepository implements MyRecipesRepository {
 
   @override
   Future<void> replaceAll({required List<Recipe> own, required List<Recipe> favourites}) async {
-    if (failWrites) throw const FileSystemException('write failed');
+    if (failWrites) throw failWith;
     _own.value = own;
     _favourites.value = favourites;
   }
@@ -254,7 +257,7 @@ class InMemoryMyRecipesRepository implements MyRecipesRepository {
 
   @override
   Future<void> setFavourite(Recipe recipe, bool favourite) async {
-    if (failWrites) throw const FileSystemException('write failed');
+    if (failWrites) throw failWith;
     _favourites.value = <Recipe>[
       if (favourite) recipe,
       ..._favourites.value.where((Recipe r) => r.id != recipe.id),

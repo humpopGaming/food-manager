@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 import 'entitlement_service.dart';
@@ -90,7 +91,7 @@ class InAppPurchaseBillingStore implements BillingStore {
 /// No server-side check of the purchase token yet: Play's own purchase state on the device is the
 /// source of truth. That stops the "tap Go Premium, get it free" case; a rooted phone faking the
 /// store is out of scope for v1 (RELEASE-CHECKLIST §7).
-class PlayBillingProvider implements PurchaseProvider {
+class PlayBillingProvider implements PurchaseProvider, OfferSource {
   PlayBillingProvider({
     BillingStore? store,
     this.lease = const Duration(days: 7),
@@ -156,6 +157,13 @@ class PlayBillingProvider implements PurchaseProvider {
   }
 
   @override
+  Future<PaywallOffer?> currentOffer() async {
+    if (!await _store.isAvailable()) throw const BillingUnavailableException();
+    final ProductDetails? product = await _store.product(premiumProductId);
+    return product == null ? null : paywallOfferFromProduct(product);
+  }
+
+  @override
   Future<DateTime?> restore() async {
     if (!await _store.isAvailable()) throw const BillingUnavailableException();
     final List<PurchaseDetails> owned = await _store.pastPurchases();
@@ -166,6 +174,47 @@ class PlayBillingProvider implements PurchaseProvider {
     }
     return _leaseEnd;
   }
+}
+
+final RegExp _isoPeriod = RegExp(r'^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?$');
+
+/// Days in a Play billing period such as `P14D`, `P2W` or `P1M` (a month counts as 30), or null if
+/// it is not one we can read.
+int? _periodDays(String period) {
+  final RegExpMatch? m = _isoPeriod.firstMatch(period);
+  if (m == null) return null;
+  int n(int g) => int.tryParse(m.group(g) ?? '') ?? 0;
+  return n(1) * 365 + n(2) * 30 + n(3) * 7 + n(4);
+}
+
+/// The price and trial Play will actually charge for [product], or null when it is not a Play
+/// subscription (or has no recurring price). Play lists one entry per offer, so pass them all as
+/// [alternatives] and the free-trial offer is used when there is one, as the purchase does.
+PaywallOffer? paywallOfferFromProduct(ProductDetails product, {List<ProductDetails>? alternatives}) {
+  GooglePlayProductDetails? subscription(ProductDetails d) =>
+      d is GooglePlayProductDetails && d.subscriptionIndex != null && d.productDetails.subscriptionOfferDetails != null
+          ? d
+          : null;
+  List<PricingPhaseWrapper> phases(GooglePlayProductDetails d) =>
+      d.productDetails.subscriptionOfferDetails![d.subscriptionIndex!].pricingPhases;
+
+  final Iterable<GooglePlayProductDetails> candidates =
+      (alternatives ?? <ProductDetails>[product]).map(subscription).whereType<GooglePlayProductDetails>();
+  if (candidates.isEmpty) return null;
+  bool hasFreePhase(GooglePlayProductDetails d) => phases(d).any((PricingPhaseWrapper p) => p.priceAmountMicros == 0);
+  final GooglePlayProductDetails chosen = candidates.firstWhere(hasFreePhase, orElse: () => candidates.first);
+
+  final List<PricingPhaseWrapper> all = phases(chosen);
+  final Iterable<PricingPhaseWrapper> recurring =
+      all.where((PricingPhaseWrapper p) => p.recurrenceMode == RecurrenceMode.infiniteRecurring);
+  if (recurring.isEmpty) return null;
+  final PricingPhaseWrapper paid = recurring.first;
+  final PricingPhaseWrapper? free = all.cast<PricingPhaseWrapper?>().firstWhere(
+        (PricingPhaseWrapper? p) => p!.priceAmountMicros == 0,
+        orElse: () => null,
+      );
+  return PaywallOffer(
+      trialDays: free == null ? 0 : (_periodDays(free.billingPeriod) ?? 0), yearlyPrice: paid.formattedPrice);
 }
 
 /// The purchase provider a build uses. A release build is always real Play Billing, so the free

@@ -50,132 +50,141 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
 
   @override
   Widget build(BuildContext context) {
-    final PaywallOffer offer = widget.entitlement.offer;
-    return Theme(
-      data: FmAppTheme.of(Theme.of(context).brightness),
-      child: Builder(
-        builder: (BuildContext context) {
-          final FmColorScheme colors = context.fmColors;
-          return Scaffold(
-            backgroundColor: colors.canvas,
-            body: SafeArea(
-              child: Column(
-                children: <Widget>[
-                  const FmSubPageHeader(title: 'Go Premium'),
-                  // Everything must fit one screen with no scrolling: the content is written compactly,
-                  // and scales down as a last resort on a very small phone or a very large text size.
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (BuildContext context, BoxConstraints box) => FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.topLeft,
-                        child: SizedBox(
-                          width: box.maxWidth,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+    return ValueListenableBuilder<PaywallOffer>(
+        valueListenable: widget.entitlement.offerListenable,
+        builder: (BuildContext context, PaywallOffer offer, Widget? _) => Theme(
+              data: FmAppTheme.of(Theme.of(context).brightness),
+              child: Builder(
+                builder: (BuildContext context) {
+                  final FmColorScheme colors = context.fmColors;
+                  return Scaffold(
+                    backgroundColor: colors.canvas,
+                    body: SafeArea(
+                      child: Column(
+                        children: <Widget>[
+                          const FmSubPageHeader(title: 'Go Premium'),
+                          // Everything must fit one screen with no scrolling: the content is written compactly,
+                          // and scales down as a last resort on a very small phone or a very large text size.
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (BuildContext context, BoxConstraints box) => FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.topLeft,
+                                child: SizedBox(
+                                  width: box.maxWidth,
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(offer.hasTrial ? 'How your free trial works' : 'What you get with Premium',
+                                            style: TextStyle(
+                                                fontSize: 26,
+                                                height: 1.1,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: -0.5,
+                                                color: colors.textHi)),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                            offer.hasTrial
+                                                ? 'Try everything free for ${offer.trialDays} days.'
+                                                : 'Everything unlocks straight away.',
+                                            style: TextStyle(fontSize: 15, color: colors.onSurfaceVariant)),
+                                        const SizedBox(height: 28),
+                                        const _Step(
+                                          icon: Icons.lock_open,
+                                          active: true,
+                                          title: 'Today',
+                                          body: 'Everything unlocks straight away.',
+                                        ),
+                                        if (offer.hasTrial) ...<Widget>[
+                                          _Step(
+                                            icon: Icons.notifications_none,
+                                            title: 'Day ${offer.trialDays - 2}',
+                                            body: 'Google Play reminds you before the trial ends.',
+                                          ),
+                                          _Step(
+                                            icon: Icons.star_border,
+                                            title: 'Day ${offer.trialDays}',
+                                            body: 'Your ${offer.yearlyPrice} yearly plan begins, unless you cancel.',
+                                            last: true,
+                                          )
+                                        ],
+                                        const SizedBox(height: 28),
+                                        _Included(colors: colors),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLowest,
+                              border: Border(top: BorderSide(color: colors.outlineVariant)),
+                            ),
                             child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
-                                Text('How your free trial works',
-                                    style: TextStyle(
-                                        fontSize: 26,
-                                        height: 1.1,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.5,
-                                        color: colors.textHi)),
-                                const SizedBox(height: 4),
-                                Text('Try everything free for ${offer.trialDays} days.',
-                                    style: TextStyle(fontSize: 15, color: colors.onSurfaceVariant)),
-                                const SizedBox(height: 28),
-                                const _Step(
-                                  icon: Icons.lock_open,
-                                  active: true,
-                                  title: 'Today',
-                                  body: 'Everything unlocks straight away.',
+                                if (_message != null) ...<Widget>[
+                                  Text(_message!,
+                                      textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: colors.red)),
+                                  const SizedBox(height: 8),
+                                ],
+                                Text(offer.hasTrial ? '${offer.trialDays}-day free trial, then' : 'Premium for',
+                                    style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
+                                Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: colors.textHi),
+                                    children: <InlineSpan>[
+                                      TextSpan(text: '${offer.yearlyPrice} a year'),
+                                      TextSpan(
+                                        text: '  (billed annually)',
+                                        style: TextStyle(
+                                            fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurfaceVariant),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                _Step(
-                                  icon: Icons.notifications_none,
-                                  title: 'Day ${offer.trialDays - 2}',
-                                  body: 'Google Play reminds you before the trial ends.',
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 50,
+                                  child: FilledButton(
+                                    onPressed:
+                                        _busy ? null : () => _run(widget.entitlement.purchase, nothingMessage: ''),
+                                    child: _busy
+                                        ? const SizedBox(
+                                            width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                        : Text(offer.hasTrial
+                                            ? 'Start ${offer.trialDays}-day free trial'
+                                            : 'Start your subscription'),
+                                  ),
                                 ),
-                                _Step(
-                                  icon: Icons.star_border,
-                                  title: 'Day ${offer.trialDays}',
-                                  body: 'Your ${offer.yearlyPrice} yearly plan begins, unless you cancel.',
-                                  last: true,
+                                TextButton(
+                                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _run(widget.entitlement.restore,
+                                          nothingMessage: 'No previous purchase was found for this account.'),
+                                  child: const Text('Restore purchase'),
                                 ),
-                                const SizedBox(height: 28),
-                                _Included(colors: colors),
+                                Text(
+                                    'Cancel any time in Google Play. Recipes and the meal planner need an internet connection.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 11, color: colors.textMuted)),
                               ],
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLowest,
-                      border: Border(top: BorderSide(color: colors.outlineVariant)),
-                    ),
-                    child: Column(
-                      children: <Widget>[
-                        if (_message != null) ...<Widget>[
-                          Text(_message!,
-                              textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: colors.red)),
-                          const SizedBox(height: 8),
-                        ],
-                        Text('${offer.trialDays}-day free trial, then',
-                            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
-                        Text.rich(
-                          TextSpan(
-                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: colors.textHi),
-                            children: <InlineSpan>[
-                              TextSpan(text: '${offer.yearlyPrice} a year'),
-                              TextSpan(
-                                text: '  (billed annually)',
-                                style: TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurfaceVariant),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: FilledButton(
-                            onPressed: _busy ? null : () => _run(widget.entitlement.purchase, nothingMessage: ''),
-                            child: _busy
-                                ? const SizedBox(
-                                    width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                                : Text('Start ${offer.trialDays}-day free trial'),
-                          ),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                          onPressed: _busy
-                              ? null
-                              : () => _run(widget.entitlement.restore,
-                                  nothingMessage: 'No previous purchase was found for this account.'),
-                          child: const Text('Restore purchase'),
-                        ),
-                        Text(
-                            'Cancel any time in Google Play. Recipes and the meal planner need an internet connection.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 11, color: colors.textMuted)),
-                      ],
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
-            ),
-          );
-        },
-      ),
-    );
+            ));
   }
 }
 
