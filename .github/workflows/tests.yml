@@ -1,8 +1,8 @@
 name: Tests
 
-# Runs on every pull request, and again inside "Deploy to Dev" before anything is deployed
-# (this repo's plan has no branch protection, so a red PR can still be merged — the
-# deploy re-check is the real gate).
+# Runs on every pull request. "Deploy to Dev" no longer re-runs it (Actions minutes), and
+# this repo's plan has no branch protection, so a red PR can still be merged: check this
+# run is green, and run ./deploy/test-all.ps1 locally, before merging.
 #
 # Not covered here: the integration_test/ emulator suites. "Promote to Prod" asks you
 # to confirm you ran them.
@@ -11,6 +11,12 @@ on:
   pull_request:
     branches: [main]
   workflow_call: {}
+
+# A new push to a PR makes the previous run's result irrelevant: stop it instead of paying
+# for it. Only for PR runs; a workflow_call run belongs to its caller.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   version-bump:
@@ -77,6 +83,7 @@ jobs:
         with:
           channel: 'stable'
           flutter-version: '3.44.8'
+          cache: true
 
       - name: Install packages
         run: flutter pub get
@@ -105,6 +112,7 @@ jobs:
         with:
           channel: 'stable'
           flutter-version: '3.44.8'
+          cache: true
 
       - name: Install packages
         run: dart pub get
