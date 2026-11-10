@@ -1,9 +1,11 @@
 name: Deploy to Dev
 
-# Every merge to main: run all tests, deploy the API to dev AWS, then upload the
+# Every merge to main: deploy the API to dev AWS, then upload the
 # "Food Manager DEV" app to its Play internal testing track. Update it on your phone
-# from Play and test. When you're happy, run "Promote to Prod" with the build number
-# the dev app shows in Settings ("Version … (Build N)").
+# from Play and test. The tests are NOT re-run here: they already ran on the PR (Tests
+# workflow), and re-running the same ~11 min suite on every merge cost more Actions minutes
+# than it protected. Run ./deploy/test-all.ps1 locally before merging (CLAUDE.md).
+# When you're happy, run "Promote to Prod" with the build number the dev app shows in Settings ("Version … (Build N)").
 
 on:
   push:
@@ -20,10 +22,6 @@ permissions:
   id-token: write
 
 jobs:
-  tests:
-    name: Tests
-    uses: ./.github/workflows/tests.yml
-
   build-number:
     name: Assign build number
     runs-on: ubuntu-latest
@@ -41,7 +39,7 @@ jobs:
 
   deploy:
     name: Deploy
-    needs: [tests, build-number]
+    needs: [build-number]
     uses: ./.github/workflows/deploy-stage.yml
     with:
       env: dev

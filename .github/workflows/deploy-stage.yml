@@ -176,6 +176,7 @@ jobs:
         with:
           channel: 'stable'
           flutter-version: '3.44.8'
+          cache: true
 
       - name: Install packages
         run: flutter pub get
@@ -202,16 +203,16 @@ jobs:
           --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ steps.cfg.outputs.firebase_sender_id }}
           --dart-define=FIREBASE_PROJECT_ID=${{ steps.cfg.outputs.firebase_project_id }}
 
-      # Promote to Prod downloads app-prod-aab, so prod must keep it. The dev bundle is only a
-      # convenience copy: a full Actions artifact store (hit 2026-10-15) must not stop the dev
-      # build reaching Play, and dev copies are kept for a week, not a month, to stay under quota.
+      # Promote to Prod downloads app-prod-aab, so only prod keeps its bundle. Nothing reads
+      # the dev one, and ~100 MB per build filled the Actions artifact quota (2026-10-15 and
+      # again 2026-11), which broke the daily Report Deployment Status run.
       - name: Keep the app bundle with this run
+        if: ${{ inputs.env == 'prod' }}
         uses: actions/upload-artifact@v7
-        continue-on-error: ${{ inputs.env == 'dev' }}
         with:
           name: app-${{ inputs.env }}-aab
           path: src/FoodManager.Flutter/build/app/outputs/bundle/${{ inputs.env }}Release/app-${{ inputs.env }}-release.aab
-          retention-days: ${{ inputs.env == 'dev' && 7 || 30 }}
+          retention-days: 30
 
       # dev and prod are one Play listing now (2026-10-03 — see build.gradle.kts). dev builds
       # go to BOTH internal (quick personal checks, as before) AND the closed-testing track
