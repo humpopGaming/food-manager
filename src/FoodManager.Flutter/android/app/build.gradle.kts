@@ -61,6 +61,8 @@ android {
 
     buildTypes {
         release {
+            // Keep rules R8 needs for reflection-created classes (see the file's header).
+            proguardFiles("proguard-rules.pro")
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
