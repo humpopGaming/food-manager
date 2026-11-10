@@ -50,7 +50,11 @@ abstract class OfferSource {
   Future<PaywallOffer?> currentOffer();
 }
 
-enum PurchaseOutcome { success, cancelled, nothingToRestore, failed }
+/// [unavailable]: Google Play answered but cannot sell the subscription right now (no Play on the
+/// device, or the product is not set up / not offered to this build or account). Not a connection
+/// problem, so the paywall must not tell the user to check theirs. [failed]: anything else,
+/// usually no connection.
+enum PurchaseOutcome { success, cancelled, nothingToRestore, unavailable, failed }
 
 /// The store behind the paywall (Play Billing in production). Kept as a seam so the paywall can
 /// be built and tested before any external account exists; see [StubPurchaseProvider].
@@ -167,6 +171,9 @@ class EntitlementService {
       if (until == null) return PurchaseOutcome.cancelled;
       await _grant(until);
       return PurchaseOutcome.success;
+    } on BillingUnavailableException catch (e, st) {
+      _onError?.call(e, st, 'entitlement.purchase');
+      return PurchaseOutcome.unavailable;
     } catch (e, st) {
       _onError?.call(e, st, 'entitlement.purchase');
       return PurchaseOutcome.failed;
@@ -179,6 +186,9 @@ class EntitlementService {
       if (until == null) return PurchaseOutcome.nothingToRestore;
       await _grant(until);
       return PurchaseOutcome.success;
+    } on BillingUnavailableException catch (e, st) {
+      _onError?.call(e, st, 'entitlement.restore');
+      return PurchaseOutcome.unavailable;
     } catch (e, st) {
       _onError?.call(e, st, 'entitlement.restore');
       return PurchaseOutcome.failed;

@@ -40,6 +40,12 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
           _busy = false;
           _message = nothingMessage;
         });
+      case PurchaseOutcome.unavailable:
+        setState(() {
+          _busy = false;
+          _message = "Google Play can't offer the subscription right now. Update Food Manager from "
+              'Google Play and try again later.';
+        });
       case PurchaseOutcome.failed:
         setState(() {
           _busy = false;
