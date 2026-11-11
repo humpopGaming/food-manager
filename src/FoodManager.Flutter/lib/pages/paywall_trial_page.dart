@@ -20,6 +20,12 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
   bool _busy = false;
   String? _message;
 
+  /// The reason behind a failure, appended so "no connection" can be told from "Play refused".
+  String _detail() {
+    final String? d = widget.entitlement.lastFailureDetail;
+    return d == null ? '' : ' ($d)';
+  }
+
   Future<void> _run(Future<PurchaseOutcome> Function() action, {required String nothingMessage}) async {
     setState(() {
       _busy = true;
@@ -40,10 +46,16 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
           _busy = false;
           _message = nothingMessage;
         });
+      case PurchaseOutcome.unavailable:
+        setState(() {
+          _busy = false;
+          _message = "Google Play can't offer the subscription right now. Update Food Manager from "
+              'Google Play and try again later.${_detail()}';
+        });
       case PurchaseOutcome.failed:
         setState(() {
           _busy = false;
-          _message = "We couldn't reach the store. Check your connection and try again.";
+          _message = "We couldn't reach the store. Check your connection and try again.${_detail()}";
         });
     }
   }
