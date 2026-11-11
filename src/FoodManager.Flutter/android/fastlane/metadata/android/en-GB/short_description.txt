@@ -1,1 +1,1 @@
-Shopping lists with on-device AI categorization and Alexa voice support.
+Auto-sorting grocery lists that work offline. Add items by voice with Alexa.

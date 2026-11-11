@@ -1,22 +1,14 @@
 # Play Store listing copy
 
-## Short description (72/80 chars)
+The title, short description and full description live in
+`src/FoodManager.Flutter/android/fastlane/metadata/android/en-GB/` (`title.txt`, `short_description.txt`,
+`full_description.txt`) and are pushed to Play by the **play-metadata** workflow. Edit them there, not here.
 
-Shopping lists with on-device AI categorization and Alexa voice support.
-
-## Full description
-
-Food Manager is a shopping list app built for speed and privacy.
-
-• On-device AI categorization — items you add are automatically sorted into your own categories using on-device machine learning. Nothing leaves your phone for this.
-• Multiple lists — keep separate lists for different shops, trips, or purposes.
-• Share a list — invite others to a shared list using a one-time code, so everyone stays in sync.
-• Alexa integration — optionally link your account to add items to your shopping list by voice using your Alexa devices.
-• Local-first — your list works fully offline; only sharing and Alexa linking need a connection.
-
-No ads. No account required unless you choose to share a list or link Alexa.
-
-Food Manager collects anonymous usage data (app interactions and diagnostics) to improve the app. It never includes your lists, items, email or name, and it is not linked to your identity or any advertising ID. You can turn it off any time in Settings → Food Manager.
+Rewritten 2026-11-11 for Google Play ASO (title 27/30, short 76/80, full 2551/4000): keyword in the title,
+Premium recipes and meal planner described and labelled as Premium, wording checked against the paywall and
+the code. Basis: the top "shopping list" results on Google Play UK (Bring!, AnyList, OurGroceries, Listonic,
+Google Keep) that day. No Play Console or keyword-volume data was used, so revisit once the listing has
+impressions data (Play Console → Store listing experiments is the way to test variants).
 
 ## Privacy policy URL
 
