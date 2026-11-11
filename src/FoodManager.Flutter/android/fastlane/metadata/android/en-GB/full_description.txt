@@ -1,11 +1,32 @@
-Food Manager is a shopping list app built for speed and privacy.
+Food Manager is a grocery shopping list app that sorts your items for you, works without a signal and keeps your lists private. Add what you need, and it lands in the right category, ready for your next supermarket trip.
 
-- On-device AI categorization - items you add are automatically sorted into your own categories using on-device machine learning. Nothing leaves your phone for this.
-- Multiple lists - keep separate lists for different shops, trips, or purposes.
-- Share a list - invite others to a shared list using a one-time code, so everyone stays in sync.
-- Alexa integration - optionally link your account to add items to your shopping list by voice using your Alexa devices.
-- Local-first - your list works fully offline; only sharing and Alexa linking need a connection.
+SHOPPING LIST FEATURES (FREE)
 
-No ads. No account required unless you choose to share a list or link Alexa.
+- Sorts itself: items are put into your own categories (produce, dairy, bakery and more) by on-device AI. Nothing leaves your phone for this, and it learns from your corrections.
+- Works offline: your shopping list is always there in the aisle, even with no signal.
+- Multiple lists: keep a separate list for each shop, a weekly food shop, a party or a trip.
+- Share a list: invite family, a partner or housemates with a one-time code, so everyone adds to the same shared shopping list and sees what has been ticked off.
+- Alexa voice: link your Alexa account and add items to your grocery list by voice on any Echo or Alexa device.
+- Your categories, your way: add, reorder and customise categories to match the layout of your usual supermarket.
+- Quick to use: add items in seconds, double-tap to edit, strike items through as you shop and undo a delete.
+
+PREMIUM: RECIPES AND MEAL PLANNER
+
+Upgrade to Premium (with a free trial) to turn Food Manager into a recipe box and meal planner:
+
+- Recipe collection: save your own recipes, tag them and mark favourites.
+- Import any recipe from a website: paste a link and the ingredients, times and method come across, with a link back to the source.
+- Scale servings: change how many people you are cooking for and the quantities follow.
+- Meal planner: plan breakfast, lunch and dinner for the week on a calendar, or let the planner suggest meals from your own recipes.
+- Recipe to shopping list: send every ingredient to your shopping list in one tap, sorted into categories.
+- Smart suggestions that learn what you buy, plus extra list colours and icons.
+
+Your shopping lists stay free and keep working offline whether or not you subscribe.
+
+PRIVATE BY DESIGN
+
+No ads. No account is needed unless you choose to share a list, link Alexa or use Premium recipes and planning. Categorisation runs on your phone, and your list is stored on your device.
 
 Food Manager collects anonymous usage data (app interactions and diagnostics) to improve the app. It never includes your lists, items, email or name, and it is not linked to your identity or any advertising ID. You can turn it off any time in Settings, under Privacy.
+
+Whether you call it a shopping list, a grocery list or a supermarket list, Food Manager keeps it organised, shared and ready to go.
