@@ -87,6 +87,7 @@ void main() {
     provider.throwOnPurchase = StateError('billing unavailable');
     final EntitlementService service = make();
     expect(await service.purchase(), PurchaseOutcome.failed);
+    expect(service.lastFailureDetail, 'StateError');
     expect(service.isPremium, isFalse);
     expect(reported, <String>['entitlement.purchase']);
   });
@@ -95,6 +96,7 @@ void main() {
     provider.throwOnPurchase = const BillingUnavailableException('The subscription is not set up in Google Play');
     final EntitlementService service = make();
     expect(await service.purchase(), PurchaseOutcome.unavailable);
+    expect(service.lastFailureDetail, 'The subscription is not set up in Google Play');
     expect(service.isPremium, isFalse);
     expect(reported, <String>['entitlement.purchase']);
   });

@@ -165,31 +165,52 @@ class EntitlementService {
   /// [isPremiumListenable] swaps back to the paywall. Their data is never touched.
   void refresh() => _publish();
 
+  /// Short, non-identifying description of why the last purchase or restore did not complete
+  /// (exception type and Play's own message, size-capped). The paywall shows it so a failure that
+  /// is not a connection problem can be told apart from one that is; null after a success.
+  String? get lastFailureDetail => _lastFailureDetail;
+  String? _lastFailureDetail;
+
+  void _noteFailure(Object e) {
+    final String text = e is BillingUnavailableException
+        ? e.reason
+        : e is BillingException
+            ? e.message
+            : e.runtimeType.toString();
+    _lastFailureDetail = text.length > 80 ? text.substring(0, 80) : text;
+  }
+
   Future<PurchaseOutcome> purchase() async {
+    _lastFailureDetail = null;
     try {
       final DateTime? until = await _provider.purchaseAnnual();
       if (until == null) return PurchaseOutcome.cancelled;
       await _grant(until);
       return PurchaseOutcome.success;
     } on BillingUnavailableException catch (e, st) {
+      _noteFailure(e);
       _onError?.call(e, st, 'entitlement.purchase');
       return PurchaseOutcome.unavailable;
     } catch (e, st) {
+      _noteFailure(e);
       _onError?.call(e, st, 'entitlement.purchase');
       return PurchaseOutcome.failed;
     }
   }
 
   Future<PurchaseOutcome> restore() async {
+    _lastFailureDetail = null;
     try {
       final DateTime? until = await _provider.restore();
       if (until == null) return PurchaseOutcome.nothingToRestore;
       await _grant(until);
       return PurchaseOutcome.success;
     } on BillingUnavailableException catch (e, st) {
+      _noteFailure(e);
       _onError?.call(e, st, 'entitlement.restore');
       return PurchaseOutcome.unavailable;
     } catch (e, st) {
+      _noteFailure(e);
       _onError?.call(e, st, 'entitlement.restore');
       return PurchaseOutcome.failed;
     }
