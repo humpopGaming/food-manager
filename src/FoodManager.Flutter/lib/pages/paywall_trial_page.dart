@@ -52,6 +52,12 @@ class _PaywallTrialPageState extends State<PaywallTrialPage> {
           _message = "Google Play can't offer the subscription right now. Update Food Manager from "
               'Google Play and try again later.${_detail()}';
         });
+      case PurchaseOutcome.pending:
+        setState(() {
+          _busy = false;
+          _message = 'Your payment is still being confirmed by Google Play. '
+              'Premium unlocks by itself once it goes through.';
+        });
       case PurchaseOutcome.failed:
         setState(() {
           _busy = false;

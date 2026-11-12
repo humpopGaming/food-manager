@@ -54,7 +54,7 @@ abstract class OfferSource {
 /// device, or the product is not set up / not offered to this build or account). Not a connection
 /// problem, so the paywall must not tell the user to check theirs. [failed]: anything else,
 /// usually no connection.
-enum PurchaseOutcome { success, cancelled, nothingToRestore, unavailable, failed }
+enum PurchaseOutcome { success, cancelled, nothingToRestore, unavailable, pending, failed }
 
 /// The store behind the paywall (Play Billing in production). Kept as a seam so the paywall can
 /// be built and tested before any external account exists; see [StubPurchaseProvider].
@@ -75,6 +75,15 @@ class BillingUnavailableException implements Exception {
 
   @override
   String toString() => 'BillingUnavailableException: $reason';
+}
+
+/// Play accepted the purchase but the payment is not confirmed yet (a slow payment method). Not an
+/// error: premium unlocks by itself once Play confirms it.
+class BillingPendingException implements Exception {
+  const BillingPendingException();
+
+  @override
+  String toString() => 'BillingPendingException';
 }
 
 /// Play answered, and the answer was an error.
@@ -187,6 +196,8 @@ class EntitlementService {
       if (until == null) return PurchaseOutcome.cancelled;
       await _grant(until);
       return PurchaseOutcome.success;
+    } on BillingPendingException {
+      return PurchaseOutcome.pending;
     } on BillingUnavailableException catch (e, st) {
       _noteFailure(e);
       _onError?.call(e, st, 'entitlement.purchase');
