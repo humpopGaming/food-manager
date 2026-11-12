@@ -88,15 +88,6 @@ void main() {
       expect(store.completed, hasLength(1), reason: 'an unacknowledged purchase is refunded by Play after 3 days');
     });
 
-    test('waits through a pending purchase until it completes', () async {
-      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.pending)];
-      final Future<DateTime?> result = provider.purchaseAnnual();
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      store.emit(<PurchaseDetails>[_purchase(PurchaseStatus.purchased)]);
-
-      expect(await result, now.add(const Duration(days: 7)));
-    });
-
     test('the user closing the Play sheet is a cancel, not a failure', () async {
       store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.canceled)];
       expect(await provider.purchaseAnnual(), isNull);
@@ -105,6 +96,29 @@ void main() {
     test('a billing error is thrown so the paywall can say so', () async {
       store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.error)];
       await expectLater(provider.purchaseAnnual(), throwsA(isA<BillingException>()));
+    });
+
+    // The Play plugin reports a closed sheet or a declined card as a purchase with NO product id,
+    // because no purchase exists. These are what the device actually receives.
+    test('a closed Play sheet (plugin sends an empty product id) is a cancel', () async {
+      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.canceled, product: '')];
+      expect(await provider.purchaseAnnual().timeout(const Duration(seconds: 2)), isNull);
+    });
+
+    test('a declined card (empty product id, error) is thrown, not waited on forever', () async {
+      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.error, product: '')];
+      await expectLater(
+        provider.purchaseAnnual().timeout(const Duration(seconds: 2)),
+        throwsA(isA<BillingException>()),
+      );
+    });
+
+    test('a pending payment ends the wait with a clear message instead of spinning', () async {
+      store.onBuy = <PurchaseDetails>[_purchase(PurchaseStatus.pending)];
+      await expectLater(
+        provider.purchaseAnnual().timeout(const Duration(seconds: 2)),
+        throwsA(isA<BillingPendingException>()),
+      );
     });
 
     test('ignores events about other products', () async {

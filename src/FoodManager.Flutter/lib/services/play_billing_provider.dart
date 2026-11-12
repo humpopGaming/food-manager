@@ -7,7 +7,7 @@ import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 import 'entitlement_service.dart';
 
-export 'entitlement_service.dart' show BillingException, BillingUnavailableException;
+export 'entitlement_service.dart' show BillingException, BillingPendingException, BillingUnavailableException;
 
 /// The Play subscription product id (permanent: Play Console, Monetize with Play, Subscriptions).
 const String premiumProductId = 'premium';
@@ -131,11 +131,18 @@ class PlayBillingProvider implements PurchaseProvider, OfferSource {
     final Completer<DateTime?> done = Completer<DateTime?>();
     final StreamSubscription<List<PurchaseDetails>> sub =
         _store.purchases.listen((List<PurchaseDetails> updates) async {
-      for (final PurchaseDetails p in updates.where(_isOurs)) {
+      // When the user closes the Play sheet or a card is declined there is no purchase, so the
+      // plugin reports that outcome with an empty product id. Those must not be filtered out, or
+      // the wait below never ends. Only events naming some other product are ignored.
+      for (final PurchaseDetails p in updates.where((PurchaseDetails p) => _isOurs(p) || p.productID.isEmpty)) {
         if (done.isCompleted) return;
         switch (p.status) {
           case PurchaseStatus.pending:
-            break; // Play is still taking payment; keep waiting.
+            // Payment is not confirmed yet (slow payment method). Stop waiting rather than spin:
+            // syncWithStore picks the purchase up when Play confirms it.
+            done.completeError(const BillingPendingException());
+          case PurchaseStatus.purchased when p.productID.isEmpty:
+            break; // An empty "purchased" carries nothing to grant.
           case PurchaseStatus.purchased:
           case PurchaseStatus.restored:
             try {
