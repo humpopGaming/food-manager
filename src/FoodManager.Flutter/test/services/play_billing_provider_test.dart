@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/services/entitlement_service.dart';
 import 'package:food_manager/services/play_billing_provider.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 // The real Play Billing provider behind the paywall, driven through a fake store so no Play Store,
 // account or emulator is needed. What Play itself does is checked by hand with a licence tester.
@@ -66,6 +68,7 @@ PurchaseDetails _purchase(PurchaseStatus status, {String product = 'premium', bo
 }
 
 void main() {
+  realPluginListTests();
   final DateTime now = DateTime.utc(2026, 11, 3);
   late _FakeStore store;
   late PlayBillingProvider provider;
@@ -168,6 +171,71 @@ void main() {
 
     test('debug and test builds keep the stand-in so the UI can be walked without a Play account', () {
       expect(defaultPurchaseProvider(releaseMode: false), isA<StubPurchaseProvider>());
+    });
+  });
+}
+
+/// The real plugin hands back a list whose runtime type is `List<GooglePlayProductDetails>`.
+/// Fakes that build a plain `List<ProductDetails>` hide a type error that crashed every real
+/// "Start free trial" tap (`orElse` closure returning `ProductDetails`).
+class _PluginWithOffers implements InAppPurchase {
+  _PluginWithOffers(this.offers);
+
+  final List<GooglePlayProductDetails> offers;
+
+  @override
+  Future<ProductDetailsResponse> queryProductDetails(Set<String> identifiers) async =>
+      ProductDetailsResponse(productDetails: offers, notFoundIDs: const <String>[]);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+List<GooglePlayProductDetails> _offers({required bool withFreeTrial}) {
+  PricingPhaseWrapper phase(int micros, String price) => PricingPhaseWrapper(
+        billingCycleCount: 1,
+        billingPeriod: micros == 0 ? 'P14D' : 'P1Y',
+        formattedPrice: price,
+        priceAmountMicros: micros,
+        priceCurrencyCode: 'GBP',
+        recurrenceMode: micros == 0 ? RecurrenceMode.finiteRecurring : RecurrenceMode.infiniteRecurring,
+      );
+  SubscriptionOfferDetailsWrapper offer(String token, List<PricingPhaseWrapper> phases) =>
+      SubscriptionOfferDetailsWrapper(
+        basePlanId: 'yearly',
+        offerTags: const <String>[],
+        offerIdToken: token,
+        pricingPhases: phases,
+      );
+  return GooglePlayProductDetails.fromProductDetails(ProductDetailsWrapper(
+    description: '',
+    name: 'Food Manager Premium',
+    productId: 'premium',
+    productType: ProductType.subs,
+    title: 'Food Manager Premium',
+    subscriptionOfferDetails: <SubscriptionOfferDetailsWrapper>[
+      offer('base', <PricingPhaseWrapper>[phase(25000000, '£25.00')]),
+      if (withFreeTrial) offer('trial', <PricingPhaseWrapper>[phase(0, 'Free'), phase(25000000, '£25.00')]),
+    ],
+  ));
+}
+
+void realPluginListTests() {
+  group('InAppPurchaseBillingStore.product with the real plugin list type', () {
+    test('picks the free-trial offer', () async {
+      final InAppPurchaseBillingStore store =
+          InAppPurchaseBillingStore(iap: _PluginWithOffers(_offers(withFreeTrial: true)));
+      final ProductDetails? product = await store.product('premium');
+      expect(product, isNotNull);
+      expect(product!.rawPrice, 0);
+    });
+
+    test('with no free-trial offer, falls back to the first offer instead of throwing', () async {
+      final InAppPurchaseBillingStore store =
+          InAppPurchaseBillingStore(iap: _PluginWithOffers(_offers(withFreeTrial: false)));
+      final ProductDetails? product = await store.product('premium');
+      expect(product, isNotNull);
+      expect(product!.rawPrice, 25);
     });
   });
 }

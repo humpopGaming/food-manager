@@ -53,10 +53,13 @@ class InAppPurchaseBillingStore implements BillingStore {
     if (response.productDetails.isEmpty) return null;
     // Play lists one entry per offer. Take the free-trial offer when there is one (its first phase
     // costs nothing), so a new subscriber gets the 14 days the paywall promises.
-    return response.productDetails.firstWhere(
-      (ProductDetails d) => d.rawPrice == 0,
-      orElse: () => response.productDetails.first,
-    );
+    // A plain loop, not `firstWhere(orElse:)`: the plugin's list is really a
+    // `List<GooglePlayProductDetails>`, so an `orElse` closure returning `ProductDetails` fails its
+    // runtime type check and threw a `_TypeError` on every call, before Play was ever asked.
+    for (final ProductDetails d in response.productDetails) {
+      if (d.rawPrice == 0) return d;
+    }
+    return response.productDetails.first;
   }
 
   @override
