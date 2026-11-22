@@ -72,4 +72,8 @@ finally {
     Pop-Location
 }
 
+Write-Step "Error-scan tests (Pester)"
+$pester = Invoke-Pester (Join-Path $repoRoot "deploy/monitoring/ErrorScan.Tests.ps1") -PassThru -Quiet
+if ($pester.FailedCount -gt 0) { Write-Error "Error-scan tests failed."; exit 1 }
+
 Write-Host "`nAll tests passed." -ForegroundColor Green

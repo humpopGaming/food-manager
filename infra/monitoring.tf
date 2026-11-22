@@ -247,6 +247,41 @@ resource "aws_cloudwatch_metric_alarm" "api_gateway_5xx" {
   }
 }
 
+# Throttling shows up to the app as HTTP 503 "Service Unavailable" but never as a Lambda "Errors"
+# datapoint, so name it directly. The usual cause is the account-wide concurrent-executions quota
+# (new accounts start at 10) being exceeded by a burst of simultaneous requests.
+resource "aws_cloudwatch_metric_alarm" "api_throttles" {
+  alarm_name          = "cw-alarm-foodmgr-api-throttles-${var.env}"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "Throttles"
+  namespace           = "AWS/Lambda"
+  period              = 300
+  statistic           = "Sum"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  dimensions = {
+    FunctionName = aws_lambda_function.api.function_name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "alexa_throttles" {
+  alarm_name          = "cw-alarm-foodmgr-alexa-throttles-${var.env}"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "Throttles"
+  namespace           = "AWS/Lambda"
+  period              = 300
+  statistic           = "Sum"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  dimensions = {
+    FunctionName = aws_lambda_function.alexa.function_name
+  }
+}
+
 # The Alexa Lambda had no alarm at all — a failing voice path was invisible.
 resource "aws_cloudwatch_metric_alarm" "alexa_error_rate" {
   alarm_name          = "cw-alarm-foodmgr-alexa-errors-${var.env}"

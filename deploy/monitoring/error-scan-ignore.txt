@@ -1,0 +1,2 @@
+# Error signatures the scan should not file issues for (known, accepted noise).
+# One signature id per line (the [id] printed by scan-errors.ps1); add a reason after '#'.
