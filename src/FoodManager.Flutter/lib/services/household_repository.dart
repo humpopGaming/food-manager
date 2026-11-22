@@ -13,6 +13,7 @@ import 'category_repository.dart';
 import 'json_store.dart';
 import 'list_repository.dart';
 import 'session_token_store.dart';
+import 'transient_retry.dart';
 
 const String _devHost = '10.0.2.2';
 
@@ -127,7 +128,9 @@ class HouseholdRepository {
     CategoryRepository? categoryRepository,
     String baseUrl = apiBaseUrl,
     SessionTokenStore? sessionTokenStore,
-  })  : _store = JsonStore(
+    List<Duration> retryDelays = kThrottleRetryDelays,
+  })  : _retryDelays = retryDelays,
+        _store = JsonStore(
           fileName: 'household.json',
           seedAssetPath: 'assets/data/household.json',
         ),
@@ -371,7 +374,18 @@ class HouseholdRepository {
         'isSystemDefault': c.isSystemDefault,
       };
 
-  Future<Map<String, dynamic>> _send(String method, String url, {Map<String, dynamic>? body, String? bearerToken}) async {
+  /// Waits before each retry of a throttled/unavailable answer (see [retryTransient]).
+  final List<Duration> _retryDelays;
+
+  Future<Map<String, dynamic>> _send(String method, String url, {Map<String, dynamic>? body, String? bearerToken}) {
+    return retryTransient<Map<String, dynamic>>(
+      () => _sendOnce(method, url, body: body, bearerToken: bearerToken),
+      isTransient: (Object e) => e is HouseholdRequestException && isRetryableStatus(e.statusCode, method),
+      delays: _retryDelays,
+    );
+  }
+
+  Future<Map<String, dynamic>> _sendOnce(String method, String url, {Map<String, dynamic>? body, String? bearerToken}) async {
     final HttpClient httpClient = HttpClient();
     if (kDebugMode) {
       httpClient.badCertificateCallback = (X509Certificate cert, String host, int port) => host == _devHost;

@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 
+import 'transient_retry.dart';
+
 /// The server answered a recipe request with a non-2xx status. The body is left out: it can echo
 /// what the user typed.
 class RecipeApiException implements Exception {
@@ -21,14 +23,32 @@ class RecipeApiException implements Exception {
 /// connection, a refused connection and a timeout surface as the `SocketException` /
 /// `TimeoutException` they are, so callers and pages treat them as "offline" and never report them.
 class RecipeApiClient {
-  RecipeApiClient({required this.baseUrl, this.timeout = const Duration(seconds: 15)});
+  RecipeApiClient({
+    required this.baseUrl,
+    this.timeout = const Duration(seconds: 15),
+    this.retryDelays = kThrottleRetryDelays,
+  });
 
   final String baseUrl;
   final Duration timeout;
 
+  /// Waits before each retry of a throttled/unavailable answer (see [retryTransient]); empty disables retrying.
+  final List<Duration> retryDelays;
+
   /// Calls [method] [path] and returns the decoded JSON body (null for an empty body). [bearer] is
   /// the app session token for the account endpoints. Throws [RecipeApiException] on a non-2xx.
-  Future<Object?> send(String method, String path, {Object? body, String? bearer}) async {
+  ///
+  /// A 429/503 (and a 502/504 on GET) is retried after a short, jittered wait before it is reported,
+  /// so a momentary backend throttle is invisible to the user.
+  Future<Object?> send(String method, String path, {Object? body, String? bearer}) {
+    return retryTransient<Object?>(
+      () => _sendOnce(method, path, body: body, bearer: bearer),
+      isTransient: (Object e) => e is RecipeApiException && isRetryableStatus(e.statusCode, method),
+      delays: retryDelays,
+    );
+  }
+
+  Future<Object?> _sendOnce(String method, String path, {Object? body, String? bearer}) async {
     final HttpClient client = HttpClient()..connectionTimeout = timeout;
     if (kDebugMode) {
       // The local dev API presents the ASP.NET dev certificate, which the emulator does not trust.
