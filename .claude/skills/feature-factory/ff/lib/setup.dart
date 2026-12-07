@@ -161,7 +161,7 @@ Future<SetupResult> runSetup({
     ..writeln('release:')
     ..writeln('  dev_workflow: $devWorkflow  # deploys main to dev on merge')
     ..writeln('  prod_workflow: $prodWorkflow  # printed for YOU to run; the factory never runs it')
-    ..writeln('  build_number_offset: 0    # build N = this + the dev workflow run number')
+    ..writeln('  build_number_offset: 0    # build N = (this + the dev workflow run number) * multiplier')
     ..writeln('  dev_ignored_paths: ${_yamlList(ignored ?? const ['**.md', 'specs/**', 'docs/**'])}')
     ..writeln('  prod_api_base_url: TODO   # only used to refuse it as a device-run URL')
     ..writeln()

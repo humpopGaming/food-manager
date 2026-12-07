@@ -28,7 +28,7 @@ Future<DevRunStatus> checkDevRun(
   await git.fetch();
   final latest = (await gh.workflowRuns(config.devWorkflow, branch: 'main', limit: 1)).firstOrNull;
   if (latest != null && await git.isAncestor(mergeSha, latest.headSha)) {
-    final build = config.buildNumberOffset + latest.number;
+    final build = config.devBuildNumber(latest.number);
     if (latest.inProgress) {
       return DevRunStatus('watch', '${config.devWorkflow} is deploying build $build now',
           build: build, sha: latest.headSha, runUrl: latest.url, runId: latest.id);
@@ -80,7 +80,7 @@ final _prodTag = RegExp(r'\+(\d+)$');
 Future<Handoff> checkHandoff({required GitHub gh, required Git git, required FactoryConfig config,
     required DevRuns devRuns, required int build, required String sha}) async {
   final latest = (await gh.workflowRuns(config.devWorkflow, branch: 'main', limit: 1)).firstOrNull;
-  final devBuild = latest == null ? null : config.buildNumberOffset + latest.number;
+  final devBuild = latest == null ? null : config.devBuildNumber(latest.number);
 
   final tags = [
     for (final r in await gh.releases())

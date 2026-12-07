@@ -1,0 +1,81 @@
+name: Release to Play (open testing or production)
+
+# The last step of a release, and the same one for open testing and for live: take the prod build
+# that "Promote to Prod" already put on Play and release it to a public track. Nothing is rebuilt,
+# so what you tested is what users get.
+#
+#   Deploy to Dev (automatic) -> Promote to Prod -> this, target open-testing -> this, target production
+#
+# One-time Play Console settings the API cannot make: countries per track, content rating, data
+# safety, target audience, ads declaration, app access.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Prod build number (ends in 1; it is in the GitHub release name, e.g. v0.1.047+1541)
+        required: true
+        type: string
+      target:
+        description: Where to release it (open-testing also moves closed testers onto it)
+        required: true
+        type: choice
+        options: [open-testing, production]
+        default: open-testing
+      status:
+        description: 'completed = send to Google review now; draft = stage it and send from the Play Console'
+        type: choice
+        options: [completed, draft]
+        default: completed
+      rollout_percent:
+        description: Production only. Share of users to start with (100 = everyone)
+        type: string
+        default: '100'
+
+concurrency:
+  group: release-to-play
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release build ${{ inputs.build_number }} to ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    environment: android-app-prod
+    steps:
+      - name: Check it was started from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this from the main branch."
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - name: Check Promote to Prod released this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' | grep -E "\+${BUILD//[^0-9]/}$" | head -n1 || true)
+          [ -n "$tag" ] || { echo "::error::No GitHub release ends in +$BUILD. Run Promote to Prod first."; exit 1; }
+          echo "### Releasing $tag to ${{ inputs.target }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - run: pip install --quiet google-auth google-api-python-client
+
+      - name: Release to Play
+        env:
+          SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          PLAY_PACKAGE: com.humpopgaming.foodmanager
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          TARGET: ${{ inputs.target }}
+          STATUS: ${{ inputs.status }}
+          ROLLOUT_PERCENT: ${{ inputs.rollout_percent }}
+          NOTES_FILE: src/FoodManager.Flutter/android/fastlane/whatsnew/whatsnew-en-GB
+        run: python deploy/play/release_to_track.py

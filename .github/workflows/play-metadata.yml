@@ -1,8 +1,7 @@
-name: "Play Store: Update Listing or Publish to Production"
+name: "Play Store: Update Listing"
 
-# Pushes the prod store listing (text + graphics) via the Google Play Developer API,
-# and/or publishes the build on the prod app's internal track (put there by
-# "Promote to Prod") to the production track — the last step of a release.
+# Pushes the store listing (text + graphics) via the Google Play Developer API.
+# Releasing a build to users is release-to-play.yml.
 # Uses the raw Android Publisher API (google-api-python-client) rather than
 # fastlane supply, which mishandles metadata-only edits (fastlane/fastlane#21007).
 #
@@ -11,21 +10,7 @@ name: "Play Store: Update Listing or Publish to Production"
 # once by hand; after that every release is pipeline-only.
 
 on:
-  workflow_dispatch:
-    inputs:
-      push_listing:
-        description: 'Push store listing text + images'
-        type: boolean
-        default: true
-      promote_to_production:
-        description: 'Promote the latest internal build to the production track'
-        type: boolean
-        default: false
-      production_status:
-        description: 'Release status when promoting (draft = stage it, then Send for review in the console)'
-        type: choice
-        options: [draft, completed]
-        default: draft
+  workflow_dispatch: {}
 
 env:
   PLAY_PACKAGE: com.humpopgaming.foodmanager
@@ -34,7 +19,6 @@ env:
 
 jobs:
   listing:
-    if: ${{ inputs.push_listing }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -91,58 +75,6 @@ jobs:
 
               # This app auto-submits edits for review; the API rejects an explicit
               # changesNotSentForReview here, so omit it.
-              svc.edits().commit(packageName=pkg, editId=eid).execute()
-              print("committed")
-          except Exception:
-              svc.edits().delete(packageName=pkg, editId=eid).execute()
-              raise
-          PY
-
-  promote:
-    if: ${{ inputs.promote_to_production }}
-    runs-on: ubuntu-latest
-    environment: android-app-prod
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - run: pip install --quiet google-auth google-api-python-client
-      - name: Promote internal -> production
-        env:
-          SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
-          STATUS: ${{ inputs.production_status }}
-        run: |
-          python - <<'PY'
-          import json, os
-          from google.oauth2 import service_account
-          from googleapiclient.discovery import build
-
-          pkg = os.environ["PLAY_PACKAGE"]; status = os.environ["STATUS"]
-          creds = service_account.Credentials.from_service_account_info(
-              json.loads(os.environ["SA_JSON"]),
-              scopes=["https://www.googleapis.com/auth/androidpublisher"])
-          svc = build("androidpublisher", "v3", credentials=creds, cache_discovery=False)
-
-          eid = svc.edits().insert(packageName=pkg, body={}).execute()["id"]
-          try:
-              internal = svc.edits().tracks().get(
-                  packageName=pkg, editId=eid, track="internal").execute()
-              codes = sorted({c for r in internal.get("releases", [])
-                                for c in (r.get("versionCodes") or [])}, key=int)
-              if not codes:
-                  raise SystemExit("no version codes on the internal track to promote")
-              print(f"promoting version codes {codes} -> production ({status})")
-
-              release = {"status": status, "versionCodes": codes}
-              notes_path = "src/FoodManager.Flutter/android/fastlane/whatsnew/whatsnew-en-GB"
-              if os.path.isfile(notes_path):
-                  release["releaseNotes"] = [{"language": "en-GB",
-                                              "text": open(notes_path, encoding="utf-8").read().strip()}]
-
-              svc.edits().tracks().update(
-                  packageName=pkg, editId=eid, track="production",
-                  body={"track": "production", "releases": [release]}).execute()
               svc.edits().commit(packageName=pkg, editId=eid).execute()
               print("committed")
           except Exception:

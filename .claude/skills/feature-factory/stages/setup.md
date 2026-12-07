@@ -17,7 +17,7 @@ nine `factory:*` labels, reviewed by the maintainer and merged through a normal 
      Check the app trusts that address's certificate before relying on HTTPS.
    - `release.dev_workflow` deploys `main` to dev on merge; `release.prod_workflow` is
      printed for the maintainer to run and never run by the factory.
-     `release.build_number_offset` must match how the dev workflow computes its build number.
+     `release.build_number_offset` (and `build_number_multiplier`) must match how the dev workflow computes its build number.
    - `device.required_when_changed`: copy the files/dirs the repo's Definition of done says
      need device suites (e.g. categorisation pipeline, voice path, sync, connect flow). Every
      suite still runs every time; these are only called out in the Gate 3 summary.
