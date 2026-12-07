@@ -52,6 +52,14 @@ void main() {
       expect(s.runUrl, 'https://github.com/o/r/actions/runs/9042');
     });
 
+    test('a build number multiplier applies to (offset + run number)', () async {
+      gh.runs['deploy-to-dev.yml'] = [run(42, 'm1')];
+      final scaled = FactoryConfig.parse(fullConfigYaml.replaceFirst(
+          'build_number_offset: 100', 'build_number_offset: 100\n  build_number_multiplier: 10')).config!;
+      final s = await checkDevRun(gh: gh, git: git(), config: scaled, mergeSha: 'm1');
+      expect(s.build, 1420);
+    });
+
     test('a later build that contains the merge is used instead', () async {
       ancestors['m1'] = {'m2'};
       gh.runs['deploy-to-dev.yml'] = [run(43, 'm2')];

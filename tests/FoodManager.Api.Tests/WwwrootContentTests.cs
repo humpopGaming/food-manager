@@ -84,6 +84,21 @@ public sealed class WwwrootContentTests : IDisposable
     }
 
     [Fact]
+    public async Task PrivacyPolicy_SaysTheFreeVersionShowsAds_WhatGoogleCollects_AndHowToChoose()
+    {
+        var html = await PageAsync("/privacy-policy.html");
+
+        // The app shows AdMob banners to free users; Play, AdMob and UK consent rules need this said.
+        Assert.Contains("Ads in the free version", html);
+        Assert.Contains("Google AdMob", html);
+        Assert.Contains("advertising ID", html);
+        Assert.Contains("approximate location", html);
+        Assert.Contains("Ad privacy choices", html);
+        Assert.Contains("https://policies.google.com/technologies/partner-sites", html);
+        Assert.DoesNotContain("We don't show ads", html);
+    }
+
+    [Fact]
     public async Task DataDeletion_ExplainsRemovingAMethod_AndThatAccountDeletionRemovesThemAll()
     {
         var html = await PageAsync("/data-deletion.html");

@@ -214,23 +214,15 @@ jobs:
           path: src/FoodManager.Flutter/build/app/outputs/bundle/${{ inputs.env }}Release/app-${{ inputs.env }}-release.aab
           retention-days: 30
 
-      # dev and prod are one Play listing now (2026-10-03 — see build.gradle.kts). dev builds
-      # go to BOTH internal (quick personal checks, as before) AND the closed-testing track
-      # ("alpha", Play's reserved id for the first closed track — Play Console UI shows it as
-      # "Closed testing - Alpha") — only the closed track's opted-in testers count toward the
-      # 12-tester/14-day closed-testing requirement a new developer account needs before
-      # applying for production access, but there's no reason to drop internal too.
-      # upload-google-play's `tracks` input is comma-separated and uploads the same build to
-      # every track listed in one call (confirmed against its source, 2026-10-04 — not
-      # guessed). Once production access is granted, a prod build's upload target becomes a
-      # track promotion (Closed -> Production) done by hand in Play Console, not a second CI
-      # upload path.
-      - name: Upload to Play ${{ inputs.env == 'dev' && 'internal + closed testing (alpha)' || 'internal testing' }} (${{ steps.cfg.outputs.package }})
+      # dev and prod are one Play listing and one package (see build.gradle.kts), told apart by
+      # version code (dev ends in 0, prod in 1). Both are uploaded to internal testing only.
+      # Public tracks get a prod build, already uploaded here, via release-to-play.yml.
+      - name: Upload to Play internal testing (${{ steps.cfg.outputs.package }})
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ steps.cfg.outputs.package }}
           releaseFiles: src/FoodManager.Flutter/build/app/outputs/bundle/${{ inputs.env }}Release/app-${{ inputs.env }}-release.aab
-          tracks: ${{ inputs.env == 'dev' && 'internal,alpha' || 'internal' }}
+          tracks: internal
           status: completed
           whatsNewDirectory: src/FoodManager.Flutter/android/fastlane/whatsnew

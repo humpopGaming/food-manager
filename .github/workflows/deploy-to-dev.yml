@@ -1,7 +1,7 @@
 name: Deploy to Dev
 
 # Every merge to main: deploy the API to dev AWS, then upload the
-# "Food Manager DEV" app to its Play internal testing track. Update it on your phone
+# "Food Manager DEV" app to the Play internal testing track only. Update it on your phone
 # from Play and test. The tests are NOT re-run here: they already ran on the PR (Tests
 # workflow), and re-running the same ~11 min suite on every merge cost more Actions minutes
 # than it protected. Run ./deploy/test-all.ps1 locally before merging (CLAUDE.md).
@@ -29,11 +29,11 @@ jobs:
       value: ${{ steps.n.outputs.value }}
     steps:
       - id: n
-        # Build number = 100 + this run's number. The offset keeps new builds above the
-        # version codes already on the prod Play listing. promote-to-prod.yml uses the same
-        # offset to find the commit behind a build number.
+        # Play version code. Dev and prod share one package, so each needs its own code: dev is
+        # (100 + run number) * 10 and ends in 0, the prod build of the same commit is that + 1.
+        # promote-to-prod.yml and .claude/feature-factory.yml use the same formula.
         run: |
-          n=$((100 + GITHUB_RUN_NUMBER))
+          n=$(( (100 + GITHUB_RUN_NUMBER) * 10 ))
           echo "value=$n" >> "$GITHUB_OUTPUT"
           echo "### Dev build $n from commit \`${GITHUB_SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"
 

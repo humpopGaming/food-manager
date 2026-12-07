@@ -8,7 +8,7 @@ SHOPPING LIST FEATURES (FREE)
 - Share a list: invite family, a partner or housemates with a one-time code, so everyone adds to the same shared shopping list and sees what has been ticked off.
 - Alexa voice: link your Alexa account and add items to your grocery list by voice on any Echo or Alexa device.
 - Your categories, your way: add, reorder and customise categories to match the layout of your usual supermarket.
-- Quick to use: add items in seconds, double-tap to edit, strike items through as you shop and undo a delete.
+- Quick to use: add items in seconds, press and hold to edit, strike items through as you shop and undo a delete.
 
 PREMIUM: RECIPES AND MEAL PLANNER
 
@@ -23,10 +23,14 @@ Upgrade to Premium (with a free trial) to turn Food Manager into a recipe box an
 
 Your shopping lists stay free and keep working offline whether or not you subscribe.
 
+ADS
+
+The free version shows a small banner ad. Premium removes it. Ads come from Google AdMob; in the UK and EU you are asked for your ad choices, and you can change them any time in About, under Ad privacy choices.
+
 PRIVATE BY DESIGN
 
-No ads. No account is needed unless you choose to share a list, link Alexa or use Premium recipes and planning. Categorisation runs on your phone, and your list is stored on your device.
+No account is needed unless you choose to share a list, link Alexa or use Premium recipes and planning. Categorisation runs on your phone, and your list is stored on your device.
 
-Food Manager collects anonymous usage data (app interactions and diagnostics) to improve the app. It never includes your lists, items, email or name, and it is not linked to your identity or any advertising ID. You can turn it off any time in Settings, under Privacy.
+Food Manager collects anonymous usage data (app interactions and diagnostics) to improve the app. It never includes your lists, items, email or name. You can turn it off any time in Settings, under Privacy.
 
 Whether you call it a shopping list, a grocery list or a supermarket list, Food Manager keeps it organised, shared and ready to go.

@@ -32,6 +32,23 @@ Done 2026-11-24 in the Play Console (all **saved and staged in Publishing overvi
 - [ ] Open testing track: still needs the release, and decide how the prod-flavor build reaches it: `deploy-stage.yml` only uploads to `internal` / `alpha`, and dev and prod share one package, so confirm Play accepts a prod build alongside the dev builds' version codes
 - [ ] Move heavy runs off GitHub where possible (local `deploy/test-all.ps1`; Tests workflow and the daily Report Deployment Status are the main consumers; `pokemon-deck-builder` also draws on the same free allowance)
 
+### Release pipeline fix, 2026-12-07 (branch `ci/open-testing-release`)
+
+- [x] **Promote to Prod would have failed:** dev and prod share one package and both used build number N, so Play would reject the prod upload ("version code already used"); it had not run since the single-package change. Dev is now (100 + run) × 10, prod is that + 1.
+- [x] The old "promote internal -> production" job took whatever was on internal testing, which is usually a **dev** build. Replaced by **Release to Play** (`release-to-play.yml`, `deploy/play/release_to_track.py`): a named prod build to open testing or production. Dev builds now go to internal testing only.
+- [ ] Order to open testing (maintainer presses every prod button): merge the PR → Deploy to Dev → phone test and licence-tester purchase → emulator suites → Promote to Prod → Release to Play, target `open-testing` → run **Play Store: Update Listing** (new text, screenshots, icon)
+- [ ] Before the public can install: Lambda concurrency quota still 10 on 2026-12-07 (§2i); confirm the 2026-11-24 Play review passed; trader status declared
+- [ ] First run of Release to Play: confirm Play accepts the closed (`alpha`) and open (`beta`) updates in one edit
+
+### Ads and Play state, checked in the consoles 2026-12-07
+
+- [x] AdMob account approved, ad serving enabled; payment profile complete (maintainer)
+- [x] AdMob European regulations message "Food Manager UK and EU consent" **published** (Consent / Do not consent / Manage options, all countries), privacy policy = the prod policy page
+- [x] Privacy policy now describes AdMob (on this branch; **live only after Promote to Prod**)
+- [ ] AdMob app "Food Manager" shows **Requires review, limited ad serving**: once the open-testing listing is public, AdMob → Apps → Add store. If AdMob cannot find a testing-only listing, this waits for production
+- [ ] See the banner and consent form on a Play-installed build (and Premium shows no ad)
+- [x] Play: the 2026-11-24 submission is published, nothing pending. Trader status still not declared
+
 ## Pre-release verification run, 2026-11-05 (branch `chore/prerelease-polish`, off `main` @ `236b8cb`+)
 
 - [x] `dotnet test FoodManager.slnx` 869/869 (with `dynamodb-local`), `flutter test` 1585/1585, `flutter analyze` clean (41 infos, none warnings), via `deploy/test-all.ps1`

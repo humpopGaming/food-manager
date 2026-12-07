@@ -105,6 +105,7 @@ final _schema = <String, _K>{
     'dev_workflow': _str,
     'prod_workflow': _str,
     'build_number_offset': _optInt,
+    'build_number_multiplier': _optInt,
     'dev_ignored_paths': _optList,
     'prod_api_base_url': _str,
   }),
@@ -331,6 +332,10 @@ class FactoryConfig {
   String get devWorkflow => _sec('release')['dev_workflow'] as String;
   String get prodWorkflow => _sec('release')['prod_workflow'] as String;
   int get buildNumberOffset => (_sec('release')['build_number_offset'] as int?) ?? 0;
+  int get buildNumberMultiplier => (_sec('release')['build_number_multiplier'] as int?) ?? 1;
+
+  /// The version code the dev workflow gives its run number [run].
+  int devBuildNumber(int run) => (buildNumberOffset + run) * buildNumberMultiplier;
   List<String> get devIgnoredPaths => _sec('release')['dev_ignored_paths'] == null
       ? const ['**.md', 'specs/**', 'docs/**']
       : _strings(_sec('release')['dev_ignored_paths']);

@@ -73,7 +73,8 @@ release:
   dev_workflow: deploy-to-dev.yml
   # Printed for the maintainer to run; the factory never runs it.
   prod_workflow: promote-to-prod.yml
-  build_number_offset: 100      # deploy-to-dev.yml: build N = 100 + run number
+  build_number_offset: 100      # deploy-to-dev.yml: build N = (100 + run number) * 10
+  build_number_multiplier: 10   # the prod build of the same commit is N + 1
   dev_ignored_paths: ['**.md', 'specs/**', 'docs/**']
   prod_api_base_url: https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com
 

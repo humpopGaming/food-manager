@@ -7,6 +7,7 @@
                                        Docker Desktop first if needed, for the contract tests)
     2. flutter analyze --no-fatal-infos
     3. flutter test
+    4. Pester and Python tests for the deploy scripts
   Release builds are made only by the "Deploy to Dev" / "Promote to Prod" workflows.
   The integration_test/ emulator suites are separate: see
   src/FoodManager.Flutter/integration_test/README.md.
@@ -75,5 +76,9 @@ finally {
 Write-Step "Error-scan tests (Pester)"
 $pester = Invoke-Pester (Join-Path $repoRoot "deploy/monitoring/ErrorScan.Tests.ps1") -PassThru -Quiet
 if ($pester.FailedCount -gt 0) { Write-Error "Error-scan tests failed."; exit 1 }
+
+Write-Step "Play release script tests (Python)"
+python -m unittest discover -s (Join-Path $repoRoot "deploy/play")
+if ($LASTEXITCODE -ne 0) { Write-Error "Play release script tests failed."; exit 1 }
 
 Write-Host "`nAll tests passed." -ForegroundColor Green

@@ -67,7 +67,8 @@ The full device suite passed against this dev build. It ships every PR merged si
 
 To ship it, run (the factory never does):
     <command>
-Then publish to users with **Play Store: Update Listing or Publish to Production**.
+Then publish to users with **Release to Play (open testing or production)**, giving it the
+prod build number (<build> + 1).
 ```
 
 ### Cleanup
