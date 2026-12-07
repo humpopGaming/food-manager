@@ -1,6 +1,6 @@
-First public release.
+First public test release.
 
-- Grouped shopping list with on-device AI categorization
-- Multiple lists and one-time-code list sharing
-- Optional Alexa voice support
-- Backend moved to AWS
+- Shopping lists that sort items into categories on your phone
+- Several lists, shared with a one-time code
+- Add items by voice with Alexa
+- Premium: recipes and a meal planner
