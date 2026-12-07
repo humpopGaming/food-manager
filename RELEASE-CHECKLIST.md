@@ -40,6 +40,15 @@ Done 2026-11-24 in the Play Console (all **saved and staged in Publishing overvi
 - [ ] Before the public can install: Lambda concurrency quota still 10 on 2026-12-07 (§2i); confirm the 2026-11-24 Play review passed; trader status declared
 - [ ] First run of Release to Play: confirm Play accepts the closed (`alpha`) and open (`beta`) updates in one edit
 
+### Ads and Play state, checked in the consoles 2026-12-07
+
+- [x] AdMob account approved, ad serving enabled; payment profile complete (maintainer)
+- [x] AdMob European regulations message "Food Manager UK and EU consent" **published** (Consent / Do not consent / Manage options, all countries), privacy policy = the prod policy page
+- [x] Privacy policy now describes AdMob (on this branch; **live only after Promote to Prod**)
+- [ ] AdMob app "Food Manager" shows **Requires review, limited ad serving**: once the open-testing listing is public, AdMob → Apps → Add store. If AdMob cannot find a testing-only listing, this waits for production
+- [ ] See the banner and consent form on a Play-installed build (and Premium shows no ad)
+- [x] Play: the 2026-11-24 submission is published, nothing pending. Trader status still not declared
+
 ## Pre-release verification run, 2026-11-05 (branch `chore/prerelease-polish`, off `main` @ `236b8cb`+)
 
 - [x] `dotnet test FoodManager.slnx` 869/869 (with `dynamodb-local`), `flutter test` 1585/1585, `flutter analyze` clean (41 infos, none warnings), via `deploy/test-all.ps1`
