@@ -57,6 +57,8 @@ Done 2026-11-24 in the Play Console (all **saved and staged in Publishing overvi
 - [ ] Install from https://play.google.com/apps/testing/com.humpopgaming.foodmanager, then AdMob → Apps → Add store
 - [x] Play Store: Update Listing 403 fixed: the pipeline's service account needs **Manage store presence** (Play Console → Users and permissions, account level). Re-run succeeded; new name, text, icon and graphics in review
 - [ ] The store short description advertises Alexa; the skill is not public until certification
+- [x] Prod voice test passed 2026-12-08 (link, add, change, remove)
+- [ ] Voice-added items can land in Uncategorised ("eggs"): the server uses a keyword placeholder, not the on-device model. The skill and store text claim voice items are sorted like typed ones
 - [ ] App build job hung twice on GitHub (re-run fixed it): add `timeout-minutes` and Gradle caching; if it recurs, treat as runner memory
 - [ ] Prod Alexa skill still has the old manifest (worldwide, one example phrase, no skill events): run `prod-rollout.ps1 -Step Skill`
 
