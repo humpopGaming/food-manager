@@ -16,18 +16,15 @@ public class AlexaController : ControllerBase
         Guid.Parse("00000000-0009-0009-0009-000000000000");
 
     private readonly IHouseholdShoppingDataFactory _dataFactory;
-    private readonly IAiCategorizationService _categorizationService;
     private readonly IUserAccountRepository _userAccounts;
     private readonly IAlexaOAuthTokenRepository _alexaTokens;
 
     public AlexaController(
         IHouseholdShoppingDataFactory dataFactory,
-        IAiCategorizationService categorizationService,
         IUserAccountRepository userAccounts,
         IAlexaOAuthTokenRepository alexaTokens)
     {
         _dataFactory = dataFactory;
-        _categorizationService = categorizationService;
         _userAccounts = userAccounts;
         _alexaTokens = alexaTokens;
     }
@@ -65,12 +62,11 @@ public class AlexaController : ControllerBase
             return Ok(BuildSpeechResponse("You're linked, but you haven't chosen a voice list yet. Open the Food Manager app and set one from a list's menu."));
 
         var repository = _dataFactory.CreateShoppingListRepository(householdId);
-        var categoryRepository = _dataFactory.CreateCategoryRepository(householdId);
 
         return intentRequest.Intent.Name switch
         {
-            "AddItemIntent" => await HandleAddItemAsync(intentRequest, repository, categoryRepository),
-            "EditItemIntent" => await HandleEditItemAsync(intentRequest, repository, categoryRepository),
+            "AddItemIntent" => await HandleAddItemAsync(intentRequest, repository),
+            "EditItemIntent" => await HandleEditItemAsync(intentRequest, repository),
             "DeleteItemIntent" => await HandleDeleteItemAsync(intentRequest, repository),
             "ListQueryIntent" => await HandleListQueryAsync(repository),
             _ => Ok(BuildSpeechResponse("Sorry, I didn't understand that. You can say add, change, or remove an item."))
@@ -110,21 +106,20 @@ public class AlexaController : ControllerBase
     }
 
     private async Task<IActionResult> HandleAddItemAsync(
-        IntentRequest intentRequest, IShoppingListRepository repository, ICategoryRepository categoryRepository)
+        IntentRequest intentRequest, IShoppingListRepository repository)
     {
         var itemName = GetSlotValue(intentRequest, "item");
         if (string.IsNullOrWhiteSpace(itemName))
             return Ok(BuildSpeechResponse("I didn't catch the item name. Please try again."));
 
-        var (item, categoryName) = await CreateItemAsync(itemName, intentRequest, categoryRepository);
-        var added = await repository.AddAsync(item);
+        var added = await repository.AddAsync(CreateItem(itemName, intentRequest));
 
         var quantityPrefix = added.Quantity.HasValue ? $"{added.Quantity.Value} " : "";
         return Ok(BuildSpeechResponse($"Added {quantityPrefix}{itemName}."));
     }
 
     private async Task<IActionResult> HandleEditItemAsync(
-        IntentRequest intentRequest, IShoppingListRepository repository, ICategoryRepository categoryRepository)
+        IntentRequest intentRequest, IShoppingListRepository repository)
     {
         var oldName = GetSlotValue(intentRequest, "item");
         var newName = GetSlotValue(intentRequest, "newItem") ?? oldName;
@@ -137,9 +132,6 @@ public class AlexaController : ControllerBase
         if (existing is null)
             return Ok(BuildSpeechResponse($"I couldn't find {oldName} on your shopping list."));
 
-        var categoryName = await _categorizationService.SuggestCategoryAsync(newName ?? oldName);
-        var category = await categoryRepository.GetByNameAsync(categoryName);
-
         var quantityStr = GetSlotValue(intentRequest, "quantity");
         var unit = GetSlotValue(intentRequest, "unit");
         var quantityGiven = decimal.TryParse(quantityStr, out var newQuantity);
@@ -150,9 +142,12 @@ public class AlexaController : ControllerBase
             Name = newName ?? oldName,
             Quantity = quantity,
             Unit = string.IsNullOrWhiteSpace(unit) ? existing.Unit : unit,
-            CategoryId = category?.Id ?? UncategorizedId,
             UpdatedAt = DateTimeOffset.UtcNow
         };
+
+        // A rename is a different Item to categorise; any other change keeps the user's Category.
+        if (!existing.Name.Equals(newName, StringComparison.OrdinalIgnoreCase))
+            updated = updated with { CategoryId = UncategorizedId, Source = ItemSource.Voice };
 
         var saved = await repository.UpdateAsync(updated);
 
@@ -197,28 +192,23 @@ public class AlexaController : ControllerBase
         return Ok(BuildSpeechResponse($"On your list: {string.Join(", ", spoken)}{suffix}"));
     }
 
-    private async Task<(ShoppingItem Item, string CategoryName)> CreateItemAsync(
-        string itemName, IntentRequest intentRequest, ICategoryRepository categoryRepository)
+    // The server never picks a Category for a voice Item: the app does, on-device, when it syncs (#123).
+    private static ShoppingItem CreateItem(string itemName, IntentRequest intentRequest)
     {
-        var categoryName = await _categorizationService.SuggestCategoryAsync(itemName);
-        var category = await categoryRepository.GetByNameAsync(categoryName);
-
         decimal? quantity = null;
         if (decimal.TryParse(GetSlotValue(intentRequest, "quantity"), out var qty))
             quantity = qty;
 
-        var item = new ShoppingItem
+        return new ShoppingItem
         {
             Name = itemName,
             Quantity = quantity,
             Unit = GetSlotValue(intentRequest, "unit"),
-            CategoryId = category?.Id ?? UncategorizedId,
+            CategoryId = UncategorizedId,
             Source = ItemSource.Voice,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
         };
-
-        return (item, categoryName);
     }
 
     private static string? GetSlotValue(IntentRequest request, string slotName)

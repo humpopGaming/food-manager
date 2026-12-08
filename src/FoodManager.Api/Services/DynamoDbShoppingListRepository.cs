@@ -60,7 +60,7 @@ public class DynamoDbShoppingListRepository : IShoppingListRepository
     public async Task<ShoppingItem> UpdateAsync(ShoppingItem item)
     {
         var existing = await GetByIdAsync(item.Id) ?? throw new KeyNotFoundException($"Item {item.Id} not found.");
-        var updated = item with { UpdatedAt = DateTimeOffset.UtcNow };
+        var updated = item with { CreatedAt = existing.CreatedAt, UpdatedAt = DateTimeOffset.UtcNow };
         await _db.PutItemAsync(new PutItemRequest { TableName = _table, Item = ToItem(updated) });
         return updated;
     }

@@ -73,7 +73,7 @@ public class JsonShoppingListRepository : IShoppingListRepository
             var idx = store.Items.FindIndex(i => i.Id == item.Id);
             if (idx < 0) throw new KeyNotFoundException($"Item {item.Id} not found.");
 
-            var updated = item with { UpdatedAt = DateTimeOffset.UtcNow };
+            var updated = item with { CreatedAt = store.Items[idx].CreatedAt, UpdatedAt = DateTimeOffset.UtcNow };
             store.Items[idx] = updated;
             await WriteAsync(store);
             return updated;

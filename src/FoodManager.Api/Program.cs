@@ -104,7 +104,6 @@ if (!Directory.Exists(dataDir))
     }
 }
 
-builder.Services.AddSingleton<IAiCategorizationService, MockAiCategorizationService>();
 builder.Services.AddSingleton<ServerErrorEventLogger>();
 builder.Services.AddSingleton<IGoogleIdentityService>(_ => new GoogleIdentityService(
     builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,

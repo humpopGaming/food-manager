@@ -46,6 +46,19 @@ public abstract class ShoppingListRepositoryContractTests
     }
 
     [Fact]
+    public async Task UpdateAsync_KeepsTheStoredCreatedAt()
+    {
+        var repo = CreateRepository();
+        var added = await repo.AddAsync(new ShoppingItem { Name = "Eggs", CategoryId = Guid.NewGuid() });
+
+        // The app's update request carries no CreatedAt (HouseholdItemsController.UpdateItem).
+        var updated = await repo.UpdateAsync(added with { CreatedAt = default, CategoryId = Guid.NewGuid() });
+
+        Assert.Equal(added.CreatedAt, updated.CreatedAt);
+        Assert.Equal(added.CreatedAt, (await repo.GetAllAsync()).Single().CreatedAt);
+    }
+
+    [Fact]
     public async Task UpdateAsync_UnknownId_Throws()
     {
         var repo = CreateRepository();

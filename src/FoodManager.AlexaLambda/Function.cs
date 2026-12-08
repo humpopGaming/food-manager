@@ -45,7 +45,6 @@ public class Function
 
         _controller = new AlexaController(
             new DynamoDbHouseholdShoppingDataFactory(provider),
-            new MockAiCategorizationService(),
             new DynamoDbUserAccountRepository(provider, new DynamoDbSignInMethodRepository(provider)),
             new DynamoDbAlexaOAuthTokenRepository(provider));
     }
