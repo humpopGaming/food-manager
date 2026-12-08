@@ -8,7 +8,7 @@
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 123` resumes it |
-| **Device-test lock** | not held |
+| **Device-test lock** | held by #123 since 2026-12-08 23:30 UTC |
 | **Links** | [issue #123](https://github.com/humpopGaming/food-manager/issues/123) |
 
 ## Gate decisions
@@ -31,6 +31,7 @@ None yet.
 | onCategorised runs only after every waiting Item has gone through the model, so a user edit in that window saves the old Uncategorised copy and undoes the filing. | final-review | fix-now | 2 |
 | Drag-reorder uses the raw categoryId of an Item shown under Uncategorised, moving the dragged Item into a Category this phone does not have. | final-review | fix-now | 2 |
 | The new category endpoint and shopping-item-categorise outbox type are missing from the household sync contract. | final-review | fix-now | 2 |
+| CategoriseItem read the Item and wrote it all back, so a delete or edit between the two was undone. | final-review | fix-now | 3 |
 
 ## Timeline
 

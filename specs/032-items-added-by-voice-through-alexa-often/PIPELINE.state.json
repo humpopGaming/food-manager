@@ -181,6 +181,20 @@
           2
         ],
         "followUp": null
+      },
+      {
+        "fingerprint": "-54ff39a69579a7dc",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "CategoriseItem read the Item and wrote it all back, so a delete or edit between the two was undone.",
+        "file": "src/FoodManager.Api/Controllers/HouseholdItemsController.cs",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          3
+        ],
+        "followUp": null
       }
     ]
   },
@@ -190,7 +204,7 @@
   "infraChanged": false,
   "regression": {
     "target": "pre-merge",
-    "sha": "c7423874e12d22ce6a7a73884022707dab05af75",
+    "sha": "84a2ad767644e7ac1c63ac26dee3007bbf2b4c11",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -207,53 +221,11 @@
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
         "passed": true,
-        "durationMs": 66038,
-        "failure": null
-      },
-      {
-        "suite": "integration_test/categorization_accuracy_test.dart",
-        "passed": true,
-        "durationMs": 53935,
-        "failure": null
-      },
-      {
-        "suite": "integration_test/embedder_parity_test.dart",
-        "passed": true,
-        "durationMs": 48501,
-        "failure": null
-      },
-      {
-        "suite": "integration_test/household_sync_test.dart",
-        "passed": true,
-        "durationMs": 120294,
-        "failure": null
-      },
-      {
-        "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
-        "passed": true,
-        "durationMs": 127072,
-        "failure": null
-      },
-      {
-        "suite": "integration_test/paywall_screenshots_test.dart",
-        "passed": true,
-        "durationMs": 105306,
-        "failure": null
-      },
-      {
-        "suite": "integration_test/shopping_list_crud_test.dart",
-        "passed": true,
-        "durationMs": 74345,
-        "failure": null
-      },
-      {
-        "suite": "integration_test/store_screenshots_test.dart",
-        "passed": true,
-        "durationMs": 85657,
+        "durationMs": 73838,
         "failure": null
       }
     ],
-    "startedAt": "2026-12-08T23:11:43.767815Z"
+    "startedAt": "2026-12-08T23:30:56.635373Z"
   },
   "devRun": null,
   "timeline": [

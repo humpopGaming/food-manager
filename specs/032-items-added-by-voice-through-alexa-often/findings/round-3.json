@@ -1,0 +1,10 @@
+[
+  {
+    "source": "final-review",
+    "severity": "low",
+    "summary": "CategoriseItem read the Item and wrote it all back, so a delete or edit between the two was undone.",
+    "file": "src/FoodManager.Api/Controllers/HouseholdItemsController.cs",
+    "rule": "Race Conditions & Concurrency",
+    "triage": "fix-now"
+  }
+]
