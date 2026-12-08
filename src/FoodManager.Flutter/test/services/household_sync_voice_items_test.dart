@@ -3,8 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/category.dart';
+import 'package:food_manager/models/category_correction.dart';
 import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
+import 'package:food_manager/services/app_services.dart';
+import 'package:food_manager/services/embedder.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/household_sync_service.dart';
 import 'package:food_manager/services/list_repository.dart';
@@ -14,6 +17,12 @@ import 'package:food_manager/services/shopping_list_repository.dart';
 import '../test_support.dart';
 
 const String _dairy = '00000000-0001-0001-0001-000000000000';
+
+/// Only "Eggs" itself matches "Eggs", so nothing but the user's correction can decide.
+class _EggsOnlyEmbedder implements Embedder {
+  @override
+  Future<List<double>> embed(String text) async => text == 'Eggs' ? <double>[1, 0] : <double>[0, 1];
+}
 
 /// The server stores voice Items Uncategorised; the app files them when it syncs (#123).
 void main() {
@@ -96,7 +105,10 @@ void main() {
     }
   }
 
-  Future<void> sync(HouseholdSyncService s) => withRealHttp(() => s.reconcile('house-1', repository));
+  Future<void> sync(HouseholdSyncService s) => withRealHttp(() async {
+        await s.reconcile('house-1', repository);
+        await s.categoriseVoiceItems('house-1', repository);
+      });
 
   Future<Map<String, String>> localCategories() async =>
       <String, String>{for (final ShoppingItem i in await repository.getAll()) i.id: i.categoryId};
@@ -105,8 +117,42 @@ void main() {
     await sync(service());
 
     expect(await localCategories(), <String, String>{'eggs': _dairy});
-    expect(puts, <String>['PUT /households/house-1/items/eggs']);
+    // Only the Category is sent, so this background write can't undo anyone's newer change.
+    expect(puts, <String>['POST /households/house-1/items/eggs/category']);
+    expect(putBodies.single.keys.toSet(), <String>{'deviceId', 'categoryId', 'name'});
     expect(putBodies.single['categoryId'], _dairy);
+    expect(await outbox.list(), isEmpty);
+  });
+
+  test('the caller is told about the new Category before it is sent', () async {
+    final HouseholdSyncService s = service();
+    final List<String> order = <String>[];
+
+    await withRealHttp(() async {
+      await s.reconcile('house-1', repository);
+      await s.categoriseVoiceItems('house-1', repository, onCategorised: () async {
+        order.add('told, ${puts.length} sent');
+      });
+    });
+
+    expect(order, <String>['told, 0 sent']);
+    expect(puts, hasLength(1));
+  });
+
+  test('reconcile() alone returns without waiting on categorisation', () async {
+    await withRealHttp(() => service().reconcile('house-1', repository));
+
+    expect(asked, isEmpty);
+    expect(await localCategories(), <String, String>{'eggs': kUncategorizedId});
+  });
+
+  test('dropping a household\'s queue drops a waiting categorisation too', () async {
+    putStatus = 503;
+    final HouseholdSyncService s = service();
+    await sync(s);
+
+    await s.discardPendingFor('house-1');
+
     expect(await outbox.list(), isEmpty);
   });
 
@@ -155,6 +201,24 @@ void main() {
     expect(await outbox.list(), hasLength(1));
   });
 
+  test('the real wiring uses this phone\'s own Categories and corrections', () async {
+    final AppServices services = AppServices(embedder: _EggsOnlyEmbedder());
+    final Category corner = await services.categoryRepository
+        .add(Category(id: 'corner', name: 'Egg corner', isSystemDefault: false, createdAt: DateTime.now()));
+    await services.correctionService.record(CategoryCorrection(
+      itemName: 'Eggs',
+      originalCategoryId: kUncategorizedId,
+      correctedCategoryId: corner.id,
+      timestamp: DateTime.now().toUtc(),
+      embedding: <double>[1, 0],
+    ));
+    await repository.saveAll(<ShoppingItem>[ShoppingItem.fromJson(serverItem('eggs', 'Eggs'))]);
+
+    await services.householdSyncService.categoriseVoiceItems('house-1', repository);
+
+    expect(await localCategories(), <String, String>{'eggs': corner.id});
+  });
+
   test('an Item whose delete is still waiting to be sent is not written back', () async {
     final HouseholdSyncService s = service();
     await s.enqueueDelete('house-1', 'eggs');
@@ -172,12 +236,12 @@ void main() {
     expect(errors, <String>['categorization.voice_item']);
   });
 
-  test('nothing is filed when the server could not be reached', () async {
+  test('offline, the Item is still categorised and the change waits in the queue', () async {
     await repository.saveAll(<ShoppingItem>[ShoppingItem.fromJson(serverItem('eggs', 'Eggs'))]);
 
     await sync(service(baseUrl: 'http://127.0.0.1:1'));
 
-    expect(await localCategories(), <String, String>{'eggs': kUncategorizedId});
-    expect(asked, isEmpty);
+    expect(await localCategories(), <String, String>{'eggs': _dairy});
+    expect(await outbox.list(), hasLength(1));
   });
 }

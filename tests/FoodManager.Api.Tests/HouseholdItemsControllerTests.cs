@@ -52,6 +52,64 @@ public class HouseholdItemsControllerTests
         IsStruck = false
     };
 
+    // ── POST /households/{householdId}/items/{itemId}/category (#123) ─────────
+
+    private static readonly Guid UncategorizedId = Guid.Parse("00000000-0009-0009-0009-000000000000");
+
+    private static ShoppingItem VoiceEggs() => new()
+    {
+        Id = Guid.NewGuid(), Name = "Eggs", Quantity = 6m, Note = "free range", IsStruck = true,
+        CategoryId = UncategorizedId, Source = ItemSource.Voice
+    };
+
+    private async Task<ShoppingItem?> CategoriseAsync(ShoppingItem stored, string name = "eggs", Guid? itemId = null)
+    {
+        ShoppingItem? saved = null;
+        _mockShoppingListRepo.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<ShoppingItem> { stored });
+        _mockShoppingListRepo.Setup(r => r.UpdateAsync(It.IsAny<ShoppingItem>()))
+            .Callback((ShoppingItem i) => saved = i)
+            .ReturnsAsync((ShoppingItem i) => i);
+
+        var result = await _controller.CategoriseItem(_householdId, itemId ?? stored.Id,
+            new CategoriseItemRequest { DeviceId = DeviceId, Name = name, CategoryId = Dairy });
+
+        Assert.IsType<NoContentResult>(result);
+        return saved;
+    }
+
+    private static readonly Guid Dairy = Guid.Parse("00000000-0001-0001-0001-000000000000");
+
+    [Fact]
+    public async Task CategoriseItem_UncategorisedVoiceItem_ChangesOnlyTheCategory()
+    {
+        var stored = VoiceEggs();
+
+        var saved = await CategoriseAsync(stored);
+
+        Assert.Equal(stored with { CategoryId = Dairy }, saved);
+    }
+
+    [Fact]
+    public async Task CategoriseItem_AlreadyCategorised_TypedRenamedOrGone_ChangesNothing()
+    {
+        Assert.Null(await CategoriseAsync(VoiceEggs() with { CategoryId = Guid.NewGuid() }));
+        Assert.Null(await CategoriseAsync(VoiceEggs() with { Source = ItemSource.Manual }));
+        Assert.Null(await CategoriseAsync(VoiceEggs() with { Name = "Oat milk" }));
+        Assert.Null(await CategoriseAsync(VoiceEggs(), itemId: Guid.NewGuid()));
+        _mockShoppingListRepo.Verify(r => r.AddWithIdAsync(It.IsAny<ShoppingItem>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CategoriseItem_NonMember_ReturnsForbidden()
+    {
+        _mockMemberships.Setup(m => m.ExistsAsync(_householdId, "stranger")).ReturnsAsync(false);
+
+        var result = await _controller.CategoriseItem(_householdId, Guid.NewGuid(),
+            new CategoriseItemRequest { DeviceId = "stranger", Name = "eggs", CategoryId = Dairy });
+
+        Assert.Equal(403, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+    }
+
     // ── GET /households/{householdId}/items ──────────────────────────────────
 
     [Fact]

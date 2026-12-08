@@ -40,7 +40,8 @@ Future<T> _withRealHttp<T>(Future<T> Function() body) async {
 /// `HouseholdItemsController.GetItems` returns — containing one
 /// `Source: "Voice"` item, standing in for something Alexa's
 /// `AlexaController.HandleAddItemAsync` wrote to DynamoDB.
-Future<HttpServer> _startItemsServer(String itemName) async {
+Future<HttpServer> _startItemsServer(String itemName,
+    {String categoryId = '00000000-0009-0009-0009-000000000000'}) async {
   final HttpServer server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.listen((HttpRequest request) async {
     await request.drain<void>();
@@ -53,7 +54,7 @@ Future<HttpServer> _startItemsServer(String itemName) async {
         'name': itemName,
         'quantity': null,
         'unit': null,
-        'categoryId': '00000000-0009-0009-0009-000000000000',
+        'categoryId': categoryId,
         'categoryName': 'Uncategorized',
         'source': 'Voice',
         'isPurchased': false,
@@ -139,6 +140,39 @@ void main() {
     });
 
     expect(find.text('Oat milk'), findsOneWidget);
+
+    await tester.runAsync(() => server.close(force: true));
+  });
+
+  testWidgets('an Item in a Category this phone does not have is shown, not dropped', (tester) async {
+    late final HttpServer server;
+    late final AppServices services;
+    late ShoppingList list;
+
+    await tester.runAsync(() async {
+      server = await _startItemsServer('Dog food', categoryId: 'another-members-category');
+      final HouseholdRepository householdRepository = HouseholdRepository();
+      services = AppServices(
+        householdRepositoryOverride: householdRepository,
+        householdSyncServiceOverride: HouseholdSyncService(
+          outboxRepository: OutboxRepository(),
+          householdRepository: householdRepository,
+          listRepository: ListRepository(),
+          baseUrl: 'http://127.0.0.1:${server.port}',
+        ),
+      );
+      list = await services.listRepository.create('My List');
+      final String deviceId = (await householdRepository.read()).deviceId;
+      await services.listRepository.setHouseholdId(list.id, 'household-1', deviceId);
+      list = await services.listRepository.getById(list.id);
+    });
+
+    await _withRealHttp(() async {
+      await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
+      await settleRealIO(tester);
+    });
+
+    expect(find.text('Dog food'), findsOneWidget);
 
     await tester.runAsync(() => server.close(force: true));
   });
