@@ -817,7 +817,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     }
 
     if (above is _ItemRow) {
-      _applyReorder(dragged, categoryId: above.item.categoryId, afterItemId: above.item.id);
+      _applyReorder(dragged, categoryId: _shownCategoryId(above.item), afterItemId: above.item.id);
       return;
     }
 
@@ -831,7 +831,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
           break;
         }
         if (row is _ItemRow) {
-          targetCategory = _categories.firstWhere((Category c) => c.id == row.item.categoryId);
+          targetCategory = _categories.firstWhere((Category c) => c.id == _shownCategoryId(row.item));
           break;
         }
       }
@@ -846,6 +846,10 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// (or first in that category if null). Never changes another item's category.
   Future<void> _applyReorder(ShoppingItem dragged, {required String categoryId, String? afterItemId}) async {
     final String originalCategoryId = dragged.categoryId;
+    // Moving within the section an Item is shown in is not a change of Category.
+    if (categoryId == _shownCategoryId(dragged)) {
+      categoryId = originalCategoryId;
+    }
     if (originalCategoryId == categoryId && dragged.id == afterItemId) {
       return;
     }

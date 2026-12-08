@@ -206,7 +206,8 @@ class HouseholdSyncService {
   /// Item stays Uncategorised and nothing is sent.
   ///
   /// Separate from [reconcile] so the synced Items can be shown without waiting for the model or the
-  /// network; [onCategorised] runs once the new Categories are saved locally, before they are sent.
+  /// network; [onCategorised] runs as each new Category is saved locally (so the caller never holds an
+  /// out-of-date Item while the model works through the rest), before any of them is sent.
   Future<void> categoriseVoiceItems(
     String householdId,
     ShoppingListRepository repository, {
@@ -243,18 +244,18 @@ class HouseholdSyncService {
         if (categoryId == kUncategorizedId) continue;
         if (await repository.fileUncategorised(item.id, categoryId) == null) continue;
         changed = true;
-        if (queued != null) continue;
-        await _outboxRepository.enqueue(typeCategorise, <String, dynamic>{
-          'householdId': householdId,
-          'deviceId': info.deviceId,
-          'itemId': item.id,
-          'name': item.name,
-          'categoryId': categoryId,
-        });
+        if (queued == null) {
+          await _outboxRepository.enqueue(typeCategorise, <String, dynamic>{
+            'householdId': householdId,
+            'deviceId': info.deviceId,
+            'itemId': item.id,
+            'name': item.name,
+            'categoryId': categoryId,
+          });
+        }
+        await onCategorised?.call();
       }
-      if (!changed) return;
-      await onCategorised?.call();
-      await flush();
+      if (changed) await flush();
     } catch (error, stack) {
       _onError?.call(error, stack, 'categorization.voice_item');
     }

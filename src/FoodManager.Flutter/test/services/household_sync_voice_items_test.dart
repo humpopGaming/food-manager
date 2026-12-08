@@ -139,6 +139,21 @@ void main() {
     expect(puts, hasLength(1));
   });
 
+  test('the caller is told after each Item, not only once all are categorised', () async {
+    serverItems = <Map<String, dynamic>>[serverItem('eggs', 'Eggs'), serverItem('more', 'Eggs')];
+    final HouseholdSyncService s = service();
+    final List<int> askedWhenTold = <int>[];
+
+    await withRealHttp(() async {
+      await s.reconcile('house-1', repository);
+      await s.categoriseVoiceItems('house-1', repository, onCategorised: () async {
+        askedWhenTold.add(asked.length);
+      });
+    });
+
+    expect(askedWhenTold, <int>[1, 2]);
+  });
+
   test('reconcile() alone returns without waiting on categorisation', () async {
     await withRealHttp(() => service().reconcile('house-1', repository));
 

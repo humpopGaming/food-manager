@@ -161,7 +161,14 @@ public class HouseholdItemsController : ControllerBase
         if (item is { Source: ItemSource.Voice } && item.CategoryId == UncategorizedId
             && item.Name.Equals(request.Name, StringComparison.OrdinalIgnoreCase))
         {
-            await repository.UpdateAsync(item with { CategoryId = request.CategoryId });
+            try
+            {
+                await repository.UpdateAsync(item with { CategoryId = request.CategoryId });
+            }
+            catch (KeyNotFoundException)
+            {
+                // Deleted since it was read: nothing left to categorise.
+            }
         }
 
         return NoContent();

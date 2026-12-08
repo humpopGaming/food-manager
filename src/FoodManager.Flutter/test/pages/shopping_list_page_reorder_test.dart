@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
+import 'package:food_manager/models/category.dart';
 import 'package:food_manager/models/category_correction.dart';
 import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
@@ -348,5 +349,34 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  testWidgets("dragging next to an Item in a Category this phone doesn't have stays in Uncategorised",
+      (tester) async {
+    late final AppServices services;
+    late final ShoppingList list;
+    await tester.runAsync(() async {
+      services = AppServices(embedder: _NullEmbedder());
+      list = (await services.listRepository.getAllOrdered()).first;
+      final repo = services.shoppingListRepositoryFor(list);
+      await repo.add(_item('Apples', kUncategorizedId));
+      await repo.add(_item('Bananas', 'another-members-category'));
+    });
+    await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
+
+    final TestGesture gesture = await tester.startGesture(tester.getCenter(find.text('Apples')));
+    await tester.pump(kLongPressTimeout + kPressTimeout);
+    final double dy = _top(tester, 'Bananas') - _top(tester, 'Apples') + 10;
+    await gesture.moveBy(Offset(0, dy));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    await settleRealIO(tester);
+
+    expect(_top(tester, 'Bananas'), lessThan(_top(tester, 'Apples')));
+    final items = (await tester.runAsync(() => services.shoppingListRepositoryFor(list).getAll()))!;
+    expect(items.firstWhere((ShoppingItem i) => i.name == 'Apples').categoryId, kUncategorizedId);
+    expect(items.firstWhere((ShoppingItem i) => i.name == 'Bananas').categoryId, 'another-members-category');
+    expect((await tester.runAsync(() => services.correctionService.getAll()))!, isEmpty);
   });
 }

@@ -100,6 +100,19 @@ public class HouseholdItemsControllerTests
     }
 
     [Fact]
+    public async Task CategoriseItem_DeletedWhileCategorising_IsNotAnError()
+    {
+        var stored = VoiceEggs();
+        _mockShoppingListRepo.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<ShoppingItem> { stored });
+        _mockShoppingListRepo.Setup(r => r.UpdateAsync(It.IsAny<ShoppingItem>())).ThrowsAsync(new KeyNotFoundException());
+
+        var result = await _controller.CategoriseItem(_householdId, stored.Id,
+            new CategoriseItemRequest { DeviceId = DeviceId, Name = "eggs", CategoryId = Dairy });
+
+        Assert.IsType<NoContentResult>(result);
+    }
+
+    [Fact]
     public async Task CategoriseItem_NonMember_ReturnsForbidden()
     {
         _mockMemberships.Setup(m => m.ExistsAsync(_householdId, "stranger")).ReturnsAsync(false);

@@ -38,6 +38,14 @@ FR-007's `delete`.
 
 **Side effect**: broadcasts `ItemDeleted` to the household's group.
 
+## `POST /households/{householdId}/items/{itemId}/category`
+
+The app's background categorisation of a voice Item (#123).
+
+**Request**: `{ "deviceId": "string", "name": "string", "categoryId": "guid" }`
+
+**Response**: `204 No Content`. The Category alone is written, and only while the Item exists, is `Source = Voice`, is Uncategorised and still has that `name`; otherwise nothing changes, so a late or repeated request is harmless. `403`/`404` as for the other item endpoints.
+
 ## Outbox → endpoint mapping
 
 | `OutboxRecord.type` (data-model.md) | Endpoint |
@@ -45,5 +53,6 @@ FR-007's `delete`.
 | `shopping-item-add` | `POST /households/{householdId}/items` (payload's `item.id`, per data-model.md, is sent as the request's `id` field — never regenerated server-side) |
 | `shopping-item-update` | `PUT /households/{householdId}/items/{itemId}` |
 | `shopping-item-delete` | `DELETE /households/{householdId}/items/{itemId}` |
+| `shopping-item-categorise` | `POST /households/{householdId}/items/{itemId}/category` |
 
 `HouseholdSyncService` (client) flushes queued records against these endpoints in queue order, acking (removing from the outbox) only on the matching success status — same at-least-once semantics as 004's `EventsClient`/`ErrorReportingService` flush (contracts precedent: `specs/004-error-logging-outbox/contracts/events-api.md`).
