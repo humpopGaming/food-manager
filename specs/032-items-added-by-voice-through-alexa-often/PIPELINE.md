@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 1 of 3 |
+| **Stage** | fix — round 3 of 3 |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 123` resumes it |
@@ -27,6 +27,10 @@ None yet.
 | The Alexa skill description still says voice-added or changed Items appear right away already sorted into the matching Category, but they are now Uncategorised until a phone opens and syncs that list. | code-quality | fix-now | 1 |
 | The syncListWithServer doc comment still describes flush as running first and reconcile as only overwriting local state, but reconcile now also categorises voice Items, writes them back and calls flush itself. | code-quality | fix-now | 1 |
 | CLAUDE.md now says the server never categorises, yet its FoodManager.Shared bullet still lists IAiCategorizationService/EmbeddingCategorizationService as services consumed by FoodManager.Api. | code-quality | fix-now | 1 |
+| CategoriseItem calls UpdateAsync without catching KeyNotFoundException, so a delete landing after the read returns a 500 that trips the alarm and is retried. | final-review | fix-now | 2 |
+| onCategorised runs only after every waiting Item has gone through the model, so a user edit in that window saves the old Uncategorised copy and undoes the filing. | final-review | fix-now | 2 |
+| Drag-reorder uses the raw categoryId of an Item shown under Uncategorised, moving the dragged Item into a Category this phone does not have. | final-review | fix-now | 2 |
+| The new category endpoint and shopping-item-categorise outbox type are missing from the household sync contract. | final-review | fix-now | 2 |
 
 ## Timeline
 
@@ -79,3 +83,15 @@ Round 1: 8 code-quality, 0 security, 0 tests
 ### 2026-12-08 23:10 UTC — review · done
 
 review complete
+
+### 2026-12-08 23:11 UTC — fix · started
+
+Fix round 2 of 3
+
+### 2026-12-08 23:23 UTC — fix · step
+
+Full device suite (pre-merge): pass — 8 suites, 11.4 min
+
+### 2026-12-08 23:30 UTC — fix · started
+
+Fix round 3 of 3
