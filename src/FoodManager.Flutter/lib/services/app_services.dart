@@ -199,6 +199,9 @@ class AppServices {
           householdRepository: householdRepository,
           listRepository: listRepository,
           onError: errorReportingService.report,
+          categoriseVoiceItem: (String name) async => (await aiCategorizationService.suggestCategoryWithConfidence(
+                  name, await categoryRepository.getAll()))
+              .categoryId,
         );
     listRepository.onLocalRename =
         (householdId, name) => unawaited(householdSyncService.enqueueRename(householdId, name));

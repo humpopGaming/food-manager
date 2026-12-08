@@ -1,0 +1,183 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/category.dart';
+import 'package:food_manager/models/shopping_item.dart';
+import 'package:food_manager/models/shopping_list.dart';
+import 'package:food_manager/services/household_repository.dart';
+import 'package:food_manager/services/household_sync_service.dart';
+import 'package:food_manager/services/list_repository.dart';
+import 'package:food_manager/services/outbox_repository.dart';
+import 'package:food_manager/services/shopping_list_repository.dart';
+
+import '../test_support.dart';
+
+const String _dairy = '00000000-0001-0001-0001-000000000000';
+
+/// The server stores voice Items Uncategorised; the app files them when it syncs (#123).
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late OutboxRepository outbox;
+  late ShoppingListRepository repository;
+  late ListRepository listRepository;
+  late HttpServer server;
+  late List<Map<String, dynamic>> serverItems;
+  late List<String> puts;
+  late List<Map<String, dynamic>> putBodies;
+  late int putStatus;
+  late List<String> asked;
+  late List<String> errors;
+
+  Map<String, dynamic> serverItem(String id, String name, {String source = 'Voice', String? categoryId}) =>
+      <String, dynamic>{
+        'id': id,
+        'name': name,
+        'quantity': null,
+        'unit': null,
+        'categoryId': categoryId ?? kUncategorizedId,
+        'source': source,
+        'isPurchased': false,
+        'createdAt': '2026-01-01T00:00:00Z',
+        'updatedAt': '2026-01-01T00:00:00Z',
+      };
+
+  setUp(() async {
+    await createTempDocumentsDir();
+    outbox = OutboxRepository();
+    listRepository = ListRepository();
+    final ShoppingList seeded = (await listRepository.getAllOrdered()).first;
+    repository = ShoppingListRepository(listId: seeded.id, listRepository: listRepository);
+    serverItems = <Map<String, dynamic>>[serverItem('eggs', 'Eggs')];
+    puts = <String>[];
+    putBodies = <Map<String, dynamic>>[];
+    putStatus = 200;
+    asked = <String>[];
+    errors = <String>[];
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      final String body = await utf8.decoder.bind(request).join();
+      if (request.method == 'GET') {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode(serverItems));
+      } else {
+        puts.add('${request.method} ${request.uri.path}');
+        putBodies.add(jsonDecode(body) as Map<String, dynamic>);
+        request.response.statusCode = putStatus;
+      }
+      await request.response.close();
+    });
+  });
+
+  tearDown(() => server.close(force: true));
+
+  HouseholdSyncService service({Future<String> Function(String name)? categorise, String? baseUrl}) =>
+      HouseholdSyncService(
+        outboxRepository: outbox,
+        householdRepository: HouseholdRepository(),
+        listRepository: listRepository,
+        baseUrl: baseUrl ?? 'http://127.0.0.1:${server.port}',
+        categoriseVoiceItem: categorise ??
+            (String name) async {
+              asked.add(name);
+              return name == 'Eggs' ? _dairy : kUncategorizedId;
+            },
+        onError: (Object error, StackTrace? stack, String area) => errors.add(area),
+      );
+
+  Future<T> withRealHttp<T>(Future<T> Function() body) async {
+    final HttpOverrides? previous = HttpOverrides.current;
+    HttpOverrides.global = null;
+    try {
+      return await body();
+    } finally {
+      HttpOverrides.global = previous;
+    }
+  }
+
+  Future<void> sync(HouseholdSyncService s) => withRealHttp(() => s.reconcile('house-1', repository));
+
+  Future<Map<String, String>> localCategories() async =>
+      <String, String>{for (final ShoppingItem i in await repository.getAll()) i.id: i.categoryId};
+
+  test('a voice Item is filed locally and the Category is sent to the server', () async {
+    await sync(service());
+
+    expect(await localCategories(), <String, String>{'eggs': _dairy});
+    expect(puts, <String>['PUT /households/house-1/items/eggs']);
+    expect(putBodies.single['categoryId'], _dairy);
+    expect(await outbox.list(), isEmpty);
+  });
+
+  test('typed, already categorised and unsure Items are left alone', () async {
+    serverItems = <Map<String, dynamic>>[
+      serverItem('typed', 'Eggs', source: 'Manual'),
+      serverItem('filed', 'Eggs', categoryId: 'chosen'),
+      serverItem('unsure', 'Thingamajig'),
+    ];
+
+    await sync(service());
+
+    expect(await localCategories(), <String, String>{
+      'typed': kUncategorizedId,
+      'filed': 'chosen',
+      'unsure': kUncategorizedId,
+    });
+    expect(asked, <String>['Thingamajig']);
+    expect(puts, isEmpty);
+    expect(await outbox.list(), isEmpty);
+  });
+
+  test('when the send fails, the filing stays and is queued only once', () async {
+    putStatus = 503;
+    final HouseholdSyncService s = service();
+
+    await sync(s);
+    await sync(s);
+
+    expect(await localCategories(), <String, String>{'eggs': _dairy});
+    expect(await outbox.list(), hasLength(1));
+  });
+
+  test('a change still waiting to be sent wins over a new guess', () async {
+    putStatus = 503;
+    final HouseholdSyncService s = service();
+    await s.enqueueUpdate(
+      'house-1',
+      ShoppingItem.fromJson(serverItem('eggs', 'Eggs', categoryId: kUncategorizedId)),
+    );
+
+    await sync(s);
+
+    expect(await localCategories(), <String, String>{'eggs': kUncategorizedId});
+    expect(asked, isEmpty);
+    expect(await outbox.list(), hasLength(1));
+  });
+
+  test('an Item whose delete is still waiting to be sent is not written back', () async {
+    final HouseholdSyncService s = service();
+    await s.enqueueDelete('house-1', 'eggs');
+
+    await sync(s);
+
+    expect(puts, isEmpty);
+    expect((await outbox.list()).map((r) => r.type), <String>['shopping-item-delete']);
+  });
+
+  test('a categorisation failure leaves the sync working and is reported', () async {
+    await sync(service(categorise: (String name) async => throw StateError('model gone')));
+
+    expect(await localCategories(), <String, String>{'eggs': kUncategorizedId});
+    expect(errors, <String>['categorization.voice_item']);
+  });
+
+  test('nothing is filed when the server could not be reached', () async {
+    await repository.saveAll(<ShoppingItem>[ShoppingItem.fromJson(serverItem('eggs', 'Eggs'))]);
+
+    await sync(service(baseUrl: 'http://127.0.0.1:1'));
+
+    expect(await localCategories(), <String, String>{'eggs': kUncategorizedId});
+    expect(asked, isEmpty);
+  });
+}

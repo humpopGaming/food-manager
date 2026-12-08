@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 
+import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import 'duplicate_item_exception.dart';
@@ -99,6 +100,21 @@ class ShoppingListRepository {
       } else {
         items.add(item);
       }
+    });
+  }
+
+  /// Puts the Item [id] in [categoryId] if it is still Uncategorised, returning it, or null if it
+  /// has gone or has a Category by now. Does not call [onLocalUpdate]: the caller queues the sync.
+  Future<ShoppingItem?> fileUncategorised(String id, String categoryId) {
+    return _listRepository.updateItems<ShoppingItem?>(_listId, (List<ShoppingItem> items) async {
+      for (final ShoppingItem item in items) {
+        if (item.id == id && item.categoryId == kUncategorizedId) {
+          item.categoryId = categoryId;
+          item.updatedAt = DateTime.now().toUtc();
+          return item;
+        }
+      }
+      return null;
     });
   }
 

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 
+import '../models/category.dart';
 import '../models/household_info.dart';
 import '../models/outbox_record.dart';
 import '../models/shopping_item.dart';
@@ -39,7 +40,9 @@ class HouseholdSyncService {
     required ListRepository listRepository,
     String baseUrl = apiBaseUrl,
     ErrorReporter? onError,
+    Future<String> Function(String name)? categoriseVoiceItem,
   })  : _onError = onError,
+        _categoriseVoiceItem = categoriseVoiceItem,
         _outboxRepository = outboxRepository,
         _householdRepository = householdRepository,
         _listRepository = listRepository,
@@ -48,6 +51,7 @@ class HouseholdSyncService {
   final OutboxRepository _outboxRepository;
   final HouseholdRepository _householdRepository;
   final ErrorReporter? _onError;
+  final Future<String> Function(String name)? _categoriseVoiceItem;
   final ListRepository _listRepository;
   final String _baseUrl;
 
@@ -187,11 +191,55 @@ class HouseholdSyncService {
     final _FetchItemsResult result = await _fetchItems(householdId);
     if (result.items != null) {
       await repository.saveAll(result.items!);
+      await _categoriseVoiceItems(householdId, repository);
     } else if (result.accessRevoked) {
       await _listRepository.applyRemoteDelete(householdId);
       return true;
     }
     return false;
+  }
+
+  /// The server never picks a Category for a voice Item (#123): it arrives Uncategorised and is
+  /// filed here with the same on-device categorisation as a typed one, then sent back so every
+  /// member sees it. An unsure Item stays Uncategorised and nothing is sent.
+  Future<void> _categoriseVoiceItems(String householdId, ShoppingListRepository repository) async {
+    final Future<String> Function(String name)? categorise = _categoriseVoiceItem;
+    if (categorise == null) return;
+    try {
+      final List<ShoppingItem> waiting = (await repository.getAll())
+          .where((ShoppingItem i) => i.source == ItemSource.voice && i.categoryId == kUncategorizedId)
+          .toList();
+      if (waiting.isEmpty) return;
+
+      // A change still waiting to be sent is newer than what was just fetched.
+      final Map<String, String> pendingCategories = <String, String>{};
+      final Set<String> pendingDeletes = <String>{};
+      for (final OutboxRecord record in await _outboxRepository.list()) {
+        if (record.payload['householdId'] != householdId) continue;
+        if (record.type == typeUpdate) {
+          final Map<String, dynamic> item = record.payload['item'] as Map<String, dynamic>;
+          pendingCategories[item['id'] as String] = item['categoryId'] as String;
+        } else if (record.type == typeDelete) {
+          pendingDeletes.add(record.payload['itemId'] as String);
+        }
+      }
+
+      bool queued = false;
+      for (final ShoppingItem item in waiting) {
+        if (pendingDeletes.contains(item.id)) continue;
+        final String? pending = pendingCategories[item.id];
+        final String categoryId = pending ?? await categorise(item.name);
+        if (categoryId == kUncategorizedId) continue;
+        final ShoppingItem? filed = await repository.fileUncategorised(item.id, categoryId);
+        if (filed != null && pending == null) {
+          await enqueueUpdate(householdId, filed);
+          queued = true;
+        }
+      }
+      if (queued) await flush();
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'categorization.voice_item');
+    }
   }
 
   Future<_FetchItemsResult> _fetchItems(String householdId) async {
