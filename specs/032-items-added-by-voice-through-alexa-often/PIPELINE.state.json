@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "issue": 123,
+  "slug": "items-added-by-voice-through-alexa-often",
+  "specDir": "specs/032-items-added-by-voice-through-alexa-often",
+  "branch": "032-items-added-by-voice-through-alexa-often",
+  "worktree": "C:/repos/food-manager.worktrees/032-items-added-by-voice-through-alexa-often",
+  "kind": "bug",
+  "batch": [],
+  "stage": "verify",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 7533002777,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-12-08T22:17:34.034592Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #123: Items added by voice through Alexa often land in Uncategorised",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T22:27:18.310699Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "server and app fix done; unit tests added; household_sync_test extended",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T22:27:25.083181Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    }
+  ]
+}
