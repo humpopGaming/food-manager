@@ -65,6 +65,34 @@ public class DynamoDbShoppingListRepository : IShoppingListRepository
         return updated;
     }
 
+    public async Task CategoriseVoiceItemAsync(Guid id, string name, Guid categoryId)
+    {
+        try
+        {
+            await _db.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = _table,
+                Key = new Dictionary<string, AttributeValue> { ["PK"] = new AttributeValue(Pk), ["SK"] = new AttributeValue(Sk(id)) },
+                UpdateExpression = "SET CategoryId = :category, UpdatedAt = :now",
+                // A missing Item fails the condition too, so this never creates one.
+                ConditionExpression = "#source = :voice AND CategoryId = :uncategorised AND #name = :name",
+                ExpressionAttributeNames = new Dictionary<string, string> { ["#source"] = "Source", ["#name"] = "Name" },
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":category"] = new AttributeValue(categoryId.ToString()),
+                    [":now"] = new AttributeValue(DateTimeOffset.UtcNow.ToString("O")),
+                    [":voice"] = new AttributeValue(ItemSource.Voice.ToString()),
+                    [":uncategorised"] = new AttributeValue(IShoppingListRepository.UncategorizedId.ToString()),
+                    [":name"] = new AttributeValue(name),
+                },
+            });
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            // Deleted, categorised, renamed or typed over since the app saw it.
+        }
+    }
+
     public async Task DeleteAsync(Guid id)
     {
         var existing = await GetByIdAsync(id) ?? throw new KeyNotFoundException($"Item {id} not found.");

@@ -58,6 +58,53 @@ public abstract class ShoppingListRepositoryContractTests
         Assert.Equal(added.CreatedAt, (await repo.GetAllAsync()).Single().CreatedAt);
     }
 
+    private static readonly Guid Dairy = Guid.Parse("00000000-0001-0001-0001-000000000000");
+
+    private static ShoppingItem VoiceEggs() => new()
+    {
+        Name = "Eggs", Quantity = 6m, Note = "free range", IsStruck = true,
+        CategoryId = IShoppingListRepository.UncategorizedId, Source = ItemSource.Voice
+    };
+
+    [Fact]
+    public async Task CategoriseVoiceItemAsync_UncategorisedVoiceItem_ChangesOnlyTheCategory()
+    {
+        var repo = CreateRepository();
+        var added = await repo.AddAsync(VoiceEggs());
+
+        await repo.CategoriseVoiceItemAsync(added.Id, "Eggs", Dairy);
+
+        var stored = (await repo.GetAllAsync()).Single();
+        Assert.Equal(Dairy, stored.CategoryId);
+        Assert.Equal(added with { CategoryId = Dairy, UpdatedAt = stored.UpdatedAt }, stored);
+    }
+
+    [Fact]
+    public async Task CategoriseVoiceItemAsync_AlreadyCategorisedTypedOrRenamed_ChangesNothing()
+    {
+        var repo = CreateRepository();
+        var chosen = await repo.AddAsync(VoiceEggs() with { CategoryId = Guid.NewGuid() });
+        var typed = await repo.AddAsync(VoiceEggs() with { Source = ItemSource.Manual });
+        var renamed = await repo.AddAsync(VoiceEggs() with { Name = "Oat milk" });
+
+        foreach (var item in new[] { chosen, typed, renamed })
+            await repo.CategoriseVoiceItemAsync(item.Id, "Eggs", Dairy);
+
+        Assert.DoesNotContain(await repo.GetAllAsync(), i => i.CategoryId == Dairy);
+    }
+
+    [Fact]
+    public async Task CategoriseVoiceItemAsync_DeletedItem_DoesNotBringItBack()
+    {
+        var repo = CreateRepository();
+        var added = await repo.AddAsync(VoiceEggs());
+        await repo.DeleteAsync(added.Id);
+
+        await repo.CategoriseVoiceItemAsync(added.Id, "Eggs", Dairy);
+
+        Assert.Empty(await repo.GetAllAsync());
+    }
+
     [Fact]
     public async Task UpdateAsync_UnknownId_Throws()
     {

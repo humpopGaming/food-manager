@@ -47,9 +47,6 @@ public sealed class DeleteItemRequest
 [ApiController]
 public class HouseholdItemsController : ControllerBase
 {
-    private static readonly Guid UncategorizedId =
-        Guid.Parse("00000000-0009-0009-0009-000000000000");
-
     private readonly IHouseholdRepository _households;
     private readonly IMembershipRepository _memberships;
     private readonly IHouseholdShoppingDataFactory _dataFactory;
@@ -156,20 +153,8 @@ public class HouseholdItemsController : ControllerBase
         var authError = await AuthorizeAsync(householdId, request.DeviceId);
         if (authError is not null) return authError;
 
-        var repository = _dataFactory.CreateShoppingListRepository(householdId);
-        var item = (await repository.GetAllAsync()).FirstOrDefault(i => i.Id == itemId);
-        if (item is { Source: ItemSource.Voice } && item.CategoryId == UncategorizedId
-            && item.Name.Equals(request.Name, StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                await repository.UpdateAsync(item with { CategoryId = request.CategoryId });
-            }
-            catch (KeyNotFoundException)
-            {
-                // Deleted since it was read: nothing left to categorise.
-            }
-        }
+        await _dataFactory.CreateShoppingListRepository(householdId)
+            .CategoriseVoiceItemAsync(itemId, request.Name, request.CategoryId);
 
         return NoContent();
     }

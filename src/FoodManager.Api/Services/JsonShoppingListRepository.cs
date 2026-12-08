@@ -81,6 +81,22 @@ public class JsonShoppingListRepository : IShoppingListRepository
         finally { _lock.Release(); }
     }
 
+    public async Task CategoriseVoiceItemAsync(Guid id, string name, Guid categoryId)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            var store = await ReadAsync();
+            var idx = store.Items.FindIndex(i => i.Id == id && i.Source == ItemSource.Voice
+                && i.CategoryId == IShoppingListRepository.UncategorizedId && i.Name == name);
+            if (idx < 0) return;
+
+            store.Items[idx] = store.Items[idx] with { CategoryId = categoryId, UpdatedAt = DateTimeOffset.UtcNow };
+            await WriteAsync(store);
+        }
+        finally { _lock.Release(); }
+    }
+
     public async Task DeleteAsync(Guid id)
     {
         await _lock.WaitAsync();
