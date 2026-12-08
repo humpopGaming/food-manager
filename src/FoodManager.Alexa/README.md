@@ -7,8 +7,9 @@ only in the Alexa developer console (spec 013). Deploy it with
 ## Layout
 
 - `skill-package/skill.json` — manifest. `${SKILL_ENDPOINT_URI}` / `${PRIVACY_POLICY_URL}`
-  are rendered per environment by the deploy script. **No secrets and no certification
-  `testingInstructions`** (those carry a real test-account password — kept out of git).
+  are rendered per environment by the deploy script. **No secrets:** `testingInstructions`
+  is in git, but the reviewer's test username and password are entered in the developer console
+  after the last deploy (each deploy wipes them).
 - `skill-package/interactionModels/custom/en-GB.json` — utterances/slots. `invocationName`
   is overridden per env ("food manager" / "food manager dev").
 - `skill-package/accountLinking.json` — OAuth config template. `${API_BASE_URL}` and the
