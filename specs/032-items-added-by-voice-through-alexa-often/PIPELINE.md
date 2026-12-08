@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 3 of 3 |
-| **State** | RUNNING |
+| **Stage** | pr |
+| **State** | WAITING for you to merge |
 | **Why** | — |
-| **Next** | `/feature-factory 123` resumes it |
-| **Device-test lock** | held by #123 since 2026-12-08 23:30 UTC |
-| **Links** | [issue #123](https://github.com/humpopGaming/food-manager/issues/123) |
+| **Next** | Review and merge PR #128, then run `/feature-factory 123` |
+| **Device-test lock** | not held |
+| **Links** | [issue #123](https://github.com/humpopGaming/food-manager/issues/123) · [PR #128](https://github.com/humpopGaming/food-manager/pull/128) |
 
 ## Gate decisions
 
@@ -31,7 +31,6 @@ None yet.
 | onCategorised runs only after every waiting Item has gone through the model, so a user edit in that window saves the old Uncategorised copy and undoes the filing. | final-review | fix-now | 2 |
 | Drag-reorder uses the raw categoryId of an Item shown under Uncategorised, moving the dragged Item into a Category this phone does not have. | final-review | fix-now | 2 |
 | The new category endpoint and shopping-item-categorise outbox type are missing from the household sync contract. | final-review | fix-now | 2 |
-| CategoriseItem read the Item and wrote it all back, so a delete or edit between the two was undone. | final-review | fix-now | 3 |
 
 ## Timeline
 
@@ -96,3 +95,15 @@ Full device suite (pre-merge): pass — 8 suites, 11.4 min
 ### 2026-12-08 23:30 UTC — fix · started
 
 Fix round 3 of 3
+
+### 2026-12-08 23:47 UTC — fix · step
+
+Full device suite (pre-merge): pass — 8 suites, 13.5 min
+
+### 2026-12-08 23:49 UTC — fix · done
+
+fix complete
+
+### 2026-12-08 23:50 UTC — pr · done
+
+pr complete

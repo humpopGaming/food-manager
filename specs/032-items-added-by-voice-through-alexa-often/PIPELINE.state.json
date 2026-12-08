@@ -7,8 +7,8 @@
   "worktree": "C:/repos/food-manager.worktrees/032-items-added-by-voice-through-alexa-often",
   "kind": "bug",
   "batch": [],
-  "stage": "fix",
-  "state": "running",
+  "stage": "pr",
+  "state": "waiting-merge",
   "blocked": null,
   "gates": [],
   "fixLoop": {
@@ -181,30 +181,16 @@
           2
         ],
         "followUp": null
-      },
-      {
-        "fingerprint": "-54ff39a69579a7dc",
-        "source": "final-review",
-        "severity": "low",
-        "summary": "CategoriseItem read the Item and wrote it all back, so a delete or edit between the two was undone.",
-        "file": "src/FoodManager.Api/Controllers/HouseholdItemsController.cs",
-        "triage": "fix-now",
-        "triageReason": null,
-        "sameAs": null,
-        "seenInRounds": [
-          3
-        ],
-        "followUp": null
       }
     ]
   },
   "statusCommentId": 7533002777,
-  "prNumber": null,
+  "prNumber": 128,
   "backendChanged": true,
   "infraChanged": false,
   "regression": {
     "target": "pre-merge",
-    "sha": "84a2ad767644e7ac1c63ac26dee3007bbf2b4c11",
+    "sha": "fa59f7c879723435f4664b2d004f78c57516ed04",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -221,11 +207,53 @@
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
         "passed": true,
-        "durationMs": 73838,
+        "durationMs": 112637,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 63552,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 88452,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/household_sync_test.dart",
+        "passed": true,
+        "durationMs": 154083,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
+        "passed": true,
+        "durationMs": 122947,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/paywall_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 105409,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 79668,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/store_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 83431,
         "failure": null
       }
     ],
-    "startedAt": "2026-12-08T23:30:56.635373Z"
+    "startedAt": "2026-12-08T23:33:41.055348Z"
   },
   "devRun": null,
   "timeline": [
@@ -325,6 +353,27 @@
       "stage": "fix",
       "kind": "started",
       "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:47:19.620622Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 8 suites, 13.5 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:49:47.666898Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:50:19.964179Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
       "details": null
     }
   ]
