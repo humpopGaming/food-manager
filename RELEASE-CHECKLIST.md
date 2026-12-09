@@ -49,6 +49,19 @@ Done 2026-11-24 in the Play Console (all **saved and staged in Publishing overvi
 - [ ] See the banner and consent form on a Play-installed build (and Premium shows no ad)
 - [x] Play: the 2026-11-24 submission is published, nothing pending. Trader status still not declared
 
+### Open testing submitted, 2026-12-08
+
+- [x] Dev build 1540, then Promote to Prod: release `v0.1.047+1541`, prod API healthy, no `origin=server` errors in the following hours
+- [x] Release to Play, `open-testing`, build 1541: open and closed testing both **in review**. The open testing track was **paused**; releasing by API does not resume it (resumed and submitted in the Console)
+- [x] Open testing **approved and live** 2026-12-08: 0.1.047, unlimited testers, 1 country
+- [ ] Install from https://play.google.com/apps/testing/com.humpopgaming.foodmanager, then AdMob → Apps → Add store
+- [x] Play Store: Update Listing 403 fixed: the pipeline's service account needs **Manage store presence** (Play Console → Users and permissions, account level). Re-run succeeded; new name, text, icon and graphics in review
+- [ ] The store short description advertises Alexa; the skill is not public until certification
+- [x] Prod voice test passed 2026-12-08 (link, add, change, remove)
+- [ ] Voice-added items can land in Uncategorised ("eggs"): the server uses a keyword placeholder, not the on-device model. The skill and store text claim voice items are sorted like typed ones
+- [ ] App build job hung twice on GitHub (re-run fixed it): add `timeout-minutes` and Gradle caching; if it recurs, treat as runner memory
+- [ ] Prod Alexa skill still has the old manifest (worldwide, one example phrase, no skill events): run `prod-rollout.ps1 -Step Skill`
+
 ## Pre-release verification run, 2026-11-05 (branch `chore/prerelease-polish`, off `main` @ `236b8cb`+)
 
 - [x] `dotnet test FoodManager.slnx` 869/869 (with `dynamodb-local`), `flutter test` 1585/1585, `flutter analyze` clean (41 infos, none warnings), via `deploy/test-all.ps1`

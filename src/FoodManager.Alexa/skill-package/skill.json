@@ -38,7 +38,7 @@
       "isAvailableWorldwide": false,
       "category": "SHOPPING",
       "distributionCountries": ["GB"],
-      "testingInstructions": "The skill needs a Food Manager account that is already linked and has a voice list chosen, which normally takes the Android app. Use the test account in the Username and Password fields above: it is already set up, so after enabling the skill and linking (Amazon sign-in on the linking page, no 2FA) you can say 'Alexa, ask food manager to add bread to my shopping list', 'remove milk from my list' and 'change eggs to twelve'. If the account is not linked or has no voice list, Alexa says what to do next."
+      "testingInstructions": "The skill needs a Food Manager account that is already linked and has a voice list chosen, which normally takes the Android app. Use the test account in the Username and Password fields above: it is already set up, so after enabling the skill and linking (on the linking page choose Google and sign in with that test account, not your own; it has no two-step verification) you can say 'Alexa, ask food manager to add bread to my shopping list', 'remove milk from my list' and 'change eggs to twelve'. If the account is not linked or has no voice list, Alexa says what to do next."
     },
     "apis": {
       "custom": {
