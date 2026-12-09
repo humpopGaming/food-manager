@@ -1,0 +1,380 @@
+{
+  "schema": 1,
+  "issue": 123,
+  "slug": "items-added-by-voice-through-alexa-often",
+  "specDir": "specs/032-items-added-by-voice-through-alexa-often",
+  "branch": "032-items-added-by-voice-through-alexa-often",
+  "worktree": "C:/repos/food-manager.worktrees/032-items-added-by-voice-through-alexa-often",
+  "kind": "bug",
+  "batch": [],
+  "stage": "pr",
+  "state": "waiting-merge",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 3,
+    "findings": [
+      {
+        "fingerprint": "-2fa71e59013ff97f",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "A voice Item can now be auto-assigned a custom Category (or a seeded one another member has deleted) and sent to the server, and since joining never imports Categories and _groupedItems only renders locally known Category ids, the Item disappears from other members' unchecked list (typed Items already behave this way, but voice Items previously stayed on server-seeded ids).",
+        "file": "src/FoodManager.Flutter/lib/services/household_sync_service.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "335c368824ac2062",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "_categoriseVoiceItems PUTs the full Item snapshot taken before the (possibly multi-second cold-model) categorisation, or later from the outbox, so an unprompted background write can revert another member's or Alexa's newer quantity/purchased/name change, or recreate a deleted Item through UpdateItem's upsert path.",
+        "file": "src/FoodManager.Flutter/lib/services/household_sync_service.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-2d4e33e734d75110",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "reconcile now awaits categorisation and a whole-outbox flush() (10s timeouts per request step) before returning, so on a slow connection or cold model the page does not reload the freshly saved server Items until those finish and keeps showing, and letting the user act on, a stale in-memory list.",
+        "file": "src/FoodManager.Flutter/lib/services/household_sync_service.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-23625fa095e4e531",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The new background caller can overlap a typed add on first use, and AiCategorizationService sets _cachedCategoryKey before awaiting _recomputeLabelResolution, so the second caller can match with no seed-dictionary neighbours and leave an Item such as eggs Uncategorised or misfiled.",
+        "file": "src/FoodManager.Flutter/lib/services/ai_categorization_service.dart",
+        "triage": "false-positive",
+        "triageReason": "Both callers resume from the same seed-dictionary future in registration order, so the label resolution is set before the second caller reads it; a test of the described race passed without any change.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-24ea77ebc31ac817",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The test plan in fix.md requires Flutter tests that a correction beats the seed dictionary and a custom Category can be chosen, but the new tests stub categoriseVoiceItem and nothing exercises the AppServices closure that wires it to AiCategorizationService and CategoryRepository.",
+        "file": "src/FoodManager.Flutter/test/services/household_sync_voice_items_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-4476701e0aeffdc8",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The Alexa skill description still says voice-added or changed Items appear right away already sorted into the matching Category, but they are now Uncategorised until a phone opens and syncs that list.",
+        "file": "src/FoodManager.Alexa/skill-package/skill.json",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-2fec17dfe77e5301",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The syncListWithServer doc comment still describes flush as running first and reconcile as only overwriting local state, but reconcile now also categorises voice Items, writes them back and calls flush itself.",
+        "file": "src/FoodManager.Flutter/lib/services/app_services.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-403cf3fed230d114",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "CLAUDE.md now says the server never categorises, yet its FoodManager.Shared bullet still lists IAiCategorizationService/EmbeddingCategorizationService as services consumed by FoodManager.Api.",
+        "file": "CLAUDE.md",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-10b8b0a9cf4fcc15",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "CategoriseItem calls UpdateAsync without catching KeyNotFoundException, so a delete landing after the read returns a 500 that trips the alarm and is retried.",
+        "file": "src/FoodManager.Api/Controllers/HouseholdItemsController.cs",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-44f5bd74f22ade35",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "onCategorised runs only after every waiting Item has gone through the model, so a user edit in that window saves the old Uncategorised copy and undoes the filing.",
+        "file": "src/FoodManager.Flutter/lib/services/household_sync_service.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-5439c2392db7c358",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "Drag-reorder uses the raw categoryId of an Item shown under Uncategorised, moving the dragged Item into a Category this phone does not have.",
+        "file": "src/FoodManager.Flutter/lib/pages/shopping_list_page.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "66c06f737f3fc100",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "The new category endpoint and shopping-item-categorise outbox type are missing from the household sync contract.",
+        "file": "specs/005-list-sharing/contracts/household-sync-api.md",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      }
+    ]
+  },
+  "statusCommentId": 7533002777,
+  "prNumber": 128,
+  "backendChanged": true,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "fa59f7c879723435f4664b2d004f78c57516ed04",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/household_sync_test.dart",
+      "integration_test/multi_provider_sign_in_and_identity_test.dart",
+      "integration_test/paywall_screenshots_test.dart",
+      "integration_test/shopping_list_crud_test.dart",
+      "integration_test/store_screenshots_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 112637,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 63552,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 88452,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/household_sync_test.dart",
+        "passed": true,
+        "durationMs": 154083,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
+        "passed": true,
+        "durationMs": 122947,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/paywall_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 105409,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 79668,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/store_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 83431,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-12-08T23:33:41.055348Z"
+  },
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-12-08T22:17:34.034592Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #123: Items added by voice through Alexa often land in Uncategorised",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T22:27:18.310699Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "server and app fix done; unit tests added; household_sync_test extended",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T22:27:25.083181Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T22:33:28.198133Z",
+      "stage": "verify",
+      "kind": "blocked",
+      "text": "the device-test lock is held by #82 (held by #82 since 2026-10-11 22:46 UTC — STALE, see /feature-factory unlock)",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T22:49:02.427830Z",
+      "stage": "verify",
+      "kind": "unblocked",
+      "text": "Block cleared",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:01:30.379854Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 8 suites, 11.9 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:01:46.244790Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "all unit and 8/8 device suites passed",
+      "details": "dotnet test: 859 passed. flutter test: 1678 passed (two voice-list-gap dialog tests failed once and passed on rerun: #125, #126).\nDevice suites against the branch API run locally: 8/8 passed, including household_sync_test with the new voice step (eggs filed to Dairy and sent back) and categorization_accuracy_test.\n"
+    },
+    {
+      "at": "2026-12-08T23:01:51.065335Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:02:05.164523Z",
+      "stage": "review",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:10:51.016699Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 8 code-quality, 0 security, 0 tests",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:10:59.307635Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:11:18.392203Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:23:15.178770Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 8 suites, 11.4 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:30:26.876183Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:47:19.620622Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 8 suites, 13.5 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:49:47.666898Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-08T23:50:19.964179Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
+      "details": null
+    }
+  ]
+}

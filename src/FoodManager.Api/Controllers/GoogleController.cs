@@ -14,17 +14,10 @@ public class GoogleController : ControllerBase
         Guid.Parse("00000000-0009-0009-0009-000000000000");
 
     private readonly IShoppingListRepository _repository;
-    private readonly IAiCategorizationService _categorizationService;
-    private readonly ICategoryRepository _categoryRepository;
 
-    public GoogleController(
-        IShoppingListRepository repository,
-        IAiCategorizationService categorizationService,
-        ICategoryRepository categoryRepository)
+    public GoogleController(IShoppingListRepository repository)
     {
         _repository = repository;
-        _categorizationService = categorizationService;
-        _categoryRepository = categoryRepository;
     }
 
     [HttpPost]
@@ -49,9 +42,6 @@ public class GoogleController : ControllerBase
         if (string.IsNullOrWhiteSpace(itemName))
             return Ok(new GoogleFulfillmentResponse("I didn't catch the item name. Please try again."));
 
-        var categoryName = await _categorizationService.SuggestCategoryAsync(itemName);
-        var category = await _categoryRepository.GetByNameAsync(categoryName);
-
         decimal? quantity = null;
         if (parameters.TryGetValue("number", out var numStr) &&
             decimal.TryParse(numStr, out var qty))
@@ -62,7 +52,8 @@ public class GoogleController : ControllerBase
             Name = itemName,
             Quantity = quantity,
             Unit = parameters.GetValueOrDefault("unit"),
-            CategoryId = category?.Id ?? UncategorizedId,
+            // The server never picks a Category for a voice Item: the app does, on-device, when it syncs (#123).
+            CategoryId = UncategorizedId,
             Source = ItemSource.Voice,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
@@ -86,9 +77,6 @@ public class GoogleController : ControllerBase
         if (existing is null)
             return Ok(new GoogleFulfillmentResponse($"I couldn't find {oldName} on your shopping list."));
 
-        var categoryName = await _categorizationService.SuggestCategoryAsync(newName ?? oldName);
-        var category = await _categoryRepository.GetByNameAsync(categoryName);
-
         var quantityStr = parameters.GetValueOrDefault("number");
         var unit = parameters.GetValueOrDefault("unit");
         decimal? quantity = decimal.TryParse(quantityStr, out var q) ? q : existing.Quantity;
@@ -98,9 +86,12 @@ public class GoogleController : ControllerBase
             Name = newName ?? oldName,
             Quantity = quantity,
             Unit = string.IsNullOrWhiteSpace(unit) ? existing.Unit : unit,
-            CategoryId = category?.Id ?? UncategorizedId,
             UpdatedAt = DateTimeOffset.UtcNow
         };
+
+        // A rename is a different Item to categorise; any other change keeps the user's Category.
+        if (!existing.Name.Equals(newName, StringComparison.OrdinalIgnoreCase))
+            updated = updated with { CategoryId = UncategorizedId, Source = ItemSource.Voice };
 
         await _repository.UpdateAsync(updated);
 

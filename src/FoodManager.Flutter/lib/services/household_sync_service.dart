@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 
+import '../models/category.dart';
 import '../models/household_info.dart';
 import '../models/outbox_record.dart';
 import '../models/shopping_item.dart';
@@ -18,6 +19,7 @@ const String _devHost = '10.0.2.2';
 const String typeAdd = 'shopping-item-add';
 const String typeUpdate = 'shopping-item-update';
 const String typeDelete = 'shopping-item-delete';
+const String typeCategorise = 'shopping-item-categorise';
 const String typeListRename = 'list-rename';
 const String typeListDelete = 'list-delete';
 
@@ -39,7 +41,9 @@ class HouseholdSyncService {
     required ListRepository listRepository,
     String baseUrl = apiBaseUrl,
     ErrorReporter? onError,
+    Future<String> Function(String name)? categoriseVoiceItem,
   })  : _onError = onError,
+        _categoriseVoiceItem = categoriseVoiceItem,
         _outboxRepository = outboxRepository,
         _householdRepository = householdRepository,
         _listRepository = listRepository,
@@ -48,6 +52,7 @@ class HouseholdSyncService {
   final OutboxRepository _outboxRepository;
   final HouseholdRepository _householdRepository;
   final ErrorReporter? _onError;
+  final Future<String> Function(String name)? _categoriseVoiceItem;
   final ListRepository _listRepository;
   final String _baseUrl;
 
@@ -137,6 +142,7 @@ class HouseholdSyncService {
     final List<OutboxRecord> records = await _outboxRepository.list();
     for (final OutboxRecord record in records) {
       final bool isSync = record.type == typeAdd ||
+          record.type == typeCategorise ||
           record.type == typeUpdate ||
           record.type == typeDelete ||
           record.type == typeListRename ||
@@ -155,6 +161,7 @@ class HouseholdSyncService {
     final List<OutboxRecord> records = await _outboxRepository.list();
     for (final OutboxRecord record in records) {
       if (record.type != typeAdd &&
+          record.type != typeCategorise &&
           record.type != typeUpdate &&
           record.type != typeDelete &&
           record.type != typeListRename &&
@@ -192,6 +199,66 @@ class HouseholdSyncService {
       return true;
     }
     return false;
+  }
+
+  /// The server never picks a Category for a voice Item (#123): it arrives Uncategorised and is
+  /// categorised here, on-device, like a typed one, then sent back so every member sees it. An unsure
+  /// Item stays Uncategorised and nothing is sent.
+  ///
+  /// Separate from [reconcile] so the synced Items can be shown without waiting for the model or the
+  /// network; [onCategorised] runs as each new Category is saved locally (so the caller never holds an
+  /// out-of-date Item while the model works through the rest), before any of them is sent.
+  Future<void> categoriseVoiceItems(
+    String householdId,
+    ShoppingListRepository repository, {
+    Future<void> Function()? onCategorised,
+  }) async {
+    final Future<String> Function(String name)? categorise = _categoriseVoiceItem;
+    if (categorise == null) return;
+    try {
+      final List<ShoppingItem> waiting = (await repository.getAll())
+          .where((ShoppingItem i) => i.source == ItemSource.voice && i.categoryId == kUncategorizedId)
+          .toList();
+      if (waiting.isEmpty) return;
+
+      // Changes still waiting to be sent are newer than the local Items may be.
+      final Map<String, String> queuedCategories = <String, String>{};
+      final Set<String> userChanged = <String>{};
+      for (final OutboxRecord record in await _outboxRepository.list()) {
+        if (record.payload['householdId'] != householdId) continue;
+        if (record.type == typeCategorise) {
+          queuedCategories[record.payload['itemId'] as String] = record.payload['categoryId'] as String;
+        } else if (record.type == typeUpdate) {
+          userChanged.add((record.payload['item'] as Map<String, dynamic>)['id'] as String);
+        } else if (record.type == typeDelete) {
+          userChanged.add(record.payload['itemId'] as String);
+        }
+      }
+
+      final HouseholdInfo info = await _householdRepository.read();
+      bool changed = false;
+      for (final ShoppingItem item in waiting) {
+        if (userChanged.contains(item.id)) continue;
+        final String? queued = queuedCategories[item.id];
+        final String categoryId = queued ?? await categorise(item.name);
+        if (categoryId == kUncategorizedId) continue;
+        if (await repository.fileUncategorised(item.id, categoryId) == null) continue;
+        changed = true;
+        if (queued == null) {
+          await _outboxRepository.enqueue(typeCategorise, <String, dynamic>{
+            'householdId': householdId,
+            'deviceId': info.deviceId,
+            'itemId': item.id,
+            'name': item.name,
+            'categoryId': categoryId,
+          });
+        }
+        await onCategorised?.call();
+      }
+      if (changed) await flush();
+    } catch (error, stack) {
+      _onError?.call(error, stack, 'categorization.voice_item');
+    }
   }
 
   Future<_FetchItemsResult> _fetchItems(String householdId) async {
@@ -246,6 +313,16 @@ class HouseholdSyncService {
           'PUT',
           '$_baseUrl/households/$householdId/items/$itemId',
           <String, dynamic>{'deviceId': deviceId, ...item}..remove('id'),
+        );
+      case typeCategorise:
+        return _request(
+          'POST',
+          '$_baseUrl/households/$householdId/items/${record.payload['itemId']}/category',
+          <String, dynamic>{
+            'deviceId': deviceId,
+            'name': record.payload['name'],
+            'categoryId': record.payload['categoryId'],
+          },
         );
       case typeDelete:
         final String itemId = record.payload['itemId'] as String;

@@ -236,6 +236,14 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       return;
     }
     await _load();
+    if (!mounted) return;
+    await widget.services.householdSyncService.categoriseVoiceItems(
+      householdId,
+      _shoppingListRepository,
+      onCategorised: () async {
+        if (mounted) await _load();
+      },
+    );
   }
 
   Future<void> _load() async {
@@ -530,6 +538,11 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     });
   }
 
+  /// An Item in a Category this phone doesn't have (another member's own Category, or one deleted
+  /// here) is shown as Uncategorised rather than not at all.
+  String _shownCategoryId(ShoppingItem item) =>
+      _categories.any((Category c) => c.id == item.categoryId) ? item.categoryId : kUncategorizedId;
+
   List<MapEntry<Category, List<ShoppingItem>>> _groupedItems() {
     final List<MapEntry<Category, List<ShoppingItem>>> result = <MapEntry<Category, List<ShoppingItem>>>[];
     for (final Category category in _categories) {
@@ -537,7 +550,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         continue;
       }
       final List<ShoppingItem> items =
-          _allItems.where((ShoppingItem i) => !i.isPurchased && i.categoryId == category.id).toList();
+          _allItems.where((ShoppingItem i) => !i.isPurchased && _shownCategoryId(i) == category.id).toList();
       if (items.isNotEmpty) {
         result.add(MapEntry<Category, List<ShoppingItem>>(category, items));
       }
@@ -552,7 +565,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     final Map<String, int> counts = <String, int>{};
     for (final ShoppingItem item in _allItems) {
       if (!item.isPurchased) {
-        counts[item.categoryId] = (counts[item.categoryId] ?? 0) + 1;
+        final String id = _shownCategoryId(item);
+        counts[id] = (counts[id] ?? 0) + 1;
       }
     }
     return counts;
@@ -803,7 +817,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     }
 
     if (above is _ItemRow) {
-      _applyReorder(dragged, categoryId: above.item.categoryId, afterItemId: above.item.id);
+      _applyReorder(dragged, categoryId: _shownCategoryId(above.item), afterItemId: above.item.id);
       return;
     }
 
@@ -817,7 +831,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
           break;
         }
         if (row is _ItemRow) {
-          targetCategory = _categories.firstWhere((Category c) => c.id == row.item.categoryId);
+          targetCategory = _categories.firstWhere((Category c) => c.id == _shownCategoryId(row.item));
           break;
         }
       }
@@ -832,6 +846,10 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// (or first in that category if null). Never changes another item's category.
   Future<void> _applyReorder(ShoppingItem dragged, {required String categoryId, String? afterItemId}) async {
     final String originalCategoryId = dragged.categoryId;
+    // Moving within the section an Item is shown in is not a change of Category.
+    if (categoryId == _shownCategoryId(dragged)) {
+      categoryId = originalCategoryId;
+    }
     if (originalCategoryId == categoryId && dragged.id == afterItemId) {
       return;
     }

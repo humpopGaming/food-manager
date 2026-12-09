@@ -15,20 +15,14 @@ namespace FoodManager.Api.Tests;
 public class GoogleControllerTests
 {
     private readonly Mock<IShoppingListRepository> _mockRepo;
-    private readonly Mock<IAiCategorizationService> _mockCategorization;
-    private readonly Mock<ICategoryRepository> _mockCategoryRepo;
     private readonly GoogleController _controller;
+    private static readonly Guid UncategorizedId = Guid.Parse("00000000-0009-0009-0009-000000000000");
 
     public GoogleControllerTests()
     {
         _mockRepo = new Mock<IShoppingListRepository>();
-        _mockCategorization = new Mock<IAiCategorizationService>();
-        _mockCategoryRepo = new Mock<ICategoryRepository>();
 
-        _controller = new GoogleController(
-            _mockRepo.Object,
-            _mockCategorization.Object,
-            _mockCategoryRepo.Object);
+        _controller = new GoogleController(_mockRepo.Object);
     }
 
     private static GoogleWebhookRequest BuildRequest(string intent, Dictionary<string, string?> parameters) =>
@@ -46,23 +40,17 @@ public class GoogleControllerTests
     [Fact]
     public async Task Post_AddItemIntent_ValidRequest_AddsItemToRepository()
     {
-        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
-        _mockCategorization.Setup(s => s.SuggestCategoryAsync("milk")).ReturnsAsync("Dairy");
-        _mockCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
         _mockRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>())).ReturnsAsync((ShoppingItem i) => i);
 
         await _controller.Post(BuildRequest("Add Item", new() { ["item"] = "milk" }));
 
         _mockRepo.Verify(r => r.AddAsync(It.Is<ShoppingItem>(i =>
-            i.Name == "Milk" && i.CategoryId == category.Id && i.Source == ItemSource.Voice)), Times.Once);
+            i.Name == "Milk" && i.CategoryId == UncategorizedId && i.Source == ItemSource.Voice)), Times.Once);
     }
 
     [Fact]
     public async Task Post_AddItemIntent_ValidRequest_ReturnsFulfillmentText()
     {
-        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
-        _mockCategorization.Setup(s => s.SuggestCategoryAsync("milk")).ReturnsAsync("Dairy");
-        _mockCategoryRepo.Setup(r => r.GetByNameAsync("Dairy")).ReturnsAsync(category);
         _mockRepo.Setup(r => r.AddAsync(It.IsAny<ShoppingItem>())).ReturnsAsync((ShoppingItem i) => i);
 
         var result = await _controller.Post(BuildRequest("Add Item", new() { ["item"] = "milk" }));
@@ -136,6 +124,42 @@ public class GoogleControllerTests
         Assert.IsType<OkObjectResult>(result);
         _mockRepo.Verify(r => r.UpdateAsync(It.Is<ShoppingItem>(i =>
             i.Id == itemId && i.Quantity == 2m && i.Unit == "litres")), Times.Once);
+    }
+
+    private async Task<ShoppingItem> EditAsync(ShoppingItem existing, Dictionary<string, string?> parameters)
+    {
+        ShoppingItem? saved = null;
+        _mockRepo.Setup(r => r.GetAllAsync()).ReturnsAsync([existing]);
+        _mockRepo.Setup(r => r.UpdateAsync(It.IsAny<ShoppingItem>()))
+                 .Callback((ShoppingItem i) => saved = i)
+                 .ReturnsAsync((ShoppingItem i) => i);
+
+        await _controller.Post(BuildRequest("Edit Item", parameters));
+
+        return saved!;
+    }
+
+    [Fact]
+    public async Task Post_EditItem_QuantityOnly_KeepsTheUsersCategory()
+    {
+        var chosen = Guid.NewGuid();
+        var existing = new ShoppingItem { Id = Guid.NewGuid(), Name = "eggs", CategoryId = chosen };
+
+        var saved = await EditAsync(existing, new() { ["item"] = "eggs", ["number"] = "12" });
+
+        Assert.Equal(chosen, saved.CategoryId);
+        Assert.Equal(ItemSource.Manual, saved.Source);
+    }
+
+    [Fact]
+    public async Task Post_EditItem_Rename_LeavesTheCategoryForTheAppToChoose()
+    {
+        var existing = new ShoppingItem { Id = Guid.NewGuid(), Name = "milk", CategoryId = Guid.NewGuid() };
+
+        var saved = await EditAsync(existing, new() { ["item"] = "milk", ["newItem"] = "washing powder" });
+
+        Assert.Equal(UncategorizedId, saved.CategoryId);
+        Assert.Equal(ItemSource.Voice, saved.Source);
     }
 
     [Fact]

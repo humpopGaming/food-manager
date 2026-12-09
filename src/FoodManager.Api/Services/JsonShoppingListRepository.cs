@@ -73,10 +73,26 @@ public class JsonShoppingListRepository : IShoppingListRepository
             var idx = store.Items.FindIndex(i => i.Id == item.Id);
             if (idx < 0) throw new KeyNotFoundException($"Item {item.Id} not found.");
 
-            var updated = item with { UpdatedAt = DateTimeOffset.UtcNow };
+            var updated = item with { CreatedAt = store.Items[idx].CreatedAt, UpdatedAt = DateTimeOffset.UtcNow };
             store.Items[idx] = updated;
             await WriteAsync(store);
             return updated;
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task CategoriseVoiceItemAsync(Guid id, string name, Guid categoryId)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            var store = await ReadAsync();
+            var idx = store.Items.FindIndex(i => i.Id == id && i.Source == ItemSource.Voice
+                && i.CategoryId == IShoppingListRepository.UncategorizedId && i.Name == name);
+            if (idx < 0) return;
+
+            store.Items[idx] = store.Items[idx] with { CategoryId = categoryId, UpdatedAt = DateTimeOffset.UtcNow };
+            await WriteAsync(store);
         }
         finally { _lock.Release(); }
     }

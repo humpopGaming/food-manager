@@ -56,7 +56,6 @@ local.properties
 # ── Runtime data files (generated, not source) ────────────────────────────────
 src/FoodManager.Api/Data/shopping-list.json
 src/FoodManager.Api/Data/categories.json
-src/FoodManager.Api/Data/category-rules.json
 src/FoodManager.Api/Data/events.db
 src/FoodManager.Api/Data/events.db-*
 

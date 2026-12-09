@@ -199,6 +199,9 @@ class AppServices {
           householdRepository: householdRepository,
           listRepository: listRepository,
           onError: errorReportingService.report,
+          categoriseVoiceItem: (String name) async => (await aiCategorizationService.suggestCategoryWithConfidence(
+                  name, await categoryRepository.getAll()))
+              .categoryId,
         );
     listRepository.onLocalRename =
         (householdId, name) => unawaited(householdSyncService.enqueueRename(householdId, name));
@@ -335,6 +338,10 @@ class AppServices {
   /// drop that add. Returns whether this device's access to the list was
   /// revoked (owner removed it) — the caller should then treat the list as
   /// gone, matching the old `ListDeleted` push's effect.
+  ///
+  /// Voice Items that arrive Uncategorised are categorised afterwards, by
+  /// `HouseholdSyncService.categoriseVoiceItems`, once the caller has shown
+  /// the synced list.
   Future<bool> syncListWithServer(String householdId, ShoppingListRepository shoppingListRepository) async {
     await householdSyncService.flush();
     return householdSyncService.reconcile(householdId, shoppingListRepository);

@@ -1,0 +1,30 @@
+[
+  {
+    "source": "final-review",
+    "severity": "low",
+    "summary": "CategoriseItem calls UpdateAsync without catching KeyNotFoundException, so a delete landing after the read returns a 500 that trips the alarm and is retried.",
+    "file": "src/FoodManager.Api/Controllers/HouseholdItemsController.cs",
+    "rule": "Race Conditions & Concurrency"
+  },
+  {
+    "source": "final-review",
+    "severity": "low",
+    "summary": "onCategorised runs only after every waiting Item has gone through the model, so a user edit in that window saves the old Uncategorised copy and undoes the filing.",
+    "file": "src/FoodManager.Flutter/lib/services/household_sync_service.dart",
+    "rule": "Race Conditions & Concurrency"
+  },
+  {
+    "source": "final-review",
+    "severity": "low",
+    "summary": "Drag-reorder uses the raw categoryId of an Item shown under Uncategorised, moving the dragged Item into a Category this phone does not have.",
+    "file": "src/FoodManager.Flutter/lib/pages/shopping_list_page.dart",
+    "rule": "Sideways sweep"
+  },
+  {
+    "source": "final-review",
+    "severity": "low",
+    "summary": "The new category endpoint and shopping-item-categorise outbox type are missing from the household sync contract.",
+    "file": "specs/005-list-sharing/contracts/household-sync-api.md",
+    "rule": "Obsolete or inconsistent docs"
+  }
+]

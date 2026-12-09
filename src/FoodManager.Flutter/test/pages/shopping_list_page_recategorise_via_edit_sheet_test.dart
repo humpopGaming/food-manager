@@ -116,4 +116,26 @@ void main() {
         (await tester.runAsync(() => services.correctionService.getAll()))!;
     expect(corrections, isEmpty);
   });
+
+  testWidgets("saving an Item in a Category this phone doesn't have leaves its Category alone", (tester) async {
+    late final AppServices services;
+    late final ShoppingList list;
+    await tester.runAsync(() async {
+      services = AppServices(embedder: _NullEmbedder());
+      list = (await services.listRepository.getAllOrdered()).first;
+      await services.shoppingListRepositoryFor(list).add(_item('Apples', 'another-members-category'));
+    });
+    await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
+
+    await holdToEdit(tester, find.text('Apples'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('fm-edit-item-save')));
+    await tester.pumpAndSettle();
+    await settleRealIO(tester);
+
+    final List<ShoppingItem> reloaded =
+        (await tester.runAsync(() => services.shoppingListRepositoryFor(list).getAll()))!;
+    expect(reloaded.firstWhere((ShoppingItem i) => i.name == 'Apples').categoryId, 'another-members-category');
+    expect((await tester.runAsync(() => services.correctionService.getAll()))!, isEmpty);
+  });
 }

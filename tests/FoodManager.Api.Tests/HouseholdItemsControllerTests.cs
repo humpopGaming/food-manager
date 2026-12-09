@@ -52,6 +52,33 @@ public class HouseholdItemsControllerTests
         IsStruck = false
     };
 
+    // ── POST /households/{householdId}/items/{itemId}/category (#123) ─────────
+
+    private static readonly Guid Dairy = Guid.Parse("00000000-0001-0001-0001-000000000000");
+
+    [Fact]
+    public async Task CategoriseItem_Member_AsksTheRepositoryToCategoriseThatVoiceItem()
+    {
+        var itemId = Guid.NewGuid();
+
+        var result = await _controller.CategoriseItem(_householdId, itemId,
+            new CategoriseItemRequest { DeviceId = DeviceId, Name = "Eggs", CategoryId = Dairy });
+
+        Assert.IsType<NoContentResult>(result);
+        _mockShoppingListRepo.Verify(r => r.CategoriseVoiceItemAsync(itemId, "Eggs", Dairy), Times.Once);
+    }
+
+    [Fact]
+    public async Task CategoriseItem_NonMember_ReturnsForbidden()
+    {
+        _mockMemberships.Setup(m => m.ExistsAsync(_householdId, "stranger")).ReturnsAsync(false);
+
+        var result = await _controller.CategoriseItem(_householdId, Guid.NewGuid(),
+            new CategoriseItemRequest { DeviceId = "stranger", Name = "eggs", CategoryId = Dairy });
+
+        Assert.Equal(403, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+    }
+
     // ── GET /households/{householdId}/items ──────────────────────────────────
 
     [Fact]

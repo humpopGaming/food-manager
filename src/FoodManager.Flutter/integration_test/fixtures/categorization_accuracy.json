@@ -1,6 +1,7 @@
 {
   "categories": ["Produce", "Dairy", "Bakery", "Meat & Fish", "Tinned & Jarred", "Frozen", "Drinks", "Snacks", "Household"],
   "cases": [
+    { "item": "eggs", "expected": "Dairy" },
     { "item": "asparagus", "expected": "Produce" },
     { "item": "romaine lettuce", "expected": "Produce" },
     { "item": "jalapenos", "expected": "Produce" },

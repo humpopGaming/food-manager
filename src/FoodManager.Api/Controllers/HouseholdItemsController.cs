@@ -29,6 +29,13 @@ public sealed class UpdateItemRequest
     public DateTimeOffset? CheckedAt { get; set; }
 }
 
+public sealed class CategoriseItemRequest
+{
+    public string? DeviceId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public Guid CategoryId { get; set; }
+}
+
 public sealed class DeleteItemRequest
 {
     public string? DeviceId { get; set; }
@@ -135,6 +142,21 @@ public class HouseholdItemsController : ControllerBase
         var dto = await ToDtoAsync(householdId, updated);
 
         return Ok(dto);
+    }
+
+    /// <summary>The app's background categorisation of a voice Item (#123). Writes the Category alone,
+    /// and only while the Item is still an uncategorised voice Item of that name, so a late or queued
+    /// request can't undo a newer change or bring a deleted Item back. Otherwise it does nothing.</summary>
+    [HttpPost("/households/{householdId}/items/{itemId}/category")]
+    public async Task<IActionResult> CategoriseItem(Guid householdId, Guid itemId, [FromBody] CategoriseItemRequest request)
+    {
+        var authError = await AuthorizeAsync(householdId, request.DeviceId);
+        if (authError is not null) return authError;
+
+        await _dataFactory.CreateShoppingListRepository(householdId)
+            .CategoriseVoiceItemAsync(itemId, request.Name, request.CategoryId);
+
+        return NoContent();
     }
 
     [HttpDelete("/households/{householdId}/items/{itemId}")]

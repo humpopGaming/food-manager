@@ -25,8 +25,9 @@ import 'package:uuid/uuid.dart';
 /// flutter test --flavor dev integration_test/household_sync_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001
 /// ```
 ///
-/// Covers: joining with an invite code; another phone's item appearing after a refresh; and an item
-/// added here reaching the server.
+/// Covers: joining with an invite code; another phone's item appearing after a refresh; a voice item
+/// (stored Uncategorised, as the Alexa path leaves it) being categorised here and sent back (#123); and
+/// an item added here reaching the server.
 const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://10.0.2.2:5001');
 const String _otherDevice = 'integration-test-other-phone';
 
@@ -90,6 +91,28 @@ class _Api {
       'source': 'Manual',
     });
     expect(status, 201, reason: 'the other phone should be able to add an item: $json');
+  }
+
+  /// Stores an item the way the Alexa path does: Uncategorised, `Source = Voice`.
+  Future<void> voiceAdds(String householdId, String name) async {
+    final (int status, Object? json) = await send('POST', '/households/$householdId/items', body: <String, Object?>{
+      'deviceId': _otherDevice,
+      'id': const Uuid().v4(),
+      'name': name,
+      'categoryId': '00000000-0009-0009-0009-000000000000', // Uncategorized
+      'source': 'Voice',
+    });
+    expect(status, 201, reason: 'the voice item should be stored: $json');
+  }
+
+  Future<String?> categoryOf(String householdId, String name) async {
+    final (int status, Object? json) = await send('GET', '/households/$householdId/items?deviceId=$_otherDevice');
+    expect(status, 200);
+    for (final Object? i in json! as List<Object?>) {
+      final Map<Object?, Object?> item = i! as Map<Object?, Object?>;
+      if ((item['name']! as String).toLowerCase() == name.toLowerCase()) return item['categoryId'] as String;
+    }
+    return null;
   }
 
   Future<List<String>> itemNames(String householdId) async {
@@ -188,17 +211,29 @@ void main() {
     }
     await _waitFor(tester, _text('Milk'));
 
-    // An item added here reaches the server (and so the other phone).
-    await _waitFor(tester, find.byKey(const Key('fm-add-item-bar-name')));
-    await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'eggs');
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
+    // A voice item arrives Uncategorised; this phone categorises it on-device and sends that back.
+    await api.voiceAdds(shared.householdId, 'eggs');
+    for (int attempt = 0; attempt < 5 && _text('Eggs').evaluate().isEmpty; attempt++) {
+      await tester.fling(find.byType(Scrollable).first, const Offset(0, 500), 1500);
+      await tester.pump(const Duration(seconds: 2));
+    }
     await _waitFor(tester, _text('Eggs'));
     await _waitUntil(
         tester,
-        () async => (await api.itemNames(shared.householdId)).map((String n) => n.toLowerCase()).contains('eggs'),
-        'the server to receive Eggs from this phone');
+        () async => await api.categoryOf(shared.householdId, 'eggs') == '00000000-0001-0001-0001-000000000000',
+        'the server to hold Dairy for the voice item');
+
+    // An item added here reaches the server (and so the other phone).
+    await _waitFor(tester, find.byKey(const Key('fm-add-item-bar-name')));
+    await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'butter');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('fm-add-item-bar-submit')));
+    await _waitFor(tester, _text('Butter'));
+    await _waitUntil(
+        tester,
+        () async => (await api.itemNames(shared.householdId)).map((String n) => n.toLowerCase()).contains('butter'),
+        'the server to receive Butter from this phone');
     expect((await api.itemNames(shared.householdId)).map((String n) => n.toLowerCase()),
-        containsAll(<String>['bread', 'milk', 'eggs']));
+        containsAll(<String>['bread', 'milk', 'butter']));
   });
 }
