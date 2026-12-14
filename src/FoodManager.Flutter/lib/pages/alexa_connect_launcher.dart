@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show AlexaConnectionService;
 import '../services/app_services.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
@@ -17,6 +18,10 @@ import 'alexa_connect_flow.dart';
 /// skipped because the user doesn't own the originating list (FR-010); the service already
 /// excludes that case.
 ///
+/// With no originating list (Settings) and exactly one list on the device, that list is used as the
+/// originating list, so it becomes the voice list with no question asked; with two or more the
+/// caller still prompts.
+///
 /// [onNeedsVoiceList] must do its own `mounted` check: it runs after two awaits.
 Future<void> launchAlexaConnectFlow(
   BuildContext context, {
@@ -27,6 +32,14 @@ Future<void> launchAlexaConnectFlow(
   Future<void> Function()? onNeedsVoiceList,
 }) async {
   final AlexaConnectionService service = services.alexaConnectionService;
+  if (originatingListId == null) {
+    final ShoppingList? only = await services.listRepository.onlyList();
+    if (only != null) {
+      originatingListId = only.id;
+      originatingListName = only.name;
+    }
+  }
+  if (!context.mounted) return;
   service.beginConnect(
     entryPoint: entryPoint,
     originatingListId: originatingListId,

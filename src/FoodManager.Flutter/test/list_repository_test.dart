@@ -298,4 +298,27 @@ void main() {
     final ShoppingList untouched = all.firstWhere((ShoppingList l) => l.id != second.id);
     expect(untouched.householdId, isNull);
   });
+
+  // Open-testing feedback: someone with a single list who connects Alexa from Settings should not
+  // be asked which list to use — there is only one answer. With two or more lists we still ask.
+  group('onlyList', () {
+    test('returns the list when there is exactly one', () async {
+      final ListRepository repo = ListRepository();
+      final ShoppingList? only = await repo.onlyList();
+      expect(only?.name, 'My List');
+    });
+
+    test('returns null when there are two or more lists', () async {
+      final ListRepository repo = ListRepository();
+      await repo.create('Asda');
+      expect(await repo.onlyList(), isNull);
+    });
+
+    test('returns null when there are no lists', () async {
+      final ListRepository repo = ListRepository();
+      final ShoppingList only = (await repo.getAllOrdered()).single;
+      await repo.delete(only.id);
+      expect(await repo.onlyList(), isNull);
+    });
+  });
 }
