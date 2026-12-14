@@ -10,6 +10,7 @@ import '../services/alexa_connection_service.dart'
     show AlexaConnectionService, DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
+import '../services/invite_link_service.dart' show inviteShareMessage;
 import 'paywall_page.dart';
 import '../services/entitlement_service.dart' show Feature;
 import '../services/household_repository.dart' show VoiceLinkStatus;
@@ -386,9 +387,9 @@ class ListsHomePageState extends State<ListsHomePage> {
         },
         loadCollaborators: () => _loadCollaboratorsPreview(list),
         onShareText: (String code) => unawaited(
-            SharePlus.instance.share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
+            SharePlus.instance.share(ShareParams(text: inviteShareMessage(code)))),
         onShareWhatsApp: (String code) => unawaited(
-            SharePlus.instance.share(ShareParams(text: 'Join my Food Manager list — use code $code to join.'))),
+            SharePlus.instance.share(ShareParams(text: inviteShareMessage(code)))),
         onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
       );
 

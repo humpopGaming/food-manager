@@ -13,6 +13,7 @@ import '../models/shopping_list.dart';
 import '../services/alexa_connection_service.dart' show DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint, SubmitMethod;
 import '../services/app_services.dart';
+import '../services/invite_link_service.dart' show inviteShareMessage;
 import '../services/duplicate_item_exception.dart';
 import '../services/entitlement_service.dart' show Feature;
 import '../services/household_repository.dart';
@@ -478,7 +479,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// both the "Text / SMS" and "WhatsApp" quick-share buttons funnel here.
   Future<void> _shareInviteCode(String code) async {
     unawaited(SharePlus.instance.share(
-      ShareParams(text: 'Join my Food Manager list — use code $code to join.'),
+      ShareParams(text: inviteShareMessage(code)),
     ));
   }
 

@@ -375,16 +375,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  String _messageFor(RedeemFailureReason reason) {
-    switch (reason) {
-      case RedeemFailureReason.alreadyRedeemed:
-        return 'That code has already been used.';
-      case RedeemFailureReason.expired:
-        return 'That code has expired.';
-      case RedeemFailureReason.notFound:
-        return "We couldn't find that code. Check it and try again.";
-    }
-  }
+  String _messageFor(RedeemFailureReason reason) => redeemFailureMessage(reason);
 
   @override
   Widget build(BuildContext context) {

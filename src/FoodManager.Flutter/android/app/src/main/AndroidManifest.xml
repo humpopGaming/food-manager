@@ -34,6 +34,22 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Invite links (open-testing feedback): https://foodmanager.online/join/<code> opens the
+                 app on the join sheet. autoVerify needs the website's /.well-known/assetlinks.json
+                 to list this package and its signing certificates; until then Android opens the
+                 link in the browser, whose join page offers the Play Store. -->
+            <!-- The link is read by the app_links plugin; Flutter's own deep linking would also push
+                 the path as a named route, which this app does not have. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="foodmanager.online"/>
+                <data android:host="www.foodmanager.online"/>
+                <data android:pathPrefix="/join/"/>
+            </intent-filter>
         </activity>
         <!-- Spec 030: receives the result of a Microsoft/Amazon sign-in run in the browser
              (flutter_web_auth_2). The redirect carries only a one-time handoff that can be redeemed

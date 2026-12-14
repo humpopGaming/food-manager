@@ -21,6 +21,7 @@ import 'events_client.dart';
 import 'google_sign_in_service.dart';
 import 'household_repository.dart';
 import 'household_sync_service.dart';
+import 'invite_link_service.dart';
 import 'invite_service.dart';
 import 'list_repository.dart';
 import 'membership_service.dart';
@@ -72,6 +73,7 @@ class AppServices {
     HouseholdSyncService? householdSyncServiceOverride,
     EntitlementService? entitlementService,
     AdsService? adsService,
+    InviteLinkService? inviteLinkService,
     PurchaseHistoryService? purchaseHistoryService,
     RecipeCategoryService? recipeCategoryService,
     RecipeSource? recipeSource,
@@ -108,6 +110,8 @@ class AppServices {
         );
     // Consent and the ad banner for free users; a no-op in debug builds and tests (`defaultAdsPlatform`).
     this.adsService = adsService ?? AdsService(onError: errorReportingService.report);
+    // Invite links (open-testing feedback): reads App Links and, once, the Play install referrer.
+    this.inviteLinkService = inviteLinkService ?? InviteLinkService(onError: errorReportingService.report);
     // Browse and the user's own recipes and favourites live on the server (#76); the fixture-backed
     // FakeRecipeSource and the in-memory repository are test overrides only.
     final RecipeApiClient recipeApi = RecipeApiClient(baseUrl: apiBaseUrl);
@@ -273,6 +277,7 @@ class AppServices {
   late final ErrorReportingService errorReportingService;
   late final EntitlementService entitlementService;
   late final AdsService adsService;
+  late final InviteLinkService inviteLinkService;
 
   /// Where the Recipes tab gets its recipes (#76). Overridable in tests.
   late final RecipeSource recipeSource;
