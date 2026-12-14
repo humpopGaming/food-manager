@@ -8,6 +8,7 @@ Future<void> _open(
   WidgetTester tester, {
   required Future<void> Function(String code) onSubmit,
   String Function(Object error)? errorMessage,
+  String? initialCode,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -21,6 +22,7 @@ Future<void> _open(
                 builder: (_) => FmJoinSharedListSheet(
                   onSubmit: onSubmit,
                   errorMessage: errorMessage,
+                  initialCode: initialCode,
                 ),
               ),
               child: const Text('open'),
@@ -281,6 +283,29 @@ void main() {
         final darker = la > lb ? lb : la;
         final ratio = (lighter + 0.05) / (darker + 0.05);
         expect(ratio, greaterThanOrEqualTo(4.5));
+      }
+    });
+  });
+
+  // Open-testing feedback: an invite link opens this sheet with the code already filled in, so the
+  // person only has to tap Join.
+  group('FmJoinSharedListSheet — opened from an invite link', () {
+    testWidgets('shows the code filled in and joins with it on Join', (tester) async {
+      String? submitted;
+      await _open(tester, onSubmit: (String code) async => submitted = code, initialCode: '04217');
+
+      for (int i = 0; i < 5; i++) {
+        expect(tester.widget<TextField>(_field(i)).controller!.text, '04217'[i]);
+      }
+      await tester.tap(find.byKey(const Key('fm-join-shared-list-button')));
+      await tester.pumpAndSettle();
+      expect(submitted, '04217');
+    });
+
+    testWidgets('ignores a malformed initial code', (tester) async {
+      await _open(tester, onSubmit: (_) async {}, initialCode: '12');
+      for (int i = 0; i < 5; i++) {
+        expect(tester.widget<TextField>(_field(i)).controller!.text, isEmpty);
       }
     });
   });

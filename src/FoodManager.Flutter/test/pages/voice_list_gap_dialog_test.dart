@@ -91,16 +91,15 @@ void main() {
     expect(find.byKey(const Key('voice-list-gap-choose')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('voice-list-gap-choose')));
-    await settleRealIO(tester, cycles: 15);
-    await tester.pump(const Duration(milliseconds: 500));
+    // Wait for the real I/O rather than a fixed time: a fixed count is too short on a slow runner.
+    await settleRealIOUntil(tester, () => find.text('Choose a list for Alexa').evaluate().isNotEmpty);
     expect(find.text('Choose a list for Alexa'), findsOneWidget);
     // Wait for the sheet to finish sliding in before tapping into it.
     await tester.pump(const Duration(seconds: 1));
 
     await tester.tap(find.text('Groceries'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await settleRealIO(tester, cycles: 30);
-    await tester.pump(const Duration(milliseconds: 500));
+    await settleRealIOUntil(
+        tester, () => find.byKey(const Key('voice-list-gap-choose')).evaluate().isEmpty);
 
     expect(household.designatedListId, list.id);
     expect(find.byKey(const Key('voice-list-gap-choose')), findsNothing);

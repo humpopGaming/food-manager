@@ -33,6 +33,18 @@ enum RedeemFailureReason { notFound, alreadyRedeemed, expired }
 
 /// Thrown by [InviteService.redeemInvite] so the UI can show a distinct
 /// message per [reason] (Acceptance Scenario 2.4).
+/// What the person is told when a code cannot be redeemed (Settings and the invite-link sheet).
+String redeemFailureMessage(RedeemFailureReason reason) {
+  switch (reason) {
+    case RedeemFailureReason.alreadyRedeemed:
+      return 'That code has already been used.';
+    case RedeemFailureReason.expired:
+      return 'That code has expired.';
+    case RedeemFailureReason.notFound:
+      return "We couldn't find that code. Check it and try again.";
+  }
+}
+
 class RedeemException implements Exception {
   RedeemException(this.reason);
   final RedeemFailureReason reason;

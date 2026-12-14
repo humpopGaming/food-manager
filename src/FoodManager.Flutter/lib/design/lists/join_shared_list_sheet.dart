@@ -81,8 +81,13 @@ class FmJoinSharedListSheet extends StatefulWidget {
     this.helperText =
         'Enter the 5-digit code someone sent you to add their list to your account.',
     this.successMessage = "You've joined the shared list.",
+    this.initialCode,
     super.key,
   });
+
+  /// A code to show already filled in — the sheet is opened from an invite link. Anything that
+  /// is not exactly five digits is ignored. Joining still needs the person's tap.
+  final String? initialCode;
 
   /// Redeems the assembled 5-digit [code]. Awaited before this widget shows
   /// its success state; a thrown error surfaces [errorMessage]'s formatting
@@ -139,7 +144,12 @@ class _FmJoinSharedListSheetState extends State<FmJoinSharedListSheet> {
   @override
   void initState() {
     super.initState();
-    _controllers = List<TextEditingController>.generate(5, (_) => TextEditingController());
+    final String? initial = widget.initialCode;
+    final bool prefill = initial != null && RegExp(r'^\d{5}$').hasMatch(initial);
+    _controllers = List<TextEditingController>.generate(
+      5,
+      (int i) => TextEditingController(text: prefill ? initial[i] : ''),
+    );
     _focusNodes = List<FocusNode>.generate(
       5,
       (int i) => FocusNode(onKeyEvent: (FocusNode node, KeyEvent event) => _handleKeyEvent(i, event)),

@@ -101,7 +101,8 @@ if (-not $ApiBaseUrl -and -not $SkipAccountLinking) {
   if (-not $ApiBaseUrl) { throw "No api_gateway_url output. Pass -ApiBaseUrl or -SkipAccountLinking." }
 }
 
-$invocationName = if ($Env -eq 'prod') { 'food manager' } else { 'food manager dev' }
+# Spoken name shortened from "food manager" to "food list" (open-testing feedback, 2026-12-14).
+$invocationName = if ($Env -eq 'prod') { 'food list' } else { 'food list dev' }
 $displayName = if ($Env -eq 'prod') { 'Food manager' } else { 'Food Manager (dev)' }
 $endpointUri = "arn:aws:lambda:eu-west-1:328996809020:function:lambda-foodmgr-alexa-$Env-euw1"
 # Privacy policy is served by the API itself (src/FoodManager.Api/wwwroot/privacy-policy.html),
@@ -149,8 +150,8 @@ try {
   if ($loc.PSObject.Properties['examplePhrases']) {
     $loc.examplePhrases = @($loc.examplePhrases | Where-Object { $_ -and $_.Trim() })
     # The console rejects a phrase that doesn't end in this skill's own invocation name, so the
-    # dev skill ("food manager dev") can't reuse skill.json's prod phrase verbatim.
-    $loc.examplePhrases = @($loc.examplePhrases | ForEach-Object { $_ -replace '\bfood manager\b', $invocationName })
+    # dev skill ("food list dev") can't reuse skill.json's prod phrase verbatim.
+    $loc.examplePhrases = @($loc.examplePhrases | ForEach-Object { $_ -replace '\bfood list\b', $invocationName })
   }
   $manifestPath = Join-Path $work 'skill.json'
   Write-JsonNoBom $manifestPath $skill

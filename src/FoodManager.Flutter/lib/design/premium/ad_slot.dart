@@ -4,6 +4,14 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../../services/ads_service.dart';
 import 'house_ad_banner.dart';
 
+/// The tallest the ad strip may be. Open-testing feedback: Google's "large anchored adaptive"
+/// banner came out about four times taller than this and felt invasive, so [FmAdSlot] asks for the
+/// standard 320x50 banner and never lets one grow past this height.
+const double fmAdSlotMaxHeight = 50;
+
+/// The banner size requested for [FmAdSlot].
+const AdSize fmBannerAdSize = AdSize.banner;
+
 /// The ad above the bottom navigation bar for free users (#74). Shows a real AdMob banner once
 /// consent allows ads and one has loaded; until then, and whenever there is no connection, no fill
 /// or an error, it shows Food Manager's own "Go Premium" promotion ([FmHouseAdBanner]), so the slot
@@ -40,8 +48,8 @@ class _FmAdSlotState extends State<FmAdSlot> {
   Future<void> _maybeLoad() async {
     if (!mounted || _banner != null || !widget.ads.canRequestAds.value) return;
     final int width = MediaQuery.sizeOf(context).width.truncate();
-    final AdSize? size = await AdSize.getLargeAnchoredAdaptiveBannerAdSize(width);
-    if (!mounted || size == null || _banner != null) return;
+    const AdSize size = fmBannerAdSize;
+    if (!mounted || _banner != null) return;
     _width = width;
     final BannerAd banner = BannerAd(
       adUnitId: bannerAdUnitId(),
@@ -76,9 +84,15 @@ class _FmAdSlotState extends State<FmAdSlot> {
     final BannerAd? banner = _banner;
     if (banner != null && _loaded) {
       return SizedBox(
-        width: banner.size.width.toDouble(),
-        height: banner.size.height.toDouble(),
-        child: AdWidget(ad: banner),
+        width: double.infinity,
+        height: fmAdSlotMaxHeight,
+        child: Center(
+          child: SizedBox(
+            width: banner.size.width.toDouble(),
+            height: fmAdSlotMaxHeight,
+            child: AdWidget(ad: banner),
+          ),
+        ),
       );
     }
     return FmHouseAdBanner(onTap: widget.onUpgrade);

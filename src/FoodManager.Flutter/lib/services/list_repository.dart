@@ -61,6 +61,13 @@ class ListRepository {
     return lists;
   }
 
+  /// The user's list when they have exactly one, else null. Connecting Alexa with no originating
+  /// list (from Settings) uses it as the voice list: with a single list there is nothing to ask.
+  Future<ShoppingList?> onlyList() async {
+    final List<ShoppingList> lists = await getAllOrdered();
+    return lists.length == 1 ? lists.single : null;
+  }
+
   Future<ShoppingList> getById(String id) async {
     final List<ShoppingList> lists = await getAllOrdered();
     return lists.firstWhere(

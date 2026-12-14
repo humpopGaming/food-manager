@@ -65,6 +65,9 @@ Future<void> main() async {
   unawaited(services.onboardingMilestoneTracker.recordFirstLaunch());
 
   runApp(FoodManagerApp(services: services, analyticsObserver: analyticsObserver));
+  // Invite links (open-testing feedback): the link that opened the app, links while it runs, and
+  // once, the Play install referrer left by the website's join page. Quiet on any failure.
+  unawaited(services.inviteLinkService.start());
 
   // Existing Google users get a session token quietly, once online (spec 030). Never blocks the
   // first frame; offline it simply tries again on the next start or when the connection returns.

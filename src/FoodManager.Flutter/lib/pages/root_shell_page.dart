@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/material.dart';
 
@@ -8,6 +9,7 @@ import '../models/recipe.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/entitlement_service.dart';
+import '../services/invite_service.dart' show RedeemException, redeemFailureMessage;
 import '../services/recipe_to_list_service.dart';
 import '../services/seed_dictionary.dart';
 import 'lists_home_page.dart';
@@ -62,6 +64,64 @@ class _RootShellPageState extends State<RootShellPage> {
   int _selectedIndex = 0;
   ShoppingList? _selectedList;
   final GlobalKey<ListsHomePageState> _listsHomeKey = GlobalKey<ListsHomePageState>();
+  bool _joinSheetOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Invite links (open-testing feedback): a join link — or the first launch after installing
+    // from one — opens the join sheet with the code already filled in. `main.dart` starts the
+    // service (it talks to platform plugins); this only listens.
+    widget.services.inviteLinkService.pendingCode.addListener(_offerInviteLink);
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_offerInviteLink()));
+  }
+
+  @override
+  void dispose() {
+    widget.services.inviteLinkService.pendingCode.removeListener(_offerInviteLink);
+    super.dispose();
+  }
+
+  /// Shows the join sheet for a pending invite-link code, on the My Lists tab, then refreshes
+  /// Lists Home so a joined list appears. One sheet at a time; a later link waits its turn.
+  Future<void> _offerInviteLink() async {
+    if (!mounted || _joinSheetOpen) return;
+    final String? code = widget.services.inviteLinkService.consume();
+    if (code == null) return;
+    _joinSheetOpen = true;
+    setState(() {
+      _selectedIndex = 0;
+      _selectedList = null;
+    });
+    bool joined = false;
+    try {
+      await showFmBottomSheet<void>(
+        context,
+        builder: (_) => FmJoinSharedListSheet(
+          initialCode: code,
+          onSubmit: (String c) async {
+            try {
+              await widget.services.inviteService.redeemInvite(c);
+            } catch (error, stack) {
+              if (error is! RedeemException && error is! SocketException && error is! TimeoutException) {
+                widget.services.errorReportingService.report(error, stack, 'invite.join_from_link');
+              }
+              rethrow;
+            }
+            joined = true;
+          },
+          errorMessage: (Object error) => error is RedeemException
+              ? redeemFailureMessage(error.reason)
+              : 'Could not join. Check your connection and try again.',
+        ),
+      );
+    } finally {
+      _joinSheetOpen = false;
+    }
+    if (joined) unawaited(_listsHomeKey.currentState?.refresh());
+    // A link that arrived while the sheet was open.
+    if (mounted) unawaited(_offerInviteLink());
+  }
 
   void _openList(ShoppingList list) {
     setState(() => _selectedList = list);
