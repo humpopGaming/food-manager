@@ -85,3 +85,20 @@ Future<void> settleRealIO(WidgetTester tester, {int cycles = 40, Duration step =
     await tester.runAsync(() => Future<void>.delayed(step));
   }
 }
+
+/// [settleRealIO], but it stops as soon as [done] is true, and allows up to [maxCycles] (10 s at
+/// the default step) for it. A fixed cycle count that is enough on a fast machine can be too few on
+/// a slow CI runner (`voice_list_gap_dialog_offline_test.dart` failed that way, 2026-12-14). The
+/// caller's `expect` still decides; this only waits. Same one-test-per-file rule as [settleRealIO].
+Future<void> settleRealIOUntil(
+  WidgetTester tester,
+  bool Function() done, {
+  int maxCycles = 200,
+  Duration step = const Duration(milliseconds: 50),
+}) async {
+  for (int i = 0; i < maxCycles && !done(); i++) {
+    await tester.pump(step);
+    await tester.runAsync(() => Future<void>.delayed(step));
+  }
+  await tester.pump();
+}

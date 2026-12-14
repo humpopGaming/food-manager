@@ -71,19 +71,16 @@ void main() {
     await tester.runAsync(() async {
       prompter.start();
       await services.alexaConnectionService.refresh();
-      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
-    await tester.pump(const Duration(milliseconds: 500));
+    // Wait for each step's real I/O rather than a fixed time: a fixed count was too short on CI.
+    await settleRealIOUntil(tester, () => find.byKey(const Key('voice-list-gap-choose')).evaluate().isNotEmpty);
 
     await tester.tap(find.byKey(const Key('voice-list-gap-choose')));
-    await settleRealIO(tester, cycles: 15);
-    await tester.pump(const Duration(milliseconds: 500));
+    await settleRealIOUntil(tester, () => find.text('Choose a list for Alexa').evaluate().isNotEmpty);
     expect(find.text('Choose a list for Alexa'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Groceries'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await settleRealIO(tester, cycles: 30);
-    await tester.pump(const Duration(milliseconds: 500));
+    await settleRealIOUntil(tester, () => find.byKey(const Key('voice-list-gap-error')).evaluate().isNotEmpty);
 
     expect(find.byKey(const Key('voice-list-gap-error')), findsOneWidget);
     expect(find.textContaining("Can't reach the Food Manager server"), findsOneWidget);
