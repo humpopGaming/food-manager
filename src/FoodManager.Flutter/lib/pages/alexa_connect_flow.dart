@@ -242,6 +242,15 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
           textAlign: TextAlign.center,
           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),
         ),
+        const SizedBox(height: 12),
+        // The skill's spoken (invocation) name is "food list", shorter than the app's name
+        // (open-testing feedback), so people need telling what to say.
+        Text(
+          'Try saying: "Alexa, tell food list to add bread"',
+          key: const Key('connect-flow-phrase'),
+          textAlign: TextAlign.center,
+          style: TextStyle(color: colors.onSurface, fontSize: 14, fontWeight: FontWeight.w600, height: 1.45),
+        ),
         const SizedBox(height: 24),
         _primaryButton(
           colors,
