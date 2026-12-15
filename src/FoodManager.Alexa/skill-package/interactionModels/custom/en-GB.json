@@ -39,6 +39,12 @@
           ],
           "name": "AddItemIntent",
           "samples": [
+            "{item}",
+            "for {item}",
+            "{quantity} {item}",
+            "for {quantity} {item}",
+            "{quantity} {unit} of {item}",
+            "for {quantity} {unit} of {item}",
             "add {quantity} {item}",
             "add {quantity} {unit} of {item}",
             "add {item}",
@@ -128,6 +134,26 @@
             "what do I need to buy",
             "what do I need from the shop",
             "what's left on my list"
+          ]
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": [
+            "yes please",
+            "go on",
+            "one more"
+          ]
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": [
+            "that's all",
+            "that's it",
+            "nothing else",
+            "I'm done",
+            "done",
+            "no thanks",
+            "finished"
           ]
         }
       ],
@@ -423,7 +449,7 @@
           "name": "ItemName"
         }
       ],
-      "invocationName": "food list"
+      "invocationName": "food manager"
     }
   }
 }

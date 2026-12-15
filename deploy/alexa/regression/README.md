@@ -85,7 +85,7 @@ To test the real thing, use `ask smapi simulate-skill`, which runs actual NLU:
 ask smapi simulate-skill `
   --skill-id amzn1.ask.skill.e3aa7758-9e4f-45b9-ab73-c51fbfa882d4 `
   --stage development `
-  --input-content "tell food list to add beans" `
+  --input-content "tell food manager bread" `
   --device-locale en-GB --full-response
 # then poll:
 ask smapi get-skill-simulation `

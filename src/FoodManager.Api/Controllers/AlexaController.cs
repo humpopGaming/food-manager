@@ -45,6 +45,31 @@ public class AlexaController : ControllerBase
                 return Ok(ResponseBuilder.Empty());
         }
 
+        if (skillRequest?.Request is SessionEndedRequest)
+            return Ok(ResponseBuilder.Empty());
+
+        // "Alexa, open food manager" starts a listening session: Alexa asks what to add and
+        // keeps listening, one Item per answer, until the user says they're done (or stays
+        // silent through the reprompt). A one-shot "Alexa, tell food manager bread" ends at once.
+        var listening = IsListening(skillRequest?.Session);
+
+        if (skillRequest?.Request is IntentRequest { Intent.Name: "AMAZON.StopIntent" or "AMAZON.CancelIntent" or "AMAZON.NoIntent" })
+            return Ok(BuildSpeechResponse(listening ? "Okay, your list is updated." : "Okay."));
+
+        if (skillRequest?.Request is IntentRequest { Intent.Name: "AMAZON.HelpIntent" })
+            return Ok(BuildListeningResponse(
+                "To add one thing, say: tell food manager bread. Or say: open food manager, and add things one at a time. What would you like to add?"));
+
+        if (skillRequest?.Request is LaunchRequest launch)
+        {
+            if (!AlexaRequestValidator.IsTimestampValid(launch.Timestamp))
+                return Ok(BuildSpeechResponse("Sorry, this request has expired. Please try again."));
+            var launchRejection = await RejectUnlessReadyAsync(skillRequest);
+            if (launchRejection.Rejection is not null)
+                return Ok(launchRejection.Rejection);
+            return Ok(BuildListeningResponse("What shall I add?"));
+        }
+
         if (skillRequest?.Request is not IntentRequest intentRequest)
             return Ok(BuildSpeechResponse("Welcome to your shopping list."));
 
@@ -54,18 +79,17 @@ public class AlexaController : ControllerBase
         // Every add/edit/delete intent resolves to the calling Alexa account's linked household
         // (contracts/alexa-intents-v2.md) — the two rejection branches (unlinked; linked-but-no-list)
         // are handled once here, before any repository is touched.
-        var userAccount = await ResolveLinkedUserAccountAsync(skillRequest);
-        if (userAccount is null)
-            return Ok(BuildLinkAccountResponse("You'll need to link your Food Manager account in the Alexa app before I can help with your shopping list."));
-
-        if (userAccount.DesignatedHouseholdId is not Guid householdId)
-            return Ok(BuildSpeechResponse("You're linked, but you haven't chosen a voice list yet. Open the Food Manager app and set one from a list's menu."));
+        var (rejection, householdId) = await RejectUnlessReadyAsync(skillRequest);
+        if (rejection is not null)
+            return Ok(rejection);
 
         var repository = _dataFactory.CreateShoppingListRepository(householdId);
 
         return intentRequest.Intent.Name switch
         {
-            "AddItemIntent" => await HandleAddItemAsync(intentRequest, repository),
+            "AddItemIntent" => await HandleAddItemAsync(intentRequest, repository, listening),
+            "AMAZON.YesIntent" when listening => Ok(BuildListeningResponse("What would you like to add?")),
+            "AMAZON.FallbackIntent" when listening => Ok(BuildListeningResponse("Sorry, I didn't catch that. What would you like to add?")),
             "EditItemIntent" => await HandleEditItemAsync(intentRequest, repository),
             "DeleteItemIntent" => await HandleDeleteItemAsync(intentRequest, repository),
             "ListQueryIntent" => await HandleListQueryAsync(repository),
@@ -105,18 +129,61 @@ public class AlexaController : ControllerBase
         return await _userAccounts.GetByIdAsync(token.UserAccountId);
     }
 
+    /// <summary>
+    /// Every request that touches a list needs a linked account with a voice list chosen: returns
+    /// the spoken refusal when either is missing, else the voice list's household.
+    /// </summary>
+    private async Task<(SkillResponse? Rejection, Guid HouseholdId)> RejectUnlessReadyAsync(SkillRequest skillRequest)
+    {
+        var userAccount = await ResolveLinkedUserAccountAsync(skillRequest);
+        if (userAccount is null)
+            return (BuildLinkAccountResponse("You'll need to link your Food Manager account in the Alexa app before I can help with your shopping list."), Guid.Empty);
+
+        if (userAccount.DesignatedHouseholdId is not Guid householdId)
+            return (BuildSpeechResponse("You're linked, but you haven't chosen a voice list yet. Open the Food Manager app and set one from a list's menu."), Guid.Empty);
+
+        return (null, householdId);
+    }
+
     private async Task<IActionResult> HandleAddItemAsync(
-        IntentRequest intentRequest, IShoppingListRepository repository)
+        IntentRequest intentRequest, IShoppingListRepository repository, bool listening)
     {
         var itemName = GetSlotValue(intentRequest, "item");
         if (string.IsNullOrWhiteSpace(itemName))
-            return Ok(BuildSpeechResponse("I didn't catch the item name. Please try again."));
+            return Ok(listening
+                ? BuildListeningResponse("I didn't catch that. What would you like to add?")
+                : BuildSpeechResponse("I didn't catch the item name. Please try again."));
 
         var added = await repository.AddAsync(CreateItem(itemName, intentRequest));
 
         var quantityPrefix = added.Quantity.HasValue ? $"{added.Quantity.Value} " : "";
-        return Ok(BuildSpeechResponse($"Added {quantityPrefix}{itemName}."));
+        return Ok(listening
+            ? BuildListeningResponse($"Added {quantityPrefix}{itemName}. Anything else?",
+                "Anything else to add? Say that's all when you're done.")
+            : BuildSpeechResponse($"Added {quantityPrefix}{itemName}."));
     }
+
+    private const string ListeningAttribute = "listening";
+
+    // Session attributes come back from Alexa as JSON, so the flag may be a bool or a JSON token.
+    private static bool IsListening(Session? session) =>
+        session?.Attributes is { } attributes
+        && attributes.TryGetValue(ListeningAttribute, out var value)
+        && string.Equals(value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+
+    private static SkillResponse BuildListeningResponse(
+        string text, string reprompt = "What would you like to add? Say that's all when you're done.") =>
+        new()
+        {
+            Version = "1.0",
+            SessionAttributes = new Dictionary<string, object> { [ListeningAttribute] = true },
+            Response = new ResponseBody
+            {
+                OutputSpeech = new PlainTextOutputSpeech { Text = text },
+                Reprompt = new Reprompt { OutputSpeech = new PlainTextOutputSpeech { Text = reprompt } },
+                ShouldEndSession = false
+            }
+        };
 
     private async Task<IActionResult> HandleEditItemAsync(
         IntentRequest intentRequest, IShoppingListRepository repository)
