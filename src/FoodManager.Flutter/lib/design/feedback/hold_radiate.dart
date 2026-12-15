@@ -42,8 +42,10 @@ class FmHoldRadiate extends StatefulWidget {
   final BorderRadius borderRadius;
   final bool enabled;
 
-  /// How long the finger must stay put, from touching down.
-  static const Duration holdDuration = Duration(milliseconds: 800);
+  /// How long the finger must stay put, from touching down. Must stay above Flutter's
+  /// long-press + press time (~600 ms), when hold-then-move reorder drags begin; a shorter
+  /// hold would fire the edit before a reorder drag can start (reorder tests pin this).
+  static const Duration holdDuration = Duration(milliseconds: 700);
 
   /// A quick tap or the start of a scroll shows nothing; the ring appears after this.
   static const Duration showAfter = Duration(milliseconds: 120);

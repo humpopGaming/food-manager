@@ -25,6 +25,7 @@ Future<void> _open(
   bool premium = false,
   Future<bool> Function()? onLockedTap,
   ValueListenable<FmEditListAlexaView>? alexaView,
+  bool expandBadgeColours = true,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -64,6 +65,10 @@ Future<void> _open(
   );
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
+  if (expandBadgeColours) {
+    await tester.tap(find.byKey(const Key('fm-edit-list-badge-colours-toggle')));
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -102,6 +107,35 @@ void main() {
   });
 
   group('FmEditListSheet — badge colours', () {
+    testWidgets('are hidden in a collapsible "Badge colours" panel that opens and closes', (tester) async {
+      await _open(tester, expandBadgeColours: false);
+
+      expect(find.text('Badge colours'), findsOneWidget);
+      expect(find.byKey(const Key('fm-edit-list-swatch-sky-blue')), findsNothing);
+      expect(find.text('Background'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('fm-edit-list-badge-colours-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('fm-edit-list-swatch-sky-blue')), findsOneWidget);
+      expect(find.text('Letters'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('fm-edit-list-badge-colours-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('fm-edit-list-swatch-sky-blue')), findsNothing);
+    });
+
+    testWidgets('a collapsed panel still saves the existing colours', (tester) async {
+      FmEditListResult? saved;
+      await _open(tester,
+          currentColor: 'coral', expandBadgeColours: false, onSave: (FmEditListResult r) => saved = r);
+
+      await tester.ensureVisible(find.byKey(const Key('fm-edit-list-save')));
+      await tester.tap(find.byKey(const Key('fm-edit-list-save')));
+      await tester.pumpAndSettle();
+
+      expect(saved?.color, 'coral');
+    });
+
     testWidgets('has no emoji picker; the preview shows the list initials', (tester) async {
       await _open(tester, currentName: 'Whole Foods');
 

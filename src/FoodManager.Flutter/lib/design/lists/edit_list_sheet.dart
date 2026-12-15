@@ -189,6 +189,7 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   late String? _selectedTextColor = fmListAccentSwatchById(widget.currentTextColor)?.id;
   late String? _selectedOutlineColor = fmListAccentSwatchById(widget.currentOutlineColor)?.id;
   bool _deleteZoneOpen = false;
+  bool _badgeColoursOpen = false;
   late bool _premium = widget.premium;
 
   Future<void> _lockedTapped() async {
@@ -428,11 +429,62 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
   }
 
   Widget _badgeSection(FmColorScheme colors) {
+    // Collapsed by default: three rows of swatches made the sheet look busy. The header's live
+    // badge preview still reflects any colour already chosen.
+    final Widget toggle = Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        key: const Key('fm-edit-list-badge-colours-toggle'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() => _badgeColoursOpen = !_badgeColoursOpen),
+        child: Semantics(
+          button: true,
+          expanded: _badgeColoursOpen,
+          child: Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+                border: Border.all(color: colors.outlineVariant), borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.palette_outlined, size: 16, color: colors.primary),
+                const SizedBox(width: 8),
+                Text('Badge colours',
+                    style: TextStyle(
+                        fontFamily: FmTypography.bodyFontFamily,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurface)),
+                const SizedBox(width: 10),
+                // A taste of what's inside, so the panel reads as "colours" at a glance.
+                for (final FmListSwatch s in fmListSwatches)
+                  Container(
+                    key: Key('fm-edit-list-badge-colours-dot-${s.id}'),
+                    width: 14,
+                    height: 14,
+                    margin: const EdgeInsets.only(right: 4),
+                    decoration: BoxDecoration(
+                      color: s.color,
+                      shape: BoxShape.circle,
+                      border: s.color.computeLuminance() > 0.85 ? Border.all(color: colors.outlineVariant) : null,
+                    ),
+                  ),
+                const Spacer(),
+                Icon(_badgeColoursOpen ? Icons.expand_less : Icons.expand_more,
+                    size: 20, color: colors.onSurfaceVariant),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!_badgeColoursOpen) return toggle;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        _sectionLabel(colors, 'LIST BADGE COLOURS'),
-        const SizedBox(height: 8),
+        toggle,
+        const SizedBox(height: 12),
         _swatchRow(
           colors,
           label: 'Background',
