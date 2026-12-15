@@ -131,8 +131,9 @@ void main() {
     expect(svc.flow.value.state, ConnectFlowState.succeeded);
     expect(find.text('Connected'), findsOneWidget);
     expect(find.byKey(const Key('connect-flow-done')), findsOneWidget);
-    // Open-testing feedback: the skill's spoken name is now the shorter "food list"; say so.
-    expect(find.textContaining('Alexa, tell food list to add bread'), findsOneWidget);
+    // Open-testing feedback: the full phrase was a mouthful, so the short forms are shown.
+    expect(find.textContaining('Alexa, tell food manager bread'), findsOneWidget);
+    expect(find.textContaining('Alexa, open food manager'), findsOneWidget);
     expect(sink.events, containsAll(<String>['alexa_connect_started', 'alexa_link_confirmed', 'alexa_connect_completed']));
   });
 
