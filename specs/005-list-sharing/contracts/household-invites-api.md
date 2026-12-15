@@ -24,6 +24,8 @@ Generates a single-use, 1-hour invite (FR-001, FR-012). If the calling device ha
 |---|---|---|
 | `201 Created` | Invite created (and household/membership created if this was the first share). | `{ "householdId": "guid", "inviteCode": "string (5-digit numeric, zero-padded, e.g. \"04821\")", "expiresAt": "ISO8601" }` |
 | `400 Bad Request` | `deviceId` missing, or `householdId` provided but the device is not a member of it. | RFC 7807 problem details. |
+| `403 Forbidden` | `householdId` provided but the calling device is not that household's owner. | RFC 7807 problem details. |
+| `404 Not Found` | `householdId` provided but the server has no such household (deleted, or the list was shared against another environment). The client then shares the list afresh: it repeats the call without `householdId`, sending `name`, `items` and `categories`, and stores the new `householdId` (added 2026-12-15). | RFC 7807 problem details. |
 
 ### Notes for client implementation
 

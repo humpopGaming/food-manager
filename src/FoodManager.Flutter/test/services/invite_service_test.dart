@@ -156,6 +156,96 @@ void main() {
     await server.close(force: true);
   });
 
+  test('generateInvite() shares the list afresh when the server no longer has its household', () async {
+    // A list can carry a household id the server has never heard of (deleted,
+    // or shared while the other environment's build was installed — dev and
+    // prod share one package, so the list data survives the swap). The server
+    // answers 404; the app must share the list as a new household rather than
+    // fail every time.
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    await listRepository.setHouseholdId(list.id, 'gone-household', 'some-device');
+
+    final List<Map<String, dynamic>> bodies = <Map<String, dynamic>>[];
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      bodies.add(body);
+      request.response.headers.contentType = ContentType.json;
+      if (body['householdId'] == 'gone-household') {
+        request.response.statusCode = 404;
+        request.response.write(jsonEncode(<String, dynamic>{'title': 'Household not found.'}));
+      } else {
+        request.response.statusCode = 201;
+        request.response.write(jsonEncode(<String, dynamic>{
+          'householdId': 'fresh-household',
+          'inviteCode': '31415',
+          'expiresAt': DateTime.now().toUtc().add(const Duration(hours: 1)).toIso8601String(),
+        }));
+      }
+      await request.response.close();
+    });
+
+    String? established;
+    final InviteService service = InviteService(
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      categoryRepository: categoryRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      onHouseholdEstablished: (String id) => established = id,
+    );
+
+    final InviteResult result = await withRealHttp(() => service.generateInvite(list.id, "Sam's tablet"));
+
+    expect(result.inviteCode, '31415');
+    expect(bodies, hasLength(2));
+    expect(bodies[1].containsKey('householdId'), isFalse);
+    expect(bodies[1]['name'], list.name);
+    expect(bodies[1]['items'], isA<List<dynamic>>());
+    expect(bodies[1]['categories'], isNotEmpty);
+
+    final ShoppingList updated = await listRepository.getById(list.id);
+    final HouseholdInfo info = await householdRepository.read();
+    expect(updated.householdId, 'fresh-household');
+    expect(updated.ownerDeviceId, info.deviceId);
+    expect(established, 'fresh-household');
+
+    await server.close(force: true);
+  });
+
+  test('generateInvite() still fails, without sharing afresh, when the household exists but refuses', () async {
+    final ListRepository listRepository = ListRepository();
+    final CategoryRepository categoryRepository = CategoryRepository(listRepository);
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    await listRepository.setHouseholdId(list.id, 'someone-elses-household', 'other-device');
+
+    int calls = 0;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      calls++;
+      request.response.statusCode = 403;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{'title': "Only the list's owner can generate an invite."}));
+      await request.response.close();
+    });
+
+    final InviteService service = InviteService(
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      categoryRepository: categoryRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await expectLater(
+      withRealHttp(() => service.generateInvite(list.id, "Sam's tablet")),
+      throwsA(isA<InviteRequestException>().having((InviteRequestException e) => e.statusCode, 'statusCode', 403)),
+    );
+    expect(calls, 1);
+    expect((await listRepository.getById(list.id)).householdId, 'someone-elses-household');
+
+    await server.close(force: true);
+  });
+
   // ── redeemInvite() ───────────────────────────────────────────────────────
 
   test('redeemInvite() success appends a new list, alongside existing ones, without touching them', () async {
