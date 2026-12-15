@@ -144,6 +144,25 @@ public class AlexaListeningSessionTests
     }
 
     [Theory]
+    [InlineData("all")]
+    [InlineData("that's all")]
+    [InlineData("That's it")]
+    [InlineData("nothing")]
+    [InlineData("nothing else")]
+    [InlineData("done")]
+    [InlineData("no")]
+    public async Task DoneWordHeardAsAnItem_WhileListening_EndsWithoutAdding(string heard)
+    {
+        // Found on the dev skill 2026-12-15: with bare "{item}" samples, Alexa sometimes resolves
+        // "that's all" to AddItemIntent with item "all" rather than to AMAZON.NoIntent.
+        var response = Response(await _controller.Post(Intent("AddItemIntent", listening: true, item: heard)));
+
+        Assert.Equal("Okay, your list is updated.", Speech(response));
+        Assert.True(response.Response.ShouldEndSession);
+        _mockRepo.Verify(r => r.AddAsync(It.IsAny<ShoppingItem>()), Times.Never);
+    }
+
+    [Theory]
     [InlineData("AMAZON.NoIntent")]
     [InlineData("AMAZON.StopIntent")]
     [InlineData("AMAZON.CancelIntent")]
@@ -182,9 +201,27 @@ public class AlexaListeningSessionTests
     {
         var response = Response(await _controller.Post(Intent("AMAZON.FallbackIntent", listening: true)));
 
-        Assert.Contains("didn't catch", Speech(response));
+        // Words the skill doesn't know only come through reliably after "add" (dev skill, 2026-12-15).
+        Assert.Equal("Sorry, I didn't catch that. Try saying add, then the item.", Speech(response));
         Assert.False(response.Response.ShouldEndSession);
         Assert.True(IsListening(response));
+    }
+
+    [Fact]
+    public async Task Fallback_OneShot_TeachesTheAddPhrase()
+    {
+        var response = Response(await _controller.Post(Intent("AMAZON.FallbackIntent", listening: false)));
+
+        Assert.Equal("Sorry, I didn't catch that. Try saying: tell food manager to add, then the item.", Speech(response));
+        Assert.True(response.Response.ShouldEndSession);
+    }
+
+    [Fact]
+    public async Task AddItem_WhileListening_UnknownWordCameThroughBlank_TeachesTheAddPhrase()
+    {
+        var response = Response(await _controller.Post(Intent("AddItemIntent", listening: true)));
+
+        Assert.Equal("Sorry, I didn't catch that. Try saying add, then the item.", Speech(response));
     }
 
     [Fact]

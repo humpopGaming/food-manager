@@ -89,7 +89,8 @@ public class AlexaController : ControllerBase
         {
             "AddItemIntent" => await HandleAddItemAsync(intentRequest, repository, listening),
             "AMAZON.YesIntent" when listening => Ok(BuildListeningResponse("What would you like to add?")),
-            "AMAZON.FallbackIntent" when listening => Ok(BuildListeningResponse("Sorry, I didn't catch that. What would you like to add?")),
+            "AMAZON.FallbackIntent" when listening => Ok(BuildListeningResponse(ListeningNotCaught)),
+            "AMAZON.FallbackIntent" => Ok(BuildSpeechResponse("Sorry, I didn't catch that. Try saying: tell food manager to add, then the item.")),
             "EditItemIntent" => await HandleEditItemAsync(intentRequest, repository),
             "DeleteItemIntent" => await HandleDeleteItemAsync(intentRequest, repository),
             "ListQueryIntent" => await HandleListQueryAsync(repository),
@@ -151,8 +152,13 @@ public class AlexaController : ControllerBase
         var itemName = GetSlotValue(intentRequest, "item");
         if (string.IsNullOrWhiteSpace(itemName))
             return Ok(listening
-                ? BuildListeningResponse("I didn't catch that. What would you like to add?")
+                ? BuildListeningResponse(ListeningNotCaught)
                 : BuildSpeechResponse("I didn't catch the item name. Please try again."));
+
+        // The bare "{item}" samples sometimes win over AMAZON.NoIntent, so "that's all" arrives as
+        // an Item called "all". While listening, a done word ends the session instead.
+        if (listening && DoneWords.Contains(itemName.Trim()))
+            return Ok(BuildSpeechResponse("Okay, your list is updated."));
 
         var added = await repository.AddAsync(CreateItem(itemName, intentRequest));
 
@@ -164,6 +170,15 @@ public class AlexaController : ControllerBase
     }
 
     private const string ListeningAttribute = "listening";
+
+    // A word the skill doesn't know only comes through reliably after "add" (dev skill, 2026-12-15).
+    private const string ListeningNotCaught = "Sorry, I didn't catch that. Try saying add, then the item.";
+
+    private static readonly HashSet<string> DoneWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "all", "that's all", "thats all", "that is all", "it", "that's it", "thats it", "that is it",
+        "nothing", "nothing else", "done", "i'm done", "im done", "finished", "no", "nope", "no thanks",
+    };
 
     // Session attributes come back from Alexa as JSON, so the flag may be a bool or a JSON token.
     private static bool IsListening(Session? session) =>
