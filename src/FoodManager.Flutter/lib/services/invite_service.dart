@@ -84,24 +84,30 @@ class InviteService {
   /// current `name` plus a snapshot of its current items/categories so the
   /// server can seed the new household — the name/snapshot are omitted on
   /// subsequent calls, when the household already exists.
+  ///
+  /// If the list points at a household the server no longer has (404 — it
+  /// was deleted, or the list was shared while the other environment's build
+  /// was installed), the list is shared afresh as a new household instead of
+  /// failing on every attempt.
   Future<InviteResult> generateInvite(String listId, String inviteeLabel) async {
     final HouseholdInfo info = await _householdRepository.read();
     final ShoppingList list = await _listRepository.getById(listId);
-    final Map<String, dynamic> body = <String, dynamic>{'deviceId': info.deviceId, 'inviteeLabel': inviteeLabel};
 
+    Map<String, dynamic> response;
     if (list.householdId != null) {
-      body['householdId'] = list.householdId;
+      try {
+        response = await _post('$_baseUrl/households/invites', <String, dynamic>{
+          'deviceId': info.deviceId,
+          'inviteeLabel': inviteeLabel,
+          'householdId': list.householdId,
+        });
+      } on InviteRequestException catch (e) {
+        if (e.statusCode != HttpStatus.notFound) rethrow;
+        response = await _post('$_baseUrl/households/invites', await _firstShareBody(list, info, inviteeLabel));
+      }
     } else {
-      body['name'] = list.name;
-      final List<Category> categories = await _categoryRepository.getAll();
-      final Map<String, String> categoryNames = <String, String>{
-        for (final Category c in categories) c.id: c.name,
-      };
-      body['items'] = list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList();
-      body['categories'] = categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList();
+      response = await _post('$_baseUrl/households/invites', await _firstShareBody(list, info, inviteeLabel));
     }
-
-    final Map<String, dynamic> response = await _post('$_baseUrl/households/invites', body);
     final String householdId = response['householdId'] as String;
     // Generating an invite is, by definition, the sharing action — this
     // device becomes that list's owner (FR-020).
@@ -217,6 +223,22 @@ class InviteService {
   /// `displayOrder` int (unchanged there — see `CategoryDto`/
   /// `HouseholdShoppingDataFactory`); derive it from this specific list's own
   /// `categoryOrder` now that the client no longer tracks a flat order.
+  /// The body that creates a household for [list]: its name plus a snapshot of
+  /// its current items/categories so the server can seed it.
+  Future<Map<String, dynamic>> _firstShareBody(ShoppingList list, HouseholdInfo info, String inviteeLabel) async {
+    final List<Category> categories = await _categoryRepository.getAll();
+    final Map<String, String> categoryNames = <String, String>{
+      for (final Category c in categories) c.id: c.name,
+    };
+    return <String, dynamic>{
+      'deviceId': info.deviceId,
+      'inviteeLabel': inviteeLabel,
+      'name': list.name,
+      'items': list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList(),
+      'categories': categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList(),
+    };
+  }
+
   Map<String, dynamic> _categoryDto(Category c, List<String> categoryOrder) => <String, dynamic>{
         'id': c.id,
         'name': c.name,

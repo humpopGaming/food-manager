@@ -78,7 +78,12 @@ public class HouseholdsController : ControllerBase
         if (request.HouseholdId is Guid existingHouseholdId)
         {
             var existingHousehold = await _households.GetByIdAsync(existingHouseholdId);
-            if (existingHousehold is not null && existingHousehold.OwnerDeviceId != request.DeviceId)
+            // The app's list can point at a household this server no longer has
+            // (deleted, or created against another environment). 404 tells the
+            // app to share the list afresh instead of failing every time.
+            if (existingHousehold is null)
+                return Problem(title: "Household not found.", statusCode: StatusCodes.Status404NotFound);
+            if (existingHousehold.OwnerDeviceId != request.DeviceId)
                 return Problem(
                     title: "Only the list's owner can generate an invite.",
                     statusCode: StatusCodes.Status403Forbidden);

@@ -90,6 +90,8 @@ public class HouseholdsControllerTests
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
         };
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
+            .ReturnsAsync(new Household { Id = householdId, Name = "Groceries", OwnerDeviceId = deviceId });
         _mockMemberships.Setup(m => m.ExistsAsync(householdId, deviceId)).ReturnsAsync(true);
         _mockInvites.Setup(i => i.GenerateAsync(householdId, "Sam's tablet", null)).ReturnsAsync(invite);
 
@@ -114,6 +116,8 @@ public class HouseholdsControllerTests
     {
         var deviceId = Guid.NewGuid().ToString();
         var householdId = Guid.NewGuid();
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
+            .ReturnsAsync(new Household { Id = householdId, Name = "Groceries", OwnerDeviceId = deviceId });
         _mockMemberships.Setup(m => m.ExistsAsync(householdId, deviceId)).ReturnsAsync(false);
 
         var request = new GenerateInviteRequest { DeviceId = deviceId, HouseholdId = householdId, InviteeLabel = "label" };
@@ -123,6 +127,26 @@ public class HouseholdsControllerTests
         var problem = Assert.IsAssignableFrom<ObjectResult>(result);
         Assert.Equal(400, problem.StatusCode);
         _mockInvites.Verify(i => i.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), null), Times.Never);
+    }
+
+    [Fact]
+    public async Task GenerateInvite_HouseholdIdUnknownToServer_ReturnsNotFoundSoTheAppCanShareAfresh()
+    {
+        // A list can carry the id of a household the server no longer has
+        // (deleted, or created against another environment). The app needs a
+        // distinct answer for that so it can share the list as a new household.
+        var deviceId = Guid.NewGuid().ToString();
+        var householdId = Guid.NewGuid();
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId)).ReturnsAsync((Household?)null);
+
+        var request = new GenerateInviteRequest { DeviceId = deviceId, HouseholdId = householdId, InviteeLabel = "label" };
+
+        var result = await _controller.GenerateInvite(request);
+
+        var problem = Assert.IsAssignableFrom<ObjectResult>(result);
+        Assert.Equal(404, problem.StatusCode);
+        _mockInvites.Verify(i => i.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), null), Times.Never);
+        _mockHouseholds.Verify(h => h.CreateAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
