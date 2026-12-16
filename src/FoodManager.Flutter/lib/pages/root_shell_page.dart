@@ -133,6 +133,11 @@ class _RootShellPageState extends State<RootShellPage> {
     setState(() => _selectedList = null);
   }
 
+  void _onListLeft() {
+    setState(() => _selectedList = null);
+    unawaited(_listsHomeKey.currentState?.refresh());
+  }
+
   void _onListDeleted(ShoppingList deleted) {
     setState(() => _selectedList = null);
     final ListsHomePageState? listsHome = _listsHomeKey.currentState;
@@ -198,6 +203,7 @@ class _RootShellPageState extends State<RootShellPage> {
             services: widget.services,
             list: _selectedList!,
             onDeleted: _onListDeleted,
+            onLeft: _onListLeft,
             onOpenSettings: _openSettingsTab,
           );
 

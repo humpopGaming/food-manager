@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../design/design.dart';
 import '../models/shopping_list.dart';
+import 'shared_list_actions.dart';
 import '../services/alexa_connection_service.dart'
     show AlexaConnectionService, DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint;
@@ -329,6 +330,7 @@ class ListsHomePageState extends State<ListsHomePage> {
       onDuplicate: () => unawaited(_handleDuplicate(list)),
       onDelete: () => unawaited(_deleteList(list)),
       onShare: isOwner ? () => unawaited(_openShareList(list)) : null,
+      onLeave: isOwner || list.householdId == null ? null : () => unawaited(_leaveList(list)),
       alexaView: alexaView,
       onConnectToAlexa: () => unawaited(_connectToAlexa(list, onNeedsVoiceList: useThisList)),
       onUseThisListForAlexa: () => unawaited(useThisList()),
@@ -375,6 +377,12 @@ class ListsHomePageState extends State<ListsHomePage> {
         context,
         listName: list.name,
         viewerDeviceId: _deviceId,
+      onRemovePerson: (FmCollaboratorPerson person) async {
+        // Read from storage: the first invite of this sheet may only just have shared the list.
+        final String? householdId = (await widget.services.listRepository.getById(list.id)).householdId;
+        if (householdId == null || !mounted) return false;
+        return removeListMember(context, widget.services, householdId, person.id);
+      },
         generateInvite: (String recipientName) async {
           final InviteResult result;
           try {
@@ -422,6 +430,13 @@ class ListsHomePageState extends State<ListsHomePage> {
     final String msg = friendlyAlexaError(e, where: 'ListsHomePage/Alexa');
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _leaveList(ShoppingList list) async {
+    if (!await showFmLeaveListDialog(context, listName: list.name) || !mounted) return;
+    if (await leaveSharedList(context, widget.services, list.householdId!, list.name) && mounted) {
+      await _load();
+    }
   }
 
   Future<void> _deleteList(ShoppingList list) async {
@@ -526,16 +541,6 @@ class ListsHomePageState extends State<ListsHomePage> {
     }
     final bool viewerIsOwner = list.isOwnedByDevice(_deviceId);
 
-    Future<void> showNeedsConnection(BuildContext context) {
-      return Future<void>.sync(() {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No network connection — try again once you\'re back online.')),
-          );
-        }
-      });
-    }
-
     await showFmBottomSheet<void>(
       context,
       builder: (BuildContext sheetContext) => StatefulBuilder(
@@ -547,27 +552,16 @@ class ListsHomePageState extends State<ListsHomePage> {
                 .toList(),
             viewerDeviceId: _deviceId,
             viewerIsOwner: viewerIsOwner,
+            listName: list.name,
             onRemovePerson: (FmCollaboratorPerson person) async {
-              try {
-                await widget.services.membershipService.removeMember(householdId, person.id);
+              if (await removeListMember(context, widget.services, householdId, person.id)) {
                 members = members.where((MembershipInfo m) => m.deviceId != person.id).toList();
                 setSheetState(() {});
-              } on MembershipOfflineException {
-                if (context.mounted) {
-                  await showNeedsConnection(context);
-                }
               }
             },
             onLeave: (FmCollaboratorPerson person) async {
-              try {
-                await widget.services.membershipService.leave(householdId);
-                if (context.mounted) {
-                  Navigator.of(context).maybePop();
-                }
-              } on MembershipOfflineException {
-                if (context.mounted) {
-                  await showNeedsConnection(context);
-                }
+              if (await leaveSharedList(context, widget.services, householdId, list.name) && context.mounted) {
+                Navigator.of(context).maybePop();
               }
             },
           );
@@ -1083,7 +1077,7 @@ class ListsHomePageState extends State<ListsHomePage> {
                 if (owned)
                   if (_hasOtherMembers(list)) _sharedBadge(list, colors) else const SizedBox.shrink()
                 else
-                  _ownerBadge(colors),
+                  _ownerBadge(list, colors),
               if (reorderable)
                 ReorderableDelayedDragStartListener(
                   index: index,
@@ -1216,15 +1210,20 @@ class ListsHomePageState extends State<ListsHomePage> {
     );
   }
 
-  /// A list shared with this device by someone else (FR-031) — informational
-  /// only, never tappable, and never reveals who the owner is.
-  Widget _ownerBadge(FmColorScheme colors) {
-    return Container(
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: colors.surfaceContainer),
-      child: Icon(Icons.login, size: 14, color: colors.tertiary),
+  /// A list shared with this device by someone else (FR-031) — tapping it shows who is on the
+  /// list, with the option to leave.
+  Widget _ownerBadge(ShoppingList list, FmColorScheme colors) {
+    return InkWell(
+      key: Key('lists-home-joined-badge-${list.id}'),
+      customBorder: const CircleBorder(),
+      onTap: () => _openCollaborators(list),
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: colors.surfaceContainer),
+        child: Icon(Icons.people, size: 14, color: colors.onSurfaceVariant),
+      ),
     );
   }
 

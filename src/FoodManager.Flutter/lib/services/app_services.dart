@@ -347,6 +347,20 @@ class AppServices {
   /// Voice Items that arrive Uncategorised are categorised afterwards, by
   /// `HouseholdSyncService.categoriseVoiceItems`, once the caller has shown
   /// the synced list.
+  /// Leaves a list someone else shared and drops this device's copy at once, rather than waiting
+  /// for the next sync to be refused. Throws, keeping the list, if the server could not be told;
+  /// a household the server no longer has (404) has nothing left to tell.
+  Future<void> leaveSharedList(String householdId) async {
+    await householdSyncService.flush();
+    try {
+      await membershipService.leave(householdId);
+    } on MembershipRequestException catch (e) {
+      if (e.statusCode != 404) rethrow;
+    }
+    await householdSyncService.discardPendingFor(householdId);
+    await listRepository.applyRemoteDelete(householdId);
+  }
+
   Future<bool> syncListWithServer(String householdId, ShoppingListRepository shoppingListRepository) async {
     await householdSyncService.flush();
     return householdSyncService.reconcile(householdId, shoppingListRepository);

@@ -41,6 +41,14 @@ public class SqliteHouseholdRepository : IHouseholdRepository
         await _db.ExecuteAsync("UPDATE Household SET Name = ? WHERE Id = ?", name, id);
     }
 
+    public async Task UpdateBadgeAsync(Guid id, string color, string? textColor, string? outlineColor)
+    {
+        await EnsureInitialisedAsync();
+        await _db.ExecuteAsync(
+            "UPDATE Household SET BadgeColor = ?, BadgeTextColor = ?, BadgeOutlineColor = ? WHERE Id = ?",
+            color, textColor, outlineColor, id);
+    }
+
     public async Task DeleteAsync(Guid id)
     {
         await EnsureInitialisedAsync();

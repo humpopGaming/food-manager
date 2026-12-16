@@ -40,7 +40,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../overlays/bottom_sheet_shell.dart';
-import '../overlays/confirm_dialog.dart';
+import '../overlays/shared_list_dialogs.dart';
 import '../tokens/colors.dart';
 import '../tokens/typography.dart';
 
@@ -70,7 +70,7 @@ class FmCollaboratorPerson {
 /// The "Shared with" sheet ("collaborators" icon in the shopping-list
 /// top-nav, or a shared list's badge on the lists-home row): lists everyone
 /// a list is currently shared with, with a per-row remove action that opens
-/// [showFmConfirmDialog] before actually removing anyone. See
+/// a confirmation before actually removing anyone. See
 /// `specs/008-design-system-component-library/extractions/
 /// CollaboratorsSheet.md` for the full anatomy/behavior extraction this
 /// implements.
@@ -81,8 +81,12 @@ class FmCollaboratorsSheet extends StatelessWidget {
     required this.viewerIsOwner,
     required this.onRemovePerson,
     required this.onLeave,
+    this.listName,
     super.key,
   });
+
+  /// Names the list in the leave confirmation.
+  final String? listName;
 
   /// Everyone the list is currently shared with, in display order.
   final List<FmCollaboratorPerson> people;
@@ -97,7 +101,7 @@ class FmCollaboratorsSheet extends StatelessWidget {
   final bool viewerIsOwner;
 
   /// Invoked once the owner confirms removing [person] (after
-  /// [showFmConfirmDialog] resolves `true`). Awaited before this widget
+  /// the confirmation resolves `true`). Awaited before this widget
   /// considers the removal complete — the caller is responsible for
   /// actually dropping [person] from its own list (this widget re-renders
   /// from whatever [people] it's next given, mirroring the prototype's own
@@ -109,26 +113,14 @@ class FmCollaboratorsSheet extends StatelessWidget {
   final Future<void> Function(FmCollaboratorPerson person) onLeave;
 
   Future<void> _askRemove(BuildContext context, FmCollaboratorPerson person) async {
-    final bool confirmed = await showFmConfirmDialog(
-      context,
-      title: 'Remove this person?',
-      body: "They'll lose access to this shopping list.",
-      confirmLabel: 'Remove',
-    );
-    if (!confirmed) {
+    if (!await showFmRemovePersonDialog(context, name: person.label)) {
       return;
     }
     await onRemovePerson(person);
   }
 
   Future<void> _askLeave(BuildContext context, FmCollaboratorPerson person) async {
-    final bool confirmed = await showFmConfirmDialog(
-      context,
-      title: 'Leave this list?',
-      body: "You'll lose access to this shopping list.",
-      confirmLabel: 'Leave',
-    );
-    if (!confirmed) {
+    if (!await showFmLeaveListDialog(context, listName: listName)) {
       return;
     }
     await onLeave(person);

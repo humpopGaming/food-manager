@@ -44,6 +44,26 @@ public abstract class HouseholdRepositoryContractTests
     }
 
     [Fact]
+    public async Task UpdateBadgeAsync_StoresColours_AndNullsClearOptionalOnes()
+    {
+        var repo = CreateRepository();
+        var household = await repo.CreateAsync("Groceries", "device-1");
+
+        await repo.UpdateBadgeAsync(household.Id, "plum", "yellow", "black");
+        var fetched = await repo.GetByIdAsync(household.Id);
+        Assert.Equal("plum", fetched!.BadgeColor);
+        Assert.Equal("yellow", fetched.BadgeTextColor);
+        Assert.Equal("black", fetched.BadgeOutlineColor);
+
+        await repo.UpdateBadgeAsync(household.Id, "coral", null, null);
+        fetched = await repo.GetByIdAsync(household.Id);
+        Assert.Equal("coral", fetched!.BadgeColor);
+        Assert.Null(fetched.BadgeTextColor);
+        Assert.Null(fetched.BadgeOutlineColor);
+        Assert.Equal("Groceries", fetched.Name);
+    }
+
+    [Fact]
     public async Task DeleteAsync_RemovesHousehold()
     {
         var repo = CreateRepository();

@@ -158,6 +158,8 @@ Dev fail (with a clear "No matching client" / "secret is not set" error, not sil
   - [ ] Owner removes B → B's list disappears from Lists Home on its next sync, silently (no toast)
   - [ ] Re-share and re-join B, then B uses Leave list → same silent result; A's collaborators icon disappears (B was the only other member)
   - [ ] As the sole member, Leave list is blocked with the "delete the list instead" message
+  - [ ] As B, Leave List from the list's ⋮ menu, from holding it on My Lists and from the people badge: the list goes at once with "You left …". As A, Remove from Share and manage people
+  - [ ] Badge colours: A picks colours and invites B → B's list starts with them; B changes them → A's stay the same (needs the API deployed)
   - [ ] As B, a direct `POST /households/invites` with B's deviceId returns 403
   - [ ] Invite TTL, against a dev AWS environment only: an unredeemed invite has `ExpiresAtEpoch` matching `ExpiresAt`; a redeemed one updates it to about 7 days out and re-redeeming returns "already used". Do not wait out the real TTL sweep
   - [ ] Offline (FR-011): with the network off, the collaborators sheet renders the last-known members from cache with a quiet offline indicator, and Remove/Leave show "needs connection" rather than hanging

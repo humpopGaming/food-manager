@@ -41,6 +41,7 @@ Future<bool?> showFmDestructiveConfirmDialog(
   required String message,
   required String confirmLabel,
   String cancelLabel = 'Cancel',
+  IconData confirmIcon = Icons.delete_outline,
 }) {
   final Brightness brightness = Theme.of(context).brightness;
   return showDialog<bool>(
@@ -53,6 +54,7 @@ Future<bool?> showFmDestructiveConfirmDialog(
         message: message,
         confirmLabel: confirmLabel,
         cancelLabel: cancelLabel,
+        confirmIcon: confirmIcon,
       ),
     ),
   );
@@ -65,6 +67,7 @@ class FmDestructiveConfirmDialog extends StatelessWidget {
     required this.message,
     required this.confirmLabel,
     this.cancelLabel = 'Cancel',
+    this.confirmIcon = Icons.delete_outline,
     super.key,
   });
 
@@ -73,6 +76,7 @@ class FmDestructiveConfirmDialog extends StatelessWidget {
   final String message;
   final String confirmLabel;
   final String cancelLabel;
+  final IconData confirmIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +121,7 @@ class FmDestructiveConfirmDialog extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.delete_outline, size: 18, color: Colors.white),
+                    Icon(confirmIcon, size: 18, color: Colors.white),
                     const SizedBox(width: 8),
                     Text(confirmLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
                   ],

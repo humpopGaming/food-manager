@@ -103,7 +103,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('fm-collaborators-sheet-remove-device-2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('fm-confirm-dialog-confirm')));
+      await tester.tap(find.text("Yes, Remove Sam's phone"));
       await tester.pumpAndSettle();
 
       expect(removedPerson?.id, 'device-2');
@@ -123,7 +123,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('fm-collaborators-sheet-leave-device-2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('fm-confirm-dialog-confirm')));
+      await tester.tap(find.text('Yes, Leave List'));
       await tester.pumpAndSettle();
 
       expect(leftPerson?.id, 'device-2');
