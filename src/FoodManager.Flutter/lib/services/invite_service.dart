@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import '../models/category.dart';
 import '../models/household_info.dart';
 import '../models/shopping_item.dart';
+import '../design/tokens/list_swatches.dart' show fmDefaultListSwatch;
 import '../models/shopping_list.dart';
 import 'api_config.dart';
 import 'category_repository.dart';
@@ -100,6 +101,7 @@ class InviteService {
           'deviceId': info.deviceId,
           'inviteeLabel': inviteeLabel,
           'householdId': list.householdId,
+          ..._badgeColours(list),
         });
       } on InviteRequestException catch (e) {
         if (e.statusCode != HttpStatus.notFound) rethrow;
@@ -166,6 +168,16 @@ class InviteService {
       existing.addAll(items);
     });
     await _listRepository.setHouseholdId(created.id, householdId, ownerDeviceId);
+    // The sharer's colours are only the starting point: from here each device keeps its own.
+    final String? badgeColor = response['badgeColor'] as String?;
+    if (badgeColor != null) {
+      await _listRepository.updateAppearance(
+        created.id,
+        color: badgeColor,
+        textColor: response['badgeTextColor'] as String?,
+        outlineColor: response['badgeOutlineColor'] as String?,
+      );
+    }
     onHouseholdEstablished?.call(householdId);
 
     return RedeemResult(householdId: householdId, listId: created.id);
@@ -236,8 +248,15 @@ class InviteService {
       'name': list.name,
       'items': list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList(),
       'categories': categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList(),
+      ..._badgeColours(list),
     };
   }
+
+  Map<String, dynamic> _badgeColours(ShoppingList list) => <String, dynamic>{
+        'badgeColor': list.color ?? fmDefaultListSwatch.id,
+        'badgeTextColor': list.textColor,
+        'badgeOutlineColor': list.outlineColor,
+      };
 
   Map<String, dynamic> _categoryDto(Category c, List<String> categoryOrder) => <String, dynamic>{
         'id': c.id,

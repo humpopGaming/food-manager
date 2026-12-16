@@ -47,6 +47,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import '../overlays/shared_list_dialogs.dart';
 import '../tokens/colors.dart';
 import '../tokens/shape.dart';
 import '../tokens/typography.dart';
@@ -76,6 +77,7 @@ class FmShareListSheet extends StatefulWidget {
     required this.generateInvite,
     required this.loadCollaborators,
     required this.viewerDeviceId,
+    this.onRemovePerson,
     this.onShareText,
     this.onShareWhatsApp,
     this.onCopyCode,
@@ -101,6 +103,10 @@ class FmShareListSheet extends StatefulWidget {
 
   /// This device — decides which collaborator row (if any) reads "(You)".
   final String viewerDeviceId;
+
+  /// Removes a member once the owner has confirmed; resolves true if they are gone. Null offers
+  /// no Remove action.
+  final Future<bool> Function(FmCollaboratorPerson person)? onRemovePerson;
 
   /// Invoked with the code when "Text / SMS" is tapped.
   final void Function(String code)? onShareText;
@@ -168,6 +174,12 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
       if (!mounted) return;
       setState(() => _collabState = _CollabState.failed);
     }
+  }
+
+  Future<void> _remove(FmCollaboratorPerson person) async {
+    if (!await showFmRemovePersonDialog(context, name: person.label)) return;
+    if (!mounted || !await widget.onRemovePerson!(person) || !mounted) return;
+    setState(() => _collaborators = _collaborators.where((FmCollaboratorPerson p) => p.id != person.id).toList());
   }
 
   Future<void> _generate() async {
@@ -847,6 +859,9 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
                     person: person,
                     isViewer: person.id == widget.viewerDeviceId,
                     colors: colors,
+                    onRemove: widget.onRemovePerson == null || person.isOwner || person.id == widget.viewerDeviceId
+                        ? null
+                        : () => unawaited(_remove(person)),
                   ),
               ],
             ),
@@ -857,7 +872,15 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
 }
 
 class _CollaboratorRow extends StatelessWidget {
-  const _CollaboratorRow({required this.person, required this.isViewer, required this.colors, super.key});
+  const _CollaboratorRow({
+    required this.person,
+    required this.isViewer,
+    required this.colors,
+    this.onRemove,
+    super.key,
+  });
+
+  final VoidCallback? onRemove;
 
   final FmCollaboratorPerson person;
   final bool isViewer;
@@ -922,7 +945,18 @@ class _CollaboratorRow extends StatelessWidget {
               ],
             ),
           ),
-          Container(
+          if (onRemove != null)
+            TextButton(
+              key: Key('fm-share-list-remove-${person.id}'),
+              onPressed: onRemove,
+              style: TextButton.styleFrom(foregroundColor: colors.red, visualDensity: VisualDensity.compact),
+              child: const Text(
+                'Remove',
+                style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            )
+          else
+    Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(color: pillBg, borderRadius: BorderRadius.circular(999)),
             child: Text(
@@ -949,6 +983,7 @@ Future<void> showFmShareListSheet(
   required Future<FmShareInviteResult> Function(String recipientName) generateInvite,
   required Future<List<FmCollaboratorPerson>> Function() loadCollaborators,
   required String viewerDeviceId,
+  Future<bool> Function(FmCollaboratorPerson person)? onRemovePerson,
   void Function(String code)? onShareText,
   void Function(String code)? onShareWhatsApp,
   void Function(String code)? onCopyCode,
@@ -971,6 +1006,7 @@ Future<void> showFmShareListSheet(
         generateInvite: generateInvite,
         loadCollaborators: loadCollaborators,
         viewerDeviceId: viewerDeviceId,
+        onRemovePerson: onRemovePerson,
         onShareText: onShareText,
         onShareWhatsApp: onShareWhatsApp,
         onCopyCode: onCopyCode,

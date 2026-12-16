@@ -10,6 +10,7 @@ import '../models/category_correction.dart';
 import '../models/shopping_amounts.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
+import 'shared_list_actions.dart';
 import '../services/alexa_connection_service.dart' show DrawerAlexaState, drawerAlexaState, friendlyAlexaError;
 import '../services/analytics_service.dart' show AnalyticsEntryPoint, SubmitMethod;
 import '../services/app_services.dart';
@@ -78,6 +79,7 @@ class ShoppingListPage extends StatefulWidget {
     required this.services,
     required this.list,
     this.onDeleted,
+    this.onLeft,
     this.onOpenSettings,
     super.key,
   });
@@ -91,6 +93,10 @@ class ShoppingListPage extends StatefulWidget {
   /// When null, falls back to the original `Navigator.of(context).pop(list)`
   /// so pages/tests that still push this directly are unaffected.
   final ValueChanged<ShoppingList>? onDeleted;
+
+  /// Told when this device is no longer on the list (it left, or was removed), when shown as tab
+  /// content. When null, the pushed page pops itself.
+  final VoidCallback? onLeft;
 
   /// Set by [RootShellPage] to switch to the Settings tab (keeping the
   /// bottom nav bar visible) instead of pushing [SettingsPage] onto the app
@@ -234,6 +240,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       // This device is no longer a member (spec 016, FR-006) — leave
       // Navigator with nothing further to show for it.
       Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      widget.onLeft?.call();
       return;
     }
     await _load();
@@ -395,14 +402,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       return;
     }
 
-    Future<void> showNeedsConnection(BuildContext context) async {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No network connection — try again once you\'re back online.')),
-        );
-      }
-    }
-
+    bool left = false;
     await showFmBottomSheet<void>(
       context,
       builder: (BuildContext sheetContext) => StatefulBuilder(
@@ -414,34 +414,43 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                 .toList(),
             viewerDeviceId: _deviceId,
             viewerIsOwner: _isOwner,
+            listName: widget.list.name,
             onRemovePerson: (FmCollaboratorPerson person) async {
-              try {
-                await widget.services.membershipService.removeMember(householdId, person.id);
+              if (await removeListMember(context, widget.services, householdId, person.id)) {
                 members = members.where((MembershipInfo m) => m.deviceId != person.id).toList();
                 setSheetState(() {});
-              } on MembershipOfflineException {
-                if (context.mounted) {
-                  await showNeedsConnection(context);
-                }
               }
             },
             onLeave: (FmCollaboratorPerson person) async {
-              try {
-                await widget.services.membershipService.leave(householdId);
-                if (context.mounted) {
-                  Navigator.of(context).maybePop();
-                }
-              } on MembershipOfflineException {
-                if (context.mounted) {
-                  await showNeedsConnection(context);
-                }
+              left = await leaveSharedList(context, widget.services, householdId, widget.list.name);
+              if (left && context.mounted) {
+                Navigator.of(context).maybePop();
               }
             },
           );
         },
       ),
     );
+    if (left) {
+      _closeAfterLeaving();
+      return;
+    }
     unawaited(_refreshMemberCount(householdId));
+  }
+
+  Future<void> _leaveList() async {
+    final String? householdId = _listHouseholdId;
+    if (householdId == null || !await showFmLeaveListDialog(context, listName: widget.list.name) || !mounted) return;
+    if (await leaveSharedList(context, widget.services, householdId, widget.list.name)) _closeAfterLeaving();
+  }
+
+  void _closeAfterLeaving() {
+    if (!mounted) return;
+    if (widget.onLeft != null) {
+      widget.onLeft!();
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   /// Opens the Share Shopping List sheet (STITCH-HANDOVER.md §6) — owner
@@ -455,6 +464,14 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       context,
       listName: widget.list.name,
       viewerDeviceId: _deviceId,
+      onRemovePerson: (FmCollaboratorPerson person) async {
+        // Read from storage: the first invite of this sheet may only just have shared the list.
+        final String? householdId = (await widget.services.listRepository.getById(widget.list.id)).householdId;
+        if (householdId == null || !mounted) return false;
+        final bool removed = await removeListMember(context, widget.services, householdId, person.id);
+        if (removed) unawaited(_refreshMemberCount(householdId));
+        return removed;
+      },
       generateInvite: (String recipientName) async {
         try {
           final InviteResult result = await widget.services.inviteService.generateInvite(widget.list.id, recipientName);
@@ -971,9 +988,16 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         if (_isOwner)
           FmListOptionRow(
             icon: Icons.ios_share,
-            title: 'Share List',
-            description: 'Invite with a 5-digit code',
+            title: _listHouseholdId == null ? 'Share List' : 'Share and manage people',
+            description: _listHouseholdId == null ? 'Invite with a 5-digit code' : 'Invite or remove',
             onTap: () => unawaited(_openShareList()),
+          )
+        else if (_listHouseholdId != null)
+          FmListOptionRow(
+            icon: Icons.people_outline,
+            title: 'Shared With',
+            description: 'See who is on this list',
+            onTap: () => unawaited(_openCollaborators()),
           ),
         if (alexaRow != null) alexaRow,
         FmListOptionRow(
@@ -1002,7 +1026,15 @@ class _ShoppingListPageState extends State<ShoppingListPage>
               destructive: true,
               onTap: () => unawaited(_deleteList()),
             )
-          : null,
+          : _listHouseholdId == null
+              ? null
+              : FmListOptionRow(
+                  icon: Icons.logout,
+                  title: 'Leave List',
+                  description: 'Remove it from this phone',
+                  destructive: true,
+                  onTap: () => unawaited(_leaveList()),
+                ),
     );
   }
 

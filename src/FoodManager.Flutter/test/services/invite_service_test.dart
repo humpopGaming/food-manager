@@ -401,6 +401,58 @@ void main() {
     await server.close(force: true);
   });
 
+  test('generateInvite() sends this list\'s badge colours, and redeemInvite() starts the joined list with them', () async {
+    final ListRepository listRepository = ListRepository();
+    final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    await listRepository.updateAppearance(list.id, color: 'plum', textColor: 'yellow');
+
+    Map<String, dynamic>? sent;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      final bool redeem = request.uri.path.endsWith('/redeem');
+      if (!redeem) sent = body;
+      request.response.statusCode = redeem ? 200 : 201;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(redeem
+          ? <String, dynamic>{
+              'householdId': 'household-2',
+              'name': 'Theirs',
+              'ownerDeviceId': 'owner-device',
+              'items': <dynamic>[],
+              'categories': <dynamic>[],
+              'badgeColor': 'coral',
+              'badgeTextColor': null,
+              'badgeOutlineColor': 'black',
+            }
+          : <String, dynamic>{
+              'householdId': 'household-1',
+              'inviteCode': '04821',
+              'expiresAt': DateTime.now().toUtc().add(const Duration(hours: 1)).toIso8601String(),
+            }));
+      await request.response.close();
+    });
+    final InviteService service = InviteService(
+      householdRepository: HouseholdRepository(),
+      listRepository: listRepository,
+      categoryRepository: CategoryRepository(listRepository),
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await withRealHttp(() => service.generateInvite(list.id, 'Sam'));
+    expect(sent!['badgeColor'], 'plum');
+    expect(sent!['badgeTextColor'], 'yellow');
+    expect(sent!['badgeOutlineColor'], isNull);
+
+    final RedeemResult result = await withRealHttp(() => service.redeemInvite('12345'));
+    final ShoppingList joined = await listRepository.getById(result.listId);
+    expect(joined.color, 'coral');
+    expect(joined.textColor, isNull);
+    expect(joined.outlineColor, 'black');
+    // The sharer's own list is untouched.
+    expect((await listRepository.getById(list.id)).color, 'plum');
+
+    await server.close(force: true);
+  });
+
   test('InviteRequestException names its status so a report says what failed', () {
     expect(InviteRequestException(statusCode: 400, body: '').toString(), contains('400'));
   });

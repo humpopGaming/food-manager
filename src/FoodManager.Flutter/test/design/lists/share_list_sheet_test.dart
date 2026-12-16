@@ -245,6 +245,40 @@ void main() {
     });
   });
 
+  testWidgets('the owner removes a member from the share sheet after confirming', (tester) async {
+    final List<String> removed = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: FmAppTheme.light(),
+      home: Scaffold(
+        body: FmShareListSheet(
+          listName: 'Weekly shop',
+          viewerDeviceId: 'me',
+          generateInvite: (_) async => throw UnimplementedError(),
+          loadCollaborators: () async => <FmCollaboratorPerson>[
+            FmCollaboratorPerson(id: 'me', label: 'You', isOwner: true, joinedAt: DateTime(2026)),
+            FmCollaboratorPerson(id: 'sam', label: 'Sam', isOwner: false, joinedAt: DateTime(2026)),
+          ],
+          onRemovePerson: (FmCollaboratorPerson person) async {
+            removed.add(person.id);
+            return true;
+          },
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fm-share-list-remove-me')), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const Key('fm-share-list-remove-sam')));
+    await tester.tap(find.byKey(const Key('fm-share-list-remove-sam')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove Sam?'), findsOneWidget);
+    await tester.tap(find.text('Yes, Remove Sam'));
+    await tester.pumpAndSettle();
+
+    expect(removed, <String>['sam']);
+    expect(find.byKey(const Key('fm-share-list-collaborator-sam')), findsNothing);
+  });
+
   group('FmShareListSheet — collaborators preview', () {
     testWidgets('shows loaded collaborators honestly (Owner/Member, no fictional access tiers)', (tester) async {
       await _open(

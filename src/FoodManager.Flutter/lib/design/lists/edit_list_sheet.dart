@@ -118,6 +118,7 @@ class FmEditListSheet extends StatefulWidget {
     required this.onDuplicate,
     required this.onDelete,
     this.onShare,
+    this.onLeave,
     this.alexaState = FmEditListAlexaState.notConnected,
     this.alexaEmail,
     this.otherListName,
@@ -165,6 +166,9 @@ class FmEditListSheet extends StatefulWidget {
   /// Invoked when "Share & Invite" is tapped, after the sheet closes. Null
   /// hides the button entirely (non-owner).
   final VoidCallback? onShare;
+
+  /// Offered to a member (not the owner) of a shared list; invoked after the sheet closes.
+  final VoidCallback? onLeave;
 
   final FmEditListAlexaState alexaState;
   final String? alexaEmail;
@@ -801,7 +805,21 @@ class _FmEditListSheetState extends State<FmEditListSheet> {
 
   Widget _deleteZone(FmColorScheme colors) {
     if (!widget.isOwner) {
-      return const SizedBox.shrink();
+      if (widget.onLeave == null) return const SizedBox.shrink();
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('fm-edit-list-leave'),
+          onPressed: () {
+            Navigator.of(context).pop();
+            widget.onLeave!();
+          },
+          style: TextButton.styleFrom(foregroundColor: colors.red),
+          icon: const Icon(Icons.logout, size: 15),
+          label: const Text('Leave List',
+              style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, fontWeight: FontWeight.w700)),
+        ),
+      );
     }
     if (!_deleteZoneOpen) {
       return Align(
@@ -967,6 +985,7 @@ Future<void> showFmEditListSheet(
   required VoidCallback onDuplicate,
   required VoidCallback onDelete,
   VoidCallback? onShare,
+  VoidCallback? onLeave,
   FmEditListAlexaState alexaState = FmEditListAlexaState.notConnected,
   String? alexaEmail,
   String? otherListName,
@@ -995,6 +1014,7 @@ Future<void> showFmEditListSheet(
         onDuplicate: onDuplicate,
         onDelete: onDelete,
         onShare: onShare,
+        onLeave: onLeave,
         alexaState: alexaState,
         alexaEmail: alexaEmail,
         otherListName: otherListName,

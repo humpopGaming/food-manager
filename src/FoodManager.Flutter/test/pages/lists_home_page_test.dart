@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/feedback/hold_radiate.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/lists_home_page.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -50,6 +51,13 @@ Future<AppServices> _servicesWithMembers(HttpServer server) async {
       baseUrl: 'http://127.0.0.1:${server.port}',
     ),
   );
+}
+
+/// The page animates forever while a shared list loads, so settle by a fixed span instead.
+Future<void> _frames(WidgetTester tester) async {
+  for (int i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 void main() {
@@ -106,6 +114,43 @@ void main() {
     });
 
     expect(find.byIcon(Icons.people), findsOneWidget);
+    await tester.runAsync(() => server.close(force: true));
+  });
+
+  testWidgets('a member can leave a shared list by holding it, and it goes at once', (tester) async {
+    late final HttpServer server;
+    late final AppServices services;
+    late final ShoppingList list;
+    await tester.runAsync(() async {
+      server = await _startMembersServer(<Map<String, dynamic>>[]);
+      services = await _servicesWithMembers(server);
+      list = await services.listRepository.create('Theirs');
+      await services.listRepository.setHouseholdId(list.id, 'household-1', 'owner-device');
+    });
+
+    await _withRealHttp(() async {
+      await pumpWithRealIO(tester, MaterialApp(home: ListsHomePage(services: services)));
+      await settleRealIO(tester);
+    });
+    expect(find.byKey(Key('lists-home-joined-badge-${list.id}')), findsOneWidget);
+
+    final TestGesture hold = await tester.startGesture(tester.getCenter(find.text('Theirs')));
+    await tester.pump(FmHoldRadiate.holdDuration + const Duration(milliseconds: 50));
+    await hold.up();
+    await _frames(tester);
+    await tester.ensureVisible(find.byKey(const Key('fm-edit-list-leave')));
+    await tester.tap(find.byKey(const Key('fm-edit-list-leave')));
+    await _frames(tester);
+    expect(find.text('Leave "Theirs"?'), findsOneWidget);
+    await _withRealHttp(() async {
+      await tester.tap(find.text('Yes, Leave List'));
+      await settleRealIO(tester, cycles: 120);
+    });
+    await _frames(tester);
+
+    expect(find.text('Theirs'), findsNothing);
+    expect(find.text('You left "Theirs".'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30)); // let the snackbar and HTTP timers finish
     await tester.runAsync(() => server.close(force: true));
   });
 }
