@@ -27,7 +27,7 @@ import 'package:uuid/uuid.dart';
 ///
 /// Covers: joining with an invite code; another phone's item appearing after a refresh; a voice item
 /// (stored Uncategorised, as the Alexa path leaves it) being categorised here and sent back (#123); and
-/// an item added here reaching the server.
+/// an item added here reaching the server; the sharer's badge colour arriving on join; and leaving.
 const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://10.0.2.2:5001');
 const String _otherDevice = 'integration-test-other-phone';
 
@@ -55,6 +55,7 @@ class _Api {
       'deviceId': _otherDevice,
       'name': name,
       'inviteeLabel': 'This phone',
+      'badgeColor': 'plum',
       'categories': <Object>[
         <String, Object?>{'id': categoryId, 'name': 'Bakery', 'displayOrder': 2, 'isSystemDefault': true},
       ],
@@ -200,6 +201,8 @@ void main() {
     // The shared list is on My Lists with the other phone's first item.
     await tester.tap(find.text('My Lists').last);
     await _waitFor(tester, _text(listName));
+    // It starts with the badge colour the other phone had when it shared.
+    expect((await services.listRepository.getAllOrdered()).firstWhere((l) => l.name == listName).color, 'plum');
     await tester.tap(_text(listName));
     await _waitFor(tester, _text('Bread'));
 
@@ -235,5 +238,21 @@ void main() {
         'the server to receive Butter from this phone');
     expect((await api.itemNames(shared.householdId)).map((String n) => n.toLowerCase()),
         containsAll(<String>['bread', 'milk', 'butter']));
+
+    // Leaving takes the list off this phone at once and ends its membership.
+    await tester.tap(find.byTooltip('List options'));
+    await _waitFor(tester, find.text('Leave List'));
+    await tester.tap(find.text('Leave List'));
+    await _waitFor(tester, find.text('Yes, Leave List'));
+    await tester.tap(find.text('Yes, Leave List'));
+    await _waitUntil(
+        tester,
+        () async => (await services.listRepository.getAllOrdered()).every((l) => l.name != listName),
+        'the list to be removed from this phone');
+    await _waitFor(tester, find.text('You left "$listName".'));
+    final (int status, Object? members) =
+        await api.send('GET', '/households/${shared.householdId}/members?deviceId=$_otherDevice');
+    expect(status, 200);
+    expect(members, hasLength(1), reason: 'only the other phone should still be on the list');
   });
 }
