@@ -19,6 +19,11 @@ public sealed class GenerateInviteRequest
 
     public List<ShoppingItemDto>? Items { get; set; }
     public List<CategoryDto>? Categories { get; set; }
+
+    /// <summary>The owner's current badge colour swatch ids, sent with every invite.</summary>
+    public string? BadgeColor { get; set; }
+    public string? BadgeTextColor { get; set; }
+    public string? BadgeOutlineColor { get; set; }
 }
 
 public sealed record GenerateInviteResponse(Guid HouseholdId, string InviteCode, DateTimeOffset ExpiresAt);
@@ -33,7 +38,10 @@ public sealed record RedeemInviteResponse(
     string Name,
     string OwnerDeviceId,
     IReadOnlyList<ShoppingItemDto> Items,
-    IReadOnlyList<CategoryDto> Categories);
+    IReadOnlyList<CategoryDto> Categories,
+    string? BadgeColor = null,
+    string? BadgeTextColor = null,
+    string? BadgeOutlineColor = null);
 
 public sealed class RenameHouseholdRequest
 {
@@ -110,6 +118,10 @@ public class HouseholdsController : ControllerBase
                 (IReadOnlyList<CategoryDto>?)request.Categories ?? []);
         }
 
+        if (SwatchId(request.BadgeColor) is string badgeColor)
+            await _households.UpdateBadgeAsync(
+                householdId, badgeColor, SwatchId(request.BadgeTextColor), SwatchId(request.BadgeOutlineColor));
+
         var invite = await _invites.GenerateAsync(householdId, request.InviteeLabel);
         return Created(string.Empty, new GenerateInviteResponse(householdId, invite.Code, invite.ExpiresAt));
     }
@@ -163,8 +175,12 @@ public class HouseholdsController : ControllerBase
             .ToList();
 
         return Ok(new RedeemInviteResponse(
-            householdId, household?.Name ?? string.Empty, household?.OwnerDeviceId ?? string.Empty, itemDtos, categoryDtos));
+            householdId, household?.Name ?? string.Empty, household?.OwnerDeviceId ?? string.Empty, itemDtos, categoryDtos,
+            household?.BadgeColor, household?.BadgeTextColor, household?.BadgeOutlineColor));
     }
+
+    /// <summary>A swatch id as stored, or null for anything missing or implausibly long.</summary>
+    private static string? SwatchId(string? id) => string.IsNullOrWhiteSpace(id) || id.Length > 32 ? null : id;
 
     /// <summary>Renames a shared list. Any member may call this — unlike delete, rename is not
     /// owner-restricted (spec 006, FR-021). Concurrent renames resolve last-write-wins by whichever

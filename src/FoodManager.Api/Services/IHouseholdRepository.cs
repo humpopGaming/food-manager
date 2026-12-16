@@ -11,6 +11,9 @@ public interface IHouseholdRepository
     /// is not owner-restricted, unlike delete.</summary>
     Task UpdateNameAsync(Guid id, string name);
 
+    /// <summary>Replaces the starting badge colours handed to people who join this list.</summary>
+    Task UpdateBadgeAsync(Guid id, string color, string? textColor, string? outlineColor);
+
     /// <summary>Permanently removes the household row. Idempotent — no error if already gone.</summary>
     Task DeleteAsync(Guid id);
 }

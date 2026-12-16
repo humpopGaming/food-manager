@@ -81,6 +81,30 @@ public class DynamoDbHouseholdRepository : IHouseholdRepository
         });
     }
 
+    public async Task UpdateBadgeAsync(Guid id, string color, string? textColor, string? outlineColor)
+    {
+        var set = new List<string> { "BadgeColor = :c" };
+        var remove = new List<string>();
+        var values = new Dictionary<string, AttributeValue> { [":c"] = new AttributeValue(color) };
+        if (textColor is null) remove.Add("BadgeTextColor");
+        else { set.Add("BadgeTextColor = :t"); values[":t"] = new AttributeValue(textColor); }
+        if (outlineColor is null) remove.Add("BadgeOutlineColor");
+        else { set.Add("BadgeOutlineColor = :o"); values[":o"] = new AttributeValue(outlineColor); }
+
+        await _db.UpdateItemAsync(new UpdateItemRequest
+        {
+            TableName = _table,
+            Key = new Dictionary<string, AttributeValue>
+            {
+                ["PK"] = new AttributeValue(Pk(id)),
+                ["SK"] = new AttributeValue(Sk),
+            },
+            UpdateExpression = "SET " + string.Join(", ", set)
+                + (remove.Count > 0 ? " REMOVE " + string.Join(", ", remove) : string.Empty),
+            ExpressionAttributeValues = values,
+        });
+    }
+
     public async Task DeleteAsync(Guid id)
     {
         // Idempotent by construction — DeleteItem on a non-existent key is a no-op success in DynamoDB.
@@ -101,5 +125,8 @@ public class DynamoDbHouseholdRepository : IHouseholdRepository
         Name = item["Name"].S,
         OwnerDeviceId = item["OwnerDeviceId"].S,
         CreatedAt = DateTimeOffset.Parse(item["CreatedAt"].S),
+        BadgeColor = item.TryGetValue("BadgeColor", out var color) ? color.S : null,
+        BadgeTextColor = item.TryGetValue("BadgeTextColor", out var text) ? text.S : null,
+        BadgeOutlineColor = item.TryGetValue("BadgeOutlineColor", out var outline) ? outline.S : null,
     };
 }

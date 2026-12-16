@@ -32,6 +32,29 @@ public class HouseholdsControllerTests
 
     // ── GenerateInvite ────────────────────────────────────────────────────────
 
+    [Theory]
+    [InlineData("plum", 1)]
+    [InlineData(null, 0)] // an older app sends no colours: keep what is stored
+    [InlineData("this-is-far-too-long-to-be-a-swatch-id", 0)]
+    public async Task GenerateInvite_StoresTheOwnersBadgeColours(string? color, int writes)
+    {
+        var deviceId = Guid.NewGuid().ToString();
+        var householdId = Guid.NewGuid();
+        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
+            .ReturnsAsync(new Household { Id = householdId, Name = "Groceries", OwnerDeviceId = deviceId });
+        _mockMemberships.Setup(m => m.ExistsAsync(householdId, deviceId)).ReturnsAsync(true);
+        _mockInvites.Setup(i => i.GenerateAsync(householdId, "Sam", null))
+            .ReturnsAsync(new Invite { HouseholdId = householdId, Code = "12345" });
+
+        await _controller.GenerateInvite(new GenerateInviteRequest
+        {
+            DeviceId = deviceId, HouseholdId = householdId, InviteeLabel = "Sam",
+            BadgeColor = color, BadgeTextColor = "yellow",
+        });
+
+        _mockHouseholds.Verify(h => h.UpdateBadgeAsync(householdId, It.IsAny<string>(), "yellow", null), Times.Exactly(writes));
+    }
+
     [Fact]
     public async Task GenerateInvite_NoHouseholdId_CreatesHouseholdAndMembershipAndSeeds()
     {
