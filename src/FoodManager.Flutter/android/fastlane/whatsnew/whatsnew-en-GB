@@ -1,6 +1,5 @@
-First public test release.
+New in this version:
 
-- Shopping lists that sort items into categories on your phone
-- Several lists, shared with a one-time code
-- Add items by voice with Alexa
-- Premium: recipes and a meal planner
+- Leave a shared list from its menu, from the sheet you get by holding it, or by tapping the people badge
+- List owners can remove people from a shared list
+- A list shared with you starts in the sharer's badge colours, and you can change them without affecting theirs
