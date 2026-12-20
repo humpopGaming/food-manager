@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "issue": 143,
+  "slug": "categorisation-quality-data-richer",
+  "specDir": "specs/033-categorisation-quality-data-richer",
+  "branch": "033-categorisation-quality-data-richer",
+  "worktree": "C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer",
+  "kind": "feature",
+  "batch": [],
+  "stage": "research",
+  "state": "waiting-gate",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 7867392893,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-12-19T12:54:40.503856Z",
+      "stage": "research",
+      "kind": "started",
+      "text": "Feature Factory started on issue #143: Categorisation quality data: richer analytics, opt-in item-name sharing and a maintainer report",
+      "details": null
+    },
+    {
+      "at": "2026-12-20T08:10:12.389456Z",
+      "stage": "research",
+      "kind": "step",
+      "text": "Brief written: BUILD, 4 pages fetched",
+      "details": null
+    },
+    {
+      "at": "2026-12-20T08:10:21.721633Z",
+      "stage": "research",
+      "kind": "done",
+      "text": "research complete",
+      "details": null
+    }
+  ]
+}
