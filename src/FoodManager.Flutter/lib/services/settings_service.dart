@@ -92,6 +92,9 @@ class SettingsService {
   static const String _analyticsEnabledKey = 'analytics_enabled';
   static const String _analyticsDisclosureSeenKey = 'analytics_disclosure_seen';
 
+  /// The first-launch onboarding tour (`OnboardingTourPage`) has been offered: it is shown once.
+  static const String _onboardingTourSeenKey = 'onboarding_tour_seen';
+
   /// Onboarding-milestone timestamps (spec 018 FR-009) — each set at most once, by
   /// `OnboardingMilestoneTracker`, to detect first-occurrence and compute inter-milestone
   /// timing. `_onboardingTotalItemsAddedKey` is a running counter used only to detect the
@@ -180,6 +183,17 @@ class SettingsService {
   Future<void> setAnalyticsDisclosureSeen(bool value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_analyticsDisclosureSeenKey, value);
+  }
+
+  /// Whether to show the onboarding tour now: true once, on a fresh install, and recorded as shown
+  /// at the same time so it never comes back (Settings can still replay it). Someone who already
+  /// used the app before the tour existed has acknowledged the analytics notice, so an update never
+  /// interrupts them with it.
+  Future<bool> claimOnboardingTour() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_onboardingTourSeenKey) ?? false) return false;
+    await prefs.setBool(_onboardingTourSeenKey, true);
+    return !(prefs.getBool(_analyticsDisclosureSeenKey) ?? false);
   }
 
   static String _onboardingMilestoneKey(OnboardingMilestoneKey key) => 'onboarding_milestone_${key.name}_at';

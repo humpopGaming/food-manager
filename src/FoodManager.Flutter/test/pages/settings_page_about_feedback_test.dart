@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/google_account.dart';
+import 'package:food_manager/pages/onboarding_tour_page.dart';
 import 'package:food_manager/pages/settings_page.dart';
 import 'package:food_manager/services/analytics_service.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -148,5 +149,18 @@ void main() {
     expect(find.text('About Food Manager'), findsOneWidget);
     expect(find.byKey(const Key('about-licenses')), findsOneWidget);
     expect(find.text('Share anonymous usage data'), findsOneWidget);
+  });
+
+  testWidgets('"How Food Manager works" replays the onboarding tour', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices(), feedbackService: _feedback(opens: true))));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings-onboarding-tour')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OnboardingTourPage), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding-skip')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
   });
 }
