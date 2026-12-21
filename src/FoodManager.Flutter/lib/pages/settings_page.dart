@@ -1359,7 +1359,7 @@ class _SettingsPageState extends State<SettingsPage> {
               width: 36,
               height: 36,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: colors.primaryFixed, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: colors.primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)),
               child: Icon(Icons.lightbulb_outline, size: 20, color: colors.primary),
             ),
             const SizedBox(width: 10),

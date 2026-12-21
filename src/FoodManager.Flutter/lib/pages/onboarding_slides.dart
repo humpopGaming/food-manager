@@ -44,14 +44,14 @@ const List<OnboardingSlide> onboardingSlides = <OnboardingSlide>[
   OnboardingSlide(
     icon: Icons.category_outlined,
     title: "Categories in your shop's order",
-    body: 'Open List options (the ⋮ button on a list), then Manage Categories, to add your own. Hold a '
+    body: "Open a list's options (the three dots at the top), then Manage Categories, to add your own. Hold a "
         'category and drag it to match the way you walk round the shop. Hold it still to change its '
         'icon and colour.',
   ),
   OnboardingSlide(
     icon: Icons.group_outlined,
     title: 'Shop together',
-    body: 'Open List options, then Share List, to invite your household. Everyone sees the same list, '
+    body: "Open a list's options, then Share List, to invite your household. Everyone sees the same list, "
         'and changes show up on every phone.',
   ),
   OnboardingSlide(

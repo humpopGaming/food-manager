@@ -131,7 +131,7 @@ class _Slide extends StatelessWidget {
                   child: Container(
                     width: 128,
                     height: 128,
-                    decoration: BoxDecoration(color: colors.primaryFixed, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: colors.primary.withValues(alpha: 0.10), shape: BoxShape.circle),
                     child: Icon(slide.icon, size: 60, color: colors.primary),
                   ),
                 ),
