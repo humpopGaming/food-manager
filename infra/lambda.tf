@@ -137,6 +137,15 @@ resource "aws_apigatewayv2_route" "events" {
   target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
 }
 
+# Invite codes are five digits. The API limits wrong guesses per device and per IP; this caps
+# redeem attempts across everyone, so many IPs together still can't try codes quickly.
+# Real use is a handful of redeems a day.
+resource "aws_apigatewayv2_route" "invite_redeem" {
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "POST /invites/{code}/redeem"
+  target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
+}
+
 resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.http_api.id
   name        = "$default"
@@ -146,6 +155,12 @@ resource "aws_apigatewayv2_stage" "default" {
     route_key              = aws_apigatewayv2_route.events.route_key
     throttling_burst_limit = 20
     throttling_rate_limit  = 10
+  }
+
+  route_settings {
+    route_key              = aws_apigatewayv2_route.invite_redeem.route_key
+    throttling_burst_limit = 5
+    throttling_rate_limit  = 1
   }
 }
 

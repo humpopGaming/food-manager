@@ -23,11 +23,11 @@ Future<bool> leaveSharedList(BuildContext context, AppServices services, String 
 }
 
 /// Removes a member from the owner's list. False, with a message, if it could not be done.
-Future<bool> removeListMember(BuildContext context, AppServices services, String householdId, String deviceId) =>
+Future<bool> removeListMember(BuildContext context, AppServices services, String householdId, String memberId) =>
     _attempt(
       context,
       services,
-      () => services.membershipService.removeMember(householdId, deviceId),
+      () => services.membershipService.removeMember(householdId, memberId),
       area: 'membership.remove',
       failure: "Couldn't remove them. Please try again.",
     );

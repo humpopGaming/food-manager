@@ -49,12 +49,15 @@ void main() {
     final HouseholdRepository householdRepository = HouseholdRepository();
     final ConnectivityService connectivityService = ConnectivityService(probe: buildFakeProbe(online: true));
 
+    final HouseholdInfo info = await householdRepository.read();
+    String? receivedSecret;
     final HttpServer server = await startServer((HttpRequest request) async {
+      receivedSecret = request.headers.value(deviceSecretHeader);
       request.response.statusCode = 200;
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode(<Map<String, dynamic>>[
-        <String, dynamic>{'deviceId': 'owner-device', 'label': 'Mum', 'isOwner': true, 'joinedAt': '2026-08-01T09:00:00Z'},
-        <String, dynamic>{'deviceId': 'device-2', 'label': "Sam's phone", 'isOwner': false, 'joinedAt': '2026-09-05T14:22:00Z'},
+        <String, dynamic>{'memberId': 'member-1', 'label': 'Mum', 'isOwner': true, 'isYou': false, 'joinedAt': '2026-08-01T09:00:00Z'},
+        <String, dynamic>{'memberId': 'member-2', 'label': "Sam's phone", 'isOwner': false, 'isYou': true, 'joinedAt': '2026-09-05T14:22:00Z'},
       ]));
       await request.response.close();
     });
@@ -68,23 +71,27 @@ void main() {
     final List<MembershipInfo> members = await withRealHttp(() => service.getMembers('household-1'));
 
     expect(members, hasLength(2));
-    expect(members[0].deviceId, 'owner-device');
+    expect(members[0].memberId, 'member-1');
     expect(members[0].isOwner, isTrue);
     expect(members[1].label, "Sam's phone");
+    expect(members[1].isYou, isTrue);
+    expect(receivedSecret, info.deviceSecret);
 
     await server.close(force: true);
   });
 
-  test('removeMember() calls DELETE with the caller\'s own deviceId', () async {
+  test('removeMember() calls DELETE for the member id, proving the caller with its secret', () async {
     final HouseholdRepository householdRepository = HouseholdRepository();
     final ConnectivityService connectivityService = ConnectivityService(probe: buildFakeProbe(online: true));
     final HouseholdInfo info = await householdRepository.read();
 
     String? receivedMethod;
     Uri? receivedUri;
+    String? receivedSecret;
     final HttpServer server = await startServer((HttpRequest request) async {
       receivedMethod = request.method;
       receivedUri = request.uri;
+      receivedSecret = request.headers.value(deviceSecretHeader);
       request.response.statusCode = 204;
       await request.response.close();
     });
@@ -95,16 +102,17 @@ void main() {
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
-    await withRealHttp(() => service.removeMember('household-1', 'device-2'));
+    await withRealHttp(() => service.removeMember('household-1', 'member-2'));
 
     expect(receivedMethod, 'DELETE');
-    expect(receivedUri!.path, '/households/household-1/members/device-2');
+    expect(receivedUri!.path, '/households/household-1/members/member-2');
     expect(receivedUri!.queryParameters['callerDeviceId'], info.deviceId);
+    expect(receivedSecret, info.deviceSecret);
 
     await server.close(force: true);
   });
 
-  test('leave() calls DELETE with this device as both target and caller', () async {
+  test('leave() calls DELETE on "me" with this device as the caller', () async {
     final HouseholdRepository householdRepository = HouseholdRepository();
     final ConnectivityService connectivityService = ConnectivityService(probe: buildFakeProbe(online: true));
     final HouseholdInfo info = await householdRepository.read();
@@ -124,7 +132,7 @@ void main() {
 
     await withRealHttp(() => service.leave('household-1'));
 
-    expect(receivedUri!.path, '/households/household-1/members/${info.deviceId}');
+    expect(receivedUri!.path, '/households/household-1/members/me');
     expect(receivedUri!.queryParameters['callerDeviceId'], info.deviceId);
 
     await server.close(force: true);
@@ -148,7 +156,7 @@ void main() {
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
-    await expectLater(service.removeMember('household-1', 'device-2'), throwsA(isA<MembershipOfflineException>()));
+    await expectLater(service.removeMember('household-1', 'member-2'), throwsA(isA<MembershipOfflineException>()));
     expect(serverHit, isFalse);
 
     await server.close(force: true);

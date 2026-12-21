@@ -272,10 +272,13 @@ class HouseholdSyncService {
     }
     try {
       final HttpClientRequest request = await httpClient.getUrl(uri).timeout(const Duration(seconds: 10));
+      request.headers.set(deviceSecretHeader, info.deviceSecret);
       final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await response.drain<void>();
-        if (response.statusCode >= 500) {
+        // 401: the server didn't accept this device's secret. Not a network
+        // problem, so it's reported, never shown as "offline".
+        if (response.statusCode >= 500 || response.statusCode == 401) {
           _onError?.call(StateError('HTTP ${response.statusCode} from fetch items'), StackTrace.current, 'household_sync.fetch_items');
         }
         return _FetchItemsResult(items: null, accessRevoked: response.statusCode == 403);
@@ -350,6 +353,7 @@ class HouseholdSyncService {
   }
 
   Future<bool> _request(String method, String url, Map<String, dynamic> body) async {
+    final HouseholdInfo info = await _householdRepository.read();
     final HttpClient httpClient = HttpClient();
     if (kDebugMode) {
       httpClient.badCertificateCallback = (X509Certificate cert, String host, int port) => host == _devHost;
@@ -358,12 +362,13 @@ class HouseholdSyncService {
       final HttpClientRequest request =
           await httpClient.openUrl(method, Uri.parse(url)).timeout(const Duration(seconds: 10));
       request.headers.contentType = ContentType.json;
+      request.headers.set(deviceSecretHeader, info.deviceSecret);
       request.write(jsonEncode(body));
 
       final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));
       await response.drain<void>();
 
-      if (response.statusCode >= 500) {
+      if (response.statusCode >= 500 || response.statusCode == 401) {
         _onError?.call(StateError('HTTP ${response.statusCode} from $method'), StackTrace.current, 'household_sync.request');
       }
       return response.statusCode >= 200 && response.statusCode < 300;
