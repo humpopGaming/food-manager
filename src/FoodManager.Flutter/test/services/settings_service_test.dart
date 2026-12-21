@@ -24,6 +24,20 @@ void main() {
     expect(await service.getAnalyticsDisclosureSeen(), isTrue);
   });
 
+  test('a fresh install is offered the onboarding tour exactly once', () async {
+    final service = SettingsService();
+    expect(await service.claimOnboardingTour(), isTrue);
+    expect(await service.claimOnboardingTour(), isFalse);
+  });
+
+  test('someone who used the app before the tour existed is never interrupted by it', () async {
+    final service = SettingsService();
+    // They acknowledged the first-run analytics notice on an earlier version.
+    await service.setAnalyticsDisclosureSeen(true);
+    expect(await service.claimOnboardingTour(), isFalse);
+    expect(await service.claimOnboardingTour(), isFalse);
+  });
+
   test('item suggestions default to on, showing 5', () async {
     final service = SettingsService();
     expect(await service.getSuggestionsEnabled(), isTrue);

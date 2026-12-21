@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'design/theme.dart';
-import 'pages/analytics_disclosure.dart';
+import 'pages/onboarding_tour_page.dart';
 import 'pages/root_shell_page.dart';
 import 'pages/voice_list_gap_dialog.dart';
 import 'services/app_services.dart';
@@ -138,12 +138,10 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     // Alexa's voice list not being on this phone (reinstall / new phone) blocks with a dialog
     // over any page (issue #93); it needs the Navigator, so it starts after the first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) => _voiceListGap.start());
-    // First-run analytics disclosure (FR-038) — shown once, non-blocking.
+    // First launch: the onboarding tour (fresh installs only), then the one-time analytics
+    // disclosure (FR-038), one after the other.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final BuildContext? ctx = _navigatorKey.currentContext;
-      if (ctx != null) {
-        unawaited(maybeShowAnalyticsDisclosure(ctx, widget.services.settingsService));
-      }
+      unawaited(showFirstLaunchIntro(_navigatorKey, widget.services.settingsService));
     });
   }
 
