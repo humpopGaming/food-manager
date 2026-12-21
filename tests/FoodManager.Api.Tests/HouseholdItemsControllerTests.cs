@@ -31,7 +31,7 @@ public class HouseholdItemsControllerTests
         _mockHouseholds.Setup(h => h.GetByIdAsync(_householdId)).ReturnsAsync(new Household { Id = _householdId, CreatedAt = DateTimeOffset.UtcNow });
         _mockMemberships.Setup(m => m.ExistsAsync(_householdId, DeviceId)).ReturnsAsync(true);
 
-        _controller = new HouseholdItemsController(_mockHouseholds.Object, _mockMemberships.Object, _mockDataFactory.Object);
+        _controller = new HouseholdItemsController(_mockHouseholds.Object, _mockMemberships.Object, _mockDataFactory.Object, TestDevices.AllowAll().Object);
     }
 
     private static AddItemRequest AddRequest(Guid id) => new()

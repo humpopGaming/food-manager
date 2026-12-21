@@ -5,16 +5,17 @@ namespace FoodManager.Api.Services;
 
 public class SqliteInviteRepository : IInviteRepository
 {
+    /// <summary>Where codes come from: <see cref="InviteCodes.Next"/>, or a fixed sequence in tests.</summary>
+    private readonly Func<string> _nextCode;
     private static readonly TimeSpan DefaultValidFor = TimeSpan.FromHours(1);
 
     private readonly SQLiteAsyncConnection _db;
-    private readonly Random _random;
     private bool _initialised;
 
-    public SqliteInviteRepository(string dbPath, Random? random = null)
+    public SqliteInviteRepository(string dbPath, Func<string>? nextCode = null)
     {
+        _nextCode = nextCode ?? InviteCodes.Next;
         _db = new SQLiteAsyncConnection(dbPath);
-        _random = random ?? new Random();
     }
 
     public async Task<Invite> GenerateAsync(Guid householdId, string label, TimeSpan? validFor = null)
@@ -27,7 +28,7 @@ public class SqliteInviteRepository : IInviteRepository
         string code;
         while (true)
         {
-            code = _random.Next(0, 100000).ToString("D5");
+            code = _nextCode();
             var collision = await _db.Table<Invite>()
                 .Where(i => i.Code == code && i.RedeemedAt == null && i.ExpiresAt > now)
                 .FirstOrDefaultAsync();

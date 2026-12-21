@@ -14,6 +14,7 @@ public class HouseholdsControllerTests
     private readonly Mock<IMembershipRepository> _mockMemberships;
     private readonly Mock<IInviteRepository> _mockInvites;
     private readonly Mock<IHouseholdShoppingDataFactory> _mockDataFactory;
+    private readonly Mock<IDeviceAuthenticator> _devices = TestDevices.AllowAll();
     private readonly HouseholdsController _controller;
 
     public HouseholdsControllerTests()
@@ -27,7 +28,9 @@ public class HouseholdsControllerTests
             _mockHouseholds.Object,
             _mockMemberships.Object,
             _mockInvites.Object,
-            _mockDataFactory.Object);
+            _mockDataFactory.Object,
+            _devices.Object,
+            TestDevices.Limiter());
     }
 
     // ── GenerateInvite ────────────────────────────────────────────────────────
@@ -227,6 +230,9 @@ public class HouseholdsControllerTests
             .ReturnsAsync(new InviteRedemptionResult(InviteRedemptionOutcome.Success, invite));
         _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
             .ReturnsAsync(new Household { Id = householdId, Name = "Hardware Store", OwnerDeviceId = "owner-device" });
+        var ownerMembership = new Membership { Id = Guid.NewGuid(), HouseholdId = householdId, DeviceId = "owner-device" };
+        _mockMemberships.Setup(m => m.GetAllForHouseholdAsync(householdId)).ReturnsAsync(
+            [ownerMembership, new Membership { Id = Guid.NewGuid(), HouseholdId = householdId, DeviceId = deviceId }]);
 
         var mockShoppingListRepo = new Mock<IShoppingListRepository>();
         var categoryId = Guid.NewGuid();
@@ -244,7 +250,8 @@ public class HouseholdsControllerTests
         var body = Assert.IsType<RedeemInviteResponse>(ok.Value);
         Assert.Equal(householdId, body.HouseholdId);
         Assert.Equal("Hardware Store", body.Name);
-        Assert.Equal("owner-device", body.OwnerDeviceId);
+        Assert.Equal(ownerMembership.Id.ToString(), body.OwnerMemberId);
+        Assert.DoesNotContain("owner-device", System.Text.Json.JsonSerializer.Serialize(body));
         Assert.Single(body.Items);
         Assert.Equal("Milk", body.Items[0].Name);
         Assert.Single(body.Categories);
@@ -397,6 +404,8 @@ public class HouseholdsControllerTests
         var householdId = Guid.NewGuid();
         var ownerDeviceId = "owner-device";
         var callerDeviceId = "device-2";
+        var ownerMemberId = Guid.NewGuid();
+        var callerMemberId = Guid.NewGuid();
         _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
             .ReturnsAsync(new Household { Id = householdId, OwnerDeviceId = ownerDeviceId, Name = "List" });
         _mockMemberships.Setup(m => m.ExistsAsync(householdId, callerDeviceId)).ReturnsAsync(true);
@@ -404,19 +413,27 @@ public class HouseholdsControllerTests
         var joinedSecond = DateTimeOffset.UtcNow.AddDays(-1);
         _mockMemberships.Setup(m => m.GetAllForHouseholdAsync(householdId)).ReturnsAsync(
         [
-            new Membership { DeviceId = callerDeviceId, Label = "Sam's phone", JoinedAt = joinedSecond },
-            new Membership { DeviceId = ownerDeviceId, Label = "Mum", JoinedAt = joinedFirst },
+            new Membership { Id = callerMemberId, DeviceId = callerDeviceId, Label = "Sam's phone", JoinedAt = joinedSecond },
+            new Membership { Id = ownerMemberId, DeviceId = ownerDeviceId, Label = "Mum", JoinedAt = joinedFirst },
+            new Membership { Id = Guid.NewGuid(), DeviceId = "google:1234567890", Label = "Alexa", JoinedAt = joinedSecond.AddHours(1) },
         ]);
 
         var result = await _controller.GetMembers(householdId, callerDeviceId);
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var body = Assert.IsAssignableFrom<IReadOnlyList<MemberDto>>(ok.Value);
-        Assert.Equal(2, body.Count);
-        Assert.Equal(ownerDeviceId, body[0].DeviceId);
+        Assert.Equal(3, body.Count);
+        Assert.Equal(ownerMemberId.ToString(), body[0].MemberId);
         Assert.True(body[0].IsOwner);
-        Assert.Equal(callerDeviceId, body[1].DeviceId);
+        Assert.False(body[0].IsYou);
+        Assert.Equal(callerMemberId.ToString(), body[1].MemberId);
         Assert.False(body[1].IsOwner);
+        Assert.True(body[1].IsYou);
+        // No member's device id (or an Alexa account's Google subject) is ever handed out.
+        var json = System.Text.Json.JsonSerializer.Serialize(body);
+        Assert.DoesNotContain(ownerDeviceId, json);
+        Assert.DoesNotContain(callerDeviceId, json);
+        Assert.DoesNotContain("1234567890", json);
     }
 
     [Fact]
@@ -445,30 +462,36 @@ public class HouseholdsControllerTests
         Assert.Equal(404, problem.StatusCode);
     }
 
-    // ── RemoveMember (spec 016, FR-004/FR-005) ───────────────────────────────
+    // ── RemoveMember (spec 016, FR-004/FR-005) — by member id, never device id ──
 
-    [Fact]
-    public async Task RemoveMember_OwnerRemovesAnother_ReturnsNoContent()
+    private (Guid HouseholdId, Membership Owner, Membership Other) HouseholdWithTwoMembers()
     {
         var householdId = Guid.NewGuid();
-        var ownerDeviceId = "owner-device";
+        var owner = new Membership { Id = Guid.NewGuid(), HouseholdId = householdId, DeviceId = "owner-device" };
+        var other = new Membership { Id = Guid.NewGuid(), HouseholdId = householdId, DeviceId = "device-2" };
         _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
-            .ReturnsAsync(new Household { Id = householdId, OwnerDeviceId = ownerDeviceId, Name = "List" });
+            .ReturnsAsync(new Household { Id = householdId, OwnerDeviceId = owner.DeviceId, Name = "List" });
+        _mockMemberships.Setup(m => m.GetAllForHouseholdAsync(householdId)).ReturnsAsync([owner, other]);
+        return (householdId, owner, other);
+    }
 
-        var result = await _controller.RemoveMember(householdId, "device-2", ownerDeviceId);
+    [Fact]
+    public async Task RemoveMember_OwnerRemovesAnotherByMemberId_ReturnsNoContent()
+    {
+        var (householdId, owner, other) = HouseholdWithTwoMembers();
+
+        var result = await _controller.RemoveMember(householdId, other.Id.ToString(), owner.DeviceId);
 
         Assert.IsType<NoContentResult>(result);
         _mockMemberships.Verify(m => m.DeleteAsync(householdId, "device-2"), Times.Once);
     }
 
     [Fact]
-    public async Task RemoveMember_SelfLeave_ReturnsNoContent()
+    public async Task RemoveMember_SelfLeaveAsMe_ReturnsNoContent()
     {
-        var householdId = Guid.NewGuid();
-        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
-            .ReturnsAsync(new Household { Id = householdId, OwnerDeviceId = "owner-device", Name = "List" });
+        var (householdId, _, other) = HouseholdWithTwoMembers();
 
-        var result = await _controller.RemoveMember(householdId, "device-2", "device-2");
+        var result = await _controller.RemoveMember(householdId, "me", other.DeviceId);
 
         Assert.IsType<NoContentResult>(result);
         _mockMemberships.Verify(m => m.DeleteAsync(householdId, "device-2"), Times.Once);
@@ -477,11 +500,9 @@ public class HouseholdsControllerTests
     [Fact]
     public async Task RemoveMember_NonOwnerRemovesSomeoneElse_ReturnsForbidden()
     {
-        var householdId = Guid.NewGuid();
-        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
-            .ReturnsAsync(new Household { Id = householdId, OwnerDeviceId = "owner-device", Name = "List" });
+        var (householdId, owner, other) = HouseholdWithTwoMembers();
 
-        var result = await _controller.RemoveMember(householdId, "device-3", "device-2");
+        var result = await _controller.RemoveMember(householdId, owner.Id.ToString(), other.DeviceId);
 
         var problem = Assert.IsAssignableFrom<ObjectResult>(result);
         Assert.Equal(403, problem.StatusCode);
@@ -489,19 +510,22 @@ public class HouseholdsControllerTests
     }
 
     [Fact]
+    public async Task RemoveMember_ByDeviceId_RemovesNobody()
+    {
+        var (householdId, owner, other) = HouseholdWithTwoMembers();
+
+        var result = await _controller.RemoveMember(householdId, other.DeviceId, owner.DeviceId);
+
+        Assert.IsType<NoContentResult>(result);
+        _mockMemberships.Verify(m => m.DeleteAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task RemoveMember_OwnerLeavesWhileOthersExist_ReturnsConflict()
     {
-        var householdId = Guid.NewGuid();
-        var ownerDeviceId = "owner-device";
-        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
-            .ReturnsAsync(new Household { Id = householdId, OwnerDeviceId = ownerDeviceId, Name = "List" });
-        _mockMemberships.Setup(m => m.GetAllForHouseholdAsync(householdId)).ReturnsAsync(
-        [
-            new Membership { DeviceId = ownerDeviceId },
-            new Membership { DeviceId = "device-2" },
-        ]);
+        var (householdId, owner, _) = HouseholdWithTwoMembers();
 
-        var result = await _controller.RemoveMember(householdId, ownerDeviceId, ownerDeviceId);
+        var result = await _controller.RemoveMember(householdId, "me", owner.DeviceId);
 
         var problem = Assert.IsAssignableFrom<ObjectResult>(result);
         Assert.Equal(409, problem.StatusCode);
@@ -511,43 +535,160 @@ public class HouseholdsControllerTests
     [Fact]
     public async Task RemoveMember_AlreadyAbsent_IsIdempotent()
     {
-        var householdId = Guid.NewGuid();
-        var ownerDeviceId = "owner-device";
-        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
-            .ReturnsAsync(new Household { Id = householdId, OwnerDeviceId = ownerDeviceId, Name = "List" });
+        var (householdId, owner, _) = HouseholdWithTwoMembers();
 
-        var result = await _controller.RemoveMember(householdId, "already-gone", ownerDeviceId);
+        var result = await _controller.RemoveMember(householdId, Guid.NewGuid().ToString(), owner.DeviceId);
 
         Assert.IsType<NoContentResult>(result);
+        _mockMemberships.Verify(m => m.DeleteAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
     }
 
-    [Fact]
-    public async Task RemoveMember_UnknownHousehold_ReturnsNotFound()
+    // ── Device proof, rate limits and size caps (list-sharing security) ──────
+
+    private HouseholdsController ControllerWith(Mock<IDeviceAuthenticator> devices, SharingLimiter? limiter = null) => new(
+        _mockHouseholds.Object, _mockMemberships.Object, _mockInvites.Object, _mockDataFactory.Object,
+        devices.Object, limiter ?? TestDevices.Limiter());
+
+    private static Mock<IDeviceAuthenticator> Refusing(DeviceCheck check)
     {
-        var householdId = Guid.NewGuid();
-        _mockHouseholds.Setup(h => h.GetByIdAsync(householdId)).ReturnsAsync((Household?)null);
-
-        var result = await _controller.RemoveMember(householdId, "device-1", "device-1");
-
-        var problem = Assert.IsAssignableFrom<ObjectResult>(result);
-        Assert.Equal(404, problem.StatusCode);
+        var mock = new Mock<IDeviceAuthenticator>();
+        mock.Setup(d => d.VerifyAsync(It.IsAny<string?>())).ReturnsAsync(check);
+        return mock;
     }
 
-    // ── GenerateInvite owner-only (spec 016, FR-007) ─────────────────────────
+    public static TheoryData<string> Endpoints => new() { "invite", "redeem", "rename", "delete", "members", "remove" };
 
-    [Fact]
-    public async Task GenerateInvite_NonOwnerOfExistingHousehold_ReturnsForbidden()
+    [Theory]
+    [MemberData(nameof(Endpoints))]
+    public async Task EveryEndpoint_RefusesAnUnverifiedDevice_AndTouchesNothing(string endpoint)
     {
+        var controller = ControllerWith(Refusing(DeviceCheck.WrongSecret));
         var householdId = Guid.NewGuid();
         _mockHouseholds.Setup(h => h.GetByIdAsync(householdId))
             .ReturnsAsync(new Household { Id = householdId, OwnerDeviceId = "owner-device", Name = "List" });
+        _mockMemberships.Setup(m => m.ExistsAsync(It.IsAny<Guid>(), It.IsAny<string>())).ReturnsAsync(true);
 
-        var request = new GenerateInviteRequest { DeviceId = "not-the-owner", HouseholdId = householdId, InviteeLabel = "Sam's tablet" };
+        IActionResult result = endpoint switch
+        {
+            "invite" => await controller.GenerateInvite(new GenerateInviteRequest { DeviceId = "owner-device", HouseholdId = householdId, InviteeLabel = "Sam" }),
+            "redeem" => await controller.RedeemInvite("12345", new RedeemInviteRequest { DeviceId = "owner-device" }),
+            "rename" => await controller.RenameHousehold(householdId, new RenameHouseholdRequest { DeviceId = "owner-device", Name = "x" }),
+            "delete" => await controller.DeleteHousehold(householdId, "owner-device"),
+            "members" => await controller.GetMembers(householdId, "owner-device"),
+            _ => await controller.RemoveMember(householdId, "me", "owner-device"),
+        };
+
+        Assert.Equal(401, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+        _mockHouseholds.Verify(h => h.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+        _mockHouseholds.Verify(h => h.UpdateNameAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        _mockMemberships.Verify(m => m.DeleteAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        _mockMemberships.Verify(m => m.GetAllForHouseholdAsync(It.IsAny<Guid>()), Times.Never);
+        _mockInvites.Verify(i => i.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TimeSpan?>()), Times.Never);
+        _mockInvites.Verify(i => i.RedeemAndCreateMembershipAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RedeemInvite_WrongGuesses_AreLimited()
+    {
+        var controller = ControllerWith(TestDevices.AllowAll(),
+            TestDevices.Limiter(new SharingLimits { RedeemAttemptsPerDevicePerHour = 3 }));
+        _mockInvites.Setup(i => i.RedeemAndCreateMembershipAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new InviteRedemptionResult(InviteRedemptionOutcome.NotFound, null));
+
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(404, Assert.IsAssignableFrom<ObjectResult>(
+                await controller.RedeemInvite($"1000{i}", new RedeemInviteRequest { DeviceId = "guesser" })).StatusCode);
+
+        var refused = await controller.RedeemInvite("10009", new RedeemInviteRequest { DeviceId = "guesser" });
+
+        Assert.Equal(429, Assert.IsAssignableFrom<ObjectResult>(refused).StatusCode);
+        _mockInvites.Verify(i => i.RedeemAndCreateMembershipAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Exactly(3));
+    }
+
+    [Fact]
+    public async Task RedeemInvite_Successes_DoNotUseUpTheLimit()
+    {
+        var controller = ControllerWith(TestDevices.AllowAll(),
+            TestDevices.Limiter(new SharingLimits { RedeemAttemptsPerDevicePerHour = 2 }));
+        var householdId = Guid.NewGuid();
+        _mockInvites.Setup(i => i.RedeemAndCreateMembershipAsync(It.IsAny<string>(), "phone"))
+            .ReturnsAsync(new InviteRedemptionResult(InviteRedemptionOutcome.Success, new Invite { HouseholdId = householdId }));
+        _mockMemberships.Setup(m => m.GetAllForHouseholdAsync(householdId)).ReturnsAsync([]);
+        var list = new Mock<IShoppingListRepository>();
+        list.Setup(l => l.GetAllAsync()).ReturnsAsync([]);
+        _mockDataFactory.Setup(d => d.CreateShoppingListRepository(householdId)).Returns(list.Object);
+        var categories = new Mock<ICategoryRepository>();
+        categories.Setup(c => c.GetAllAsync()).ReturnsAsync([]);
+        _mockDataFactory.Setup(d => d.CreateCategoryRepository(householdId)).Returns(categories.Object);
+
+        for (var i = 0; i < 5; i++)
+            Assert.IsType<OkObjectResult>(await controller.RedeemInvite("12345", new RedeemInviteRequest { DeviceId = "phone" }));
+    }
+
+    [Theory]
+    [InlineData("1234")]
+    [InlineData("123456")]
+    [InlineData("12a45")]
+    public async Task RedeemInvite_NotAFiveDigitCode_IsNotFound_AndNotCounted(string code)
+    {
+        var controller = ControllerWith(TestDevices.AllowAll(),
+            TestDevices.Limiter(new SharingLimits { RedeemAttemptsPerDevicePerHour = 1 }));
+
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(404, Assert.IsAssignableFrom<ObjectResult>(
+                await controller.RedeemInvite(code, new RedeemInviteRequest { DeviceId = "phone" })).StatusCode);
+        _mockInvites.Verify(i => i.RedeemAndCreateMembershipAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GenerateInvite_NewSharedLists_AreLimited()
+    {
+        var controller = ControllerWith(TestDevices.AllowAll(),
+            TestDevices.Limiter(new SharingLimits { ListsCreatedPerDevicePerHour = 2 }));
+        _mockHouseholds.Setup(h => h.CreateAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(() => new Household { Id = Guid.NewGuid() });
+        _mockInvites.Setup(i => i.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TimeSpan?>()))
+            .ReturnsAsync(new Invite { Code = "12345" });
+        var request = new GenerateInviteRequest { DeviceId = "phone", Name = "List", InviteeLabel = "Sam" };
+
+        Assert.IsType<CreatedResult>(await controller.GenerateInvite(request));
+        Assert.IsType<CreatedResult>(await controller.GenerateInvite(request));
+        var refused = await controller.GenerateInvite(request);
+
+        Assert.Equal(429, Assert.IsAssignableFrom<ObjectResult>(refused).StatusCode);
+        _mockHouseholds.Verify(h => h.CreateAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task GenerateInvite_TooManyItemsToSeed_IsRefused()
+    {
+        var request = new GenerateInviteRequest
+        {
+            DeviceId = "phone", Name = "List", InviteeLabel = "Sam",
+            Items = Enumerable.Range(0, SharingInput.MaxSeedItems + 1)
+                .Select(i => new ShoppingItemDto(Guid.NewGuid(), $"item {i}", null, null, Guid.NewGuid(), "", "Manual", false, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow))
+                .ToList(),
+        };
 
         var result = await _controller.GenerateInvite(request);
 
-        var problem = Assert.IsAssignableFrom<ObjectResult>(result);
-        Assert.Equal(403, problem.StatusCode);
-        _mockInvites.Verify(i => i.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), null), Times.Never);
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+        _mockHouseholds.Verify(h => h.CreateAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GenerateInvite_CutsOverlongText()
+    {
+        _mockHouseholds.Setup(h => h.CreateAsync(It.IsAny<string>(), "phone")).ReturnsAsync(new Household { Id = Guid.NewGuid() });
+        _mockInvites.Setup(i => i.GenerateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<TimeSpan?>()))
+            .ReturnsAsync(new Invite { Code = "12345" });
+
+        await _controller.GenerateInvite(new GenerateInviteRequest
+        {
+            DeviceId = "phone", Name = new string('n', 5000), InviteeLabel = new string('l', 5000),
+        });
+
+        _mockHouseholds.Verify(h => h.CreateAsync(new string('n', SharingInput.MaxListName), "phone"), Times.Once);
+        _mockInvites.Verify(i => i.GenerateAsync(It.IsAny<Guid>(), new string('l', SharingInput.MaxLabel), It.IsAny<TimeSpan?>()), Times.Once);
     }
 }

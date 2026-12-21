@@ -64,6 +64,7 @@ public class LinkStatusController : ControllerBase
     private readonly IHouseholdRepository _households;
     private readonly IGoogleIdentityService _googleIdentity;
     private readonly ILogger<LinkStatusController> _logger;
+    private readonly IDeviceAuthenticator? _devices;
 
     public LinkStatusController(
         IAppSessionTokenRepository sessionTokens,
@@ -71,8 +72,10 @@ public class LinkStatusController : ControllerBase
         IAlexaOAuthTokenRepository alexaTokens,
         IHouseholdRepository households,
         IGoogleIdentityService googleIdentity,
-        ILogger<LinkStatusController> logger)
+        ILogger<LinkStatusController> logger,
+        IDeviceAuthenticator? devices = null)
     {
+        _devices = devices;
         _sessionTokens = sessionTokens;
         _userAccounts = userAccounts;
         _alexaTokens = alexaTokens;
@@ -200,7 +203,11 @@ public class LinkStatusController : ControllerBase
                     // as UserAccountsController.DesignateVoiceList).
                     voiceListSet = "pending_local";
                 }
-                else if (household.OwnerDeviceId == originatingDeviceId)
+                // The owner's device id alone is not proof (other members could learn it), so the
+                // request must also carry that device's secret. Fails closed without an authenticator.
+                else if (household.OwnerDeviceId == originatingDeviceId
+                    && _devices is not null
+                    && await _devices.VerifyAsync(originatingDeviceId) == DeviceCheck.Ok)
                 {
                     await _userAccounts.SetDesignatedHouseholdAsync(account.Id, household.Id);
                     voiceListSet = "auto";
