@@ -7,10 +7,20 @@
   "worktree": "C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer",
   "kind": "feature",
   "batch": [],
-  "stage": "research",
+  "stage": "spec",
   "state": "waiting-gate",
   "blocked": null,
-  "gates": [],
+  "gates": [
+    {
+      "gate": 1,
+      "command": "go",
+      "notes": "",
+      "author": "humpopGaming",
+      "commentUrl": "https://github.com/humpopGaming/food-manager/issues/143#issuecomment-7926777495",
+      "commentId": 7926777495,
+      "at": "2026-12-21T21:15:51.342642Z"
+    }
+  ],
   "fixLoop": {
     "round": 0,
     "findings": []
@@ -41,6 +51,83 @@
       "stage": "research",
       "kind": "done",
       "text": "research complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T21:15:51.342642Z",
+      "stage": "research",
+      "kind": "gate",
+      "text": "/go by @humpopGaming",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T21:16:05.371548Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: Scope for this feature vs later? A: Both phases now (richer anonymous GA4 analytics, opt-in item-name sharing to our own API) plus the maintainer report script and guide. Later: actual categorisation fixes, a strike-through-based signal for overstated 'accepted'. (Maintainer, in chat 2026-12-19.)",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T21:24:00.805256Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: How does the server count distinct senders of a shared item name (no user id)? A: Server derives a scrambled, daily-rotating hash of the sender's IP (HMAC with a daily salt), used only to tell senders apart; the raw IP is never stored. An item name appears in the maintainer report only once 5 distinct senders have sent it. Accepted trade-off: people on one home Wi-Fi count as one sender.",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T21:27:52.699228Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: Retention for shared item-name records on our server? A: 90 days, enforced automatically (DynamoDB TTL). Phase 1 GA4 data keeps the Firebase project's existing retention.",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T21:52:29.038889Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: Which events send a shared item name (opt-in only)? A: (1) a wrong suggestion the user moved to another category (from + to); (2) a not-sure Item left Uncategorised that the user later filed (to category); and (3) an Item left Uncategorised and never filed, sent when it is struck through or deleted while still Uncategorised (no 'to' category, outcome unfiled).",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T21:56:50.469891Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: How are item names cleaned before sending? A: Cleaned for safety only, never for privacy: keep the text the user typed (case, digits, words all kept) so the maintainer sees exactly what caused the issue. Safety cleaning: strip control and invisible characters, trim, cap length at the app's Item name limit, reject non-text; the server validates the same and never interprets the text; the report escapes it on output so it cannot inject script or spreadsheet formulas. Consequence: raw names may contain personal details, so the opt-in copy, privacy policy and Play Data Safety must say so (RELEASE-CHECKLIST item).",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T22:44:28.671172Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: Should the report show item names sent by fewer than 5 distinct senders? A: Yes - show every name, sorted by distinct-sender count; 5+ senders is a 'seen widely' marker, not a filter. (Supersedes the filtering part of Q1; the daily hashed-IP sender counting stays.)",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T23:03:19.761249Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: Where does the report read phase 1 (outcome) data from? A: Our own server. The app sends the phase 1 categorisation events to the existing POST /events endpoint as well as GA4, via the existing offline-safe outbox, only when analytics consent is on. The report script reads only our server's data (phase 1 + phase 2); no BigQuery export and no GA4 custom-dimension setup needed for the report.",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T23:04:43.213610Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: Offline/slow network and backward compatibility? A: All new events and shared names go through the existing outbox, sent in the background when online; no user-facing message; a server rejection drops the record (no endless retry); turning sharing off purges queued shared-name records. Server changes are additive only (new shared-names endpoint, new record type on /events); currently installed app versions keep working unchanged and simply don't send the new data; API deploys before the app.",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T23:06:12.868667Z",
+      "stage": "spec",
+      "kind": "qa",
+      "text": "Q: What must the feature's device suite prove? A: One test each: (1) analytics on: adding an Item records a phase 1 event with source/score/versions that reaches the server; (2) Item left Uncategorised records not_sure; (3) recategorising records a correction, including after app restart (late_correction); (4) sharing off (default): no item name reaches the server; (5) sharing on: each of the three cases sends the exact typed name; (6) offline: records queue and arrive when back online; (7) turning sharing off purges queued names; (8) the report script against the local server shows outcomes and names with sender counts.",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T23:15:42.178918Z",
+      "stage": "spec",
+      "kind": "done",
+      "text": "spec complete",
       "details": null
     }
   ]
