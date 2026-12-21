@@ -183,6 +183,7 @@ void main() {
     await pumpSettings(tester, services);
 
     await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await tester.tap(find.text('Sign out'));
       await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -217,6 +218,7 @@ void main() {
     await pumpSettings(tester, services);
 
     await tester.ensureVisible(find.text('Sign out'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sign out'));
     await tester.pump();
     // The user leaves the page while the server is still being told.

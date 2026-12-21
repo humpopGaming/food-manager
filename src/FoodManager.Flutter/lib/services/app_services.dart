@@ -18,7 +18,9 @@ import 'entitlement_service.dart';
 import 'play_billing_provider.dart';
 import 'error_reporting_service.dart';
 import 'events_client.dart';
+import 'feature_tips_service.dart';
 import 'google_sign_in_service.dart';
+import 'guided_tour_service.dart';
 import 'household_repository.dart';
 import 'household_sync_service.dart';
 import 'invite_link_service.dart';
@@ -92,6 +94,7 @@ class AppServices {
         googleSignInService = googleSignInService ?? GoogleSignInService() {
     this.analyticsService = analyticsService ?? AnalyticsService(settingsService: settingsService);
     onboardingMilestoneTracker = OnboardingMilestoneTracker(settingsService, this.analyticsService);
+    guidedTour = GuidedTourService(this.analyticsService);
     categorisationOutcomeTracker = CategorisationOutcomeTracker(this.analyticsService);
     // Built first so every service below can be handed `errorReportingService.report` for the
     // errors it catches and handles. Follows the same consent toggle as analytics.
@@ -301,6 +304,12 @@ class AppServices {
   final SessionTokenStore sessionTokenStore;
   late final AnalyticsService analyticsService;
   late final OnboardingMilestoneTracker onboardingMilestoneTracker;
+
+  /// The guided tour (first launch, or Settings → How Food Manager works).
+  late final GuidedTourService guidedTour;
+
+  /// Tips for features the user has never used; hydrated in `main.dart`.
+  final FeatureTipsService featureTips = FeatureTipsService();
   late final CategorisationOutcomeTracker categorisationOutcomeTracker;
   late final AlexaConnectionService alexaConnectionService;
   late final AuthService authService;

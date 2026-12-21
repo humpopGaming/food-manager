@@ -17,6 +17,8 @@ import '../services/app_services.dart';
 import '../services/invite_link_service.dart' show inviteShareMessage;
 import '../services/duplicate_item_exception.dart';
 import '../services/entitlement_service.dart' show Feature;
+import '../services/feature_tips_service.dart';
+import '../services/guided_tour_service.dart';
 import '../services/household_repository.dart';
 import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart';
@@ -24,6 +26,7 @@ import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../services/shopping_list_repository.dart';
+import 'feature_tip_slot.dart';
 import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
@@ -315,7 +318,12 @@ class _ShoppingListPageState extends State<ShoppingListPage>
 
   DrawerAlexaState get _drawerAlexaState => drawerAlexaState(_alexaStatus, _listHouseholdId);
 
-  Future<void> _connectToAlexa() => launchAlexaConnectFlow(
+  Future<void> _connectToAlexa() {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.voice));
+    return _launchAlexaConnect();
+  }
+
+  Future<void> _launchAlexaConnect() => launchAlexaConnectFlow(
         context,
         services: widget.services,
         entryPoint: ConnectEntryPoint.list,
@@ -460,6 +468,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// design-system widget, matching `FmCollaboratorsSheet`'s own
   /// caller-owns-persistence/side-effects split.
   Future<void> _openShareList() async {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.shareList));
     await showFmShareListSheet(
       context,
       listName: widget.list.name,
@@ -672,9 +681,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (!mounted) {
       return;
     }
-    final (:String categoryId, :double similarity) = await widget
-        .services.aiCategorizationService
-        .suggestCategoryWithConfidence(raw, _categories);
+    final (:String categoryId, :double similarity) =
+        await widget.services.aiCategorizationService.suggestCategoryWithConfidence(raw, _categories);
 
     try {
       final DateTime addedAt = DateTime.now().toUtc();
@@ -714,6 +722,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   }
 
   Future<void> _toggleStruck(ShoppingItem item) async {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.strikeThrough));
     setState(() => item.isStruck = !item.isStruck);
     await _shoppingListRepository.update(item);
   }
@@ -729,6 +738,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   }
 
   Future<void> _handleNameHold(ShoppingItem item) async {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.editItem));
     final String originalCategoryId = item.categoryId;
     await showFmEditItemSheet(
       context,
@@ -780,6 +790,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   }
 
   Future<void> _deleteItem(ShoppingItem item) async {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.deleteItem));
     _clearPendingUndo();
     if (!_allItems.any((ShoppingItem i) => i.id == item.id)) {
       return;
@@ -971,19 +982,22 @@ class _ShoppingListPageState extends State<ShoppingListPage>
           icon: Icons.category_outlined,
           title: 'Manage Categories',
           description: 'Organize & custom aisles',
-          onTap: () => unawaited(
-            Navigator.of(context)
-                .push<void>(
-                  MaterialPageRoute<void>(
-                    settings: const RouteSettings(name: '/shopping-list/manage-categories'),
-                    builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
-                  ),
-                )
-                // The pushed page may have reordered (or renamed/added/
-                // deleted) categories — reload so this page reflects it the
-                // instant it regains focus, not just on next launch.
-                .then((_) => unawaited(_load())),
-          ),
+          onTap: () {
+            unawaited(widget.services.featureTips.markUsed(AppFeature.manageCategories));
+            unawaited(
+              Navigator.of(context)
+                  .push<void>(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: '/shopping-list/manage-categories'),
+                      builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
+                    ),
+                  )
+                  // The pushed page may have reordered (or renamed/added/
+                  // deleted) categories — reload so this page reflects it the
+                  // instant it regains focus, not just on next launch.
+                  .then((_) => unawaited(_load())),
+            );
+          },
         ),
         if (_isOwner)
           FmListOptionRow(
@@ -1084,11 +1098,14 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                   tooltip: 'Shared with',
                   onPressed: () => unawaited(_openCollaborators()),
                 ),
-              IconButton(
-                key: _listOptionsButtonKey,
-                icon: const Icon(Icons.more_vert),
-                tooltip: 'List options',
-                onPressed: () => unawaited(_openListOptions()),
+              KeyedSubtree(
+                key: widget.services.guidedTour.keyFor(TourTarget.listOptions),
+                child: IconButton(
+                  key: _listOptionsButtonKey,
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: 'List options',
+                  onPressed: () => unawaited(_openListOptions()),
+                ),
               ),
             ],
           ),
@@ -1112,12 +1129,24 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                   Column(
                     children: <Widget>[
                       _progressBar(context),
+                      if (!_isLoading)
+                        FeatureTipSlot(
+                          services: widget.services,
+                          screen: TipScreen.list,
+                          hasItems: !_isListEmpty,
+                          skip: _drawerAlexaState == DrawerAlexaState.notConnected
+                              ? const <AppFeature>{}
+                              : const <AppFeature>{AppFeature.voice},
+                        ),
                       if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
                       Expanded(
-                        child: RefreshIndicator(
-                          color: context.fmColors.green,
-                          onRefresh: _syncWithServer,
-                          child: _body(),
+                        child: KeyedSubtree(
+                          key: widget.services.guidedTour.keyFor(TourTarget.items),
+                          child: RefreshIndicator(
+                            color: context.fmColors.green,
+                            onRefresh: _syncWithServer,
+                            child: _body(),
+                          ),
                         ),
                       ),
                     ],
@@ -1141,7 +1170,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         _toastOrUndoBar(context),
-                        _addItemBar(),
+                        KeyedSubtree(key: widget.services.guidedTour.keyFor(TourTarget.addItem), child: _addItemBar()),
                       ],
                     ),
                   ),

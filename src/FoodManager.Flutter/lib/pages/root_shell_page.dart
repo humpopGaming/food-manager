@@ -9,6 +9,7 @@ import '../models/recipe.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import '../services/entitlement_service.dart';
+import '../services/guided_tour_service.dart';
 import '../services/invite_service.dart' show RedeemException, redeemFailureMessage;
 import '../services/recipe_to_list_service.dart';
 import '../services/seed_dictionary.dart';
@@ -74,12 +75,41 @@ class _RootShellPageState extends State<RootShellPage> {
     // service (it talks to platform plugins); this only listens.
     widget.services.inviteLinkService.pendingCode.addListener(_offerInviteLink);
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_offerInviteLink()));
+    widget.services.guidedTour.current.addListener(_followTour);
   }
 
   @override
   void dispose() {
     widget.services.inviteLinkService.pendingCode.removeListener(_offerInviteLink);
+    widget.services.guidedTour.current.removeListener(_followTour);
     super.dispose();
+  }
+
+  /// The guided tour shows parts of My Lists and of an open list: move to the screen each step
+  /// needs, opening the first list when no list is open. With no lists at all, a list step simply
+  /// shows its card without a spotlight.
+  Future<void> _followTour() async {
+    final TourStep? step = widget.services.guidedTour.current.value;
+    if (step == null || !mounted) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+    switch (step.screen) {
+      case TourScreen.listsHome:
+        if (_selectedIndex != 0 || _selectedList != null) {
+          setState(() {
+            _selectedIndex = 0;
+            _selectedList = null;
+          });
+        }
+      case TourScreen.list:
+        if (_selectedIndex != 0) setState(() => _selectedIndex = 0);
+        if (_selectedList != null) return;
+        final List<ShoppingList> lists = await widget.services.listRepository.getAllOrdered();
+        if (!mounted || lists.isEmpty || widget.services.guidedTour.current.value != step) return;
+        setState(() => _selectedList = lists.first);
+      case TourScreen.any:
+        break;
+    }
   }
 
   /// Shows the join sheet for a pending invite-link code, on the My Lists tab, then refreshes
@@ -337,11 +367,15 @@ class _RootShellPageState extends State<RootShellPage> {
                         if (index == 0 && _selectedIndex != 0) unawaited(_listsHomeKey.currentState?.refresh());
                         setState(() => _selectedIndex = index);
                       },
-                      destinations: const <NavigationDestination>[
-                        NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
-                        NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Meal Planner'),
-                        NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
-                        NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+                      destinations: <NavigationDestination>[
+                        const NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Lists'),
+                        const NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Meal Planner'),
+                        const NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: 'Recipes'),
+                        NavigationDestination(
+                          key: widget.services.guidedTour.keyFor(TourTarget.settingsTab),
+                          icon: const Icon(Icons.settings_outlined),
+                          label: 'Settings',
+                        ),
                       ],
                     ),
                   ),

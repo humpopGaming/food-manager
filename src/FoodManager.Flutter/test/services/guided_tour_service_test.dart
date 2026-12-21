@@ -1,0 +1,93 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/services/analytics_service.dart';
+import 'package:food_manager/services/guided_tour_service.dart';
+import 'package:food_manager/services/settings_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Sink implements AnalyticsSink {
+  final List<(String, Map<String, Object?>)> events = <(String, Map<String, Object?>)>[];
+  @override
+  Future<void> logEvent(String name, Map<String, Object?> parameters) async => events.add((name, parameters));
+  @override
+  Future<void> setCollectionEnabled(bool enabled) async {}
+}
+
+void main() {
+  late _Sink sink;
+  late GuidedTourService tour;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    sink = _Sink();
+    tour = GuidedTourService(AnalyticsService(settingsService: SettingsService(), sink: sink, enabled: true));
+  });
+
+  test('the tour covers the main parts of the app in order', () {
+    expect(tourSteps.map((TourStep s) => s.target), <TourTarget>[
+      TourTarget.addList,
+      TourTarget.firstList,
+      TourTarget.addItem,
+      TourTarget.items,
+      TourTarget.listOptions,
+      TourTarget.settingsTab,
+    ]);
+  });
+
+  test('starting shows step 1 and records the start and the step', () async {
+    tour.start(TourSource.settings);
+    await pumpEventQueue();
+
+    expect(tour.current.value, tourSteps.first);
+    expect(tour.stepNumber, 1);
+    expect(tour.stepCount, tourSteps.length);
+    expect(sink.events[0].$1, 'tour_started');
+    expect(sink.events[0].$2, <String, Object?>{'source': 'settings'});
+    expect(sink.events[1].$1, 'tour_step');
+    expect(sink.events[1].$2, <String, Object?>{'step': 'add_list', 'step_number': 1, 'step_count': tourSteps.length});
+  });
+
+  test('Next walks every step, records each one reached, and finishing ends the tour', () async {
+    final Future<void> done = tour.start(TourSource.firstLaunch);
+    for (int i = 1; i < tourSteps.length; i++) {
+      tour.next();
+      expect(tour.stepNumber, i + 1);
+    }
+    tour.next();
+    await done;
+    await pumpEventQueue();
+
+    expect(tour.current.value, isNull);
+    final List<String> names = sink.events.map(((String, Map<String, Object?>) e) => e.$1).toList();
+    expect(names.where((String n) => n == 'tour_step').length, tourSteps.length);
+    expect(sink.events.last.$1, 'tour_completed');
+    expect(sink.events.last.$2, <String, Object?>{'step_count': tourSteps.length});
+  });
+
+  test('skipping records the step the user got to', () async {
+    final Future<void> done = tour.start(TourSource.firstLaunch);
+    tour.next();
+    tour.next();
+    tour.skip();
+    await done;
+    await pumpEventQueue();
+
+    expect(tour.current.value, isNull);
+    expect(sink.events.last.$1, 'tour_skipped');
+    expect(sink.events.last.$2, <String, Object?>{'step': 'add_item', 'step_number': 3, 'step_count': tourSteps.length});
+  });
+
+  test('each part of the app has one stable spotlight key', () {
+    expect(tour.keyFor(TourTarget.addItem), same(tour.keyFor(TourTarget.addItem)));
+    expect(tour.keyFor(TourTarget.addItem), isNot(same(tour.keyFor(TourTarget.items))));
+  });
+
+  test('works the same with analytics turned off, recording nothing', () async {
+    final _Sink off = _Sink();
+    final GuidedTourService quiet =
+        GuidedTourService(AnalyticsService(settingsService: SettingsService(), sink: off, enabled: false));
+    final Future<void> done = quiet.start(TourSource.settings);
+    quiet.skip();
+    await done;
+    expect(off.events, isEmpty);
+  });
+}

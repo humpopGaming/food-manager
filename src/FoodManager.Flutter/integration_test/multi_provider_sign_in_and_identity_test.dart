@@ -428,10 +428,10 @@ void main() {
     // This fresh install signs in to the same account: the dialog appears over Settings and
     // cannot be dismissed.
     await _boot(tester, wholeApp: true);
-    // The whole app shows its first-run onboarding tour, then its analytics notice; get past both
+    // The whole app offers its guided tour (decline it), then shows its analytics notice; get past both
     // like a user would.
-    await _waitFor(tester, find.byKey(const Key('onboarding-skip')));
-    await _tap(tester, find.byKey(const Key('onboarding-skip')));
+    await _waitFor(tester, find.byKey(const Key('first-launch-not-now')));
+    await _tap(tester, find.byKey(const Key('first-launch-not-now')));
     await _waitFor(tester, find.byKey(const Key('analytics-disclosure-got-it')));
     await _tap(tester, find.byKey(const Key('analytics-disclosure-got-it')));
     await _openSettings(tester);

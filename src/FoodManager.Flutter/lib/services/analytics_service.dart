@@ -168,4 +168,18 @@ class AnalyticsService {
       });
 
   Future<void> addAbandoned() => _log('add_abandoned');
+
+  // ── The guided tour funnel ─────────────────────────────────────────────────
+
+  /// `source`: `first_launch` or `settings`.
+  Future<void> tourStarted(String source) => _log('tour_started', <String, Object?>{'source': source});
+
+  /// Once for every step the user reaches, so the steps show where people drop off.
+  Future<void> tourStep(String step, int stepNumber, int stepCount) => _log('tour_step',
+      <String, Object?>{'step': step, 'step_number': stepNumber, 'step_count': stepCount});
+
+  Future<void> tourCompleted(int stepCount) => _log('tour_completed', <String, Object?>{'step_count': stepCount});
+
+  Future<void> tourSkipped(String step, int stepNumber, int stepCount) => _log('tour_skipped',
+      <String, Object?>{'step': step, 'step_number': stepNumber, 'step_count': stepCount});
 }

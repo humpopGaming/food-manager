@@ -92,7 +92,7 @@ class SettingsService {
   static const String _analyticsEnabledKey = 'analytics_enabled';
   static const String _analyticsDisclosureSeenKey = 'analytics_disclosure_seen';
 
-  /// The first-launch onboarding tour (`OnboardingTourPage`) has been offered: it is shown once.
+  /// The first-launch offer of the guided tour (`showFirstLaunchIntro`) has been made: it is made once.
   static const String _onboardingTourSeenKey = 'onboarding_tour_seen';
 
   /// Onboarding-milestone timestamps (spec 018 FR-009) — each set at most once, by

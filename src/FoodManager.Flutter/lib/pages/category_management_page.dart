@@ -11,8 +11,10 @@ import '../models/shopping_list.dart';
 import '../services/app_services.dart';
 import 'paywall_page.dart';
 import '../services/entitlement_service.dart' show Feature;
+import '../services/feature_tips_service.dart';
 import '../services/duplicate_category_name_exception.dart';
 import '../services/list_repository.dart';
+import 'feature_tip_slot.dart';
 
 /// Manage categories for one [ShoppingList] — inline add (with icon preview
 /// + quick-suggestion chips), full customize (name/icon/color + delete) via
@@ -267,6 +269,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     if (_isLocked(dragged)) {
       return;
     }
+    unawaited(widget.services.featureTips.markUsed(AppFeature.reorderCategories));
     setState(() {
       _categories.removeAt(oldIndex);
       final int lockedIndex = _categories.indexWhere(_isLocked);
@@ -343,6 +346,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               child: Column(
                 children: <Widget>[
                   _subNav(colors),
+                  FeatureTipSlot(services: widget.services, screen: TipScreen.categories),
                   _addCategoryCard(colors),
                   _aisleSequenceHeader(colors),
                   Expanded(child: _categoryList(colors)),
