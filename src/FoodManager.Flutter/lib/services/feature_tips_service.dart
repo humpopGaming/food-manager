@@ -60,17 +60,17 @@ const List<FeatureTip> featureTips = <FeatureTip>[
   FeatureTip(
     feature: AppFeature.manageCategories,
     screen: TipScreen.list,
-    text: 'Create your own categories: tap ⋮ at the top, then Manage Categories.',
+    text: 'Create your own categories: tap the three dots at the top, then Manage Categories.',
   ),
   FeatureTip(
     feature: AppFeature.shareList,
     screen: TipScreen.list,
-    text: 'Shop together: share this list from ⋮ at the top.',
+    text: 'Shop together: share this list from the three dots at the top.',
   ),
   FeatureTip(
     feature: AppFeature.voice,
     screen: TipScreen.list,
-    text: 'Add items by voice: connect Alexa from ⋮ at the top.',
+    text: 'Add items by voice: connect Alexa from the three dots at the top.',
   ),
   FeatureTip(
     feature: AppFeature.reorderCategories,

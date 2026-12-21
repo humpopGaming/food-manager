@@ -145,22 +145,22 @@ class _TourOverlay extends StatelessWidget {
                       child: SingleChildScrollView(child: card)),
                 )
               : below >= above
-              ? Positioned(
-                  left: 16,
-                  right: 16,
-                  top: hole.bottom + _gap,
-                  child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: below.clamp(0, size.height)),
-                      child: SingleChildScrollView(child: card)),
-                )
-              : Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: size.height - hole.top + _gap,
-                  child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: above.clamp(0, size.height)),
-                      child: SingleChildScrollView(reverse: true, child: card)),
-                );
+                  ? Positioned(
+                      left: 16,
+                      right: 16,
+                      top: hole.bottom + _gap,
+                      child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: below.clamp(0, size.height)),
+                          child: SingleChildScrollView(child: card)),
+                    )
+                  : Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: size.height - hole.top + _gap,
+                      child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: above.clamp(0, size.height)),
+                          child: SingleChildScrollView(reverse: true, child: card)),
+                    );
         }
         return Stack(
           children: <Widget>[
@@ -242,22 +242,26 @@ class _TourOverlay extends StatelessWidget {
                 child: Text(step.body, style: TextStyle(fontSize: 15, height: 1.4, color: colors.onSurfaceVariant)),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                children: <Widget>[
-                  TextButton(
-                    key: const Key('guided-tour-skip'),
-                    onPressed: onSkip,
-                    child: Text('Skip tour', style: TextStyle(color: colors.onSurfaceVariant)),
-                  ),
-                  FilledButton(
-                    key: const Key('guided-tour-next'),
-                    onPressed: onNext,
-                    child: Text(last ? 'Finish' : 'Next'),
-                  ),
-                ],
+              // Full width so Next sits at the right; still wraps under very large text.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: <Widget>[
+                    TextButton(
+                      key: const Key('guided-tour-skip'),
+                      onPressed: onSkip,
+                      child: Text('Skip tour', style: TextStyle(color: colors.onSurfaceVariant)),
+                    ),
+                    FilledButton(
+                      key: const Key('guided-tour-next'),
+                      onPressed: onNext,
+                      child: Text(last ? 'Finish' : 'Next'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
