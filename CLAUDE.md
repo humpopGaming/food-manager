@@ -88,6 +88,8 @@ Every error must be capturable, without exposing user data. Client: `ErrorReport
 
 **Scanning the logs for errors (`/error-scan`, `deploy/monitoring/`)**: `scan-errors.ps1` groups the last N hours of `logged-event` lines by signature and adds Lambda-throttle / API Gateway 5xx counts; `file-issues.ps1` files one `auto-detected` GitHub issue per new signature (deduped on a `<!-- error-signature: id -->` marker), then `/bug-triage` takes over and the maintainer's `factory:bug-approved` label stays the only gate to a fix. A CloudWatch alarm email is the cue to run it. Read-only against AWS. Throttling (HTTP 503 `Service Unavailable` on many devices at the same minute) is an account concurrency-quota problem, not a code bug — see `RELEASE-CHECKLIST.md` §2i.
 
+**Scheduled automation (maintainer's PC, Claude desktop app, not in this repo):** `error-scan-daily` (~21:30) runs `/error-scan` on dev and prod and triages what it files; `issue-sweep-nightly` (~23:45) triages any open `bug` issue with no factory label (max 5), resumes merged factory runs for their dev re-test, and runs `/bug-factory` (batch) on `factory:bug-approved` issues up to a PR. Neither approves, merges or promotes, and neither takes over a lock: those wait for the maintainer. Prompts live in `~/.claude/scheduled-tasks/<id>/SKILL.md`. An issue with no `bug` label (feature ideas, flaky tests, unlabelled items) is not picked up.
+
 ## Constitution (`.specify/memory/constitution.md`)
 
 This repo follows a spec-driven workflow (spec-kit: `.specify/`, `specs/00N-*/{spec,plan,tasks}.md`). Non-negotiable project rules, enforced in review (v2.0.0):
