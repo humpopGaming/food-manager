@@ -190,4 +190,20 @@ $(if ($Finding.Hint) { "**Note:** $($Finding.Hint)" })
 "@
 }
 
-Export-ModuleMember -Function ConvertFrom-LoggedEventMessage, Get-ErrorSignature, Group-ErrorEvents, Get-CapacityFindings, Format-IssueBody, Format-CapacityIssueBody
+function ConvertFrom-IssueListJson {
+  # Parses `gh issue list --json` output into one object per issue. Windows PowerShell 5.1's
+  # ConvertFrom-Json emits a JSON array as a single object; piping it through ForEach-Object
+  # unrolls it, so the result is the same on 5.1 and 7.
+  param([AllowNull()][AllowEmptyString()][AllowEmptyCollection()][string[]]$Json)
+  $text = ($Json -join "`n").Trim()
+  if (-not $text) { return }
+  $text | ConvertFrom-Json | ForEach-Object { $_ }
+}
+
+function Find-IssueBySignature {
+  param([AllowNull()][object[]]$Issues, [Parameter(Mandatory)][string]$Id)
+  $marker = "error-signature: $Id -->"
+  @($Issues) | Where-Object { $_ -and $_.body -and ([string]$_.body).Contains($marker) }
+}
+
+Export-ModuleMember -Function ConvertFrom-IssueListJson, Find-IssueBySignature, ConvertFrom-LoggedEventMessage, Get-ErrorSignature, Group-ErrorEvents, Get-CapacityFindings, Format-IssueBody, Format-CapacityIssueBody
