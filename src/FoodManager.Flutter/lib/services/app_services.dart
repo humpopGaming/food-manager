@@ -14,6 +14,7 @@ import 'connectivity_service.dart';
 import 'correction_service.dart';
 import 'embedder.dart';
 import 'ads_service.dart';
+import 'app_update_service.dart';
 import 'entitlement_service.dart';
 import 'play_billing_provider.dart';
 import 'error_reporting_service.dart';
@@ -73,6 +74,7 @@ class AppServices {
     HouseholdSyncService? householdSyncServiceOverride,
     EntitlementService? entitlementService,
     AdsService? adsService,
+    AppUpdateService? appUpdateService,
     InviteLinkService? inviteLinkService,
     PurchaseHistoryService? purchaseHistoryService,
     RecipeCategoryService? recipeCategoryService,
@@ -110,6 +112,7 @@ class AppServices {
         );
     // Consent and the ad banner for free users; a no-op in debug builds and tests (`defaultAdsPlatform`).
     this.adsService = adsService ?? AdsService(onError: errorReportingService.report);
+    this.appUpdateService = appUpdateService ?? AppUpdateService(onError: errorReportingService.report);
     // Invite links (open-testing feedback): reads App Links and, once, the Play install referrer.
     this.inviteLinkService = inviteLinkService ?? InviteLinkService(onError: errorReportingService.report);
     // Browse and the user's own recipes and favourites live on the server (#76); the fixture-backed
@@ -305,6 +308,9 @@ class AppServices {
   late final AlexaConnectionService alexaConnectionService;
   late final AuthService authService;
   late final ConnectivityService connectivityService;
+
+  /// Background download of a newer build from Play, then a "Restart" bar (`AppUpdatePrompter`).
+  late final AppUpdateService appUpdateService;
   late final InviteService inviteService;
   late final MembershipService membershipService;
   late final AccountDeletionService accountDeletionService;

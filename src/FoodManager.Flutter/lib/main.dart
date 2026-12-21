@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'design/theme.dart';
 import 'pages/analytics_disclosure.dart';
+import 'pages/app_update_prompt.dart';
 import 'pages/root_shell_page.dart';
 import 'pages/voice_list_gap_dialog.dart';
 import 'services/app_services.dart';
@@ -128,6 +129,9 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final VoiceListGapPrompter _voiceListGap =
       VoiceListGapPrompter(services: widget.services, navigatorKey: _navigatorKey);
+  final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  late final AppUpdatePrompter _appUpdate =
+      AppUpdatePrompter(service: widget.services.appUpdateService, messengerKey: _messengerKey);
 
   @override
   void initState() {
@@ -138,6 +142,12 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
     // Alexa's voice list not being on this phone (reinstall / new phone) blocks with a dialog
     // over any page (issue #93); it needs the Navigator, so it starts after the first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) => _voiceListGap.start());
+    // A newer build on Play downloads in the background, then a "Restart" bar is offered. Started
+    // after the first frame so the bar has somewhere to show; quiet offline or outside a Play install.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _appUpdate.start();
+      unawaited(widget.services.appUpdateService.checkForUpdate());
+    });
     // First-run analytics disclosure (FR-038) — shown once, non-blocking.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final BuildContext? ctx = _navigatorKey.currentContext;
@@ -151,6 +161,7 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _voiceListGap.dispose();
+    _appUpdate.dispose();
     super.dispose();
   }
 
@@ -168,6 +179,8 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
       // Catches any household-sync record still queued because it was enqueued offline and no
       // connectivity-restore flush has fired yet (bug #1, 2026-09-26 QA pass).
       unawaited(widget.services.householdSyncService.flush());
+      // A build pushed while the app sat in the background is picked up here, not only on a cold start.
+      unawaited(widget.services.appUpdateService.checkForUpdate());
     }
   }
 
@@ -195,6 +208,7 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
           darkTheme: FmAppTheme.dark(),
           themeMode: kDarkModeEnabled ? themeMode : ThemeMode.light,
           navigatorKey: _navigatorKey,
+          scaffoldMessengerKey: _messengerKey,
           navigatorObservers: <NavigatorObserver>[
             if (analyticsObserver != null) analyticsObserver,
           ],
