@@ -343,7 +343,7 @@ Found by review: a `deviceId` was the only proof of identity on sharing calls, a
 - [ ] **Apply `infra/lambda.tf`** (`terraform apply -var-file=dev.tfvars`, then prod): adds an overall throttle on `POST /invites/{code}/redeem` (1/s, burst 5). Maintainer-run.
 - [ ] Residual risk, accepted with the five-digit code: an attacker using many IP addresses at once is held only by the route throttle (about 3,600 guesses an hour across everyone), so a live invite could still be guessed within its hour. A longer code would close it.
 - [ ] Until a phone updates, someone who already learned its `deviceId` (only possible for current testers who shared a list) could register a secret for it first. That phone would then get 401 on sharing calls; fix by clearing its `DEVICE#<id>` row in DynamoDB.
-- [ ] Sharing and sync device suites run on the emulator against this branch's API (see the PR for what ran).
+- [x] Device suites on `FoodManager_API35` against this branch's API run locally (Development), 2026-12-21: `household_sync_test`, `multi_provider_sign_in_and_identity_test` (7/7), `alexa_voice_list_option_test`, `shopping_list_crud_test` all pass. Not run: the categorisation accuracy/parity suites (untouched code). Not yet seen on a real phone against the dev API.
 
 ## 3. Android build and Play policy
 
