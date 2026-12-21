@@ -3,7 +3,7 @@ description: >
   FoodManager — grouped shopping list, category management, and settings,
   with on-device semantic auto-categorization.
 publish_to: 'none'
-version: 0.1.054+9
+version: 0.1.055+9
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -35,6 +35,8 @@ dependencies:
   google_mobile_ads: ^9.2.0
   app_links: ^7.2.2
   play_install_referrer: ^0.6.0
+  # Play in-app updates: a newer build downloads in the background, then "Restart" (AppUpdateService).
+  in_app_update: ^5.0.0
 
 dev_dependencies:
   flutter_test:
