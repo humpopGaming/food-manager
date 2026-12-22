@@ -521,7 +521,7 @@ class ListsHomePageState extends State<ListsHomePage> {
     final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
     return members
         .map((MembershipInfo m) =>
-            FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+            FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
         .toList();
   }
 
@@ -548,14 +548,14 @@ class ListsHomePageState extends State<ListsHomePage> {
           return FmCollaboratorsSheet(
             people: members
                 .map((MembershipInfo m) =>
-                    FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+                    FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
                 .toList(),
             viewerDeviceId: _deviceId,
             viewerIsOwner: viewerIsOwner,
             listName: list.name,
             onRemovePerson: (FmCollaboratorPerson person) async {
               if (await removeListMember(context, widget.services, householdId, person.id)) {
-                members = members.where((MembershipInfo m) => m.deviceId != person.id).toList();
+                members = members.where((MembershipInfo m) => m.memberId != person.id).toList();
                 setSheetState(() {});
               }
             },

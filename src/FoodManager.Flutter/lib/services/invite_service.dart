@@ -30,7 +30,7 @@ class RedeemResult {
   final String listId;
 }
 
-enum RedeemFailureReason { notFound, alreadyRedeemed, expired }
+enum RedeemFailureReason { notFound, alreadyRedeemed, expired, tooManyTries }
 
 /// Thrown by [InviteService.redeemInvite] so the UI can show a distinct
 /// message per [reason] (Acceptance Scenario 2.4).
@@ -43,6 +43,8 @@ String redeemFailureMessage(RedeemFailureReason reason) {
       return 'That code has expired.';
     case RedeemFailureReason.notFound:
       return "We couldn't find that code. Check it and try again.";
+    case RedeemFailureReason.tooManyTries:
+      return 'Too many codes tried. Please wait an hour, then try again.';
   }
 }
 
@@ -142,6 +144,9 @@ class InviteService {
       if (e.statusCode == 404) {
         throw RedeemException(RedeemFailureReason.notFound);
       }
+      if (e.statusCode == 429) {
+        throw RedeemException(RedeemFailureReason.tooManyTries);
+      }
       if (e.statusCode == 409) {
         final Map<String, dynamic> problem = e.body.isEmpty ? <String, dynamic>{} : jsonDecode(e.body) as Map<String, dynamic>;
         throw RedeemException(
@@ -162,7 +167,9 @@ class InviteService {
     }).toList();
 
     final String name = response['name'] as String;
-    final String ownerDeviceId = response['ownerDeviceId'] as String;
+    // The server names the owner by member id, never device id; all this
+    // device needs is that the list isn't its own.
+    final String ownerDeviceId = response['ownerMemberId'] as String? ?? '';
     final ShoppingList created = await _listRepository.create(name);
     await _listRepository.updateItems<void>(created.id, (List<ShoppingItem> existing) async {
       existing.addAll(items);
@@ -266,6 +273,7 @@ class InviteService {
       };
 
   Future<Map<String, dynamic>> _post(String url, Map<String, dynamic> body) async {
+    final HouseholdInfo info = await _householdRepository.read();
     final HttpClient httpClient = HttpClient();
     if (kDebugMode) {
       httpClient.badCertificateCallback = (X509Certificate cert, String host, int port) => host == _devHost;
@@ -274,6 +282,7 @@ class InviteService {
       final HttpClientRequest request =
           await httpClient.postUrl(Uri.parse(url)).timeout(const Duration(seconds: 10));
       request.headers.contentType = ContentType.json;
+      request.headers.set(deviceSecretHeader, info.deviceSecret);
       request.write(jsonEncode(body));
 
       final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 10));

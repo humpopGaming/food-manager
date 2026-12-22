@@ -135,3 +135,46 @@ Describe 'Format-IssueBody' {
     $body | Should Match 'dev'
   }
 }
+
+Describe 'ConvertFrom-IssueListJson' {
+  BeforeEach { Import-Module $modulePath -Force }
+
+  # `gh issue list --json` prints the whole list as one JSON array. Windows PowerShell 5.1's
+  # ConvertFrom-Json emits that array as ONE object, so @(...) gave a one-element list and the
+  # signature lookup never matched (duplicates #134-#140, 2026-12-15).
+  $ghJson = '[{"number":130,"state":"OPEN","body":"<!-- error-signature: 4da419318f -->\nx","closedAt":null},' +
+            '{"number":121,"state":"CLOSED","body":"<!-- error-signature: 1111111111 -->\ny","closedAt":"2026-12-01T00:00:00Z"}]'
+
+  It 'returns one item per issue' {
+    $list = @(ConvertFrom-IssueListJson -Json $ghJson)
+    $list.Count | Should Be 2
+    $list[0].number | Should Be 130
+  }
+
+  It 'accepts gh output arriving as several lines' {
+    $list = @(ConvertFrom-IssueListJson -Json @('[{"number":1,"state":"OPEN",', '"body":"b","closedAt":null}]'))
+    $list.Count | Should Be 1
+  }
+
+  It 'returns nothing for empty output' {
+    @(ConvertFrom-IssueListJson -Json '').Count | Should Be 0
+    @(ConvertFrom-IssueListJson -Json '[]').Count | Should Be 0
+  }
+
+  It 'finds the issue carrying a signature marker' {
+    $list = ConvertFrom-IssueListJson -Json $ghJson
+    $hit = @(Find-IssueBySignature -Issues $list -Id '4da419318f')
+    $hit.Count | Should Be 1
+    $hit[0].number | Should Be 130
+  }
+
+  It 'finds a marker after a byte-order mark' {
+    $list = ConvertFrom-IssueListJson -Json ('[{"number":5,"state":"OPEN","body":"' + [char]0xFEFF + '<!-- error-signature: abcdef1234 -->"}]')
+    @(Find-IssueBySignature -Issues $list -Id 'abcdef1234').Count | Should Be 1
+  }
+
+  It 'finds nothing for an unknown signature' {
+    $list = ConvertFrom-IssueListJson -Json $ghJson
+    @(Find-IssueBySignature -Issues $list -Id 'ffffffffff').Count | Should Be 0
+  }
+}

@@ -29,7 +29,10 @@ import 'package:uuid/uuid.dart';
 /// (stored Uncategorised, as the Alexa path leaves it) being categorised here and sent back (#123); and
 /// an item added here reaching the server; the sharer's badge colour arriving on join; and leaving.
 const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://10.0.2.2:5001');
-const String _otherDevice = 'integration-test-other-phone';
+// Unique per run: the API registers the first secret it sees for a device id, so a fixed id
+// would be refused on the next run against the same local database.
+final String _otherDevice = 'integration-test-other-phone-${DateTime.now().microsecondsSinceEpoch}';
+const String _otherDeviceSecret = 'integration-test-other-phone-secret-0123456';
 
 class _Api {
   final HttpClient _client = HttpClient()..badCertificateCallback = (_, __, ___) => true;
@@ -37,6 +40,7 @@ class _Api {
   /// Decoded JSON (or null for an empty body) and the status.
   Future<(int, Object?)> send(String method, String path, {Object? body}) async {
     final HttpClientRequest request = await _client.openUrl(method, Uri.parse('$_apiBaseUrl$path'));
+    request.headers.set('X-Device-Secret', _otherDeviceSecret);
     if (body != null) {
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(body));

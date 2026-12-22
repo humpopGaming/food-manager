@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
+import 'package:food_manager/models/household_info.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/household_sync_service.dart';
 import 'package:food_manager/services/list_repository.dart';
@@ -133,6 +134,42 @@ void main() {
 
     final remaining = await outboxRepository.list();
     expect(remaining, isEmpty);
+
+    await server.close(force: true);
+  });
+
+  test('every sync call proves this device with its secret', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    final info = await householdRepository.read();
+
+    final List<String?> secrets = <String?>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      secrets.add(request.headers.value(deviceSecretHeader));
+      await request.drain<void>();
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(request.method == 'GET' ? '[]' : '{}');
+      await request.response.close();
+    });
+
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: ListRepository(),
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    final listRepository = ListRepository();
+    final seeded = (await listRepository.getAllOrdered()).first;
+    await service.enqueueRename('house-1', 'New Name');
+    await withRealHttp(() => service.flush());
+    await withRealHttp(() => service.reconcile(
+        'house-1', ShoppingListRepository(listId: seeded.id, listRepository: listRepository)));
+
+    expect(secrets, isNotEmpty);
+    expect(secrets, everyElement(info.deviceSecret));
 
     await server.close(force: true);
   });

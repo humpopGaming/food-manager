@@ -50,15 +50,18 @@ public class HouseholdItemsController : ControllerBase
     private readonly IHouseholdRepository _households;
     private readonly IMembershipRepository _memberships;
     private readonly IHouseholdShoppingDataFactory _dataFactory;
+    private readonly IDeviceAuthenticator _devices;
 
     public HouseholdItemsController(
         IHouseholdRepository households,
         IMembershipRepository memberships,
-        IHouseholdShoppingDataFactory dataFactory)
+        IHouseholdShoppingDataFactory dataFactory,
+        IDeviceAuthenticator devices)
     {
         _households = households;
         _memberships = memberships;
         _dataFactory = dataFactory;
+        _devices = devices;
     }
 
     // The client polls this endpoint (page open, periodic timer, app resume, pull-to-refresh —
@@ -90,9 +93,9 @@ public class HouseholdItemsController : ControllerBase
         var item = new ShoppingItem
         {
             Id = request.Id,
-            Name = request.Name,
+            Name = SharingInput.Cut(request.Name ?? string.Empty, SharingInput.MaxItemName),
             Quantity = request.Quantity,
-            Unit = request.Unit,
+            Unit = SharingInput.CutOrNull(request.Unit, SharingInput.MaxUnit),
             CategoryId = request.CategoryId,
             Source = source
         };
@@ -114,11 +117,11 @@ public class HouseholdItemsController : ControllerBase
         var item = new ShoppingItem
         {
             Id = itemId,
-            Name = request.Name,
+            Name = SharingInput.Cut(request.Name ?? string.Empty, SharingInput.MaxItemName),
             Quantity = request.Quantity,
-            Unit = request.Unit,
+            Unit = SharingInput.CutOrNull(request.Unit, SharingInput.MaxUnit),
             CategoryId = request.CategoryId,
-            Note = request.Note,
+            Note = SharingInput.CutOrNull(request.Note, SharingInput.MaxNote),
             IsPurchased = request.IsPurchased,
             IsStruck = request.IsStruck,
             CheckedAt = request.CheckedAt
@@ -183,14 +186,14 @@ public class HouseholdItemsController : ControllerBase
 
     private async Task<IActionResult?> AuthorizeAsync(Guid householdId, string? deviceId)
     {
-        if (string.IsNullOrWhiteSpace(deviceId))
-            return Problem(title: "deviceId is required.", statusCode: StatusCodes.Status400BadRequest);
+        var check = await _devices.VerifyAsync(deviceId);
+        if (check != DeviceCheck.Ok) return SharingInput.DeviceProblem(this, check);
 
         var household = await _households.GetByIdAsync(householdId);
         if (household is null)
             return Problem(title: "Household not found.", statusCode: StatusCodes.Status404NotFound);
 
-        var isMember = await _memberships.ExistsAsync(householdId, deviceId);
+        var isMember = await _memberships.ExistsAsync(householdId, deviceId!);
         if (!isMember)
             return Problem(
                 title: "Device is not a member of this household.",

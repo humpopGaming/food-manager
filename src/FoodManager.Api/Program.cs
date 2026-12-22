@@ -126,6 +126,7 @@ if (string.Equals(storageBackend, "DynamoDb", StringComparison.OrdinalIgnoreCase
     builder.Services.AddSingleton<IHouseholdRepository>(sp => new DynamoDbHouseholdRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IMembershipRepository>(sp => new DynamoDbMembershipRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<IInviteRepository>(sp => new DynamoDbInviteRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
+    builder.Services.AddSingleton<IDeviceSecretRepository>(sp => new DynamoDbDeviceSecretRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     // One sign-in method store: the account repository and every other caller share this instance.
     builder.Services.AddSingleton(sp => new DynamoDbSignInMethodRepository(sp.GetRequiredService<DynamoDbClientProvider>()));
     builder.Services.AddSingleton<ISignInMethodRepository>(sp => sp.GetRequiredService<DynamoDbSignInMethodRepository>());
@@ -153,6 +154,7 @@ else
     builder.Services.AddSingleton<IHouseholdRepository>(_ => new SqliteHouseholdRepository(householdsDbPath));
     builder.Services.AddSingleton<IMembershipRepository>(_ => new SqliteMembershipRepository(householdsDbPath));
     builder.Services.AddSingleton<IInviteRepository>(_ => new SqliteInviteRepository(householdsDbPath));
+    builder.Services.AddSingleton<IDeviceSecretRepository>(_ => new SqliteDeviceSecretRepository(householdsDbPath));
     // The account repository owns the method store on its connection (one lock for account + method
     // writes); the same instance is what ISignInMethodRepository resolves to.
     builder.Services.AddSingleton(_ => new SqliteUserAccountRepository(householdsDbPath));
@@ -202,6 +204,12 @@ builder.Services.AddSingleton<IWebIdentityProvider>(sp => new AmazonIdentityProv
     sp.GetRequiredService<HttpClient>(),
     builder.Configuration["Amazon:LwaClientId"], builder.Configuration["Amazon:LwaClientSecret"]));
 builder.Services.AddSingleton<EmailCodeService>();
+// List sharing: each phone proves its deviceId with a secret (DeviceAuthenticator), and invite
+// guessing / list creation are rate limited on the same counters as email sign-in.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IDeviceAuthenticator, DeviceAuthenticator>();
+builder.Services.AddSingleton(SharingLimits.FromConfiguration(builder.Configuration, builder.Environment.IsDevelopment()));
+builder.Services.AddSingleton<SharingLimiter>();
 builder.Services.AddSingleton<SignInMethodService>();
 builder.Services.AddSingleton<SignInService>();
 builder.Services.AddSingleton<AlexaLinkCompletion>();

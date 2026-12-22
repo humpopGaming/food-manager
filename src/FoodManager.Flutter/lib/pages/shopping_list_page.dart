@@ -410,14 +410,14 @@ class _ShoppingListPageState extends State<ShoppingListPage>
           return FmCollaboratorsSheet(
             people: members
                 .map((MembershipInfo m) =>
-                    FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+                    FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
                 .toList(),
             viewerDeviceId: _deviceId,
             viewerIsOwner: _isOwner,
             listName: widget.list.name,
             onRemovePerson: (FmCollaboratorPerson person) async {
               if (await removeListMember(context, widget.services, householdId, person.id)) {
-                members = members.where((MembershipInfo m) => m.deviceId != person.id).toList();
+                members = members.where((MembershipInfo m) => m.memberId != person.id).toList();
                 setSheetState(() {});
               }
             },
@@ -529,7 +529,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     unawaited(_refreshMemberCount(householdId));
     return members
         .map((MembershipInfo m) =>
-            FmCollaboratorPerson(id: m.deviceId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+            FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
         .toList();
   }
 
