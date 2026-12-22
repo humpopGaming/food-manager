@@ -17,6 +17,17 @@ void main() {
     expect(await service.getAnalyticsEnabled(), isFalse);
   });
 
+  test('sharing Item names is off by default and independent of analytics', () async {
+    final service = SettingsService();
+    expect(await service.getShareCategorisationNames(), isFalse);
+    await service.setAnalyticsEnabled(false);
+    await service.setShareCategorisationNames(true);
+    expect(await SettingsService().getShareCategorisationNames(), isTrue);
+    expect(await service.getAnalyticsEnabled(), isFalse);
+    await service.setShareCategorisationNames(false);
+    expect(await service.getShareCategorisationNames(), isFalse);
+  });
+
   test('analyticsDisclosureSeen defaults to false and round-trips true', () async {
     final service = SettingsService();
     expect(await service.getAnalyticsDisclosureSeen(), isFalse);
