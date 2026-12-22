@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:uuid/uuid.dart';
@@ -154,7 +155,14 @@ class HouseholdRepository {
         deviceId = _uuid.v4();
         doc['deviceId'] = deviceId;
       }
-      return HouseholdInfo(deviceId: deviceId);
+      // Installs from before device secrets keep their deviceId and gain a
+      // secret; the server registers it on this device's next call.
+      String? deviceSecret = doc['deviceSecret'] as String?;
+      if (deviceSecret == null || deviceSecret.isEmpty) {
+        deviceSecret = newDeviceSecret();
+        doc['deviceSecret'] = deviceSecret;
+      }
+      return HouseholdInfo(deviceId: deviceId, deviceSecret: deviceSecret);
     });
   }
 
@@ -186,7 +194,8 @@ class HouseholdRepository {
         body['items'] = list.items.map((ShoppingItem i) => _itemDto(i, categoryNames)).toList();
         body['categories'] = categories.map((Category c) => _categoryDto(c, list.categoryOrder)).toList();
       }
-      return _send('POST', '$_baseUrl/users/me/voice-list', body: body, bearerToken: bearer);
+      return _send('POST', '$_baseUrl/users/me/voice-list',
+          body: body, bearerToken: bearer, deviceSecret: info.deviceSecret);
     }
 
     Map<String, dynamic> response;
@@ -248,14 +257,16 @@ class HouseholdRepository {
     String? originatingListId,
     String? originatingListName,
   }) async {
+    final HouseholdInfo info = await read();
     final Map<String, dynamic> body = <String, dynamic>{
       'googleIdToken': googleIdToken,
       if (originatingListId != null) 'originatingListId': originatingListId,
       if (originatingListName != null) 'originatingListName': originatingListName,
-      'deviceId': (await read()).deviceId,
+      'deviceId': info.deviceId,
     };
     try {
-      return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll', body: body));
+      return _linkStatusResult(
+          await _send('POST', '$_baseUrl/link-status/poll', body: body, deviceSecret: info.deviceSecret));
     } on HouseholdRequestException catch (e) {
       return LinkStatusResult(status: 'error', httpStatus: e.statusCode);
     }
@@ -268,13 +279,15 @@ class HouseholdRepository {
   Future<LinkStatusResult> linkStatusByAccount({String? originatingListId, String? originatingListName}) async {
     final String? bearer = await _sessionTokenStore?.readSessionToken();
     if (bearer == null) return LinkStatusResult(status: 'error');
+    final HouseholdInfo info = await read();
     final Map<String, dynamic> body = <String, dynamic>{
       if (originatingListId != null) 'originatingListId': originatingListId,
       if (originatingListName != null) 'originatingListName': originatingListName,
-      'deviceId': (await read()).deviceId,
+      'deviceId': info.deviceId,
     };
     try {
-      return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll', body: body, bearerToken: bearer));
+      return _linkStatusResult(await _send('POST', '$_baseUrl/link-status/poll',
+          body: body, bearerToken: bearer, deviceSecret: info.deviceSecret));
     } on HouseholdRequestException catch (e) {
       if (e.statusCode == 401) await _sessionTokenStore?.clearSessionToken();
       return LinkStatusResult(status: 'error', httpStatus: e.statusCode);
@@ -334,7 +347,8 @@ class HouseholdRepository {
   /// Owner-only server-side delete of a shared list (`DELETE /households/{id}?deviceId=`).
   /// Idempotent: the server answers 204 when the household is already gone.
   Future<void> deleteHousehold(String householdId, String deviceId) async {
-    await _send('DELETE', '$_baseUrl/households/$householdId?deviceId=${Uri.encodeQueryComponent(deviceId)}');
+    await _send('DELETE', '$_baseUrl/households/$householdId?deviceId=${Uri.encodeQueryComponent(deviceId)}',
+        deviceSecret: (await read()).deviceSecret);
   }
 
   /// Sends with the stored session token (bearer), and on a `401` — the token was revoked
@@ -377,15 +391,19 @@ class HouseholdRepository {
   /// Waits before each retry of a throttled/unavailable answer (see [retryTransient]).
   final List<Duration> _retryDelays;
 
-  Future<Map<String, dynamic>> _send(String method, String url, {Map<String, dynamic>? body, String? bearerToken}) {
+  /// [deviceSecret] proves this device on calls that act for it as a list
+  /// member or owner (see [HouseholdInfo]); other calls leave it out.
+  Future<Map<String, dynamic>> _send(String method, String url,
+      {Map<String, dynamic>? body, String? bearerToken, String? deviceSecret}) {
     return retryTransient<Map<String, dynamic>>(
-      () => _sendOnce(method, url, body: body, bearerToken: bearerToken),
+      () => _sendOnce(method, url, body: body, bearerToken: bearerToken, deviceSecret: deviceSecret),
       isTransient: (Object e) => e is HouseholdRequestException && isRetryableStatus(e.statusCode, method),
       delays: _retryDelays,
     );
   }
 
-  Future<Map<String, dynamic>> _sendOnce(String method, String url, {Map<String, dynamic>? body, String? bearerToken}) async {
+  Future<Map<String, dynamic>> _sendOnce(String method, String url,
+      {Map<String, dynamic>? body, String? bearerToken, String? deviceSecret}) async {
     final HttpClient httpClient = HttpClient();
     if (kDebugMode) {
       httpClient.badCertificateCallback = (X509Certificate cert, String host, int port) => host == _devHost;
@@ -393,6 +411,9 @@ class HouseholdRepository {
     try {
       final HttpClientRequest request =
           await httpClient.openUrl(method, Uri.parse(url)).timeout(const Duration(seconds: 10));
+      if (deviceSecret != null) {
+        request.headers.set(deviceSecretHeader, deviceSecret);
+      }
       if (bearerToken != null) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $bearerToken');
       }
@@ -412,6 +433,14 @@ class HouseholdRepository {
       httpClient.close(force: true);
     }
   }
+}
+
+/// 32 random bytes from a secure generator, base64url without padding.
+String newDeviceSecret() {
+  final Random random = Random.secure();
+  return base64Url
+      .encode(List<int>.generate(32, (_) => random.nextInt(256)))
+      .replaceAll('=', '');
 }
 
 /// A non-2xx response from a user-voice-list-api.md endpoint.

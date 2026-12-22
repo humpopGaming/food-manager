@@ -248,6 +248,37 @@ void main() {
 
   // ── redeemInvite() ───────────────────────────────────────────────────────
 
+  test('redeemInvite() sends this device\'s secret, and a 429 becomes "too many tries"', () async {
+    final ListRepository listRepository = ListRepository();
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final info = await householdRepository.read();
+
+    String? receivedSecret;
+    final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
+      receivedSecret = request.headers.value(deviceSecretHeader);
+      request.response.statusCode = 429;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(<String, dynamic>{'title': 'Too many invite codes tried.'}));
+      await request.response.close();
+    });
+
+    final InviteService service = InviteService(
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      categoryRepository: CategoryRepository(listRepository),
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await expectLater(
+      withRealHttp(() => service.redeemInvite('12345')),
+      throwsA(isA<RedeemException>().having((RedeemException e) => e.reason, 'reason', RedeemFailureReason.tooManyTries)),
+    );
+    expect(receivedSecret, info.deviceSecret);
+    expect(redeemFailureMessage(RedeemFailureReason.tooManyTries), contains('wait an hour'));
+
+    await server.close(force: true);
+  });
+
   test('redeemInvite() success appends a new list, alongside existing ones, without touching them', () async {
     final ListRepository listRepository = ListRepository();
     final CategoryRepository categoryRepository = CategoryRepository(listRepository);
@@ -260,7 +291,7 @@ void main() {
       request.response.write(jsonEncode(<String, dynamic>{
         'householdId': 'joined-household',
         'name': 'Hardware Store',
-        'ownerDeviceId': 'owner-device-1',
+        'ownerMemberId': 'owner-member-1',
         'items': <Map<String, dynamic>>[
           <String, dynamic>{
             'id': 'remote-item-1',
@@ -308,7 +339,7 @@ void main() {
     expect(joined.items, hasLength(1));
     expect(joined.items.first.name, 'Remote Milk');
     expect(joined.householdId, 'joined-household');
-    expect(joined.ownerDeviceId, 'owner-device-1');
+    expect(joined.ownerDeviceId, 'owner-member-1');
 
     // Merged by name — "Dairy" already exists locally (system default), so no
     // duplicate category is created.
@@ -416,7 +447,7 @@ void main() {
           ? <String, dynamic>{
               'householdId': 'household-2',
               'name': 'Theirs',
-              'ownerDeviceId': 'owner-device',
+              'ownerMemberId': 'owner-member',
               'items': <dynamic>[],
               'categories': <dynamic>[],
               'badgeColor': 'coral',

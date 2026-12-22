@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/services/category_repository.dart';
 import 'package:food_manager/services/household_repository.dart';
+import 'package:food_manager/services/json_store.dart';
 import 'package:food_manager/services/list_repository.dart';
 import 'package:food_manager/services/session_token_store.dart';
 
@@ -21,6 +22,28 @@ void main() {
     final info = await repo.read();
 
     expect(info.deviceId, isNotEmpty);
+  });
+
+  test('a strong device secret is generated with the deviceId and kept', () async {
+    final first = await HouseholdRepository().read();
+    final second = await HouseholdRepository().read();
+
+    // 32 random bytes, base64url without padding.
+    expect(first.deviceSecret, matches(RegExp(r'^[A-Za-z0-9_-]{43}$')));
+    expect(second.deviceSecret, first.deviceSecret);
+  });
+
+  test('an install from before device secrets gets one added, keeping its deviceId', () async {
+    final first = await HouseholdRepository().read();
+    // Simulate the old file shape: a deviceId and no secret.
+    await JsonStore(fileName: 'household.json', seedAssetPath: 'assets/data/household.json')
+        .update((Map<String, dynamic> doc) async => doc.remove('deviceSecret'));
+
+    final upgraded = await HouseholdRepository().read();
+
+    expect(upgraded.deviceId, first.deviceId);
+    expect(upgraded.deviceSecret, matches(RegExp(r'^[A-Za-z0-9_-]{43}$')));
+    expect(upgraded.deviceSecret, isNot(first.deviceSecret));
   });
 
   test('subsequent reads return the same deviceId', () async {
