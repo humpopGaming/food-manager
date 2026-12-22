@@ -80,7 +80,6 @@ data "aws_iam_policy_document" "deploy_permissions" {
       aws_dynamodb_table.core.arn,
       "${aws_dynamodb_table.core.arn}/index/*",
       aws_dynamodb_table.errors.arn,
-      aws_dynamodb_table.catquality.arn,
     ]
   }
 
@@ -259,10 +258,9 @@ data "aws_iam_policy_document" "lambda_catquality_permissions" {
   statement {
     sid    = "CategorisationQualityAccess"
     effect = "Allow"
-    actions = [
-      "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
-      "dynamodb:Query", "dynamodb:TransactWriteItems",
-    ]
+    # All a deployed API calls here: put a record or salt, read the salt, count a sender. Query,
+    # Scan and Delete are Development-only; the report uses the maintainer's own credentials.
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
     resources = [aws_dynamodb_table.catquality.arn]
   }
 }
