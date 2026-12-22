@@ -37,6 +37,10 @@ expire by themselves).
 | By model and seed version | Accepted rate per shipped model and seed dictionary, to see whether a change helped. |
 | Shared names | From users who turned on "Help improve categorisation": each exact name with what happened, how many records and how many sender-days. |
 
+A version of `unknown` means the model or the seed dictionary did not load on that phone, so Items
+were left Uncategorised (source `none`). That is a fault to look up in the error reports, not a gap in
+the dictionary.
+
 **Sender-days** counts one sender on one day. The sender is a hash whose salt changes daily, so the
 same person on five days counts five times, and five people on one day also count five. A name at 5
 or more is marked `seenWidely`; below that it may be one person's habit.

@@ -15,7 +15,7 @@ Sent only while analytics consent is on. Never contains an Item name, a Category
 | similarity | number, rounded to 0.05 |
 | margin | number, rounded to 0.05; 1 = no runner-up Category, 0 = tie or no candidates |
 | exact_seed | `'true'` \| `'false'` (string; firebase_analytics rejects bools) |
-| model_v, seed_v | 12-hex fingerprints |
+| model_v, seed_v | 12-hex fingerprints, or `unknown` when the model or seed dictionary did not load |
 | add_path | `typed` \| `voice_sync` |
 | suggested | Category key |
 | chosen | Category key (only for `corrected`) |

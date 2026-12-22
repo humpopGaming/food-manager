@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -35,7 +37,8 @@ public static partial class CategorisationRecordValidator
         "seedSha", "addPath", "appVersion",
     ];
 
-    [GeneratedRegex(@"^[0-9a-f]{12}\z")]
+    // "unknown": the app could not load its model or seed dictionary, which the report should show.
+    [GeneratedRegex(@"^([0-9a-f]{12}|unknown)\z")]
     private static partial Regex Sha();
 
     [GeneratedRegex(@"^[0-9A-Za-z.+-]{1,32}\z")]
@@ -110,22 +113,34 @@ public static partial class CategorisationRecordValidator
         }
     }
 
-    // 1-80 UTF-16 code units of real text: no control, zero-width or bidi-control characters and no
-    // unpaired surrogate. The app's SharedNameCleaner mirrors this.
+    // 1-80 UTF-16 code units of real text: no hidden characters and no unpaired surrogate. The app's
+    // SharedNameCleaner applies the same rules.
     private static bool IsSafeName(string name)
     {
         if (name.Length is 0 or > MaxNameLength || string.IsNullOrWhiteSpace(name)) return false;
-        for (var i = 0; i < name.Length; i++)
+        for (var i = 0; i < name.Length;)
         {
-            var c = name[i];
-            if (char.IsControl(c)) return false;
-            if (c is (>= '\u200B' and <= '\u200F') or '\u2060' or '\uFEFF' or (>= '\u202A' and <= '\u202E')
-                or (>= '\u2066' and <= '\u2069')) return false;
-            if (char.IsHighSurrogate(c) && i + 1 < name.Length && char.IsLowSurrogate(name[i + 1])) i++;
-            else if (char.IsSurrogate(c)) return false;
+            if (!Rune.TryGetRuneAt(name, i, out var rune)) return false;
+            if (IsJoiner(rune.Value)
+                    ? !(IsJoinable(name, i - 1) && IsJoinable(name, i + 1))
+                    : IsHidden(rune)) return false;
+            i += rune.Utf16SequenceLength;
         }
         return true;
     }
+
+    // By Unicode category, so none is missed, plus the whole tag block (unassigned code points too).
+    private static bool IsHidden(Rune rune) =>
+        Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
+            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+        || rune.Value is >= 0xE0000 and <= 0xE007F;
+
+    // Zero-width non-joiner and joiner: emoji families and Persian or Indic words are spelt with them,
+    // between two visible non-ASCII characters. Anywhere else they spell nothing.
+    private static bool IsJoiner(int c) => c is 0x200C or 0x200D;
+
+    private static bool IsJoinable(string name, int i) =>
+        i >= 0 && i < name.Length && name[i] > '\u007F' && !char.IsWhiteSpace(name[i]) && !IsJoiner(name[i]);
 
     // What JsonElement throws for a missing property, a wrong kind or an unreadable string.
     private static bool IsBadValue(Exception e) =>

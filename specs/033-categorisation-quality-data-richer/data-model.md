@@ -76,8 +76,8 @@ The report queries one partition per day per kind (no scans). Day partitions are
 
 ## Validation rules (server and client)
 
-- `name`: string, after cleaning 1–80 UTF-16 code units, no C0/C1 controls, no zero-width (U+200B–U+200F, U+2060, U+FEFF), no bidi controls (U+202A–U+202E, U+2066–U+2069); not trimmed-empty.
+- `name`: string, after cleaning 1–80 UTF-16 code units, not trimmed-empty, and no hidden characters, judged by Unicode category: control (Cc), format (Cf: zero-width and bidi controls, soft hyphen, tags), line and paragraph separators (Zl, Zp), unpaired surrogates (Cs), and all of U+E0000–U+E007F. One exception: a zero-width joiner or non-joiner (U+200D, U+200C) stays when it sits between two visible non-ASCII characters (emoji families, Persian and Indic words). Emoji flags spelt with tag characters lose their tags.
 - keys: one of the 11 Category keys (`custom` included); `toKey` required for `corrected`/`not_sure_filed`, absent for `unfiled`.
 - `similarity`, `margin`: number 0–1 in steps of 0.05.
-- `modelSha`, `seedSha`: `^[0-9a-f]{12}$`. `appVersion`: `^[0-9A-Za-z.+-]{1,32}$`.
+- `modelSha`, `seedSha`: `^[0-9a-f]{12}$`, or the literal `unknown` (the model or seed dictionary did not load). `appVersion`: `^[0-9A-Za-z.+-]{1,32}$`.
 - Unknown properties → reject (400), so no identifier can be smuggled in.

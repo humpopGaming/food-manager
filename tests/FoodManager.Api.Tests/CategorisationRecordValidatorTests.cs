@@ -97,11 +97,24 @@ public class CategorisationRecordValidatorTests
     public void SomethingThatIsNotAnObjectIsRefused() =>
         Assert.Null(CategorisationRecordValidator.ParseOutcome(JsonDocument.Parse("[1]").RootElement));
 
+    [Fact]
+    public void UnknownVersionsAreAccepted_SoAModelFailureStillReachesTheReport()
+    {
+        Assert.Equal("unknown", Parse(With(With(Outcome(), "modelSha", "unknown"), "seedSha", "unknown"))!.ModelSha);
+        Assert.Equal("unknown", ParseName(With(With(SharedName(), "modelSha", "unknown"), "seedSha", "unknown"))!.SeedSha);
+        Assert.Null(Parse(With(Outcome(), "modelSha", "Unknown")));
+    }
+
     [Theory]
     [InlineData("Oat milk 2L")]
     [InlineData("=SUM(A1) <script>alert(1)</script>")]
     [InlineData("Crème fraîche 🥛")]
     [InlineData("a")]
+    // Joiners that spell something: an emoji family and flag, Persian and Devanagari.
+    [InlineData("\U0001F468\u200D\U0001F469\u200D\U0001F467 snacks")]
+    [InlineData("\U0001F3F3\uFE0F\u200D\U0001F308")]
+    [InlineData("\u0645\u06CC\u200C\u0634\u0648\u062F")]
+    [InlineData("\u0915\u094D\u200D\u0937")]
     public void TextIsKeptAsItIs(string name) =>
         Assert.Equal(name, ParseName(With(SharedName(), "name", name))!.Name);
 
@@ -117,6 +130,22 @@ public class CategorisationRecordValidatorTests
     [InlineData("bom\uFEFF")]
     [InlineData("override\u202Eevil")]
     [InlineData("isolate\u2066")]
+    [InlineData("line\u2028break")]
+    [InlineData("para\u2029break")]
+    [InlineData("arabic\u061Cmark")]
+    [InlineData("soft\u00ADhyphen")]
+    [InlineData("mongolian\u180Evowel")]
+    [InlineData("invisible\u2061times")]
+    [InlineData("invisible\u2064plus")]
+    [InlineData("tag\U000E0041")]
+    [InlineData("tag\U000E0001")]
+    [InlineData("tag\U000E0000")]
+    [InlineData("zero\u200Cwidth")]
+    [InlineData("zero\u200Dwidth")]
+    [InlineData("\u200Dleading")]
+    [InlineData("trailing\u200D")]
+    [InlineData("\u0645\u200C\u200C\u0634")]
+    [InlineData("\u0645\u200C \u0634")]
     public void AnUnsafeOrEmptyNameIsRefused(string name) =>
         Assert.Null(ParseName(With(SharedName(), "name", name)));
 

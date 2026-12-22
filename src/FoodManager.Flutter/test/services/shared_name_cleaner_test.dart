@@ -14,6 +14,37 @@ void main() {
     expect(cleanSharedName(dirty), 'milk shake tea');
   });
 
+  // The same cases as CategorisationRecordValidatorTests.
+  test('removes every other kind of hidden character, line breaks included', () {
+    for (final String hidden in <String>[
+      '\u2028', '\u2029', '\u061C', '\u00AD', '\u180E', '\u2061', '\u2064', //
+      '\u{E0041}', '\u{E0001}', '\u{E0000}',
+    ]) {
+      expect(cleanSharedName('ab${hidden}cd'), 'abcd', reason: hidden.runes.first.toRadixString(16));
+    }
+  });
+
+  test('keeps a joiner that spells something: emoji families, Persian, Devanagari', () {
+    for (final String name in <String>[
+      '\u{1F468}\u200D\u{1F469}\u200D\u{1F467} snacks',
+      '\u{1F3F3}\uFE0F\u200D\u{1F308}',
+      '\u0645\u06CC\u200C\u0634\u0648\u062F',
+      '\u0915\u094D\u200D\u0937',
+    ]) {
+      expect(cleanSharedName(name), name);
+    }
+  });
+
+  test('removes a joiner anywhere else, where it could only hide something', () {
+    expect(cleanSharedName('zero\u200Cwi\u200Ddth'), 'zerowidth');
+    expect(cleanSharedName('\u200Dleading'), 'leading');
+    expect(cleanSharedName('trailing\u200D'), 'trailing');
+    expect(cleanSharedName('\u0645\u200C\u200C\u0634'), '\u0645\u0634');
+    expect(cleanSharedName('\u0645\u200C \u0634'), '\u0645 \u0634');
+    // Cut at the length cap, between the two halves of a joined pair.
+    expect(cleanSharedName('${'é' * 79}\u200Dé'), 'é' * 79);
+  });
+
   test('removes unpaired surrogates', () {
     expect(cleanSharedName('a\uD800b\uDC00c'), 'abc');
   });

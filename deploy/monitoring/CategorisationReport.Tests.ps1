@@ -35,6 +35,13 @@ Describe 'Get-CategorisationReport' {
         $report.totals.lateCorrection | Should Be 2
         $report.totals.acceptedRate | Should Be 0.5
     }
+    It 'shows a phone whose model did not load as its own unknown version' {
+        $failed = New-Outcome 'not_sure' 'none' 0 $null $null 'unknown'
+        $failed.seedSha = 'unknown'
+        $r = Get-CategorisationReport -Outcomes @($failed) -SharedNames @() -Environment 'local' -From '2026-03-01' -To '2026-03-01'
+        "$($r.byVersion[0].modelSha)/$($r.byVersion[0].seedSha)" | Should Be 'unknown/unknown'
+        $r.wrongBySource.Count | Should Be 0
+    }
     It 'splits by the app''s confidence buckets' {
         ($report.byConfidence | ForEach-Object { $_.bucket }) -join ',' | Should Be 'low,medium,high'
         $report.byConfidence[0].corrected | Should Be 1
