@@ -220,9 +220,17 @@ void main() {
       expect(match.margin, closeTo(0.25, 1e-9));
     });
 
-    test('margin is 0 when only one Category voted', () {
+    test('margin is 1 when only one Category voted: there was no runner-up', () {
       final CategoryMatch match = matchCategory(
           itemEmbedding: _v(1, 0), pool: <Neighbor>[_n('a', _v(0.8, 0.6), NeighborSource.seed)]);
+      expect(match.margin, 1);
+    });
+
+    test('margin is 0 when two Categories tie', () {
+      final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[
+        _n('a', _v(0.8, 0.6), NeighborSource.seed),
+        _n('b', _v(0.8, 0.6), NeighborSource.seed),
+      ]);
       expect(match.margin, 0);
     });
 

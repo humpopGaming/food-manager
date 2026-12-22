@@ -81,7 +81,8 @@ class CategoryMatch {
   /// Source of the closest neighbour voting for [nearestCategoryId]; null with no candidates.
   final NeighborSource? winningSource;
 
-  /// (winner score - runner-up score) / winner score; 0 when only one Category voted.
+  /// (winner score - runner-up score) / winner score: 1 when only one Category voted (no runner-up),
+  /// 0 for a tie or no candidates.
   final double margin;
 
   /// The best Category even when it fell short of the threshold.
@@ -176,7 +177,7 @@ CategoryMatch matchCategory({
       runnerUpScore = entry.value;
     }
   }
-  final double margin = scoreByCategory.length < 2 ? 0 : (winnerScore - runnerUpScore) / winnerScore;
+  final double margin = scoreByCategory.length < 2 ? 1 : (winnerScore - runnerUpScore) / winnerScore;
   // Gate on the raw cosine, not the weighted sum (research.md §2).
   final bool confident = winnerBestSim >= threshold;
 

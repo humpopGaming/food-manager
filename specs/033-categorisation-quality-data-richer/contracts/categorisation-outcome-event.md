@@ -13,7 +13,7 @@ Sent only while analytics consent is on. Never contains an Item name, a Category
 | seconds_since_add | int |
 | source | `correction` \| `seed` \| `category_name` \| `none` |
 | similarity | number, rounded to 0.05 |
-| margin | number, rounded to 0.05 |
+| margin | number, rounded to 0.05; 1 = no runner-up Category, 0 = tie or no candidates |
 | exact_seed | `'true'` \| `'false'` (string; firebase_analytics rejects bools) |
 | model_v, seed_v | 12-hex fingerprints |
 | add_path | `typed` \| `voice_sync` |

@@ -9,7 +9,7 @@
 | categoryKey | string | Category key of the suggestion (`uncategorised` for not sure) |
 | nearestKey | string? | For not sure: key of the best Category below threshold |
 | similarity | double | raw top cosine (rounded only when sent) |
-| margin | double | normalised top-two score margin, 0–1 |
+| margin | double | normalised top-two score margin, 0–1: 1 when only one Category voted (no runner-up), 0 for a tie or no candidates |
 | source | enum `correction` \| `seed` \| `category_name` \| `none` | winning source |
 | exactSeedMatch | bool | |
 | modelSha, seedSha | string(12) | from the seed asset |

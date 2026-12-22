@@ -56,7 +56,7 @@ Inputs: `market-research.md`, issue #143, the maintainer's grilling answers (spe
 
 ## D-11 Match details
 
-- **Decision**: `CategoryMatch` gains `winningSource` (the source of the highest-similarity neighbour voting for the winner; `none` when Uncategorised with an empty pool), `margin` (winner score minus runner-up score, normalised by winner score, 0 when only one Category voted) and `nearestCategoryId` (best Category even when below threshold, for `not_sure`). `exactSeedMatch` is computed in `AiCategorizationService`: case-insensitive trimmed equality of the Item name with a seed item text. Pure functions, unit-tested; Categorisation results are unchanged (the accuracy gate must still pass).
+- **Decision**: `CategoryMatch` gains `winningSource` (the source of the highest-similarity neighbour voting for the winner; `none` when Uncategorised with an empty pool), `margin` (winner score minus runner-up score, normalised by winner score; 1 when only one Category voted, as there is no runner-up, and 0 for a tie or no candidates) and `nearestCategoryId` (best Category even when below threshold, for `not_sure`). `exactSeedMatch` is computed in `AiCategorizationService`: case-insensitive trimmed equality of the Item name with a seed item text. Pure functions, unit-tested; Categorisation results are unchanged (the accuracy gate must still pass).
 
 ## D-12 Report script
 
