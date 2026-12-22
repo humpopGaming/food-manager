@@ -204,6 +204,14 @@ void main() {
       expect(match.nearestSimilarity, match.topSimilarity);
     });
 
+    test('equally close neighbours credit the more trusted source', () {
+      final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[
+        _n('a', _v(1, 0), NeighborSource.categoryName),
+        _n('a', _v(1, 0), NeighborSource.seed),
+      ]);
+      expect(match.winningSource, NeighborSource.seed);
+    });
+
     test('margin is the top-two score gap over the winner score', () {
       final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[
         _n('a', _v(0.8, 0.6), NeighborSource.correction), // 0.8

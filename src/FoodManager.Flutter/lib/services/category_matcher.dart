@@ -142,6 +142,9 @@ CategoryMatch matchCategory({
     if (currentBest == null || s.sim > currentBest) {
       bestSimByCategory[id] = s.sim;
       bestSourceByCategory[id] = s.neighbor.source;
+    } else if (s.sim == currentBest && s.neighbor.source.index < bestSourceByCategory[id]!.index) {
+      // Equally close: credit the more trusted source (the enum is in that order).
+      bestSourceByCategory[id] = s.neighbor.source;
     }
   }
 
