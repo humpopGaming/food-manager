@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/outbox_record.dart';
 import 'package:food_manager/services/error_reporting_service.dart';
@@ -51,6 +52,26 @@ void main() {
     expect(records.single.type, 'client-error');
     expect(records.single.payload['message'], contains('boom'));
     expect(records.single.payload['screen'], 'ShoppingListPage');
+  });
+
+  test("a parse error never carries the text it failed to parse (spec 033: Item names)", () async {
+    final OutboxRepository outbox = OutboxRepository();
+    final ErrorReportingService service = ErrorReportingService(
+        outboxRepository: outbox, eventsClient: FakeEventsClient(deliverIds: <String>{'never-matches'}));
+    Object? error;
+    try {
+      // A corrupt lists.json.
+      jsonDecode('{"lists": [{"name": "Grandma\'s pills", ');
+    } on FormatException catch (e) {
+      error = e;
+    }
+    expect(error.toString(), contains('pills'), reason: 'Dart quotes the source: that is the leak');
+
+    await service.captureError(error!, StackTrace.current, handled: true, context: 'categorization.telemetry');
+
+    final Map<String, dynamic> payload = (await outbox.list()).single.payload;
+    expect(payload.toString(), isNot(contains('pills')));
+    expect(payload['message'], startsWith('FormatException: Unexpected'));
   });
 
   test('capturing an error also attempts an immediate best-effort flush', () async {
