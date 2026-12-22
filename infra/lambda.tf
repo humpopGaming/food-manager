@@ -139,9 +139,6 @@ resource "aws_apigatewayv2_route" "events" {
   target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
 }
 
-# Invite codes are five digits. The API limits wrong guesses per device and per IP; this caps
-# redeem attempts across everyone, so many IPs together still can't try codes quickly.
-# Real use is a handful of redeems a day.
 # POST /categorisation/shared-names (spec 033) is unauthenticated on purpose (nothing identifies the
 # sender), so it is throttled like /events.
 resource "aws_apigatewayv2_route" "shared_names" {
@@ -150,6 +147,9 @@ resource "aws_apigatewayv2_route" "shared_names" {
   target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
 }
 
+# Invite codes are five digits. The API limits wrong guesses per device and per IP; this caps
+# redeem attempts across everyone, so many IPs together still can't try codes quickly.
+# Real use is a handful of redeems a day.
 resource "aws_apigatewayv2_route" "invite_redeem" {
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "POST /invites/{code}/redeem"
