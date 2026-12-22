@@ -1,3 +1,5 @@
+import 'categorisation_suggestion.dart';
+
 /// Max length for a [ShoppingItem.name], enforced on the add bar and edit
 /// sheet's name fields (bug #9, 2026-09-26 QA pass: an unbounded name — a
 /// 90-char paste, or a keyboard swipe-typing mishap — overflows the row
@@ -29,6 +31,7 @@ class ShoppingItem {
     this.checkedAt,
     required this.createdAt,
     required this.updatedAt,
+    this.suggestion,
   });
 
   factory ShoppingItem.fromJson(Map<String, dynamic> json) {
@@ -45,6 +48,7 @@ class ShoppingItem {
       checkedAt: json['checkedAt'] == null ? null : DateTime.parse(json['checkedAt'] as String),
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
+      suggestion: CategorisationSuggestion.tryParse(json['suggestion']),
     );
   }
 
@@ -61,6 +65,10 @@ class ShoppingItem {
   DateTime createdAt;
   DateTime updatedAt;
 
+  /// What Categorisation suggested (spec 033). On this device only; owned by
+  /// `CategorisationTelemetryService`.
+  CategorisationSuggestion? suggestion;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'name': name,
@@ -74,6 +82,7 @@ class ShoppingItem {
         'checkedAt': checkedAt?.toUtc().toIso8601String(),
         'createdAt': createdAt.toUtc().toIso8601String(),
         'updatedAt': updatedAt.toUtc().toIso8601String(),
+        if (suggestion != null) 'suggestion': suggestion!.toJson(),
       };
 
   ShoppingItem copyWith() => ShoppingItem.fromJson(toJson());
