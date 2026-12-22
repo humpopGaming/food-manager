@@ -104,6 +104,21 @@ if (!Directory.Exists(dataDir))
     }
 }
 
+// Categorisation quality data (spec 033): its own table with its own retention, never the error
+// pipeline. JSON file when no table is configured, so `dotnet run` needs no AWS.
+var categorisationTableName = builder.Configuration["Storage:DynamoDbCategorisationTableName"];
+if (!string.IsNullOrEmpty(categorisationTableName))
+{
+    // Constructed inline for the same reason as the errors table's provider above.
+    var categorisationProvider = new DynamoDbClientProvider(categorisationTableName, builder.Configuration["Storage:DynamoDbServiceUrl"]);
+    builder.Services.AddSingleton<ICategorisationQualityRepository>(_ => new DynamoDbCategorisationQualityRepository(categorisationProvider));
+}
+else
+{
+    builder.Services.AddSingleton<ICategorisationQualityRepository>(_ => new JsonCategorisationQualityRepository(dataDir));
+}
+builder.Services.AddSingleton(CategorisationQualityOptions.FromConfiguration(builder.Configuration));
+
 builder.Services.AddSingleton<ServerErrorEventLogger>();
 builder.Services.AddSingleton<IGoogleIdentityService>(_ => new GoogleIdentityService(
     builder.Configuration["GoogleSignIn:ClientId"] ?? string.Empty,
