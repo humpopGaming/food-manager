@@ -36,8 +36,7 @@ flutter test --flavor dev integration_test/alexa_voice_list_option_test.dart
   `flutter test --flavor dev integration_test/household_sync_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001`.
   Never point it at the dev or prod AWS API.
 - `categorisation_quality_data_richer_test.dart` (spec 033) - eight scenarios for the categorisation
-  outcome data and opt-in Item-name sharing. **033 suite: red until T016 (S1-S3, S6), T025 (S4-S7) and
-  T028 (S8) land.** Needs the branch API running locally in Development, then
+  outcome data and opt-in Item-name sharing. Needs the branch API running locally in Development, then
   `flutter test --flavor dev integration_test/categorisation_quality_data_richer_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001`.
   Never point it at the dev or prod AWS API. Scenario 8's host half is the report's "local server"
   Pester case, run by `deploy/test-all.ps1`.
