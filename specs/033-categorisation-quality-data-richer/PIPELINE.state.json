@@ -7,15 +7,9 @@
   "worktree": "C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer",
   "kind": "feature",
   "batch": [],
-  "stage": "verify",
-  "state": "blocked",
-  "blocked": {
-    "code": "infra-apply-needed",
-    "reason": "the change touches infra/, which the factory never applies",
-    "nextAction": "review the plan and apply it to dev yourself (infra/, backend-dev.hcl, dev.tfvars); then run /feature-factory 143 and say it is applied",
-    "detailRef": "#2026-12-22-2237-utc--verify--blocked",
-    "since": "2026-12-22T22:37:15.302246Z"
-  },
+  "stage": "fix",
+  "state": "running",
+  "blocked": null,
   "gates": [
     {
       "gate": 1,
@@ -37,14 +31,87 @@
     }
   ],
   "fixLoop": {
-    "round": 0,
+    "round": 1,
     "findings": []
   },
   "statusCommentId": 7867392893,
   "prNumber": null,
   "backendChanged": true,
   "infraChanged": true,
-  "regression": null,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "d81f6097d15bbbd081f9fe61f4971dff06ea1d75",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorisation_quality_data_richer_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/household_sync_test.dart",
+      "integration_test/multi_provider_sign_in_and_identity_test.dart",
+      "integration_test/paywall_screenshots_test.dart",
+      "integration_test/shopping_list_crud_test.dart",
+      "integration_test/store_screenshots_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 225325,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorisation_quality_data_richer_test.dart",
+        "passed": false,
+        "durationMs": 62290,
+        "failure": "  win32 6.3.0 (6.4.0 available)\n  window_to_front 0.0.4 (1.0.0 available)\n  xml 7.0.1 (7.2.0 available)\n  yaml 3.1.3 (3.1.4 available)\nGot dependencies!\n84 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          39.6s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...      2,527ms\n00:00 +0: S1 an outcome with details reaches the server\n00:04 +0: S1 an outcome with details reaches the server - did not complete [E]\n00:04 +0: S2 an Item left Uncategorised records not_sure - did not complete [E]\n00:04 +0: S3 a correction, and a late correction after a restart - did not complete [E]\n00:04 +0: S4 sharing off: no Item name leaves the device - did not complete [E]\n00:04 +0: S5 sharing on: the exact typed name for all three cases - did not complete [E]\n00:04 +0: S6 offline records queue silently and arrive when back online - did not complete [E]\n00:04 +0: S7 turning sharing off purges queued names - did not complete [E]\n00:04 +0: S8 the report source holds outcomes and names from two senders - did not complete [E]\n00:04 +0: (tearDownAll) - did not complete [E]\n00:04 +0: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: (tearDownAll) (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S1 an outcome with details reaches the server (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S2 an Item left Uncategorised records not_sure (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S3 a correction, and a late correction after a restart (did not complete)\n  ... and 5 more\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics, flutter_web_auth_2\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\nNo tests were found."
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 52114,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 45469,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/household_sync_test.dart",
+        "passed": true,
+        "durationMs": 114708,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
+        "passed": true,
+        "durationMs": 119023,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/paywall_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 93975,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 48674,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/store_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 61933,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-12-22T22:56:38.462636Z"
+  },
   "devRun": null,
   "timeline": [
     {
@@ -171,6 +238,62 @@
       "stage": "verify",
       "kind": "blocked",
       "text": "the change touches infra/, which the factory never applies",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T22:48:44.925306Z",
+      "stage": "verify",
+      "kind": "unblocked",
+      "text": "Block cleared",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T23:04:58.578520Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 9 suites, 8.3 min",
+      "details": "integration_test/categorisation_quality_data_richer_test.dart — never passed on a dev build here\n  win32 6.3.0 (6.4.0 available)\n  window_to_front 0.0.4 (1.0.0 available)\n  xml 7.0.1 (7.2.0 available)\n  yaml 3.1.3 (3.1.4 available)\nGot dependencies!\n84 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          39.6s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...      2,527ms\n00:00 +0: S1 an outcome with details reaches the server\n00:04 +0: S1 an outcome with details reaches the server - did not complete [E]\n00:04 +0: S2 an Item left Uncategorised records not_sure - did not complete [E]\n00:04 +0: S3 a correction, and a late correction after a restart - did not complete [E]\n00:04 +0: S4 sharing off: no Item name leaves the device - did not complete [E]\n00:04 +0: S5 sharing on: the exact typed name for all three cases - did not complete [E]\n00:04 +0: S6 offline records queue silently and arrive when back online - did not complete [E]\n00:04 +0: S7 turning sharing off purges queued names - did not complete [E]\n00:04 +0: S8 the report source holds outcomes and names from two senders - did not complete [E]\n00:04 +0: (tearDownAll) - did not complete [E]\n00:04 +0: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: (tearDownAll) (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S1 an outcome with details reaches the server (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S2 an Item left Uncategorised records not_sure (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S3 a correction, and a late correction after a restart (did not complete)\n  ... and 5 more\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics, flutter_web_auth_2\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\nNo tests were found."
+    },
+    {
+      "at": "2026-12-22T23:17:30.245735Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 9 suites, 13.7 min",
+      "details": "integration_test/categorisation_quality_data_richer_test.dart — never passed on a dev build here\n  win32 6.3.0 (6.4.0 available)\n  window_to_front 0.0.4 (1.0.0 available)\n  xml 7.0.1 (7.2.0 available)\n  yaml 3.1.3 (3.1.4 available)\nGot dependencies!\n84 packages have newer versions incompatible with dependency constraints.\nTry `flutter pub outdated` for more information.\n00:00 +0: loading C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart\nRunning Gradle task 'assembleDevDebug'...                       \nRunning Gradle task 'assembleDevDebug'...                          39.6s\n√ Built build\\app\\outputs\\flutter-apk\\app-dev-debug.apk\nInstalling build\\app\\outputs\\flutter-apk\\app-dev-debug.apk...      2,527ms\n00:00 +0: S1 an outcome with details reaches the server\n00:04 +0: S1 an outcome with details reaches the server - did not complete [E]\n00:04 +0: S2 an Item left Uncategorised records not_sure - did not complete [E]\n00:04 +0: S3 a correction, and a late correction after a restart - did not complete [E]\n00:04 +0: S4 sharing off: no Item name leaves the device - did not complete [E]\n00:04 +0: S5 sharing on: the exact typed name for all three cases - did not complete [E]\n00:04 +0: S6 offline records queue silently and arrive when back online - did not complete [E]\n00:04 +0: S7 turning sharing off purges queued names - did not complete [E]\n00:04 +0: S8 the report source holds outcomes and names from two senders - did not complete [E]\n00:04 +0: (tearDownAll) - did not complete [E]\n00:04 +0: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: (tearDownAll) (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S1 an outcome with details reaches the server (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S2 an Item left Uncategorised records not_sure (did not complete)\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S3 a correction, and a late correction after a restart (did not complete)\n  ... and 5 more\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics, flutter_web_auth_2\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors\nNo tests were found."
+    },
+    {
+      "at": "2026-12-22T23:40:32.808302Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Verify: unit green (Flutter 1811, .NET 1027, coverage 92.53%); regression 8/9 pass; categorisation_quality_data_richer FAILS (S1-S3 pass, S4-S8 fail)",
+      "details": "# Verify summary: issue #143 (branch 033-categorisation-quality-data-richer, sha d81f609)\n\n## Result: FAILED (one suite). Findings go to the fix loop.\n\n### Unit (not device)\n- Flutter `flutter test --coverage` (src/FoodManager.Flutter): PASS, 1811 passed, 0 failed. Log: scratchpad/flutter-unit.log (4m38s)\n- .NET `dotnet test FoodManager.slnx`: PASS, 1027 passed, 0 failed, 0 skipped. DynamoDB Local already up on :8000. Log: scratchpad/dotnet-unit.log (40s)\n- Coverage: line coverage 92.53% (13910 / 15033 lines, from coverage/lcov.info)\n- Infra: FF changed reports infraChanged=true; per maintainer, Terraform already applied to dev. Not blocked on it.\n\n### Pre-merge emulator regression (FF regression --target pre-merge, sha d81f609, emulator-5554, local API https://10.0.2.2:5001)\n| Suite | Result |\n|---|---|\n| alexa_voice_list_option_test.dart | PASS |\n| categorisation_quality_data_richer_test.dart | FAIL (see below) |\n| categorization_accuracy_test.dart | PASS |\n| embedder_parity_test.dart | PASS |\n| household_sync_test.dart | PASS |\n| multi_provider_sign_in_and_identity_test.dart | PASS |\n| paywall_screenshots_test.dart | PASS |\n| shopping_list_crud_test.dart | PASS |\n| store_screenshots_test.dart | PASS |\n\nRun 1 stopped after the quality suite, leaving 4 suites unrun. Run 2 completed all 9 (13.7 min total). Only the quality suite fails.\n\n### FAILURE: integration_test/categorisation_quality_data_richer_test.dart (spec 033 S1-S8)\nTwo runs both failed, the same way.\n- FF regression run 1 and run 2: every test \"did not complete [E]\" at 00:04, right after the APK installed. No assertion text captured. Logs: scratchpad/regression-1.json, scratchpad/regression-2.json.\n- Direct run `flutter test --flavor dev integration_test/categorisation_quality_data_richer_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001` (scratchpad/quality-direct.log), which gives the real errors:\n  - S1 an outcome with details reaches the server: PASS\n  - S2 an Item left Uncategorised records not_sure: PASS\n  - S3 a correction, and a late correction after a restart: PASS\n  - S4 sharing off: no Item name leaves the device: FAIL. TestFailure \"Server never had the expected records\": `_delivered` (test line 181, called at line 281) waited for three outcome records (corrected, not_sure, late_correction, source seed) and the server export had none. Export at that point: outcomes [] and sharedNames [].\n  - S5 sharing on: the exact typed name for all three cases: FAIL. StateError \"Bad state: No element\" in WidgetController.dragUntilVisible (scrollUntilVisible from the test helper). The finder target is not in the scrollable.\n  - S6 offline records queue silently and arrive when back online: FAIL, same dragUntilVisible \"No element\".\n  - S7 turning sharing off purges queued names: FAIL, same dragUntilVisible \"No element\".\n  - S8 the report source holds outcomes and names from two senders: FAIL, same dragUntilVisible \"No element\".\n- Local API check: POST /dev/categorisation/reset returns 204, GET /dev/categorisation/export?days=2 returns 200 with JSON. The endpoints work, so the S4 failure is not an unreachable API.\n- Not a flaky test: both FF runs and the direct run failed the same tests. No `FF flaky` record filed.\n- Not checked: whether `lastPassedOnMain` applies. These tests are new on this branch.\n\nLikely areas to look at (not verified): S4 outcome delivery timing or the telemetry sender flush against the 8s observation window; S5-S8 finders for the sharing toggle / Delete account that are not in the scrollable's tree. Not checked which screen they sit on.\n\n### categorization_accuracy_test.dart\nPASS in the pre-merge regression. (Only the skipped count is unknown; not reported by the runner.)\n\n### Skipped tests\nNone reported: dotnet Skipped 0. Flutter \"All tests passed!\" with no skip count in the log.\n\n### Device / evidence\n- Lock acquired, emulator booted (emulator-5554), local API started and then stopped, lock released.\n- Evidence (`FF evidence --issue 143`): NOT CAPTURED. Two attempts, each killed by the 580 s timeout (exit 124). Not available for this run.\n- Agent-checks: specs/033-categorisation-quality-data-richer/agent-checks.md does not exist, so no agent-checked scenarios.\n- Per-suite times are not in the regression output (only the total: 13.7 min for run 2).\n\n### Action for triage\nAdd findings: (1) quality suite S4 outcome delivery; (2) quality suite S5-S8 widget finders (dragUntilVisible); (3) FF regression runs the quality suite and fails at 4 s with \"did not complete\" while a direct flutter test run gets further, so the FF invocation for this suite may be wrong (not verified; ff source not read).\n"
+    },
+    {
+      "at": "2026-12-22T23:40:37.171842Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T23:40:54.884135Z",
+      "stage": "review",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T23:44:51.365242Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 8 code-quality, 6 ux, 7 security, 1 tests",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T23:44:55.995172Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
       "details": null
     }
   ]
