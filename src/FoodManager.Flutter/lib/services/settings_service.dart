@@ -172,7 +172,6 @@ class SettingsService {
     await prefs.setBool(_analyticsEnabledKey, value);
   }
 
-  /// Whether the first-run analytics disclosure has been acknowledged. Defaults to **false**.
   /// "Help improve categorisation" (spec 033): sends the names of Items Categorisation got wrong or
   /// was not sure about. Off until the user turns it on.
   Future<bool> getShareCategorisationNames() async {
@@ -185,6 +184,7 @@ class SettingsService {
     await prefs.setBool(_shareCategorisationNamesKey, value);
   }
 
+  /// Whether the first-run analytics disclosure has been acknowledged. Defaults to **false**.
   Future<bool> getAnalyticsDisclosureSeen() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_analyticsDisclosureSeenKey) ?? false;
