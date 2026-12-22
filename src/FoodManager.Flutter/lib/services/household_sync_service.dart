@@ -68,6 +68,11 @@ class HouseholdSyncService {
         'unit': item.unit,
         'categoryId': item.categoryId,
         'source': item.source == ItemSource.manual ? 'Manual' : 'Voice',
+        // An Item can be added with these: one re-added by undoing a Delete keeps them.
+        'note': item.note,
+        'isPurchased': item.isPurchased,
+        'isStruck': item.isStruck,
+        'checkedAt': item.checkedAt?.toUtc().toIso8601String(),
       },
     });
   }

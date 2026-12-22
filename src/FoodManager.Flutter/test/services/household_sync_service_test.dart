@@ -10,6 +10,7 @@ import 'package:food_manager/services/list_repository.dart';
 import 'package:food_manager/services/outbox_repository.dart';
 import 'package:food_manager/services/shopping_list_repository.dart';
 
+import '../annotated_item.dart';
 import '../test_support.dart';
 
 void main() {
@@ -55,6 +56,20 @@ void main() {
     expect(records.single.type, 'shopping-item-add');
     expect(records.single.payload['householdId'], 'house-1');
     expect(records.single.payload['item']['id'], 'item-1');
+  });
+
+  test('enqueueAdd() sends the note, Strike-through and collected state (#127)', () async {
+    final outboxRepository = OutboxRepository();
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: HouseholdRepository(),
+      listRepository: ListRepository(),
+      baseUrl: 'http://127.0.0.1:1',
+    );
+
+    await service.enqueueAdd('house-1', annotatedItem());
+
+    expectAnnotations((await outboxRepository.list()).single.payload['item'] as Map<String, dynamic>);
   });
 
   test('enqueueUpdate() and enqueueDelete() write the documented payload shapes', () async {

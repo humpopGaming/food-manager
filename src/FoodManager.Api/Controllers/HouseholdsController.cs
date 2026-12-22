@@ -165,10 +165,7 @@ public class HouseholdsController : ControllerBase
         var categoryNamesById = categories.ToDictionary(c => c.Id, c => c.Name);
 
         var itemDtos = items
-            .Select(i => new ShoppingItemDto(
-                i.Id, i.Name, i.Quantity, i.Unit, i.CategoryId,
-                categoryNamesById.GetValueOrDefault(i.CategoryId, string.Empty),
-                i.Source.ToString(), i.IsPurchased, i.CreatedAt, i.UpdatedAt))
+            .Select(i => ShoppingItemDto.From(i, categoryNamesById.GetValueOrDefault(i.CategoryId, string.Empty)))
             .ToList();
         var categoryDtos = categories
             .Select(c => new CategoryDto(c.Id, c.Name, c.DisplayOrder, c.IsSystemDefault))
