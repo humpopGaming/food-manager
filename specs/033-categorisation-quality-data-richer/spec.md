@@ -203,11 +203,15 @@ Every new record goes through the existing on-device outbox, written immediately
 
 ## Open questions
 
-1. **Phase 1 server retention**: how long are phase 1 outcome records kept on our server? Proposed: 90 days, the same as shared names.
-2. **Toggle copy and position**: exact wording and where "Help improve categorisation" sits in Settings. Proposed: in the existing privacy/analytics card, directly under the analytics toggle, as a `SwitchListTile` per DESIGN.md, with copy along the lines of "Help improve categorisation — Send the exact names of items we put in the wrong category, or weren't sure about. Names may include anything you type, so leave this off if your list has personal details. Nothing identifies you. Kept for 90 days." Needs maintainer approval.
-3. **Per-sender daily cap**: how many shared-name records one sender hash may store per day. Proposed: 200.
-4. **Renamed Items**: if the user renames an Item before moving it, should the shared name be the current name (proposed) or the name at add?
-5. **Shared lists across devices**: the issue says late corrections should work "across sessions and devices". This spec covers sessions only; carrying the stored suggestion through household sync would need an additive server Item field. Proposed: defer to a follow-up.
-6. **Sender counting across days**: is "distinct senders" over a period acceptable as the sum of per-day distinct senders (the daily salt makes cross-day linking impossible by design)? Proposed: yes, and the report labels it "sender-days".
-7. **Constitution amendment approval**: the maintainer chose phase 2 in the grilling, but the Principle IV amendment text (FR-025) still needs their explicit approval at PR review.
-8. **Privacy policy hosting**: the privacy policy lives on the companion website (another repo); who updates it, and must it ship before the app build that has the toggle? Proposed: yes, tracked in `RELEASE-CHECKLIST.md`.
+None. All eight were decided at Gate 2 (maintainer: "Accepting all eight proposed defaults in the Gate 2 summary").
+
+### Decided at Gate 2
+
+1. **Phase 1 server retention**: outcome records are kept 90 days, the same as shared names.
+2. **Toggle copy and position**: "Help improve categorisation" is a `SwitchListTile` directly under the analytics toggle (the privacy card on the About page, where that toggle lives), with the copy: "Send the exact names of items we put in the wrong category, or weren't sure about. Names may include anything you type, so leave this off if your list has personal details. Nothing identifies you. Kept for 90 days."
+3. **Per-sender daily cap**: 200 shared names per sender per day.
+4. **Renamed Items**: the shared name is the Item's current name.
+5. **Shared lists across devices**: late corrections across devices are a follow-up.
+6. **Sender counting across days**: "distinct senders" over a period is counted as "sender-days", and the report labels it so.
+7. **Constitution amendment**: the maintainer approves the Principle IV wording at PR review.
+8. **Privacy policy**: updated before the app build with the toggle ships, tracked in `RELEASE-CHECKLIST.md`.
