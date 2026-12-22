@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "issue": 127,
+  "slug": "shared-lists-lose-an-item-s-note-and",
+  "specDir": "specs/034-shared-lists-lose-an-item-s-note-and",
+  "branch": "034-shared-lists-lose-an-item-s-note-and",
+  "worktree": "C:/repos/food-manager.worktrees/034-shared-lists-lose-an-item-s-note-and",
+  "kind": "bug",
+  "batch": [
+    130,
+    144
+  ],
+  "stage": "verify",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 7930963498,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-12-21T23:58:16.852056Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #127: Shared lists lose an Item's note and Strike-through after syncing",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T23:58:28.350790Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Batched bug #130 onto this branch",
+      "details": null
+    },
+    {
+      "at": "2026-12-21T23:58:38.403268Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Batched bug #144 onto this branch",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T00:09:00.162654Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "3 bugs fixed, feature suite none",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T00:09:06.893870Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    }
+  ]
+}
