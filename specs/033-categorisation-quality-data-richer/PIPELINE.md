@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | **Stage** | verify |
-| **State** | RUNNING |
-| **Why** | — |
-| **Next** | `/feature-factory 143` resumes it |
+| **State** | BLOCKED since 2026-12-22 22:37 UTC |
+| **Why** | the change touches infra/, which the factory never applies ([details](#2026-12-22-2237-utc--verify--blocked)) |
+| **Next** | review the plan and apply it to dev yourself (infra/, backend-dev.hcl, dev.tfvars); then run /feature-factory 143 and say it is applied |
 | **Device-test lock** | not held |
 | **Links** | [issue #143](https://github.com/humpopGaming/food-manager/issues/143) · [research](market-research.md) · [spec](spec.md) · [plan](plan.md) · [tasks](tasks.md) |
 
@@ -91,3 +91,7 @@ spec complete
 ### 2026-12-22 22:36 UTC — code · done
 
 code complete
+
+### 2026-12-22 22:37 UTC — verify · blocked
+
+the change touches infra/, which the factory never applies

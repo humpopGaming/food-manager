@@ -8,8 +8,14 @@
   "kind": "feature",
   "batch": [],
   "stage": "verify",
-  "state": "running",
-  "blocked": null,
+  "state": "blocked",
+  "blocked": {
+    "code": "infra-apply-needed",
+    "reason": "the change touches infra/, which the factory never applies",
+    "nextAction": "review the plan and apply it to dev yourself (infra/, backend-dev.hcl, dev.tfvars); then run /feature-factory 143 and say it is applied",
+    "detailRef": "#2026-12-22-2237-utc--verify--blocked",
+    "since": "2026-12-22T22:37:15.302246Z"
+  },
   "gates": [
     {
       "gate": 1,
@@ -36,8 +42,8 @@
   },
   "statusCommentId": 7867392893,
   "prNumber": null,
-  "backendChanged": null,
-  "infraChanged": null,
+  "backendChanged": true,
+  "infraChanged": true,
   "regression": null,
   "devRun": null,
   "timeline": [
@@ -158,6 +164,13 @@
       "stage": "code",
       "kind": "done",
       "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T22:37:15.302246Z",
+      "stage": "verify",
+      "kind": "blocked",
+      "text": "the change touches infra/, which the factory never applies",
       "details": null
     }
   ]
