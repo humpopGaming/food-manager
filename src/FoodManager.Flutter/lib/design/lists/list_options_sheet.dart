@@ -74,9 +74,11 @@ Future<void> showFmListOptionsSheet(
   required int itemCount,
   required List<FmListOptionRow> rows,
   FmListOptionRow? destructiveRow,
+  // For the guided tour: marks the card for its spotlight, and closes the menu when it completes.
+  Key? cardKey,
+  Future<void>? dismissWhen,
 }) async {
-  final RenderBox? anchorBox =
-      anchorKey.currentContext?.findRenderObject() as RenderBox?;
+  final RenderBox? anchorBox = anchorKey.currentContext?.findRenderObject() as RenderBox?;
   if (anchorBox == null) {
     return;
   }
@@ -87,8 +89,7 @@ Future<void> showFmListOptionsSheet(
     anchorBox.size.bottomRight(Offset.zero),
     ancestor: overlayBox,
   );
-  final double right =
-      (overlayBox.size.width - anchorBottomRight.dx).clamp(12.0, double.infinity);
+  final double right = (overlayBox.size.width - anchorBottomRight.dx).clamp(12.0, double.infinity);
   final double top = anchorBottomRight.dy + 4;
 
   final Completer<VoidCallback?> completer = Completer<VoidCallback?>();
@@ -106,10 +107,12 @@ Future<void> showFmListOptionsSheet(
       itemCount: itemCount,
       rows: rows,
       destructiveRow: destructiveRow,
+      cardKey: cardKey,
       onSelect: close,
       onDismiss: () => close(null),
     ),
   );
+  unawaited(dismissWhen?.then((_) => close(null)));
   overlay.insert(entry);
   final VoidCallback? action = await completer.future;
   entry.remove();
@@ -128,8 +131,10 @@ class _FmListOptionsPopover extends StatefulWidget {
     required this.destructiveRow,
     required this.onSelect,
     required this.onDismiss,
+    this.cardKey,
   });
 
+  final Key? cardKey;
   final double top;
   final double right;
   final int itemCount;
@@ -142,13 +147,11 @@ class _FmListOptionsPopover extends StatefulWidget {
   State<_FmListOptionsPopover> createState() => _FmListOptionsPopoverState();
 }
 
-class _FmListOptionsPopoverState extends State<_FmListOptionsPopover>
-    with SingleTickerProviderStateMixin {
+class _FmListOptionsPopoverState extends State<_FmListOptionsPopover> with SingleTickerProviderStateMixin {
   // Stitch's own entrance: `animate-in fade-in zoom-in-95 duration-150`.
   static const Duration _duration = Duration(milliseconds: 150);
 
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: _duration)..forward();
+  late final AnimationController _controller = AnimationController(vsync: this, duration: _duration)..forward();
   bool _closing = false;
 
   @override
@@ -172,8 +175,7 @@ class _FmListOptionsPopoverState extends State<_FmListOptionsPopover>
 
   @override
   Widget build(BuildContext context) {
-    final CurvedAnimation curved =
-        CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    final CurvedAnimation curved = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
     return Theme(
       data: FmAppTheme.of(Theme.of(context).brightness),
       child: Stack(
@@ -202,6 +204,7 @@ class _FmListOptionsPopoverState extends State<_FmListOptionsPopover>
                 scale: Tween<double>(begin: 0.95, end: 1).animate(curved),
                 alignment: Alignment.topRight,
                 child: _FmListOptionsCard(
+                  key: widget.cardKey,
                   itemCount: widget.itemCount,
                   rows: widget.rows,
                   destructiveRow: widget.destructiveRow,
@@ -222,6 +225,7 @@ class _FmListOptionsCard extends StatelessWidget {
     required this.rows,
     required this.destructiveRow,
     required this.onSelect,
+    super.key,
   });
 
   final int itemCount;
@@ -256,8 +260,7 @@ class _FmListOptionsCard extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     'LIST OPTIONS',
-                    style: FmTypography.settingsEyebrow
-                        .copyWith(color: colors.onSurfaceVariant),
+                    style: FmTypography.settingsEyebrow.copyWith(color: colors.onSurfaceVariant),
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -314,8 +317,7 @@ class _FmListOptionsCard extends StatelessWidget {
               ),
             FmListOptionTint.tertiary => (colors.surfaceContainer, colors.tertiary),
           };
-    final IconData? trailingIcon =
-        row.destructive ? null : (row.trailingIcon ?? Icons.chevron_right);
+    final IconData? trailingIcon = row.destructive ? null : (row.trailingIcon ?? Icons.chevron_right);
     return InkWell(
       onTap: () => onSelect(row.onTap),
       child: Padding(

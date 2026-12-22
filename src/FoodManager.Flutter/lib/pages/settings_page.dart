@@ -13,7 +13,6 @@ import '../services/analytics_service.dart' show AnalyticsEntryPoint;
 import '../services/app_services.dart';
 import '../services/entitlement_service.dart';
 import '../services/feedback_service.dart';
-import '../services/guided_tour_service.dart' show TourSource;
 import '../services/household_repository.dart';
 import '../services/invite_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
@@ -22,6 +21,7 @@ import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
 import 'paywall_page.dart';
+import 'how_it_works_page.dart';
 import 'linked_sign_in_methods_page.dart';
 import 'sign_in_page.dart';
 import 'voice_list_picker.dart';
@@ -1346,15 +1346,14 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// "How Food Manager works": starts the guided tour (the shell moves to My Lists for it), and
-  /// the switch for tips about features the user hasn't tried yet.
+  /// "How Food Manager works": opens its own page, with the guided tour and the tips switch.
   Widget _tourCard(FmColorScheme colors) {
-    return _card(colors, children: <Widget>[
-      InkWell(
-        key: const Key('settings-onboarding-tour'),
-        onTap: () => unawaited(widget.services.guidedTour.start(TourSource.settings)),
-        borderRadius: BorderRadius.circular(12),
-        child: Row(
+    return InkWell(
+      key: const Key('settings-onboarding-tour'),
+      onTap: () => Navigator.of(context).push(HowItWorksPage.route(widget.services)),
+      borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+      child: _card(colors, children: <Widget>[
+        Row(
           children: <Widget>[
             Container(
               width: 36,
@@ -1371,38 +1370,15 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: <Widget>[
                   Text('How Food Manager works',
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-                  Text('Take the tour again', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                  Text('The tour, and tips', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
                 ],
               ),
             ),
             Icon(Icons.chevron_right, size: 18, color: colors.outline),
           ],
         ),
-      ),
-      const SizedBox(height: 4),
-      ListenableBuilder(
-        listenable: widget.services.featureTips,
-        // Its own Material, so the switch's ink shows on the card's coloured box.
-        builder: (BuildContext context, Widget? _) => Material(
-          type: MaterialType.transparency,
-          child: SwitchListTile(
-            key: const Key('settings-tips-switch'),
-            value: widget.services.featureTips.enabled,
-            onChanged: (bool value) {
-              HapticFeedback.selectionClick();
-              unawaited(widget.services.featureTips.setEnabled(value));
-            },
-            activeThumbColor: colors.primary,
-            contentPadding: EdgeInsets.zero,
-            title: Text('Show tips', style: TextStyle(fontSize: 15, color: colors.onSurface)),
-            subtitle: Text(
-              'A short tip at the top of a page about a feature you haven\'t tried yet.',
-              style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
-            ),
-          ),
-        ),
-      ),
-    ]);
+      ]),
+    );
   }
 
   /// The bottom "Food Manager" card (spec 020, US2): shows the name and version and is the only way

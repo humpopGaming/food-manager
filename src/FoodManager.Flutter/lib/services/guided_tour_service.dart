@@ -6,9 +6,8 @@ import 'analytics_service.dart';
 
 /// A part of the app the guided tour shines its spotlight on. Each one is marked in the widget
 /// tree with [GuidedTourService.keyFor].
-enum TourTarget { addList, firstList, addItem, items, listOptions, settingsTab }
+enum TourTarget { addList, firstList, addItem, newItem, editSheet, optionsMenu, categories, settingsTab }
 
-/// Which screen of the My Lists tab a step needs: the shell opens or closes a list to get there.
 enum TourScreen { listsHome, list, any }
 
 enum TourSource { firstLaunch, settings }
@@ -35,6 +34,9 @@ class TourStep {
   final String? demoText;
 }
 
+/// The tour works on the real screens: steps 4 to 7 add a real "Test item" to the open list, open
+/// its real edit sheet, the real list options menu and the real Manage Categories page. The item is
+/// deleted again when the tour ends (see [GuidedTourService.onEnd]).
 const List<TourStep> tourSteps = <TourStep>[
   TourStep(
     id: 'add_list',
@@ -57,24 +59,40 @@ const List<TourStep> tourSteps = <TourStep>[
     target: TourTarget.addItem,
     screen: TourScreen.list,
     title: 'Add items',
-    body: 'Type what you need and tap +. Food Manager puts it in the right category for you, even offline.',
+    body: 'Type what you need and tap +.',
     demoText: 'Test item',
   ),
   TourStep(
-    id: 'items',
-    target: TourTarget.items,
+    id: 'your_item',
+    target: TourTarget.newItem,
     screen: TourScreen.list,
-    title: 'Shop at a glance',
-    body: "Tap an item to strike it through, swipe right once it's in your trolley, and swipe left to "
-        'delete. Press and hold an item to edit it or move it to another category.',
+    title: 'Sorted for you',
+    body: 'Food Manager put it in the right category, even offline. Tap an item to strike it through, '
+        "swipe right once it's in your trolley, and swipe left to delete.",
+  ),
+  TourStep(
+    id: 'edit_item',
+    target: TourTarget.editSheet,
+    screen: TourScreen.list,
+    title: 'Change an item',
+    body: 'Press and hold an item to change its name, quantity, note or category. Move it to another '
+        'category and Food Manager remembers next time.',
   ),
   TourStep(
     id: 'list_options',
-    target: TourTarget.listOptions,
+    target: TourTarget.optionsMenu,
     screen: TourScreen.list,
     title: 'List options',
-    body: 'Create and order your categories, share the list with your household, and connect Alexa to '
-        'add items by voice.',
+    body: 'The three dots at the top of a list open this menu: your categories, sharing the list with '
+        'your household, and Alexa.',
+  ),
+  TourStep(
+    id: 'categories',
+    target: TourTarget.categories,
+    screen: TourScreen.list,
+    title: 'Your categories',
+    body: 'Add your own at the top. Hold a category and drag it to match the way you walk round the '
+        'shop, or hold it still to change its icon and colour.',
   ),
   TourStep(
     id: 'settings',
@@ -99,6 +117,7 @@ class GuidedTourService {
   /// The screen holding the field copies it in while the step shows.
   final ValueNotifier<String> typed = ValueNotifier<String>('');
   Timer? _typing;
+  final List<Future<void> Function()> _cleanups = <Future<void> Function()>[];
   static const Duration _letterTime = Duration(milliseconds: 70);
   final Map<TourTarget, GlobalKey> _keys = <TourTarget, GlobalKey>{};
   int _index = 0;
@@ -111,6 +130,9 @@ class GuidedTourService {
 
   /// Marks where [target] is on screen. One widget at a time may carry it.
   GlobalKey keyFor(TourTarget target) => _keys.putIfAbsent(target, () => GlobalKey(debugLabel: 'tour-${target.name}'));
+
+  /// Runs [cleanup] when the tour ends, finished or skipped (e.g. deleting the example item).
+  void onEnd(Future<void> Function() cleanup) => _cleanups.add(cleanup);
 
   /// Starts the tour (or returns the one already running). Completes when it is finished or skipped.
   Future<void> start(TourSource source) {
@@ -161,6 +183,11 @@ class GuidedTourService {
   void _end() {
     _stopTyping();
     current.value = null;
+    final List<Future<void> Function()> cleanups = List<Future<void> Function()>.of(_cleanups);
+    _cleanups.clear();
+    for (final Future<void> Function() cleanup in cleanups) {
+      unawaited(cleanup().catchError((Object _) {}));
+    }
     _done?.complete();
     _done = null;
   }

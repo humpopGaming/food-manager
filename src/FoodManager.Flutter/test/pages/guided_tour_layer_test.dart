@@ -15,7 +15,7 @@ class _Sink implements AnalyticsSink {
 
 const List<TourStep> _steps = <TourStep>[
   TourStep(id: 'a', target: TourTarget.addItem, screen: TourScreen.any, title: 'First thing', body: 'Explained.'),
-  TourStep(id: 'b', target: TourTarget.items, screen: TourScreen.any, title: 'Second thing', body: 'Also explained.'),
+  TourStep(id: 'b', target: TourTarget.newItem, screen: TourScreen.any, title: 'Second thing', body: 'Also explained.'),
 ];
 
 void main() {
@@ -40,7 +40,7 @@ void main() {
               onPressed: () => taps++,
               child: const Text('Target'),
             ),
-            // TourTarget.items is not on this screen.
+            // TourTarget.newItem is not on this screen.
           ],
         ),
       ),

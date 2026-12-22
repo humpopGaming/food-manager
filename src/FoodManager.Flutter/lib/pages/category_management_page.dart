@@ -12,6 +12,7 @@ import '../services/app_services.dart';
 import 'paywall_page.dart';
 import '../services/entitlement_service.dart' show Feature;
 import '../services/feature_tips_service.dart';
+import '../services/guided_tour_service.dart' show TourTarget;
 import '../services/duplicate_category_name_exception.dart';
 import '../services/list_repository.dart';
 import 'feature_tip_slot.dart';
@@ -349,7 +350,12 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
                   FeatureTipSlot(services: widget.services, screen: TipScreen.categories),
                   _addCategoryCard(colors),
                   _aisleSequenceHeader(colors),
-                  Expanded(child: _categoryList(colors)),
+                  Expanded(
+                    child: KeyedSubtree(
+                      key: widget.services.guidedTour.keyFor(TourTarget.categories),
+                      child: _categoryList(colors),
+                    ),
+                  ),
                   _tipFooter(colors),
                 ],
               ),

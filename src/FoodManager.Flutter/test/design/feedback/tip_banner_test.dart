@@ -27,8 +27,8 @@ void main() {
     await pump(tester, width: 360);
     await tester.pump(const Duration(milliseconds: 100));
     final double height = tester.getSize(find.byType(FmTipBanner)).height;
-    // One line of text plus padding: no taller than the 48dp close button and its margin.
-    expect(height, lessThanOrEqualTo(60));
+    // Just the one line: no taller than the close button's touch area.
+    expect(height, lessThanOrEqualTo(40));
     final RenderParagraph paragraph = tester.renderObject(find.text(_long).first);
     expect(paragraph.text.toPlainText(), _long);
     expect(paragraph.maxLines, 1);
@@ -65,6 +65,18 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Tip.*Manage Categories')), findsOneWidget);
     expect(find.byTooltip('Hide tip'), findsOneWidget);
     semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a tip is plain text on the page, with no background box', (tester) async {
+    await pump(tester, width: 360);
+    await tester.pump(const Duration(milliseconds: 100));
+    final Iterable<BoxDecoration> boxes = tester
+        .widgetList<DecoratedBox>(find.descendant(of: find.byType(FmTipBanner), matching: find.byType(DecoratedBox)))
+        .map((DecoratedBox b) => b.decoration)
+        .whereType<BoxDecoration>()
+        .where((BoxDecoration d) => d.color != null);
+    expect(boxes, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

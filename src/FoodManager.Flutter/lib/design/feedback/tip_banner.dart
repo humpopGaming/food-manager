@@ -3,12 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../tokens/colors.dart';
-import '../tokens/shape.dart';
 
 /// A one-line tip near the top of a page, about a feature the user hasn't tried yet, with a close
 /// button. A tip too long for the line scrolls sideways, like a ticker, pausing at the start of
-/// each pass; with reduced motion it stays still and ends in "…". Quiet on purpose: a light tint
-/// of the one green, never a second accent.
+/// each pass; with reduced motion it stays still and ends in "…". Plain text on the page, no box
+/// around it, so it costs one short line.
 class FmTipBanner extends StatelessWidget {
   const FmTipBanner({required this.text, required this.onClose, super.key});
 
@@ -19,33 +18,28 @@ class FmTipBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
-      child: Container(
-        height: 40,
-        decoration: BoxDecoration(
-          color: colors.primary.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(FmRadius.card),
-        ),
-        padding: const EdgeInsets.only(left: 12),
+      padding: const EdgeInsets.only(left: 16),
+      child: SizedBox(
+        height: 36,
         child: Row(
           children: <Widget>[
-            Icon(Icons.lightbulb_outline, size: 18, color: colors.primary),
+            Icon(Icons.lightbulb_outline, size: 16, color: colors.primary),
             const SizedBox(width: 8),
             Expanded(
               child: Semantics(
                 label: 'Tip: $text',
                 excludeSemantics: true,
-                child: _Ticker(text: text, style: TextStyle(fontSize: 14, height: 1.2, color: colors.onSurface)),
+                child: _Ticker(text: text, style: TextStyle(fontSize: 13, height: 1.2, color: colors.onSurfaceVariant)),
               ),
             ),
             IconButton(
               key: const Key('tip-close'),
               tooltip: 'Hide tip',
-              // 48dp to touch, drawn inside the 40dp line.
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 40),
+              // 48dp wide to touch, drawn inside the 36dp line.
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 36),
               padding: EdgeInsets.zero,
               onPressed: onClose,
-              icon: Icon(Icons.close, size: 18, color: colors.onSurfaceVariant),
+              icon: Icon(Icons.close, size: 16, color: colors.onSurfaceVariant),
             ),
           ],
         ),
@@ -112,15 +106,15 @@ class _TickerState extends State<_Ticker> with SingleTickerProviderStateMixin {
           });
           return Align(
             alignment: Alignment.centerLeft,
-            child: Text(widget.text, style: widget.style, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
+            child:
+                Text(widget.text, style: widget.style, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
           );
         }
         final double travel = textWidth + _gap;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _run(travel);
         });
-        final double pauseShare =
-            _pause.inMilliseconds / (_pause.inMilliseconds + travel / _speed * 1000);
+        final double pauseShare = _pause.inMilliseconds / (_pause.inMilliseconds + travel / _speed * 1000);
         final Widget line = Text(widget.text, style: widget.style, maxLines: 1, softWrap: false);
         return ClipRect(
           child: AnimatedBuilder(

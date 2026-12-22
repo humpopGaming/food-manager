@@ -27,8 +27,10 @@ void main() {
       TourTarget.addList,
       TourTarget.firstList,
       TourTarget.addItem,
-      TourTarget.items,
-      TourTarget.listOptions,
+      TourTarget.newItem,
+      TourTarget.editSheet,
+      TourTarget.optionsMenu,
+      TourTarget.categories,
       TourTarget.settingsTab,
     ]);
   });
@@ -78,7 +80,7 @@ void main() {
 
   test('each part of the app has one stable spotlight key', () {
     expect(tour.keyFor(TourTarget.addItem), same(tour.keyFor(TourTarget.addItem)));
-    expect(tour.keyFor(TourTarget.addItem), isNot(same(tour.keyFor(TourTarget.items))));
+    expect(tour.keyFor(TourTarget.addItem), isNot(same(tour.keyFor(TourTarget.newItem))));
   });
 
   test('works the same with analytics turned off, recording nothing', () async {
@@ -114,5 +116,23 @@ void main() {
 
     t.skip();
     expect(t.typed.value, '');
+  });
+
+  test('clean-up registered during the tour runs once when it ends, finished or skipped', () async {
+    int cleaned = 0;
+    final Future<void> done = tour.start(TourSource.settings);
+    tour.onEnd(() async => cleaned++);
+    tour.skip();
+    await done;
+    await pumpEventQueue();
+    expect(cleaned, 1);
+
+    final Future<void> again = tour.start(TourSource.settings);
+    for (int i = 0; i < tourSteps.length; i++) {
+      tour.next();
+    }
+    await again;
+    await pumpEventQueue();
+    expect(cleaned, 1, reason: 'clean-up from an earlier tour never runs twice');
   });
 }

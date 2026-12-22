@@ -89,10 +89,13 @@ class _RootShellPageState extends State<RootShellPage> {
   /// needs, opening the first list when no list is open. With no lists at all, a list step simply
   /// shows its card without a spotlight.
   Future<void> _followTour() async {
-    final TourStep? step = widget.services.guidedTour.current.value;
-    if (step == null || !mounted) return;
+    if (!mounted) return;
+    // Whatever the previous step opened (an edit sheet, Manage Categories) closes on every move,
+    // and when the tour ends. The screen for the new step then opens what that step shows.
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+    final TourStep? step = widget.services.guidedTour.current.value;
+    if (step == null) return;
     switch (step.screen) {
       case TourScreen.listsHome:
         if (_selectedIndex != 0 || _selectedList != null) {
@@ -106,7 +109,10 @@ class _RootShellPageState extends State<RootShellPage> {
         if (_selectedList != null) return;
         final List<ShoppingList> lists = await widget.services.listRepository.getAllOrdered();
         if (!mounted || lists.isEmpty || widget.services.guidedTour.current.value != step) return;
-        setState(() => _selectedList = lists.first);
+        // A personal list if there is one: the tour adds an example item, which a household
+        // sharing the list would see.
+        setState(() =>
+            _selectedList = lists.firstWhere((ShoppingList l) => l.householdId == null, orElse: () => lists.first));
       case TourScreen.any:
         break;
     }

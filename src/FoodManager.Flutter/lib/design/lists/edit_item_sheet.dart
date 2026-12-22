@@ -154,18 +154,15 @@ class FmEditItemSheet extends StatefulWidget {
 }
 
 class _FmEditItemSheetState extends State<FmEditItemSheet> {
-  late final TextEditingController _nameController =
-      TextEditingController(text: widget.name);
+  late final TextEditingController _nameController = TextEditingController(text: widget.name);
   late final FocusNode _nameFocusNode = FocusNode();
-  late final TextEditingController _noteController =
-      TextEditingController(text: widget.note ?? '');
+  late final TextEditingController _noteController = TextEditingController(text: widget.note ?? '');
 
   // Floored at 1 (spec 015 US3, pre-landing review) — matches the
   // previously-live widget's own stepper floor, and Stitch's own markup
   // (a plain <span>, not an <input>) has no path to a sub-1/decimal value
   // at all. See file header.
-  late int _qty =
-      widget.quantity == null ? 1 : widget.quantity!.round().clamp(1, 999999999);
+  late int _qty = widget.quantity == null ? 1 : widget.quantity!.round().clamp(1, 999999999);
   late String _unit = widget.unit ?? '';
   late String _selectedCategoryId = widget.categoryId;
 
@@ -562,7 +559,8 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
               // buttons (found 2026-09-18 QA).
               child: Row(
                 children: <Widget>[
-                  _qtyStepButton(colors, key: const Key('fm-edit-item-qty-dec'), icon: Icons.remove, onTap: () => _bumpQty(-1)),
+                  _qtyStepButton(colors,
+                      key: const Key('fm-edit-item-qty-dec'), icon: Icons.remove, onTap: () => _bumpQty(-1)),
                   const SizedBox(width: 4),
                   SizedBox(
                     width: 32,
@@ -578,7 +576,8 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  _qtyStepButton(colors, key: const Key('fm-edit-item-qty-inc'), icon: Icons.add, onTap: () => _bumpQty(1)),
+                  _qtyStepButton(colors,
+                      key: const Key('fm-edit-item-qty-inc'), icon: Icons.add, onTap: () => _bumpQty(1)),
                 ],
               ),
             ),
@@ -589,7 +588,11 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
                 child: Row(
                   children: <Widget>[
                     for (final String unit in fmEditItemSheetUnitChips) ...<Widget>[
-                      _unitPill(colors, key: Key('fm-edit-item-unit-chip-$unit'), label: unit, selected: _unit == unit, onTap: () => _selectUnit(unit)),
+                      _unitPill(colors,
+                          key: Key('fm-edit-item-unit-chip-$unit'),
+                          label: unit,
+                          selected: _unit == unit,
+                          onTap: () => _selectUnit(unit)),
                       const SizedBox(width: 6),
                     ],
                     _unitPill(
@@ -631,7 +634,8 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
     );
   }
 
-  Widget _unitPill(FmColorScheme colors, {required Key key, required String label, required bool selected, required VoidCallback onTap}) {
+  Widget _unitPill(FmColorScheme colors,
+      {required Key key, required String label, required bool selected, required VoidCallback onTap}) {
     return Material(
       color: selected ? colors.primary : colors.surfaceContainerLow,
       borderRadius: BorderRadius.circular(12),
@@ -780,7 +784,8 @@ class _FmEditItemSheetState extends State<FmEditItemSheet> {
                       border: InputBorder.none,
                       counterText: '',
                       hintText: 'e.g. Crisp dark leaves, organic only…',
-                      hintStyle: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.outline),
+                      hintStyle:
+                          TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.outline),
                     ),
                   ),
                 ),
@@ -957,6 +962,8 @@ Future<void> showFmEditItemSheet(
   double? quantity,
   String? unit,
   String? note,
+  // Marks the sheet for the guided tour's spotlight.
+  Key? sheetKey,
 }) {
   final Brightness brightness = Theme.of(context).brightness;
   return showModalBottomSheet<void>(
@@ -966,6 +973,7 @@ Future<void> showFmEditItemSheet(
     builder: (_) => Theme(
       data: FmAppTheme.of(brightness),
       child: FmEditItemSheet(
+        key: sheetKey,
         listName: listName,
         name: name,
         categoryId: categoryId,
