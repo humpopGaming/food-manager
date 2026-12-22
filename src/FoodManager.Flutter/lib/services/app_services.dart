@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io' show HttpClient;
 
 import '../models/categorisation_suggestion.dart';
-import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
@@ -218,8 +217,7 @@ class AppServices {
         RecipeToListService(
           lists: listRepository.getAllOrdered,
           categories: categoryRepository.getAll,
-          categorise: (String name, List<Category> categories) async =>
-              (await aiCategorizationService.suggestCategoryWithConfidence(name, categories)).categoryId,
+          categorise: aiCategorizationService.suggestCategory,
           repositoryFor: shoppingListRepositoryFor,
           voiceHouseholdId: () => this.alexaConnectionService.status.value?.designatedHouseholdId,
           settings: settingsService,

@@ -44,20 +44,7 @@ class AiCategorizationService {
   Future<SeedDictionary>? _seedDictionaryFuture;
 
   Future<String> suggestCategory(String itemName, List<Category> categories) async =>
-      (await suggestCategoryWithConfidence(itemName, categories)).categoryId;
-
-  /// Same suggestion as [suggestCategory], plus the match's top cosine similarity — needed
-  /// by `CategorisationTelemetryService` (spec 018) to bucket `categorisation_outcome`'s
-  /// `confidence_bucket` parameter. Added as a sibling rather than changing
-  /// [suggestCategory]'s return type, to keep that pre-existing public signature (and
-  /// every call site/test not concerned with confidence) untouched.
-  Future<({String categoryId, double similarity})> suggestCategoryWithConfidence(
-    String itemName,
-    List<Category> categories,
-  ) async {
-    final CategoryMatch? match = await _match(itemName, categories);
-    return (categoryId: match?.categoryId ?? kUncategorizedId, similarity: match?.topSimilarity ?? 0.0);
-  }
+      (await _match(itemName, categories))?.categoryId ?? kUncategorizedId;
 
   /// The same suggestion as [suggestCategory] with what decided it, for the categorisation quality
   /// data (spec 033).

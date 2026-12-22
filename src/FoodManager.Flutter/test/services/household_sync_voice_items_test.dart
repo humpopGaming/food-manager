@@ -26,6 +26,17 @@ class _EggsOnlyEmbedder implements Embedder {
 }
 
 /// The server stores voice Items Uncategorised; the app files them when it syncs (#123).
+CategorisationResult _suggestion(String categoryId) => CategorisationResult(
+      categoryId: categoryId,
+      similarity: 0.8,
+      margin: 0.3,
+      source: SuggestionSource.seed,
+      nearestCategoryId: _dairy,
+      exactSeedMatch: false,
+      modelSha: '0a1b2c3d4e5f',
+      seedSha: 'abcdef012345',
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -88,11 +99,13 @@ void main() {
         householdRepository: HouseholdRepository(),
         listRepository: listRepository,
         baseUrl: baseUrl ?? 'http://127.0.0.1:${server.port}',
-        categoriseVoiceItem: categorise ??
-            (String name) async {
-              asked.add(name);
-              return name == 'Eggs' ? _dairy : kUncategorizedId;
-            },
+        suggestVoiceItem: (String name) async => _suggestion(
+          await (categorise ??
+              (String name) async {
+                asked.add(name);
+                return name == 'Eggs' ? _dairy : kUncategorizedId;
+              })(name),
+        ),
         onError: (Object error, StackTrace? stack, String area) => errors.add(area),
       );
 

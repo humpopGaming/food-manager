@@ -42,11 +42,9 @@ class HouseholdSyncService {
     required ListRepository listRepository,
     String baseUrl = apiBaseUrl,
     ErrorReporter? onError,
-    Future<String> Function(String name)? categoriseVoiceItem,
     Future<CategorisationResult> Function(String name)? suggestVoiceItem,
     Future<void> Function(String listId, ShoppingItem item, CategorisationResult result)? onVoiceItemSuggested,
   })  : _onError = onError,
-        _categoriseVoiceItem = categoriseVoiceItem,
         _suggestVoiceItem = suggestVoiceItem,
         _onVoiceItemSuggested = onVoiceItemSuggested,
         _outboxRepository = outboxRepository,
@@ -57,9 +55,8 @@ class HouseholdSyncService {
   final OutboxRepository _outboxRepository;
   final HouseholdRepository _householdRepository;
   final ErrorReporter? _onError;
-  final Future<String> Function(String name)? _categoriseVoiceItem;
 
-  /// [_categoriseVoiceItem] with what decided it; used instead when given (spec 033).
+  /// Categorises a voice Item on-device, saying what decided it (spec 033).
   final Future<CategorisationResult> Function(String name)? _suggestVoiceItem;
   final Future<void> Function(String listId, ShoppingItem item, CategorisationResult result)? _onVoiceItemSuggested;
   final ListRepository _listRepository;
@@ -222,9 +219,8 @@ class HouseholdSyncService {
     ShoppingListRepository repository, {
     Future<void> Function()? onCategorised,
   }) async {
-    final Future<String> Function(String name)? categorise = _categoriseVoiceItem;
     final Future<CategorisationResult> Function(String name)? suggest = _suggestVoiceItem;
-    if (categorise == null && suggest == null) return;
+    if (suggest == null) return;
     try {
       final List<ShoppingItem> waiting = (await repository.getAll())
           .where((ShoppingItem i) => i.source == ItemSource.voice && i.categoryId == kUncategorizedId)
@@ -251,8 +247,8 @@ class HouseholdSyncService {
         if (userChanged.contains(item.id)) continue;
         final String? queued = queuedCategories[item.id];
         // Only a Category the app picks here is a suggestion; a queued one was recorded then.
-        final CategorisationResult? suggestion = queued == null ? await suggest?.call(item.name) : null;
-        final String categoryId = queued ?? suggestion?.categoryId ?? await categorise!(item.name);
+        final CategorisationResult? suggestion = queued == null ? await suggest(item.name) : null;
+        final String categoryId = queued ?? suggestion!.categoryId;
         if (categoryId != kUncategorizedId) {
           if (await repository.fileUncategorised(item.id, categoryId) == null) continue;
         }
