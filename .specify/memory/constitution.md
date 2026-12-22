@@ -16,6 +16,8 @@ A user's shopping list, categories, items, and corrections are local-only and re
 
 This principle protects *user data* — lists, categories, items, and corrections — which never leave the device except via the explicit actions above. It does **not** forbid anonymous, consent-toggleable product analytics: telemetry that carries no user data and no personal identifier (no email, name, account id, or list/item content), defaults to a disclosed opt-out rather than a blocking opt-in, and never blocks or delays app functionality. Such analytics is permitted app-wide.
 
+One further explicit action sends user data: **sharing Item names to improve Categorisation** (spec 033). It is off by default and happens only while the user has turned on its own toggle, which says what is sent. It sends the exact name (safety-cleaned only) of an Item Categorisation got wrong or was not sure about, with no identifier of the user, device, list or household. Turning it off stops sending and removes what is still queued on the device. The server keeps a shared name for 90 days and never writes it to a log. Categorisation itself stays on-device.
+
 ### V. Premium Features Are Online and Gated
 
 Features behind the paywall (Recipes, Meal planner, list prediction, extra icons/colours — branch `feature/premium`) are **online features**: they may require a connection and the server may be authoritative for their data. Offline-first (Principle IV) applies to the Shopping List, categories, items and corrections only. A premium feature that cannot reach the server MUST show a plain message with a retry, never a broken screen, and the free Shopping List MUST keep working fully offline regardless. Every paid capability is gated through the single entitlement gate (`EntitlementService.has(Feature)`); no page checks purchase state any other way, so new paid features can be added without new purchase logic.
@@ -52,4 +54,6 @@ This constitution supersedes all other practices and decisions; Amendments requi
 
 **Amendment note (2026-10-09)**: v2.3.0 adds Principle V (Premium Features Are Online and Gated) ahead of the paywall work, and renumbers Simplicity and YAGNI to VI. MINOR bump: Principle IV is unchanged for the Shopping List and user data it protects; the new principle only states that paid, online features (recipe discovery, planning) sit outside offline-first, and that all of them share one entitlement gate.
 
-**Version**: 2.3.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-10-09
+**Amendment note (2026-12-22)**: v2.4.0 adds opt-in Item-name sharing to Principle IV as a permitted, explicit action (spec 033, research.md D-1). Rationale: the maintainer can only fix wrong Categorisation from the words people actually typed, which anonymous analytics may not carry; the Principle requires explicit justification for routing more user data through the server, and that is it, bounded by an off-by-default toggle, no identifier, withdrawal with a queue purge and 90-day retention. MINOR bump: the Principle is widened by one opt-in action, not redefined.
+
+**Version**: 2.4.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-12-22
