@@ -62,7 +62,7 @@
 
 ## Phase 6: Infrastructure and release items
 
-- [ ] T029 [P] Terraform (maintainer applies): `infra/catquality-table.tf` (PAY_PER_REQUEST, PK/SK strings, TTL `ExpiresAtEpoch`, name per `NAMING.md`), Lambda env var `Storage__DynamoDbCategorisationTableName`, IAM `PutItem/UpdateItem/GetItem/Query` for the API role, `POST /categorisation/shared-names` route with throttle 10/20 in `infra/lambda.tf`; `terraform validate` and `terraform fmt -check` pass. No `apply`.
+- [X] T029 [P] Terraform (maintainer applies): `infra/catquality-table.tf` (PAY_PER_REQUEST, PK/SK strings, TTL `ExpiresAtEpoch`, name per `NAMING.md`), Lambda env var `Storage__DynamoDbCategorisationTableName`, IAM `PutItem/UpdateItem/GetItem/Query` for the API role, `POST /categorisation/shared-names` route with throttle 10/20 in `infra/lambda.tf`; `terraform validate` and `terraform fmt -check` pass. No `apply`.
 - [ ] T030 [P] `RELEASE-CHECKLIST.md`: add items — toggle copy approved; privacy policy (companion website) and Play Data Safety updated to say opted-in users' exact Item names, which may contain personal details, are sent to our server and kept 90 days, with no identifier; `terraform apply` of the new table/route for dev then prod **before** the API deploy; API deployed before the app build that sends `categorisation-outcome`.
 - [ ] T031 [P] Monitoring guard: test in `deploy/monitoring/ErrorScan.Tests.ps1` that a `categorisation-outcome` never appears as a `logged-event` group (belt and braces for D-3); no change to `infra/monitoring.tf` metric filters needed — confirm in the test comment.
 

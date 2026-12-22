@@ -80,6 +80,7 @@ data "aws_iam_policy_document" "deploy_permissions" {
       aws_dynamodb_table.core.arn,
       "${aws_dynamodb_table.core.arn}/index/*",
       aws_dynamodb_table.errors.arn,
+      aws_dynamodb_table.catquality.arn,
     ]
   }
 
@@ -212,6 +213,7 @@ data "aws_iam_policy_document" "lambda_runtime_permissions" {
       aws_dynamodb_table.core.arn,
       "${aws_dynamodb_table.core.arn}/index/*",
       aws_dynamodb_table.errors.arn,
+      aws_dynamodb_table.catquality.arn,
     ]
   }
 

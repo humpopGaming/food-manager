@@ -36,6 +36,8 @@ resource "aws_lambda_function" "api" {
       Storage__Backend                 = "DynamoDb"
       Storage__DynamoDbTableName       = aws_dynamodb_table.core.name
       Storage__DynamoDbErrorsTableName = aws_dynamodb_table.errors.name
+      # Categorisation quality data (spec 033).
+      Storage__DynamoDbCategorisationTableName = aws_dynamodb_table.catquality.name
       # api_endpoint (not the stage's invoke_url) to avoid a dependency cycle: the stage
       # depends on the integration -> alias -> this function. For the $default stage the two
       # URLs are identical (https://{api-id}.execute-api.{region}.amazonaws.com).
@@ -140,6 +142,14 @@ resource "aws_apigatewayv2_route" "events" {
 # Invite codes are five digits. The API limits wrong guesses per device and per IP; this caps
 # redeem attempts across everyone, so many IPs together still can't try codes quickly.
 # Real use is a handful of redeems a day.
+# POST /categorisation/shared-names (spec 033) is unauthenticated on purpose (nothing identifies the
+# sender), so it is throttled like /events.
+resource "aws_apigatewayv2_route" "shared_names" {
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "POST /categorisation/shared-names"
+  target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
+}
+
 resource "aws_apigatewayv2_route" "invite_redeem" {
   api_id    = aws_apigatewayv2_api.http_api.id
   route_key = "POST /invites/{code}/redeem"
@@ -153,6 +163,12 @@ resource "aws_apigatewayv2_stage" "default" {
 
   route_settings {
     route_key              = aws_apigatewayv2_route.events.route_key
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
+  }
+
+  route_settings {
+    route_key              = aws_apigatewayv2_route.shared_names.route_key
     throttling_burst_limit = 20
     throttling_rate_limit  = 10
   }
