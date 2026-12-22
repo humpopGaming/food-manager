@@ -105,3 +105,70 @@ Describe 'CSV output' {
         $lines[1] | Should Be '"''=cmd()","corrected","dairy","frozen","1","1","False"'
     }
 }
+
+$script = Join-Path $PSScriptRoot 'categorisation-report.ps1'
+
+Describe 'categorisation-report.ps1 against dev (a stand-in AWS CLI)' {
+    # Answers every query with one live row and one expired row.
+    $data = '{\"outcome\":\"corrected\",\"source\":\"seed\",\"similarity\":0.8,\"fromKey\":\"dairy\",\"toKey\":\"frozen\",\"modelSha\":\"a\",\"seedSha\":\"b\",\"name\":\"Creme\"}'
+    $item = "{`"Data`":{`"S`":`"$data`"},`"SenderHash`":{`"S`":`"h`"},`"ExpiresAtEpoch`":{`"N`":`"9999999999`"}}"
+    $answer = Join-Path $TestDrive 'answer.json'
+    Set-Content -Path $answer -Value "{`"Items`":[$item,$($item.Replace('9999999999', '1'))]}" -Encoding Ascii
+    $fake = Join-Path $TestDrive 'aws.cmd'
+    Set-Content -Path $fake -Encoding Ascii -Value "@type `"$answer`""
+    $broken = Join-Path $TestDrive 'broken.cmd'
+    Set-Content -Path $broken -Encoding Ascii -Value "@echo Unable to locate credentials 1>&2`r`n@exit /b 255"
+
+    It 'reads 90 days in under 2 minutes, skipping expired rows' {
+        $out = Join-Path $TestDrive 'dev.json'
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        powershell -NoProfile -ExecutionPolicy Bypass -File $script -Env dev -Days 90 -AwsCommand $fake -OutFile $out | Out-Null
+        $LASTEXITCODE | Should Be 0
+        ($watch.Elapsed.TotalSeconds -lt 120) | Should Be $true
+        $report = Get-Content $out -Raw -Encoding UTF8 | ConvertFrom-Json
+        $report.totals.corrected | Should Be 90
+        $report.sharedNames[0].senderDays | Should Be 90
+    }
+    It 'exits non-zero with a plain message when the source cannot be read' {
+        $said = powershell -NoProfile -ExecutionPolicy Bypass -File $script -Env prod -Days 2 -AwsCommand $broken -OutFile (Join-Path $TestDrive 'x.json')
+        $LASTEXITCODE | Should Be 1
+        ($said -join ' ') | Should Match 'Report failed: Could not read ddb-foodmgr-catquality-prod-euw1'
+    }
+    It 'says so when the local API is not running' {
+        $said = powershell -NoProfile -ExecutionPolicy Bypass -File $script -Env local -ApiBaseUrl 'http://localhost:1' -OutFile (Join-Path $TestDrive 'y.json')
+        $LASTEXITCODE | Should Be 1
+        ($said -join ' ') | Should Match 'Is the API running'
+    }
+}
+
+# Needs the branch API running in Development on this machine: deploy/test-all.ps1 starts it.
+# Never skipped, and only ever pointed at this machine.
+Describe 'categorisation-report.ps1 against a local server' {
+    $api = if ($env:CATQUALITY_API_BASE_URL) { $env:CATQUALITY_API_BASE_URL } else { 'https://localhost:5001' }
+
+    It 'reports what the API stored, counting two senders' {
+        ([Uri]$api).Host | Should Be 'localhost'
+        $name = "Cr$([char]0xE8)me <b> =1"
+        function Send($path, $body) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Compress -Depth 4))
+            Invoke-WebRequest -Uri "$api$path" -Method Post -Body $bytes -ContentType 'application/json' -UseBasicParsing | Out-Null
+        }
+        Invoke-WebRequest -Uri "$api/dev/categorisation/reset" -Method Post -UseBasicParsing | Out-Null
+        $common = @{ schema = 1; similarity = 0.55; source = 'seed'; exactSeedMatch = $false; modelSha = '0a1b2c3d4e5f'; seedSha = 'abcdef012345'; addPath = 'typed'; appVersion = '0.1.057+1' }
+        $shared = $common + @{ name = $name; outcome = 'corrected'; fromKey = 'dairy'; toKey = 'frozen' }
+        Send '/categorisation/shared-names' $shared
+        Send '/dev/categorisation/seed' ($shared + @{ senderHash = '0000000000000001' })
+        Send '/events' @{ type = 'categorisation-outcome'; payload = $common + @{ outcome = 'corrected'; margin = 0.1; suggestedKey = 'dairy'; fromKey = 'dairy'; toKey = 'frozen'; categoriesBucket = '6-10'; correctionsBucket = '0'; secondsSinceAdd = 5 } }
+
+        $out = Join-Path $TestDrive 'local.json'
+        $csv = Join-Path $TestDrive 'local.csv'
+        powershell -NoProfile -ExecutionPolicy Bypass -File $script -Env local -Days 2 -ApiBaseUrl $api -OutFile $out -CsvOut $csv | Out-Null
+
+        $LASTEXITCODE | Should Be 0
+        $report = Get-Content $out -Raw -Encoding UTF8 | ConvertFrom-Json
+        $report.totals.corrected | Should Be 1
+        $report.sharedNames[0].name | Should BeExactly $name
+        $report.sharedNames[0].senderDays | Should Be 2
+        @(Get-Content $csv -Encoding UTF8)[1] | Should Match ([regex]::Escape($name))
+    }
+}

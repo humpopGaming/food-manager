@@ -20,7 +20,8 @@ builder.AddAwsOAuthSecrets();
 // the local ASP.NET Core dev cert (`dotnet dev-certs https --trust`), picked up automatically
 // by Kestrel since no certificate is configured explicitly. In Production (AWS Lambda behind
 // API Gateway) no dev cert exists and Kestrel isn't bound directly, so this must NOT run there.
-if (builder.Environment.IsDevelopment())
+// An explicit ASPNETCORE_URLS wins (deploy/test-all.ps1 runs a second copy on a free port).
+if (builder.Environment.IsDevelopment() && string.IsNullOrEmpty(builder.Configuration["urls"]))
 {
     builder.WebHost.UseUrls("http://localhost:5000", "https://localhost:5001");
 }
