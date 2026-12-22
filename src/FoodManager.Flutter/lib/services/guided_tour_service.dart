@@ -66,9 +66,9 @@ const List<TourStep> tourSteps = <TourStep>[
     id: 'your_item',
     target: TourTarget.newItem,
     screen: TourScreen.list,
-    title: 'Sorted for you',
-    body: 'Food Manager put it in the right category, even offline. Tap an item to strike it through, '
-        "swipe right once it's in your trolley, and swipe left to delete.",
+    title: 'On your list',
+    body: 'Groceries go into the right category as you add them, worked out on your phone. Tap an item to '
+        "strike it through, swipe right once it's in your trolley, and swipe left to delete.",
   ),
   TourStep(
     id: 'edit_item',

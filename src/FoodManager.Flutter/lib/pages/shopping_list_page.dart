@@ -187,6 +187,10 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     _alexaStatus = widget.services.alexaConnectionService.status.value;
     widget.services.alexaConnectionService.status.addListener(_onAlexaStatusChanged);
     widget.services.guidedTour.current.addListener(_onTourStep);
+    // The tour opens this page during its Add items step, after that step was announced.
+    if (widget.services.guidedTour.isRunning) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onTourStep());
+    }
     WidgetsBinding.instance.addObserver(this);
     _initialLoad = _load();
     // A shared list's server sync is a nice-to-have on top of the
@@ -740,6 +744,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (!mounted) return;
     setState(() {}); // the example row carries the spotlight key only during its step
     switch (widget.services.guidedTour.current.value?.target) {
+      case TourTarget.addItem:
+        unawaited(_warmTourCategorisation());
       case TourTarget.newItem:
         unawaited(_tourItemAdding = _addTourItem());
       case TourTarget.editSheet:
@@ -750,6 +756,19 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         unawaited(_openManageCategories());
       default:
         break;
+    }
+  }
+
+  /// The first categorisation on a fresh install loads the model, which takes seconds; doing it
+  /// while the Add items step shows makes the example item appear at once on Next.
+  Future<void> _warmTourCategorisation() async {
+    try {
+      await _initialLoad;
+      if (!mounted) return;
+      final String name = tourSteps.firstWhere((TourStep s) => s.target == TourTarget.addItem).demoText ?? 'Test item';
+      await widget.services.aiCategorizationService.suggestCategoryWithConfidence(name, _categories);
+    } catch (error, stack) {
+      widget.services.errorReportingService.report(error, stack, 'tour.warm_categorisation');
     }
   }
 
