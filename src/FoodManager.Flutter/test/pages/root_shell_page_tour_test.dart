@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/shopping_item.dart';
+import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/guided_tour_layer.dart';
 import 'package:food_manager/pages/lists_home_page.dart';
 import 'package:food_manager/pages/root_shell_page.dart';
@@ -48,16 +50,22 @@ void main() {
     expect(find.text('Step 1 of ${tourSteps.length}'), findsOneWidget);
     expect(find.byType(ListsHomePage), findsOneWidget);
     expect(spotlit(tester, services, TourTarget.addList), isTrue);
+    // The tour types an example name into the new-list field...
+    expect(find.widgetWithText(TextField, 'Test list'), findsOneWidget);
 
     await next(tester);
     expect(spotlit(tester, services, TourTarget.firstList), isTrue);
+    // ...and clears it again when it moves on, creating nothing.
+    expect(find.widgetWithText(TextField, 'Test list'), findsNothing);
 
     await next(tester); // Add items: the tour opens the first list itself.
     expect(find.byType(ShoppingListPage), findsOneWidget);
     expect(spotlit(tester, services, TourTarget.addItem), isTrue);
+    expect(find.widgetWithText(TextField, 'Test item'), findsOneWidget);
 
     await next(tester);
     expect(spotlit(tester, services, TourTarget.items), isTrue);
+    expect(find.widgetWithText(TextField, 'Test item'), findsNothing);
 
     await next(tester);
     expect(spotlit(tester, services, TourTarget.listOptions), isTrue);
@@ -69,6 +77,10 @@ void main() {
     await next(tester);
     expect(services.guidedTour.isRunning, isFalse);
     expect(find.byKey(const Key('guided-tour-card')), findsNothing);
+    // Nothing was created by the examples.
+    final List<ShoppingList> lists = (await tester.runAsync(services.listRepository.getAllOrdered))!;
+    expect(lists.map((ShoppingList l) => l.name), isNot(contains('Test list')));
+    expect(lists.expand((ShoppingList l) => l.items).map((ShoppingItem i) => i.name), isNot(contains('Test item')));
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

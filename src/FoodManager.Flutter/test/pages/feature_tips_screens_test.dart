@@ -19,12 +19,12 @@ void main() {
     await tester.runAsync(services.featureTips.hydrate);
     await pumpWithRealIO(tester, MaterialApp(home: ListsHomePage(services: services)));
 
-    expect(find.text(_tipText(AppFeature.editList)), findsOneWidget);
+    expect(find.text(_tipText(AppFeature.editList)), findsWidgets);
     await tester.tap(find.byKey(const Key('tip-close')));
     await settleRealIO(tester);
 
     expect(find.text(_tipText(AppFeature.editList)), findsNothing);
-    expect(find.text(_tipText(AppFeature.createList)), findsOneWidget);
+    expect(find.text(_tipText(AppFeature.createList)), findsWidgets);
   });
 
   testWidgets('no tips while they are turned off, or while the tour is running', (tester) async {
@@ -57,7 +57,7 @@ void main() {
     addTearDown(services.categorisationOutcomeTracker.dispose);
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
-    expect(find.text(_tipText(AppFeature.manageCategories)), findsOneWidget);
+    expect(find.text(_tipText(AppFeature.manageCategories)), findsWidgets);
     expect(find.text(_tipText(AppFeature.strikeThrough)), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });

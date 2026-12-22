@@ -90,4 +90,29 @@ void main() {
     await done;
     expect(off.events, isEmpty);
   });
+
+  testWidgets('steps with an input field type an example into it, one letter at a time, and clear it on moving on',
+      (tester) async {
+    final GuidedTourService t =
+        GuidedTourService(AnalyticsService(settingsService: SettingsService(), sink: _Sink(), enabled: true));
+    t.start(TourSource.settings);
+    expect(t.current.value!.target, TourTarget.addList);
+    expect(t.current.value!.demoText, 'Test list');
+    expect(t.typed.value, '');
+
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(t.typed.value, isNotEmpty);
+    expect('Test list'.startsWith(t.typed.value), isTrue);
+    await tester.pump(const Duration(seconds: 2));
+    expect(t.typed.value, 'Test list');
+
+    t.next(); // Your lists: nothing to type.
+    expect(t.typed.value, '');
+    t.next(); // Add items
+    await tester.pump(const Duration(seconds: 2));
+    expect(t.typed.value, 'Test item');
+
+    t.skip();
+    expect(t.typed.value, '');
+  });
 }

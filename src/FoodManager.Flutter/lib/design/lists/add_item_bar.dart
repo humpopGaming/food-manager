@@ -65,8 +65,14 @@ class FmAddItemBar extends StatefulWidget {
     this.showQuantity = true,
     this.hintText = 'Add item name (e.g. Oat milk)...',
     this.maxLength = kMaxItemNameLength,
+    this.demoText,
     super.key,
   });
+
+  /// Text shown in the name field without being typed by the user (the guided tour's example).
+  /// While non-null the field shows it; when it goes back to null the field is cleared, if it
+  /// still holds the example. Never submitted.
+  final String? demoText;
 
   /// Whether to show the quantity stepper. The recipe categories page reuses this bar for a name only.
   final bool showQuantity;
@@ -120,6 +126,17 @@ class _FmAddItemBarState extends State<FmAddItemBar> {
     super.initState();
     _nameController.addListener(_onChanged);
     _nameFocusNode.addListener(_onFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(FmAddItemBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final String? demo = widget.demoText;
+    if (demo != null) {
+      if (_nameController.text != demo) _nameController.text = demo;
+    } else if (oldWidget.demoText != null && _nameController.text == oldWidget.demoText) {
+      _nameController.clear();
+    }
   }
 
   @override

@@ -126,6 +126,7 @@ class ListsHomePageState extends State<ListsHomePage> {
     super.initState();
     _load();
     widget.services.guidedTour.current.addListener(_onTourStep);
+    widget.services.guidedTour.typed.addListener(_onTourTyping);
   }
 
   // The first list card carries the tour's spotlight key only during its step, so the key is never
@@ -134,9 +135,28 @@ class ListsHomePageState extends State<ListsHomePage> {
     if (mounted) setState(() {});
   }
 
+  /// The tour's example list name, typed into the new-list field during its step and cleared after.
+  /// Never submitted.
+  String? _tourText;
+
+  void _onTourTyping() {
+    if (!mounted) return;
+    final bool onStep = widget.services.guidedTour.current.value?.target == TourTarget.addList;
+    final String typed = widget.services.guidedTour.typed.value;
+    if (onStep && typed.isNotEmpty) {
+      _tourText = typed;
+      _addController.text = typed;
+    } else if (_tourText != null) {
+      if (_addController.text == _tourText) _addController.clear();
+      _tourText = null;
+    }
+    setState(() {});
+  }
+
   @override
   void dispose() {
     widget.services.guidedTour.current.removeListener(_onTourStep);
+    widget.services.guidedTour.typed.removeListener(_onTourTyping);
     _addController.dispose();
     _undoTimer?.cancel();
     super.dispose();

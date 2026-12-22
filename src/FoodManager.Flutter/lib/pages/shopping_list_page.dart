@@ -1170,7 +1170,17 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         _toastOrUndoBar(context),
-                        KeyedSubtree(key: widget.services.guidedTour.keyFor(TourTarget.addItem), child: _addItemBar()),
+                        KeyedSubtree(
+                          key: widget.services.guidedTour.keyFor(TourTarget.addItem),
+                          // The guided tour types its example into the field during its step.
+                          child: ValueListenableBuilder<String>(
+                            valueListenable: widget.services.guidedTour.typed,
+                            builder: (BuildContext context, String typed, Widget? _) => _addItemBar(
+                              demoText:
+                                  widget.services.guidedTour.current.value?.target == TourTarget.addItem ? typed : null,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -1769,8 +1779,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// (Scaffold's default) already keeps this bar above the keyboard since
   /// it sits in the `Column`'s last slot inside `SafeArea`; nothing extra
   /// is needed here for keyboard anchoring (FR-011).
-  Widget _addItemBar() {
+  Widget _addItemBar({String? demoText}) {
     return FmAddItemBar(
+      demoText: demoText,
       suggestions: _suggestions,
       onQueryChanged: _onAddQueryChanged,
       onSubmit: (String name, int quantity, {required bool viaKeyboard}) => unawaited(_commitAddItem(

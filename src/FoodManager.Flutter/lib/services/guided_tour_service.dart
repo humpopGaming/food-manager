@@ -14,7 +14,14 @@ enum TourScreen { listsHome, list, any }
 enum TourSource { firstLaunch, settings }
 
 class TourStep {
-  const TourStep({required this.id, required this.target, required this.screen, required this.title, required this.body});
+  const TourStep({
+    required this.id,
+    required this.target,
+    required this.screen,
+    required this.title,
+    required this.body,
+    this.demoText,
+  });
 
   /// Stable name used in analytics, never shown.
   final String id;
@@ -22,6 +29,10 @@ class TourStep {
   final TourScreen screen;
   final String title;
   final String body;
+
+  /// For a step on an input field: an example the tour types into it (see
+  /// [GuidedTourService.typed]). It is cleared again when the step ends and never submitted.
+  final String? demoText;
 }
 
 const List<TourStep> tourSteps = <TourStep>[
@@ -31,6 +42,7 @@ const List<TourStep> tourSteps = <TourStep>[
     screen: TourScreen.listsHome,
     title: 'Start a list',
     body: 'Make a list for each shop. Give it a name here and tap Create.',
+    demoText: 'Test list',
   ),
   TourStep(
     id: 'your_lists',
@@ -46,6 +58,7 @@ const List<TourStep> tourSteps = <TourStep>[
     screen: TourScreen.list,
     title: 'Add items',
     body: 'Type what you need and tap +. Food Manager puts it in the right category for you, even offline.',
+    demoText: 'Test item',
   ),
   TourStep(
     id: 'items',
@@ -81,6 +94,12 @@ class GuidedTourService {
   final AnalyticsService _analytics;
   final List<TourStep> steps;
   final ValueNotifier<TourStep?> current = ValueNotifier<TourStep?>(null);
+
+  /// The current step's [TourStep.demoText] as typed so far, one letter at a time; empty otherwise.
+  /// The screen holding the field copies it in while the step shows.
+  final ValueNotifier<String> typed = ValueNotifier<String>('');
+  Timer? _typing;
+  static const Duration _letterTime = Duration(milliseconds: 70);
   final Map<TourTarget, GlobalKey> _keys = <TourTarget, GlobalKey>{};
   int _index = 0;
   Completer<void>? _done;
@@ -91,8 +110,7 @@ class GuidedTourService {
   bool get isRunning => current.value != null;
 
   /// Marks where [target] is on screen. One widget at a time may carry it.
-  GlobalKey keyFor(TourTarget target) =>
-      _keys.putIfAbsent(target, () => GlobalKey(debugLabel: 'tour-${target.name}'));
+  GlobalKey keyFor(TourTarget target) => _keys.putIfAbsent(target, () => GlobalKey(debugLabel: 'tour-${target.name}'));
 
   /// Starts the tour (or returns the one already running). Completes when it is finished or skipped.
   Future<void> start(TourSource source) {
@@ -122,11 +140,26 @@ class GuidedTourService {
 
   void _show(int index) {
     _index = index;
+    _stopTyping();
     current.value = steps[index];
     unawaited(_analytics.tourStep(steps[index].id, stepNumber, stepCount));
+    final String? demo = steps[index].demoText;
+    if (demo != null && demo.isNotEmpty) {
+      _typing = Timer.periodic(_letterTime, (Timer timer) {
+        typed.value = demo.substring(0, typed.value.length + 1);
+        if (typed.value.length >= demo.length) timer.cancel();
+      });
+    }
+  }
+
+  void _stopTyping() {
+    _typing?.cancel();
+    _typing = null;
+    typed.value = '';
   }
 
   void _end() {
+    _stopTyping();
     current.value = null;
     _done?.complete();
     _done = null;
