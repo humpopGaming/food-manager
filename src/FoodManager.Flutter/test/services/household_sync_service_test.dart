@@ -58,7 +58,7 @@ void main() {
     expect(records.single.payload['item']['id'], 'item-1');
   });
 
-  test('enqueueAdd() sends the note, Strike-through and collected state (#127)', () async {
+  test('enqueueAdd() sends the note, Strike-through and purchased state (#127)', () async {
     final outboxRepository = OutboxRepository();
     final service = HouseholdSyncService(
       outboxRepository: outboxRepository,

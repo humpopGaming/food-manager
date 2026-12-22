@@ -9,7 +9,7 @@ using Xunit;
 
 namespace FoodManager.Api.Tests;
 
-/// <summary>#127: an Item's note and Strike-through (and its collected time) must survive every
+/// <summary>#127: an Item's note and Strike-through (and its CheckedAt time) must survive every
 /// trip through a shared list, because the app replaces its Items with what the server answers.</summary>
 public class SharedItemStateRoundTripTests : IDisposable
 {
