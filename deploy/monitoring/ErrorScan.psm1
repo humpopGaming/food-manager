@@ -16,6 +16,8 @@ function ConvertFrom-LoggedEventMessage {
   if (-not $m.Success) { return $null }
   try { $json = $m.Groups[2].Value | ConvertFrom-Json } catch { return $null }
   if ($null -eq $json -or $null -eq $json.payload) { return $null }
+  # Categorisation quality data (spec 033) is not an error, even if a line ever carried one.
+  if ($json.type -eq 'categorisation-outcome') { return $null }
   $p = $json.payload
 
   function prop($o, $name) { if ($o -and ($o.PSObject.Properties.Name -contains $name)) { [string]$o.$name } else { '' } }

@@ -178,3 +178,13 @@ Describe 'ConvertFrom-IssueListJson' {
     @(Find-IssueBySignature -Issues $list -Id 'ffffffffff').Count | Should Be 0
   }
 }
+
+Describe 'categorisation quality data (spec 033, D-3)' {
+    # The API stores a categorisation-outcome in its own table and never writes it as a logged-event
+    # (EventsControllerTests), so infra/monitoring.tf's metric filters need no change. Belt and
+    # braces: if one ever reached the logs it must still not become a group, and so never an issue.
+    It 'is never grouped as an error' {
+        $line = 'logged-event origin=client {"id":"1","type":"categorisation-outcome","payload":{"outcome":"accepted"}}'
+        ConvertFrom-LoggedEventMessage -Message $line | Should BeNullOrEmpty
+    }
+}
