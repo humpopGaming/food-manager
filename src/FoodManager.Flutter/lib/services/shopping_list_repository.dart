@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 
+import '../models/categorisation_suggestion.dart';
 import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
@@ -18,6 +19,8 @@ class ShoppingListRepository {
 
   final String _listId;
   final ListRepository _listRepository;
+
+  String get listId => _listId;
 
   /// Hooks called after each successful local mutation, wired by
   /// `AppServices` to `HouseholdSyncService`'s enqueue methods. Left unset
@@ -64,6 +67,8 @@ class ShoppingListRepository {
         checkedAt: item.checkedAt,
         createdAt: now,
         updatedAt: now,
+        // Restoring a deleted Item (undo) keeps what was suggested for it.
+        suggestion: item.suggestion,
       );
       items.add(added);
       onLocalAdd?.call(added);
@@ -83,6 +88,7 @@ class ShoppingListRepository {
         throw StateError('Item ${item.id} not found.');
       }
       item.updatedAt = DateTime.now().toUtc();
+      _keepSuggestion(from: items[index], on: item);
       items[index] = item;
       onLocalUpdate?.call(item);
     });
@@ -96,6 +102,7 @@ class ShoppingListRepository {
     return _listRepository.updateItems<void>(_listId, (List<ShoppingItem> items) async {
       final int index = items.indexWhere((ShoppingItem i) => i.id == item.id);
       if (index >= 0) {
+        _keepSuggestion(from: items[index], on: item);
         items[index] = item;
       } else {
         items.add(item);
@@ -142,9 +149,41 @@ class ShoppingListRepository {
   /// recategorization).
   Future<void> saveAll(List<ShoppingItem> newItems) {
     return _listRepository.updateItems<void>(_listId, (List<ShoppingItem> items) async {
+      final Map<String, ShoppingItem> stored = <String, ShoppingItem>{for (final ShoppingItem i in items) i.id: i};
+      for (final ShoppingItem item in newItems) {
+        final ShoppingItem? previous = stored[item.id];
+        if (previous != null) {
+          _keepSuggestion(from: previous, on: item);
+        }
+      }
       items
         ..clear()
         ..addAll(newItems);
+    });
+  }
+
+  /// The stored suggestion belongs to `CategorisationTelemetryService`: a caller holding an older
+  /// (or a server's) copy of the Item must not lose or rewind it.
+  static void _keepSuggestion({required ShoppingItem from, required ShoppingItem on}) =>
+      on.suggestion = from.suggestion;
+
+  /// The only write of an Item's suggestion (spec 033). [transition] returns the new value, or null
+  /// to leave it; the result is null then, or when the Item has gone. Nothing is queued for sync.
+  Future<CategorisationSuggestion?> updateSuggestion(
+    String itemId,
+    CategorisationSuggestion? Function(CategorisationSuggestion? stored) transition,
+  ) {
+    return _listRepository.updateItems<CategorisationSuggestion?>(_listId, (List<ShoppingItem> items) async {
+      for (final ShoppingItem item in items) {
+        if (item.id == itemId) {
+          final CategorisationSuggestion? next = transition(item.suggestion);
+          if (next != null) {
+            item.suggestion = next;
+          }
+          return next;
+        }
+      }
+      return null;
     });
   }
 
