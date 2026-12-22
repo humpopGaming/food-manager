@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/pages/about_page.dart';
 import 'package:food_manager/services/account_deletion_service.dart';
@@ -12,6 +14,8 @@ import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/feedback_service.dart' show LaunchUri;
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/settings_service.dart';
+
+import 'package:path_provider/path_provider.dart';
 
 import '../test_support.dart';
 
@@ -305,7 +309,15 @@ void main() {
         greaterThan(tester.getTopLeft(find.text('Share anonymous usage data')).dy),
       );
       final String subtitle = (tile.subtitle! as Text).data!;
-      for (final String said in <String>['exact names', 'personal details', 'Nothing identifies you', '90 days']) {
+      for (final String said in <String>[
+        'exact names', // what is sent
+        'sorted wrongly or not sorted',
+        'to improve sorting', // what for (FR-010)
+        'added earlier', 'by voice', 'others on a shared list', // whose text, and from when
+        'personal details',
+        'Nothing identifies you',
+        '90 days',
+      ]) {
         expect(subtitle, contains(said));
       }
       final SemanticsHandle handle = tester.ensureSemantics();
@@ -328,6 +340,48 @@ void main() {
       await tester.pump();
       expect(await settings.getShareCategorisationNames(), isFalse);
       expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isFalse);
+    });
+
+    testWidgets('both toggle explanations use the higher-contrast text colour', (tester) async {
+      await pumpAbout(tester, makeServices());
+
+      final Color expected = FmColorScheme.resolve(Brightness.light).onSurfaceVariant;
+      for (final SwitchListTile tile in tester.widgetList<SwitchListTile>(find.byType(SwitchListTile))) {
+        expect((tile.subtitle! as Text).style!.color, expected);
+      }
+    });
+
+    testWidgets('the whole explanation stays readable at 200% text', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpAbout(tester, makeServices());
+
+      await tester.scrollUntilVisible(find.byKey(const Key('about-licenses')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(tester.takeException(), isNull);
+      final SwitchListTile tile = tester.widget(find.byKey(shareKey));
+      expect((tile.subtitle! as Text).maxLines, isNull);
+    });
+
+    testWidgets('a purge that fails after "off" was saved leaves the toggle off, with no message', (tester) async {
+      final SettingsService settings = SettingsService();
+      await settings.setShareCategorisationNames(true);
+      late final Directory documents;
+      await tester.runAsync(() async => documents = await getApplicationDocumentsDirectory());
+      File('${documents.path}/outbox.json').writeAsStringSync('{not json');
+      await pumpWithRealIO(tester, MaterialApp(home: AboutPage(services: makeServices(settings: settings), version: '1', buildNumber: '1')));
+      await settleRealIO(tester);
+      expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isTrue);
+
+      await tester.tap(find.text('Help improve categorisation'));
+      await settleRealIO(tester);
+
+      expect(await settings.getShareCategorisationNames(), isFalse);
+      expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isFalse);
+      expect(find.textContaining("Couldn't change"), findsNothing);
     });
 
     testWidgets('meets the accessibility guidelines', (tester) async {

@@ -67,12 +67,18 @@ class _AboutPageState extends State<AboutPage> {
     try {
       await widget.services.categorisationTelemetryService.setShareNames(value);
     } catch (error, stack) {
-      // Don't leave the toggle showing a choice that didn't save.
       widget.services.errorReportingService.report(error, stack, 'about.share_names');
-      if (mounted) {
-        setState(() => _shareNames = !value);
-        _snack("Couldn't change that setting. Try again.");
+      // Show what is actually saved: turning it off saves first and then clears the queue, so a
+      // failure there leaves it off.
+      bool stored = !value;
+      try {
+        stored = await widget.services.settingsService.getShareCategorisationNames();
+      } catch (_) {
+        // Unreadable: assume the choice did not save.
       }
+      if (!mounted) return;
+      setState(() => _shareNames = stored);
+      if (stored != value) _snack("Couldn't change that setting. Try again.");
     }
   }
 
@@ -277,9 +283,9 @@ class _AboutPageState extends State<AboutPage> {
         // 14 keeps the row at least 48 tall, the smallest tap target.
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            Text(label, style: TextStyle(fontSize: 15, color: colors.onSurface)),
+            // Wraps at large text sizes.
+            Expanded(child: Text(label, style: TextStyle(fontSize: 15, color: colors.onSurface))),
             Icon(Icons.chevron_right, size: 18, color: colors.outline),
           ],
         ),
@@ -301,7 +307,7 @@ class _AboutPageState extends State<AboutPage> {
           subtitle: Text(
             'Helps us improve grocery categorization and smart suggestions. It never includes '
             'your lists, items, email or name.',
-            style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
+            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, height: 1.4),
           ),
         ),
       ),
@@ -316,10 +322,10 @@ class _AboutPageState extends State<AboutPage> {
           contentPadding: EdgeInsets.zero,
           title: Text('Help improve categorisation', style: TextStyle(fontSize: 15, color: colors.onSurface)),
           subtitle: Text(
-            "Send the exact names of items we put in the wrong category, or weren't sure about. "
-            'Names may include anything you type, so leave this off if your list has personal details. '
-            'Nothing identifies you. Kept for 90 days.',
-            style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
+            'Sends us the exact names of items that were sorted wrongly or not sorted, to improve sorting. '
+            'This includes items added earlier or by voice, and names that others on a shared list typed or said. '
+            'Names may contain personal details. Nothing identifies you. Kept for 90 days.',
+            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, height: 1.4),
           ),
         ),
       ),

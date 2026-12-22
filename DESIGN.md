@@ -174,6 +174,8 @@ lightness inversion of the light palette.
   checked checkbox fill, text cursors/selection, primary buttons, active
   links. Nothing else is green.
 - Emphasis is weight and size, never colour. A heading is not green.
+- Text that asks for consent or says what happens to someone's data uses the
+  `onSurfaceVariant` token, never the fainter `outline`: it must meet 4.5:1.
 - `accent` (amber) means exactly one thing: an Item that has been
   **struck through** (single tap, "noted but keeping it"). The strike line
   itself is amber; the name goes to `text-faint`.
