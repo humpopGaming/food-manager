@@ -196,8 +196,9 @@ class AppServices {
     categorisationTelemetrySender = CategorisationTelemetrySender(
       outbox: outboxRepository,
       client: EventsClient(baseUrl: apiBaseUrl, httpClientFactory: telemetryHttpOverride),
-      allowed: (String type) async =>
-          type != OutboxRepository.categorisationOutcomeType || await settingsService.getAnalyticsEnabled(),
+      allowed: (String type) async => type == OutboxRepository.sharedNameType
+          ? await settingsService.getShareCategorisationNames()
+          : await settingsService.getAnalyticsEnabled(),
       onError: errorReportingService.report,
     );
     categorisationTelemetryService = CategorisationTelemetryService(

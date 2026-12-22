@@ -289,6 +289,131 @@ void main() {
     expect((await h.stored(item.id))!.categoryKey, 'dairy');
   });
 
+  group('sharing Item names', () {
+    Future<List<Map<String, dynamic>>> names() => h.queued('categorisation-shared-name');
+
+    setUp(() => h.service.setShareNames(true));
+
+    test('the first move of a categorised Item shares its current name as corrected', () async {
+      final ShoppingItem item = await h.add('Oat Milk 2L');
+      item.name = 'Oat\u200B Milk 1L ';
+
+      await h.move(item, _mine);
+      await h.move(item, _frozen);
+
+      expect((await names()).single, <String, dynamic>{
+        'schema': 1,
+        'name': 'Oat Milk 1L',
+        'outcome': 'corrected',
+        'fromKey': 'dairy',
+        'toKey': 'custom',
+        'similarity': 0.8,
+        'source': 'seed',
+        'exactSeedMatch': false,
+        'modelSha': '0a1b2c3d4e5f',
+        'seedSha': 'abcdef012345',
+        'addPath': 'typed',
+        'appVersion': '0.1.057+1',
+      });
+    });
+
+    test('a move after the window still shares a corrected name', () async {
+      final ShoppingItem item = await h.add('Milk');
+      h.now = h.now.add(const Duration(hours: 1));
+      await h.service.start();
+
+      await h.move(item, _frozen);
+
+      expect((await names()).single['outcome'], 'corrected');
+    });
+
+    test('the first filing of a not-sure Item shares not_sure_filed', () async {
+      final ShoppingItem item = await h.add('Zorbo bar', categoryId: kUncategorizedId);
+
+      await h.move(item, _bakery);
+      await h.service.itemStruck(h.listId, item);
+
+      final Map<String, dynamic> p = (await names()).single;
+      expect(p['name'], 'Zorbo bar');
+      expect(p['outcome'], 'not_sure_filed');
+      expect(p['fromKey'], 'uncategorised');
+      expect(p['toKey'], 'bakery');
+    });
+
+    test('striking through a still-Uncategorised not-sure Item shares unfiled, once', () async {
+      final ShoppingItem item = await h.add("Grandma's pills", categoryId: kUncategorizedId);
+
+      await h.service.itemStruck(h.listId, item);
+      await h.service.itemStruck(h.listId, item);
+      await h.service.itemDiscarded(h.listId, item);
+
+      final Map<String, dynamic> p = (await names()).single;
+      expect(p['name'], "Grandma's pills");
+      expect(p['outcome'], 'unfiled');
+      expect(p['fromKey'], 'uncategorised');
+      expect(p.containsKey('toKey'), isFalse);
+    });
+
+    test('filing it afterwards is still a late_correction but shares nothing more', () async {
+      final ShoppingItem item = await h.add('Widget', categoryId: kUncategorizedId);
+      await h.service.itemStruck(h.listId, item);
+
+      await h.move(item, _bakery);
+
+      expect((await h.queued()).last['outcome'], 'late_correction');
+      expect((await names()).single['outcome'], 'unfiled');
+    });
+
+    test('deleting a not-sure Item shares unfiled', () async {
+      final ShoppingItem item = await h.add('Vvkq', categoryId: kUncategorizedId);
+
+      await h.service.itemDiscarded(h.listId, item);
+
+      expect((await names()).single['outcome'], 'unfiled');
+    });
+
+    test('striking through a categorised Item shares nothing and resolves nothing', () async {
+      final ShoppingItem item = await h.add('Milk');
+
+      await h.service.itemStruck(h.listId, item);
+
+      expect(await names(), isEmpty);
+      expect((await h.stored(item.id))!.state, SuggestionState.pending);
+    });
+
+    test('works with analytics off', () async {
+      await h.analytics.setEnabled(false);
+      final ShoppingItem item = await h.add('Milk');
+
+      await h.move(item, _frozen);
+
+      expect((await names()).single['name'], 'Milk');
+      expect(await h.queued(), isEmpty);
+    });
+
+    test('turning sharing off removes what is queued and shares no more', () async {
+      final ShoppingItem item = await h.add('Milk');
+      await h.move(item, _frozen);
+
+      await h.service.setShareNames(false);
+      final ShoppingItem other = await h.add('Widget', categoryId: kUncategorizedId);
+      await h.service.itemStruck(h.listId, other);
+      await h.move(other, _bakery);
+
+      expect(await names(), isEmpty);
+      expect((await h.queued()).last['outcome'], 'late_correction');
+    });
+  });
+
+  test('with sharing off (the default) no name is queued', () async {
+    final ShoppingItem item = await h.add('Milk');
+    await h.move(item, _frozen);
+    final ShoppingItem other = await h.add('Widget', categoryId: kUncategorizedId);
+    await h.service.itemStruck(h.listId, other);
+
+    expect(await h.queued('categorisation-shared-name'), isEmpty);
+  });
+
   group('analytics off', () {
     test('nothing is recorded or queued, now or after it is turned back on', () async {
       await h.analytics.setEnabled(false);

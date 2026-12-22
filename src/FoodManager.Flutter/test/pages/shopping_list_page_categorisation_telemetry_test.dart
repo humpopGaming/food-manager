@@ -9,6 +9,7 @@ import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/shopping_list_page.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/embedder.dart';
+import 'package:food_manager/services/settings_service.dart';
 
 import '../support/hold_to_edit.dart';
 import '../test_support.dart';
@@ -88,6 +89,19 @@ void main() {
     await tester.pump();
     await settleRealIOUntil(tester, () => outcomes().length == 4);
     expect(outcomes().where((String o) => o == 'late_correction:dairy'), hasLength(2));
+
+    // Sharing on: striking through a never-filed Item queues its name.
+    await tester.runAsync(() => SettingsService().setShareCategorisationNames(true));
+    await add('Gizmo');
+    await settleRealIOUntil(tester, () => outcomes().length == 5);
+    // The "Sorted into" toast covers the row until it goes.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gizmo'));
+    await tester.pump();
+    bool shared() => File('${documents.path}/outbox.json').readAsStringSync().contains('"name": "Gizmo"');
+    await settleRealIOUntil(tester, shared);
+    expect(shared(), isTrue);
 
     services.categorisationTelemetryService.dispose();
   });

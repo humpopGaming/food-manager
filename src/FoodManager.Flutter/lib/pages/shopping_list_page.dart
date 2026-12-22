@@ -716,6 +716,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
 
   Future<void> _toggleStruck(ShoppingItem item) async {
     setState(() => item.isStruck = !item.isStruck);
+    if (item.isStruck) {
+      unawaited(widget.services.categorisationTelemetryService.itemStruck(widget.list.id, item));
+    }
     await _shoppingListRepository.update(item);
   }
 

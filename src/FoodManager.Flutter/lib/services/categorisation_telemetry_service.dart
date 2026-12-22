@@ -12,13 +12,15 @@ import 'error_reporting_service.dart' show ErrorReporter;
 import 'list_repository.dart';
 import 'outbox_repository.dart';
 import 'settings_service.dart';
+import 'shared_name_cleaner.dart';
 import 'shopping_list_repository.dart';
 
 /// Records how good each Categorisation turned out to be (spec 033, data-model.md).
 ///
 /// The suggestion is stored on the Item when it is added (or filed on a voice sync), so a move is
 /// attributed to it even after the app was closed. Outcomes go to GA4 and, through the outbox, to our
-/// server, only while analytics consent is on. Nothing here touches the network or throws: every
+/// server, only while analytics consent is on. Separately, while "Help improve categorisation" is on,
+/// the names of Items it got wrong or was not sure about are queued for our server. Nothing here touches the network or throws: every
 /// call is safe to leave unawaited from a page.
 ///
 /// Each method writes the Item's new state before its first `await`, so calls take effect in the
@@ -146,6 +148,15 @@ class CategorisationTelemetryService {
         }
       });
 
+  /// The "Help improve categorisation" toggle. Turning it off drops every name still queued.
+  Future<void> setShareNames(bool share) async {
+    await _settings.setShareCategorisationNames(share);
+    if (!share) await _outbox.removeWhereType(OutboxRepository.sharedNameType);
+  }
+
+  /// The user struck [item] through.
+  Future<void> itemStruck(String listId, ShoppingItem item) => _guarded(() => _shareUnfiled(listId, item));
+
   /// The user moved [item] to another Category (edit sheet or drag).
   Future<void> itemMoved(
     String listId,
@@ -166,7 +177,7 @@ class CategorisationTelemetryService {
             insideWindow = _now().toUtc().difference(s.addedAt) < _window;
             return switch (s.state) {
               SuggestionState.pending || SuggestionState.resolved => s.copyWith(state: SuggestionState.moved),
-              SuggestionState.notSure => s.copyWith(state: SuggestionState.filed),
+              SuggestionState.notSure || SuggestionState.unfiled => s.copyWith(state: SuggestionState.filed),
               _ => null,
             };
           },
@@ -180,15 +191,20 @@ class CategorisationTelemetryService {
         final bool pending = before!.state == SuggestionState.pending;
         if (pending && insideWindow) {
           await _record(CategorisationOutcome.corrected, after, fromKey: from, toKey: to);
-          return;
+        } else {
+          // The window had passed before the timer ran (the app was asleep).
+          if (pending) await _record(CategorisationOutcome.accepted, after);
+          await _record(null, after, fromKey: from, toKey: to);
         }
-        // The window had passed before the timer ran (the app was asleep).
-        if (pending) await _record(CategorisationOutcome.accepted, after);
-        await _record(null, after, fromKey: from, toKey: to);
+        // A name already shared as unfiled is not sent again.
+        if (before!.state == SuggestionState.unfiled) return;
+        final bool wasNotSure = before!.state == SuggestionState.notSure;
+        await _share(item, after, outcome: wasNotSure ? 'not_sure_filed' : 'corrected', fromKey: from, toKey: to);
       });
 
   /// The user Deleted [item]. Called before the Delete is saved.
   Future<void> itemDiscarded(String listId, ShoppingItem item) => _guarded(() async {
+        await _shareUnfiled(listId, item);
         final CategorisationSuggestion? after = await _repository(listId).updateSuggestion(
           item.id,
           (CategorisationSuggestion? s) =>
@@ -199,6 +215,49 @@ class CategorisationTelemetryService {
         _timers.remove(item.id)?.cancel();
         await _record(CategorisationOutcome.accepted, after);
       });
+
+  /// A not-sure Item the user is done with without ever filing it. Left as it is while sharing is
+  /// off, so it can still be shared if the toggle is on the next time.
+  Future<void> _shareUnfiled(String listId, ShoppingItem item) async {
+    if (item.categoryId != kUncategorizedId || !await _settings.getShareCategorisationNames()) return;
+    final CategorisationSuggestion? after = await _repository(listId).updateSuggestion(
+      item.id,
+      (CategorisationSuggestion? s) =>
+          s?.state == SuggestionState.notSure ? s!.copyWith(state: SuggestionState.unfiled) : null,
+    );
+    if (after == null) return;
+    item.suggestion = after;
+    await _share(item, after, outcome: 'unfiled', fromKey: categoryKeyFor(kUncategorizedId));
+  }
+
+  /// Queues the Item's current name (spec 033, contracts/shared-names-api.md). No identifier.
+  Future<void> _share(
+    ShoppingItem item,
+    CategorisationSuggestion s, {
+    required String outcome,
+    required String fromKey,
+    String? toKey,
+  }) async {
+    final String? name = cleanSharedName(item.name);
+    if (name == null) return;
+    final String version = await _appVersion();
+    if (!await _settings.getShareCategorisationNames()) return;
+    await _outbox.enqueue(OutboxRepository.sharedNameType, <String, dynamic>{
+      'schema': 1,
+      'name': name,
+      'outcome': outcome,
+      'fromKey': fromKey,
+      if (toKey != null) 'toKey': toKey,
+      'similarity': roundToStep(s.similarity),
+      'source': s.source.wire,
+      'exactSeedMatch': s.exactSeedMatch,
+      'modelSha': s.modelSha,
+      'seedSha': s.seedSha,
+      'addPath': s.addPath.wire,
+      'appVersion': version,
+    });
+    _onEnqueued?.call();
+  }
 
   void _watch(String listId, String itemId, Duration left) {
     if (_disposed) return;
