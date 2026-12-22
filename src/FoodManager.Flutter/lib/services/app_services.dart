@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io' show HttpClient;
 
+import '../models/categorisation_suggestion.dart';
 import '../models/category.dart';
+import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import 'ai_categorization_service.dart';
 import 'account_deletion_service.dart';
@@ -228,9 +230,10 @@ class AppServices {
           householdRepository: householdRepository,
           listRepository: listRepository,
           onError: errorReportingService.report,
-          categoriseVoiceItem: (String name) async => (await aiCategorizationService.suggestCategoryWithConfidence(
-                  name, await categoryRepository.getAll()))
-              .categoryId,
+          suggestVoiceItem: (String name) async =>
+              aiCategorizationService.suggestWithDetails(name, await categoryRepository.getAll()),
+          onVoiceItemSuggested: (String listId, ShoppingItem item, CategorisationResult result) =>
+              categorisationTelemetryService.itemAdded(listId, item, result, addPath: AddPath.voiceSync),
         );
     listRepository.onLocalRename =
         (householdId, name) => unawaited(householdSyncService.enqueueRename(householdId, name));
