@@ -77,4 +77,59 @@ void main() {
     expect(records, hasLength(1));
     expect(records.single.payload['n'], 2);
   });
+
+  // Spec 033: categorisation telemetry shares the outbox but must never crowd anything else out.
+  group('telemetry records', () {
+    test('are capped at 50 across both types, oldest evicted first', () async {
+      final OutboxRepository repo = OutboxRepository();
+      await repo.enqueue('client-error', <String, dynamic>{'n': 'error'});
+      for (int i = 0; i < 52; i++) {
+        await repo.enqueue(
+            i.isEven ? 'categorisation-outcome' : 'categorisation-shared-name', <String, dynamic>{'n': i});
+      }
+
+      final records = await repo.list();
+      expect(records, hasLength(51));
+      expect(records.first.type, 'client-error');
+      expect(records[1].payload['n'], 2);
+    });
+
+    test('never evict error or household records, even when the outbox is full', () async {
+      final OutboxRepository repo = OutboxRepository();
+      await repo.enqueue('categorisation-outcome', <String, dynamic>{'n': 'old telemetry'});
+      for (int i = 0; i < OutboxRepository.maxRecords - 1; i++) {
+        await repo.enqueue(i.isEven ? 'client-error' : 'shopping-item-add', <String, dynamic>{'n': i});
+      }
+
+      await repo.enqueue('categorisation-outcome', <String, dynamic>{'n': 'new telemetry'});
+      var records = await repo.list();
+      expect(records, hasLength(OutboxRepository.maxRecords));
+      expect(records.where((r) => r.type.startsWith('categorisation-')).single.payload['n'], 'new telemetry');
+
+    });
+
+    test('are dropped themselves when the outbox is full of other records', () async {
+      final OutboxRepository repo = OutboxRepository();
+      for (int i = 0; i < OutboxRepository.maxRecords; i++) {
+        await repo.enqueue('client-error', <String, dynamic>{'n': i});
+      }
+
+      await repo.enqueue('categorisation-outcome', <String, dynamic>{'n': 'no room'});
+
+      final records = await repo.list();
+      expect(records, hasLength(OutboxRepository.maxRecords));
+      expect(records.map((r) => r.type).toSet(), <String>{'client-error'});
+      expect(records.first.payload['n'], 0);
+    });
+
+    test('removeWhereType drops only that type', () async {
+      final OutboxRepository repo = OutboxRepository();
+      await repo.enqueue('categorisation-shared-name', <String, dynamic>{});
+      await repo.enqueue('categorisation-outcome', <String, dynamic>{});
+
+      await repo.removeWhereType('categorisation-shared-name');
+
+      expect((await repo.list()).single.type, 'categorisation-outcome');
+    });
+  });
 }
