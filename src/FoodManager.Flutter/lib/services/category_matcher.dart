@@ -55,7 +55,15 @@ class Neighbor {
 
 /// The result of a `matchCategory` call.
 class CategoryMatch {
-  const CategoryMatch({required this.categoryId, required this.score, required this.topSimilarity});
+  const CategoryMatch({
+    required this.categoryId,
+    required this.score,
+    required this.topSimilarity,
+    this.winningSource,
+    this.margin = 0,
+    this.nearestCategoryId,
+    this.nearestSimilarity = 0,
+  });
 
   /// `kUncategorizedId` when nothing clears the confidence threshold.
   final String categoryId;
@@ -66,6 +74,21 @@ class CategoryMatch {
   /// The best raw cosine similarity backing the winner — the value the
   /// confidence gate is actually applied to (research.md §2).
   final double topSimilarity;
+
+  // What decided the match, for the categorisation quality data (spec 033). None of these
+  // influence [categoryId].
+
+  /// Source of the closest neighbour voting for [nearestCategoryId]; null with no candidates.
+  final NeighborSource? winningSource;
+
+  /// (winner score - runner-up score) / winner score; 0 when only one Category voted.
+  final double margin;
+
+  /// The best Category even when it fell short of the threshold.
+  final String? nearestCategoryId;
+
+  /// Best raw cosine backing [nearestCategoryId] (also set when Uncategorised).
+  final double nearestSimilarity;
 }
 
 const CategoryMatch _uncategorizedMatch = CategoryMatch(categoryId: kUncategorizedId, score: 0, topSimilarity: 0);
@@ -111,12 +134,14 @@ CategoryMatch matchCategory({
   // Accumulate score[categoryId] += sim * weight over the selected neighbours.
   final Map<String, double> scoreByCategory = <String, double>{};
   final Map<String, double> bestSimByCategory = <String, double>{};
+  final Map<String, NeighborSource> bestSourceByCategory = <String, NeighborSource>{};
   for (final _ScoredNeighbor s in selected) {
     final String id = s.neighbor.categoryId;
     scoreByCategory[id] = (scoreByCategory[id] ?? 0) + s.sim * s.neighbor.weight;
     final double? currentBest = bestSimByCategory[id];
     if (currentBest == null || s.sim > currentBest) {
       bestSimByCategory[id] = s.sim;
+      bestSourceByCategory[id] = s.neighbor.source;
     }
   }
 
@@ -139,12 +164,28 @@ CategoryMatch matchCategory({
     }
   }
 
-  // Gate on the raw cosine, not the weighted sum (research.md §2).
-  if (winnerId == null || winnerBestSim < threshold) {
+  if (winnerId == null) {
     return _uncategorizedMatch;
   }
+  double runnerUpScore = 0;
+  for (final MapEntry<String, double> entry in scoreByCategory.entries) {
+    if (entry.key != winnerId && entry.value > runnerUpScore) {
+      runnerUpScore = entry.value;
+    }
+  }
+  final double margin = scoreByCategory.length < 2 ? 0 : (winnerScore - runnerUpScore) / winnerScore;
+  // Gate on the raw cosine, not the weighted sum (research.md §2).
+  final bool confident = winnerBestSim >= threshold;
 
-  return CategoryMatch(categoryId: winnerId, score: winnerScore, topSimilarity: winnerBestSim);
+  return CategoryMatch(
+    categoryId: confident ? winnerId : kUncategorizedId,
+    score: confident ? winnerScore : 0,
+    topSimilarity: confident ? winnerBestSim : 0,
+    winningSource: bestSourceByCategory[winnerId],
+    margin: margin,
+    nearestCategoryId: winnerId,
+    nearestSimilarity: winnerBestSim,
+  );
 }
 
 class _ScoredNeighbor {
