@@ -64,6 +64,8 @@ Future<void> main() async {
   // Spec 018 onboarding milestones — first-occurrence only, never refires on a later
   // launch. After Firebase init so the consent gate is already hydrated.
   unawaited(services.onboardingMilestoneTracker.recordFirstLaunch());
+  // Also after Firebase init, for the same consent gate.
+  unawaited(services.startTelemetry());
 
   runApp(FoodManagerApp(services: services, analyticsObserver: analyticsObserver));
   // Invite links (open-testing feedback): the link that opened the app, links while it runs, and

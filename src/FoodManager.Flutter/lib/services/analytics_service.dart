@@ -144,7 +144,6 @@ class AnalyticsService {
   Future<void> setEnabled(bool value) async {
     _enabled = value;
     await _settings.setAnalyticsEnabled(value);
-    await onEnabledChanged?.call(value);
     // Best-effort SDK mirror: setAnalyticsCollectionEnabled throws when Firebase is inert (no
     // google-services.json). The persisted consent above is the source of truth and the consent
     // gate in _log already honours _enabled, so a throw here must not propagate (Workstream D).
@@ -153,6 +152,8 @@ class AnalyticsService {
     } catch (_) {
       /* analytics is never on the critical path */
     }
+    // Last: dropping what is queued is file work the toggle itself need not wait behind.
+    await onEnabledChanged?.call(value);
   }
 
   Future<void> _log(String name, [Map<String, Object?> params = const <String, Object?>{}]) async {

@@ -47,7 +47,7 @@ class AiCategorizationService {
       (await suggestCategoryWithConfidence(itemName, categories)).categoryId;
 
   /// Same suggestion as [suggestCategory], plus the match's top cosine similarity — needed
-  /// by `CategorisationOutcomeTracker` (spec 018) to bucket `categorisation_outcome`'s
+  /// by `CategorisationTelemetryService` (spec 018) to bucket `categorisation_outcome`'s
   /// `confidence_bucket` parameter. Added as a sibling rather than changing
   /// [suggestCategory]'s return type, to keep that pre-existing public signature (and
   /// every call site/test not concerned with confidence) untouched.
@@ -63,7 +63,8 @@ class AiCategorizationService {
   /// data (spec 033).
   Future<CategorisationResult> suggestWithDetails(String itemName, List<Category> categories) async {
     final CategoryMatch? match = await _match(itemName, categories);
-    final SeedDictionary seeds = await _ensureSeedDictionary();
+    // Without a match the add must not wait for the dictionary to load.
+    final SeedDictionary? seeds = match == null ? _seedDictionary : await _ensureSeedDictionary();
     final String name = itemName.trim().toLowerCase();
     return CategorisationResult(
       categoryId: match?.categoryId ?? kUncategorizedId,
@@ -76,9 +77,9 @@ class AiCategorizationService {
         null => SuggestionSource.none,
       },
       nearestCategoryId: match?.nearestCategoryId,
-      exactSeedMatch: seeds.entries.any((SeedEntry e) => e.name.trim().toLowerCase() == name),
-      modelSha: seeds.modelSha,
-      seedSha: seeds.seedSha,
+      exactSeedMatch: seeds?.entries.any((SeedEntry e) => e.name.trim().toLowerCase() == name) ?? false,
+      modelSha: seeds?.modelSha ?? 'unknown',
+      seedSha: seeds?.seedSha ?? 'unknown',
     );
   }
 

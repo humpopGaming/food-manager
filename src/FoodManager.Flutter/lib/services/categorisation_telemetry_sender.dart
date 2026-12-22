@@ -49,6 +49,11 @@ class CategorisationTelemetrySender {
     unawaited(flush());
   }
 
+  /// Sends a record just queued, once automatic flushing has started.
+  void kick() {
+    if (_timer != null) unawaited(flush());
+  }
+
   void dispose() {
     _lifecycle?.dispose();
     _lifecycle = null;

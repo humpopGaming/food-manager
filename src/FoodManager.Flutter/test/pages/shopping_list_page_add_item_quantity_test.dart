@@ -55,10 +55,10 @@ void main() {
     final TextField qtyField = tester.widget<TextField>(find.byKey(const Key('fm-add-item-bar-qty')));
     expect(qtyField.controller!.text, '1');
 
-    // The add flow starts a 2-minute CategorisationOutcomeTracker observation-window timer
+    // The add flow starts a 2-minute CategorisationTelemetryService observation-window timer
     // (spec 018) that's meant to outlive a single page in production; cancel it explicitly so
     // it isn't still pending when this test's binding tears down.
-    services.categorisationOutcomeTracker.dispose();
+    services.categorisationTelemetryService.dispose();
   });
 
   // Separate test, not appended after the one above (which uses
@@ -84,6 +84,6 @@ void main() {
         (await tester.runAsync(() => services.shoppingListRepositoryFor(list).getAll()))!;
     expect(reloaded.firstWhere((ShoppingItem i) => i.name == 'Eggs').quantity, 1);
 
-    services.categorisationOutcomeTracker.dispose();
+    services.categorisationTelemetryService.dispose();
   });
 }

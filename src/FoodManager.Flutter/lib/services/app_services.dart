@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show HttpClient;
 
 import '../models/category.dart';
 import '../models/shopping_list.dart';
@@ -27,7 +28,8 @@ import 'invite_service.dart';
 import 'list_repository.dart';
 import 'membership_service.dart';
 import 'onboarding_milestone_tracker.dart';
-import 'categorisation_outcome_tracker.dart';
+import 'categorisation_telemetry_sender.dart';
+import 'categorisation_telemetry_service.dart';
 import 'outbox_repository.dart';
 import 'purchase_history_service.dart';
 import 'recipe_category_service.dart';
@@ -86,6 +88,8 @@ class AppServices {
     PlannerRepository? plannerRepository,
     AuthService? authService,
     String? authBaseUrl,
+    Duration? categorisationObservationWindow,
+    HttpClient Function()? telemetryHttpOverride,
   })  : listRepository = ListRepository(),
         settingsService = SettingsService(),
         _embedder = embedder ?? Embedder(),
@@ -94,7 +98,6 @@ class AppServices {
         googleSignInService = googleSignInService ?? GoogleSignInService() {
     this.analyticsService = analyticsService ?? AnalyticsService(settingsService: settingsService);
     onboardingMilestoneTracker = OnboardingMilestoneTracker(settingsService, this.analyticsService);
-    categorisationOutcomeTracker = CategorisationOutcomeTracker(this.analyticsService);
     // Built first so every service below can be handed `errorReportingService.report` for the
     // errors it catches and handles. Follows the same consent toggle as analytics.
     errorReportingService = ErrorReportingService(
@@ -187,6 +190,25 @@ class AppServices {
       correctionService: correctionService,
       onError: errorReportingService.report,
     );
+    // Categorisation quality data (spec 033): recorded on the device, delivered in the background.
+    categorisationTelemetrySender = CategorisationTelemetrySender(
+      outbox: outboxRepository,
+      client: EventsClient(baseUrl: apiBaseUrl, httpClientFactory: telemetryHttpOverride),
+      allowed: (String type) async =>
+          type != OutboxRepository.categorisationOutcomeType || await settingsService.getAnalyticsEnabled(),
+      onError: errorReportingService.report,
+    );
+    categorisationTelemetryService = CategorisationTelemetryService(
+      analytics: this.analyticsService,
+      settings: settingsService,
+      outbox: outboxRepository,
+      listRepository: listRepository,
+      categories: categoryRepository.getAll,
+      correctionCount: () async => (await correctionService.getAll()).length,
+      observationWindow: categorisationObservationWindow ?? const Duration(minutes: 2),
+      onError: errorReportingService.report,
+      onEnqueued: categorisationTelemetrySender.kick,
+    );
     // "Add to shopping list" on a recipe (#76): which list, what is already on it, and the add itself,
     // through the same Categorise-and-save path as an Item typed on the list.
     recipeToList = recipeToListService ??
@@ -239,6 +261,7 @@ class AppServices {
           await this.authService.restoreExistingGoogleSession();
           await this.alexaConnectionService.maybeRefresh();
           await householdSyncService.flush();
+          categorisationTelemetrySender.kick();
         });
     this.membershipService = membershipService ??
         MembershipService(
@@ -304,7 +327,8 @@ class AppServices {
   final SessionTokenStore sessionTokenStore;
   late final AnalyticsService analyticsService;
   late final OnboardingMilestoneTracker onboardingMilestoneTracker;
-  late final CategorisationOutcomeTracker categorisationOutcomeTracker;
+  late final CategorisationTelemetryService categorisationTelemetryService;
+  late final CategorisationTelemetrySender categorisationTelemetrySender;
   late final AlexaConnectionService alexaConnectionService;
   late final AuthService authService;
   late final ConnectivityService connectivityService;
@@ -329,6 +353,13 @@ class AppServices {
       repo.onLocalDelete = (id) => unawaited(householdSyncService.enqueueDelete(householdId, id));
     }
     return repo;
+  }
+
+  /// Starts delivering categorisation quality records and resolves the suggestions whose
+  /// observation window passed while the app was closed (spec 033). Called once, by `main()`.
+  Future<void> startTelemetry() {
+    categorisationTelemetrySender.startAutomaticFlushing();
+    return categorisationTelemetryService.start();
   }
 
   /// Pulls [list]'s authoritative server state into the local copy — a
