@@ -20,7 +20,11 @@ import '../tokens/spacing.dart';
 /// The shopping-list screen's true-empty state: no items on the list at all.
 /// Distinct from `FmAllDoneNotice` — see this file's header.
 class FmShoppingEmptyState extends StatelessWidget {
-  const FmShoppingEmptyState({super.key, required this.onAddStaple});
+  const FmShoppingEmptyState({super.key, required this.onAddStaple, this.bottomInset = 0});
+
+  /// Extra space below the content, so it can scroll clear of a bar floating over the page's
+  /// bottom edge (the shopping list's add-item dock).
+  final double bottomInset;
 
   /// Called with the tapped staple's name; the host adds it exactly as if
   /// it had been typed into the add bar.
@@ -44,7 +48,9 @@ class FmShoppingEmptyState extends StatelessWidget {
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
           child: Center(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FmSpacing.shoppingEmptyPadX, vertical: 24),
+              // [bottomInset] keeps the last block clear of whatever floats over the page's foot.
+              padding:
+                  EdgeInsets.fromLTRB(FmSpacing.shoppingEmptyPadX, 24, FmSpacing.shoppingEmptyPadX, 24 + bottomInset),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[

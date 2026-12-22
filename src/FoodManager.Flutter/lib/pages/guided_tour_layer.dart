@@ -83,6 +83,7 @@ class _GuidedTourLayerState extends State<GuidedTourLayer> {
                 stepCount: widget.tour.stepCount,
                 spot: _spot,
                 onNext: widget.tour.next,
+                onBack: widget.tour.back,
                 onSkip: widget.tour.skip,
               ),
             ),
@@ -99,6 +100,7 @@ class _TourOverlay extends StatelessWidget {
     required this.stepCount,
     required this.spot,
     required this.onNext,
+    required this.onBack,
     required this.onSkip,
   });
 
@@ -107,6 +109,7 @@ class _TourOverlay extends StatelessWidget {
   final int stepCount;
   final Rect? spot;
   final VoidCallback onNext;
+  final VoidCallback onBack;
   final VoidCallback onSkip;
 
   static const double _gap = 12;
@@ -255,10 +258,22 @@ class _TourOverlay extends StatelessWidget {
                       onPressed: onSkip,
                       child: Text('Skip tour', style: TextStyle(color: colors.onSurfaceVariant)),
                     ),
-                    FilledButton(
-                      key: const Key('guided-tour-next'),
-                      onPressed: onNext,
-                      child: Text(last ? 'Finish' : 'Next'),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (stepNumber > 1)
+                          TextButton(
+                            key: const Key('guided-tour-back'),
+                            onPressed: onBack,
+                            child: Text('Back', style: TextStyle(color: colors.onSurface)),
+                          ),
+                        const SizedBox(width: 4),
+                        FilledButton(
+                          key: const Key('guided-tour-next'),
+                          onPressed: onNext,
+                          child: Text(last ? 'Finish' : 'Next'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

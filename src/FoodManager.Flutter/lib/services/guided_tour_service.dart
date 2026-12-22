@@ -43,7 +43,7 @@ const List<TourStep> tourSteps = <TourStep>[
     target: TourTarget.addList,
     screen: TourScreen.listsHome,
     title: 'Start a list',
-    body: 'Make a list for each shop. Give it a name here and tap Create.',
+    body: 'Name a list for each shop here.',
     demoText: 'Test list',
   ),
   TourStep(
@@ -51,8 +51,7 @@ const List<TourStep> tourSteps = <TourStep>[
     target: TourTarget.firstList,
     screen: TourScreen.listsHome,
     title: 'Your lists',
-    body: 'Tap a list to open it. Press and hold it to rename it, change its colour or share it, '
-        'and drag the handle to put your lists in order.',
+    body: 'Tap to open. Hold to rename, recolour or share.',
   ),
   TourStep(
     id: 'add_item',
@@ -67,39 +66,35 @@ const List<TourStep> tourSteps = <TourStep>[
     target: TourTarget.newItem,
     screen: TourScreen.list,
     title: 'On your list',
-    body: 'Groceries go into the right category as you add them, worked out on your phone. Tap an item to '
-        "strike it through, swipe right once it's in your trolley, and swipe left to delete.",
+    body: 'Tap to strike through. Swipe left to delete.',
   ),
   TourStep(
     id: 'edit_item',
     target: TourTarget.editSheet,
     screen: TourScreen.list,
     title: 'Change an item',
-    body: 'Press and hold an item to change its name, quantity, note or category. Move it to another '
-        'category and Food Manager remembers next time.',
+    body: 'Hold an item to edit it or change its category.',
   ),
   TourStep(
     id: 'list_options',
     target: TourTarget.optionsMenu,
     screen: TourScreen.list,
     title: 'List options',
-    body: 'The three dots at the top of a list open this menu: your categories, sharing the list with '
-        'your household, and Alexa.',
+    body: 'Categories, sharing and Alexa live here.',
   ),
   TourStep(
     id: 'categories',
     target: TourTarget.categories,
     screen: TourScreen.list,
     title: 'Your categories',
-    body: 'Add your own at the top. Hold a category and drag it to match the way you walk round the '
-        'shop, or hold it still to change its icon and colour.',
+    body: "Add your own, and drag them into your shop's order.",
   ),
   TourStep(
     id: 'settings',
     target: TourTarget.settingsTab,
     screen: TourScreen.any,
     title: 'Settings',
-    body: 'Turn tips on or off, connect Alexa, and take this tour again whenever you like.',
+    body: 'Tips, Alexa and this tour, any time.',
   ),
 ];
 
@@ -152,6 +147,12 @@ class GuidedTourService {
       unawaited(_analytics.tourCompleted(stepCount));
       _end();
     }
+  }
+
+  /// Back to the previous step (the screens follow, closing what the later step opened).
+  void back() {
+    if (!isRunning || _index == 0) return;
+    _show(_index - 1);
   }
 
   void skip() {

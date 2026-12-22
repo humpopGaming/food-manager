@@ -98,11 +98,26 @@ void main() {
     expect(find.byType(FmEditItemSheet), findsOneWidget);
     expect(spotlit(tester, services, TourTarget.editSheet), isTrue);
 
+    // Back from the sheet returns to the item, sheet closed; Next opens it again.
+    await tester.tap(find.byKey(const Key('guided-tour-back')).hitTestable());
+    await settle(tester);
+    expect(find.byType(FmEditItemSheet), findsNothing);
+    expect(spotlit(tester, services, TourTarget.newItem), isTrue);
+    await next(tester);
+    expect(find.byType(FmEditItemSheet), findsOneWidget);
+
     // 6. The sheet closes and the real list options menu opens.
     await next(tester);
     expect(find.byType(FmEditItemSheet), findsNothing);
     expect(find.text('Manage Categories'), findsOneWidget);
     expect(spotlit(tester, services, TourTarget.optionsMenu), isTrue);
+
+    // Back from the menu reopens the edit sheet, menu closed.
+    await tester.tap(find.byKey(const Key('guided-tour-back')).hitTestable());
+    await settle(tester);
+    expect(find.text('Organize & custom aisles'), findsNothing);
+    expect(find.byType(FmEditItemSheet), findsOneWidget);
+    await next(tester);
 
     // 7. The menu closes and the real Manage Categories page opens.
     await next(tester);

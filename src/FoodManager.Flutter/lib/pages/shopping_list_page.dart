@@ -1424,6 +1424,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         // categorisation, duplicate handling and the toast all behave alike.
         child: FmShoppingEmptyState(
           onAddStaple: (String name) => unawaited(_commitAddItem(name, 1, submitMethod: SubmitMethod.button)),
+          // The same clearance the populated list leaves for the floating add-item dock.
+          bottomInset: 96,
         ),
       );
     }

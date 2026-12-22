@@ -135,4 +135,26 @@ void main() {
     await pumpEventQueue();
     expect(cleaned, 1, reason: 'clean-up from an earlier tour never runs twice');
   });
+
+  test('Back returns to the previous step and records reaching it; it does nothing on step 1', () async {
+    tour.start(TourSource.settings);
+    tour.back();
+    expect(tour.stepNumber, 1);
+    tour.next();
+    tour.next();
+    expect(tour.stepNumber, 3);
+    tour.back();
+    await pumpEventQueue();
+    expect(tour.stepNumber, 2);
+    expect(tour.current.value, tourSteps[1]);
+    expect(sink.events.last.$1, 'tour_step');
+    expect(sink.events.last.$2['step_number'], 2);
+    tour.skip();
+  });
+
+  test('every step says it in one short line', () {
+    for (final TourStep step in tourSteps) {
+      expect(step.body.length, lessThanOrEqualTo(60), reason: '${step.id}: "${step.body}"');
+    }
+  });
 }

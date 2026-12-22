@@ -107,6 +107,22 @@ void main() {
     expect(find.byKey(const Key('guided-tour-spotlight')), findsNothing);
   });
 
+  testWidgets('Back is offered from step 2 and returns to the previous step', (tester) async {
+    await pump(tester);
+    tour.start(TourSource.settings);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('guided-tour-back')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('guided-tour-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('guided-tour-back')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('guided-tour-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 1 of 2'), findsOneWidget);
+    expect(find.byKey(const Key('guided-tour-back')), findsNothing);
+  });
+
   testWidgets('Skip tour ends it from any step', (tester) async {
     await pump(tester);
     tour.start(TourSource.settings);
