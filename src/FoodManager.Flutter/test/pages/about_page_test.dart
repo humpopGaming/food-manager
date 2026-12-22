@@ -182,10 +182,10 @@ void main() {
     final AppServices services = makeServices(settings: settings, sink: sink);
     await pumpAbout(tester, services);
 
-    final Switch toggle = tester.widget(find.byType(Switch));
+    final Switch toggle = tester.widget(find.byType(Switch).first);
     expect(toggle.value, isTrue);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
 
     expect(sink.collectionEnabled, isFalse);
@@ -208,6 +208,8 @@ void main() {
   Future<void> tapDelete(WidgetTester tester) async {
     await tester.scrollUntilVisible(find.byKey(const Key('about-delete-account')), 200.0,
         scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byKey(const Key('about-delete-account')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('about-delete-account')));
     await tester.pumpAndSettle();
   }
@@ -286,5 +288,56 @@ void main() {
 
     gate.complete();
     await tester.pumpAndSettle();
+  });
+
+  // Spec 033: "Help improve categorisation", directly under the analytics toggle.
+  group('sharing Item names', () {
+    const Key shareKey = Key('about-share-names');
+
+    testWidgets('is off by default, sits under the analytics toggle and says what is sent', (tester) async {
+      await pumpAbout(tester, makeServices());
+
+      final SwitchListTile tile = tester.widget(find.byKey(shareKey));
+      expect(tile.value, isFalse);
+      expect(find.text('Help improve categorisation'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(shareKey)).dy,
+        greaterThan(tester.getTopLeft(find.text('Share anonymous usage data')).dy),
+      );
+      final String subtitle = (tile.subtitle! as Text).data!;
+      for (final String said in <String>['exact names', 'personal details', 'Nothing identifies you', '90 days']) {
+        expect(subtitle, contains(said));
+      }
+      final SemanticsHandle handle = tester.ensureSemantics();
+      expect(find.bySemanticsLabel(RegExp('Help improve categorisation')), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('a tap on the row turns it on and off, leaving analytics alone', (tester) async {
+      final SettingsService settings = SettingsService();
+      final AppServices services = makeServices(settings: settings);
+      await pumpAbout(tester, services);
+
+      await tester.tap(find.text('Help improve categorisation'));
+      await tester.pumpAndSettle();
+      expect(await settings.getShareCategorisationNames(), isTrue);
+      expect(await settings.getAnalyticsEnabled(), isTrue);
+      expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isTrue);
+
+      await tester.tap(find.text('Help improve categorisation'));
+      await tester.pump();
+      expect(await settings.getShareCategorisationNames(), isFalse);
+      expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isFalse);
+    });
+
+    testWidgets('meets the accessibility guidelines', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await pumpAbout(tester, makeServices());
+
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      handle.dispose();
+    });
   });
 }
