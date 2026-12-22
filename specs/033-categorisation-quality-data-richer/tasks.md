@@ -69,7 +69,7 @@
 ## Phase 7: Polish and verification
 
 - [X] T032 Docs: update `CLAUDE.md` Architecture (telemetry service, new endpoint, store, report) and `integration_test/README.md` (the 033 suite and its host half).
-- [ ] T033 Version bump: increment the patch in `src/FoodManager.Flutter/pubspec.yaml` (one bump for this PR).
+- [X] T033 Version bump: increment the patch in `src/FoodManager.Flutter/pubspec.yaml` (one bump for this PR).
 - [ ] T034 Full verification: `./deploy/test-all.ps1` (dotnet test, flutter test, Pester) green; the full `integration_test/` suite on `FoodManager_API35` against the branch API, including `categorisation_quality_data_richer_test.dart` S1–S8 and `categorization_accuracy_test.dart` unchanged. Record results in the PR; if any suite could not be run, name it and why (CLAUDE.md DoD item 3).
 
 ## Dependencies
