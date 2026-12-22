@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 1 of 3 |
-| **State** | RUNNING |
+| **Stage** | pr |
+| **State** | WAITING for you to merge |
 | **Why** | — |
-| **Next** | `/feature-factory 127` resumes it |
+| **Next** | Review and merge PR #150, then run `/feature-factory 127` |
 | **Device-test lock** | not held |
-| **Links** | [issue #127](https://github.com/humpopGaming/food-manager/issues/127) |
+| **Links** | [issue #127](https://github.com/humpopGaming/food-manager/issues/127) · [PR #150](https://github.com/humpopGaming/food-manager/pull/150) |
 
 ## Gate decisions
 
@@ -17,7 +17,12 @@ None yet.
 
 ## Fix loop
 
-No findings yet.
+| Finding | Source | Triage | Rounds |
+|---|---|---|---|
+| The error-reporting rule still names only SocketException/TimeoutException as unreported connectivity failures, although report() now also drops HandshakeException and HttpException (docs/premium-delivery-plan.md line 34 repeats the old pair). | code-quality | fix-now | 1 |
+| Other connectivity classifiers still exclude HttpException, so a connection dropped mid-response during member removal or leave, account deletion or the Alexa connect check is treated as a generic failure rather than offline (shared_list_actions.dart:48, account_deletion_service.dart:94, alexa_connection_service.dart:18/100/335, auth_service.dart:450, recipe_widgets.dart:13). | code-quality | out-of-scope | 1 |
+| The new Note field (and the existing Name/Unit strings) has no server-side length cap on POST /households/{id}/items, invite create/redeem seeding (ShoppingItemDto.ToItem via HouseholdsController and UserAccountsController SeedAsync) or the existing PUT path, so a household member can store arbitrarily large notes that then go to every member on each 30 s poll and can push a DynamoDB item past its 400 KB limit and cause 500s. RecipesController already caps Notes at 5000 characters; add a matching check here. | security | out-of-scope | 1 |
+| The new test name 'enqueueAdd() sends the note, Strike-through and collected state (#127)' uses 'collected', which CONTEXT.md lists as a term to avoid (as a synonym for Strike-through and for Delete). Use 'purchased' (isPurchased) instead. | final-review | fix-now | 3 |
 
 ## Timeline
 
@@ -108,3 +113,70 @@ Round 1: 2 code-quality, 1 security, 0 tests
 ### 2026-12-22 01:53 UTC — review · done
 
 review complete
+
+### 2026-12-22 01:55 UTC — fix · started
+
+Fix round 2 of 3
+
+### 2026-12-22 01:55 UTC — fix · step
+
+Round 2: docs-only fix 1aed4c3; regression at 1d83b97 still valid (docs-only since); code-quality re-check of the doc fix: 0 findings
+
+### 2026-12-22 01:58 UTC — fix · started
+
+Fix round 3 of 3
+
+### 2026-12-22 02:16 UTC — fix · step
+
+Full device suite (pre-merge): pass — 8 suites, 11.7 min
+
+### 2026-12-22 02:17 UTC — fix · step
+
+Re-verify at 08899ac: unit tests pass (flutter + dotnet 902), device regression pass on all 8 suites, no flakes
+
+```text
+# Re-verify #127 (bug batch #127, #130, #144)
+
+- SHA tested: 08899ac36ee4400e04000877b2e58d595a13b0b3 (branch 034-shared-lists-lose-an-item-s-note-and)
+- infraChanged: false (no stop)
+
+## Unit results
+- `flutter test` (src/FoodManager.Flutter): PASS, "All tests passed!"
+- `dotnet test FoodManager.slnx`: PASS, 902 passed / 0 failed (FoodManager.Api.Tests)
+
+## Device regression (pre-merge, emulator-5554, local API https://10.0.2.2:5001)
+Run 1: result incomplete (6 suites passed, 2 not yet run), 9.2 min.
+Run 2: result PASS, 11.7 min. No hangs, no failures, no flakes.
+
+| Suite | Result |
+|---|---|
+| integration_test/alexa_voice_list_option_test.dart | PASS |
+| integration_test/categorization_accuracy_test.dart | PASS |
+| integration_test/embedder_parity_test.dart | PASS |
+| integration_test/household_sync_test.dart | PASS |
+| integration_test/multi_provider_sign_in_and_identity_test.dart | PASS |
+| integration_test/paywall_screenshots_test.dart | PASS |
+| integration_test/shopping_list_crud_test.dart | PASS (run 2) |
+| integration_test/store_screenshots_test.dart | PASS (run 2) |
+
+Per-suite times were not reported by ff; total run time was 9.2 min (run 1) + 11.7 min (run 2).
+
+## Failures
+None.
+
+## Flaky records filed
+None.
+
+## Cleanup
+- local-api stopped: yes
+- device lock released: yes
+
+```
+
+### 2026-12-22 02:17 UTC — fix · done
+
+fix complete
+
+### 2026-12-22 02:18 UTC — pr · done
+
+pr complete

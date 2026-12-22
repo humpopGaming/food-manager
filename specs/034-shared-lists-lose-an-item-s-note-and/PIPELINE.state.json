@@ -10,21 +10,78 @@
     130,
     144
   ],
-  "stage": "fix",
-  "state": "running",
+  "stage": "pr",
+  "state": "waiting-merge",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 1,
-    "findings": []
+    "round": 3,
+    "findings": [
+      {
+        "fingerprint": "60336e38d7183266",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The error-reporting rule still names only SocketException/TimeoutException as unreported connectivity failures, although report() now also drops HandshakeException and HttpException (docs/premium-delivery-plan.md line 34 repeats the old pair).",
+        "file": "CLAUDE.md",
+        "triage": "fix-now",
+        "triageReason": "Consequence of the change: #144's fix adds HttpException to ErrorReportingService.isExpectedConnectivityFailure, so CLAUDE.md's Error reporting line (and docs/premium-delivery-plan.md:34) naming only SocketException/TimeoutException is now stale; update both to the full set (Socket, Timeout, Handshake, HttpException).",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "1b8e4606b9d9b723",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "Other connectivity classifiers still exclude HttpException, so a connection dropped mid-response during member removal or leave, account deletion or the Alexa connect check is treated as a generic failure rather than offline (shared_list_actions.dart:48, account_deletion_service.dart:94, alexa_connection_service.dart:18/100/335, auth_service.dart:450, recipe_widgets.dart:13).",
+        "file": "src/FoodManager.Flutter/lib/pages/shared_list_actions.dart",
+        "triage": "out-of-scope",
+        "triageReason": "Independent of the change: none of these classifiers (shared_list_actions, account_deletion_service, alexa_connection_service, auth_service, recipe_widgets) were touched and all excluded HttpException before #127, so a dropped-mid-response connection already showed the generic failure; reverting would not remove it.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "https://github.com/humpopGaming/food-manager/issues/149"
+      },
+      {
+        "fingerprint": "1bd31cd8c68ba09b",
+        "source": "security",
+        "severity": "medium",
+        "summary": "The new Note field (and the existing Name/Unit strings) has no server-side length cap on POST /households/{id}/items, invite create/redeem seeding (ShoppingItemDto.ToItem via HouseholdsController and UserAccountsController SeedAsync) or the existing PUT path, so a household member can store arbitrarily large notes that then go to every member on each 30 s poll and can push a DynamoDB item past its 400 KB limit and cause 500s. RecipesController already caps Notes at 5000 characters; add a matching check here.",
+        "file": "src/FoodManager.Api/Controllers/HouseholdItemsController.cs",
+        "triage": "out-of-scope",
+        "triageReason": "Does not disappear on revert: before #127 PUT /households/{id}/items already accepted and stored an uncapped Note, and Name/Unit were uncapped on every path and returned on every poll, so the same oversized-item / 400 KB DynamoDB failure was reachable; #127 only widens it to POST and invite seeding. Recorded as a pre-release server input-limit item.",
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": "RELEASE-CHECKLIST.md"
+      },
+      {
+        "fingerprint": "-53c1bd4a07c055c9",
+        "source": "final-review",
+        "severity": "low",
+        "summary": "The new test name 'enqueueAdd() sends the note, Strike-through and collected state (#127)' uses 'collected', which CONTEXT.md lists as a term to avoid (as a synonym for Strike-through and for Delete). Use 'purchased' (isPurchased) instead.",
+        "file": "src/FoodManager.Flutter/test/services/household_sync_service_test.dart",
+        "triage": "fix-now",
+        "triageReason": "Introduced by this diff (new test name); fixed in 08899ac together with the same term in SharedItemStateRoundTripTests.cs's summary.",
+        "sameAs": null,
+        "seenInRounds": [
+          3
+        ],
+        "followUp": null
+      }
+    ]
   },
   "statusCommentId": 7930963498,
-  "prNumber": null,
+  "prNumber": 150,
   "backendChanged": true,
   "infraChanged": false,
   "regression": {
     "target": "pre-merge",
-    "sha": "1d83b97a23a8db49b5e74e1632f6c0ccb9ae70de",
+    "sha": "08899ac36ee4400e04000877b2e58d595a13b0b3",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -41,53 +98,53 @@
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
         "passed": true,
-        "durationMs": 320340,
+        "durationMs": 68576,
         "failure": null
       },
       {
         "suite": "integration_test/categorization_accuracy_test.dart",
         "passed": true,
-        "durationMs": 155955,
+        "durationMs": 51535,
         "failure": null
       },
       {
         "suite": "integration_test/embedder_parity_test.dart",
         "passed": true,
-        "durationMs": 112094,
+        "durationMs": 45135,
         "failure": null
       },
       {
         "suite": "integration_test/household_sync_test.dart",
         "passed": true,
-        "durationMs": 259963,
+        "durationMs": 151227,
         "failure": null
       },
       {
         "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
         "passed": true,
-        "durationMs": 254605,
+        "durationMs": 127055,
         "failure": null
       },
       {
         "suite": "integration_test/paywall_screenshots_test.dart",
         "passed": true,
-        "durationMs": 207467,
+        "durationMs": 108324,
         "failure": null
       },
       {
         "suite": "integration_test/shopping_list_crud_test.dart",
         "passed": true,
-        "durationMs": 196973,
+        "durationMs": 68818,
         "failure": null
       },
       {
         "suite": "integration_test/store_screenshots_test.dart",
         "passed": true,
-        "durationMs": 139864,
+        "durationMs": 79406,
         "failure": null
       }
     ],
-    "startedAt": "2026-12-22T00:17:41.790086Z"
+    "startedAt": "2026-12-22T02:02:02.776194Z"
   },
   "devRun": null,
   "timeline": [
@@ -166,6 +223,55 @@
       "stage": "review",
       "kind": "done",
       "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T01:55:48.363510Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T01:55:55.343472Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Round 2: docs-only fix 1aed4c3; regression at 1d83b97 still valid (docs-only since); code-quality re-check of the doc fix: 0 findings",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T01:58:05.138517Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T02:16:56.558598Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 8 suites, 11.7 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T02:17:22.635402Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Re-verify at 08899ac: unit tests pass (flutter + dotnet 902), device regression pass on all 8 suites, no flakes",
+      "details": "# Re-verify #127 (bug batch #127, #130, #144)\n\n- SHA tested: 08899ac36ee4400e04000877b2e58d595a13b0b3 (branch 034-shared-lists-lose-an-item-s-note-and)\n- infraChanged: false (no stop)\n\n## Unit results\n- `flutter test` (src/FoodManager.Flutter): PASS, \"All tests passed!\"\n- `dotnet test FoodManager.slnx`: PASS, 902 passed / 0 failed (FoodManager.Api.Tests)\n\n## Device regression (pre-merge, emulator-5554, local API https://10.0.2.2:5001)\nRun 1: result incomplete (6 suites passed, 2 not yet run), 9.2 min.\nRun 2: result PASS, 11.7 min. No hangs, no failures, no flakes.\n\n| Suite | Result |\n|---|---|\n| integration_test/alexa_voice_list_option_test.dart | PASS |\n| integration_test/categorization_accuracy_test.dart | PASS |\n| integration_test/embedder_parity_test.dart | PASS |\n| integration_test/household_sync_test.dart | PASS |\n| integration_test/multi_provider_sign_in_and_identity_test.dart | PASS |\n| integration_test/paywall_screenshots_test.dart | PASS |\n| integration_test/shopping_list_crud_test.dart | PASS (run 2) |\n| integration_test/store_screenshots_test.dart | PASS (run 2) |\n\nPer-suite times were not reported by ff; total run time was 9.2 min (run 1) + 11.7 min (run 2).\n\n## Failures\nNone.\n\n## Flaky records filed\nNone.\n\n## Cleanup\n- local-api stopped: yes\n- device lock released: yes\n"
+    },
+    {
+      "at": "2026-12-22T02:17:38.322335Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T02:18:25.316685Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
       "details": null
     }
   ]
