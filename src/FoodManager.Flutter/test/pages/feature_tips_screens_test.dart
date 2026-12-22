@@ -14,7 +14,7 @@ String _tipText(AppFeature feature) => featureTips.firstWhere((FeatureTip t) => 
 void main() {
   setUp(createTempDocumentsDir);
 
-  testWidgets('My Lists shows a tip for an unused feature; closing it brings the next one', (tester) async {
+  testWidgets('My Lists shows a tip; closing it closes the tips, which stay off', (tester) async {
     final AppServices services = AppServices();
     await tester.runAsync(services.featureTips.hydrate);
     await pumpWithRealIO(tester, MaterialApp(home: ListsHomePage(services: services)));
@@ -23,8 +23,8 @@ void main() {
     await tester.tap(find.byKey(const Key('tip-close')));
     await settleRealIO(tester);
 
-    expect(find.text(_tipText(AppFeature.editList)), findsNothing);
-    expect(find.text(_tipText(AppFeature.createList)), findsWidgets);
+    expect(find.byKey(const Key('tip-close')), findsNothing);
+    expect(services.featureTips.enabled, isFalse);
   });
 
   testWidgets('no tips while they are turned off, or while the tour is running', (tester) async {

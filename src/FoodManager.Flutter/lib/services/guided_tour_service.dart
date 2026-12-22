@@ -51,7 +51,7 @@ const List<TourStep> tourSteps = <TourStep>[
     target: TourTarget.firstList,
     screen: TourScreen.listsHome,
     title: 'Your lists',
-    body: 'Tap to open. Hold to rename, recolour or share.',
+    body: 'Tap to open, or hold to edit.',
   ),
   TourStep(
     id: 'add_item',
@@ -73,7 +73,7 @@ const List<TourStep> tourSteps = <TourStep>[
     target: TourTarget.editSheet,
     screen: TourScreen.list,
     title: 'Change an item',
-    body: 'Hold an item to edit it or change its category.',
+    body: 'Hold to edit.',
   ),
   TourStep(
     id: 'list_options',

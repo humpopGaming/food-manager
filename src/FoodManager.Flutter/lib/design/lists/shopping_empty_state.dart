@@ -56,13 +56,13 @@ class FmShoppingEmptyState extends StatelessWidget {
                 children: <Widget>[
                   ExcludeSemantics(
                     child: Container(
-                      width: 128,
-                      height: 128,
+                      width: 72,
+                      height: 72,
                       decoration: BoxDecoration(shape: BoxShape.circle, color: colors.greenMuted),
-                      child: Icon(Icons.shopping_cart_outlined, size: 64, color: colors.green),
+                      child: Icon(Icons.shopping_cart_outlined, size: 36, color: colors.green),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
                   Text(
                     'Your shopping list is empty',
                     textAlign: TextAlign.center,
@@ -96,47 +96,18 @@ class FmShoppingEmptyState extends StatelessWidget {
                       for (final String staple in staples)
                         ActionChip(
                           label: Text(staple),
-                          avatar: Icon(Icons.add, size: 16, color: colors.green),
+                          avatar: Icon(Icons.add, size: 14, color: colors.green),
                           onPressed: () => onAddStaple(staple),
+                          // Small chips so the whole page fits on a phone without scrolling; the
+                          // padded tap target keeps them 48dp to touch.
+                          visualDensity: VisualDensity.compact,
+                          labelPadding: const EdgeInsets.only(right: 4),
                           backgroundColor: colors.greenMuted,
                           side: BorderSide(color: colors.green.withValues(alpha: 0.25)),
                           shape: const StadiumBorder(),
-                          labelStyle: text.labelMedium?.copyWith(color: colors.textHi, fontWeight: FontWeight.w500),
+                          labelStyle: text.labelSmall?.copyWith(color: colors.textHi, fontWeight: FontWeight.w500),
                         ),
                     ],
-                  ),
-                  const SizedBox(height: 24),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceCard,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: colors.borderSubtle),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Icon(Icons.lightbulb_outline, size: 18, color: colors.yellow),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              style: text.bodySmall?.copyWith(color: colors.textSecondary, height: 1.5),
-                              children: <InlineSpan>[
-                                TextSpan(
-                                  text: 'Tip: ',
-                                  style: TextStyle(fontWeight: FontWeight.w600, color: colors.textPrimary),
-                                ),
-                                const TextSpan(
-                                  text: 'You can also use voice restock with Alexa, '
-                                      'or invite family members to build this list together.',
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ],
               ),

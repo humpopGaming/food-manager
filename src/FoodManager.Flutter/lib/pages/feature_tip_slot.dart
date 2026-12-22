@@ -36,7 +36,7 @@ class FeatureTipSlot extends StatelessWidget {
               : FmTipBanner(
                   key: ValueKey<AppFeature>(tip.feature),
                   text: tip.text,
-                  onClose: () => services.featureTips.dismiss(tip.feature),
+                  onClose: services.featureTips.closeTips,
                 ),
         );
       },

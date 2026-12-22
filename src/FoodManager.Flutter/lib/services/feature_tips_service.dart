@@ -79,14 +79,20 @@ const List<FeatureTip> featureTips = <FeatureTip>[
   ),
 ];
 
-/// Tips for features the user has never used, one per screen at a time, until they use it or
-/// close the tip. Can be turned off in Settings. Stored on the phone only; no network.
+/// Tips for features the user has never used, one per screen, a different one each time the app
+/// opens. Using a feature retires its tip; closing a tip turns tips off (Settings turns them back
+/// on). Stored on the phone only; no network.
 class FeatureTipsService extends ChangeNotifier {
   static const String _enabledKey = 'tips_enabled';
   static const String _doneKey = 'tips_done';
+  static const String _launchKey = 'tips_launches';
 
   bool _enabled = true;
   bool _hydrated = false;
+
+  /// How many times the app has started; picks which tip this launch shows, so it changes from
+  /// one launch to the next but stays the same while the app is open.
+  int _launch = 0;
   final Set<String> _done = <String>{};
 
   bool get enabled => _enabled;
@@ -98,6 +104,8 @@ class FeatureTipsService extends ChangeNotifier {
     _done
       ..clear()
       ..addAll(prefs.getStringList(_doneKey) ?? const <String>[]);
+    _launch = prefs.getInt(_launchKey) ?? 0;
+    await prefs.setInt(_launchKey, _launch + 1);
     _hydrated = true;
     notifyListeners();
   }
@@ -106,19 +114,23 @@ class FeatureTipsService extends ChangeNotifier {
   /// (Alexa when already connected).
   FeatureTip? tipFor(TipScreen screen, {bool hasItems = false, Set<AppFeature> skip = const <AppFeature>{}}) {
     if (!_hydrated || !_enabled) return null;
-    for (final FeatureTip tip in featureTips) {
-      if (tip.screen != screen || _done.contains(tip.feature.name) || skip.contains(tip.feature)) continue;
-      if (tip.needsItems && !hasItems) continue;
-      return tip;
-    }
-    return null;
+    final List<FeatureTip> open = <FeatureTip>[
+      for (final FeatureTip tip in featureTips)
+        if (tip.screen == screen &&
+            !_done.contains(tip.feature.name) &&
+            !skip.contains(tip.feature) &&
+            (hasItems || !tip.needsItems))
+          tip,
+    ];
+    if (open.isEmpty) return null;
+    return open[_launch % open.length];
   }
 
   /// The user has used [feature]: its tip never shows again.
   Future<void> markUsed(AppFeature feature) => _retire(feature);
 
-  /// The user closed the tip for [feature].
-  Future<void> dismiss(AppFeature feature) => _retire(feature);
+  /// The user closed a tip: that closes the tips altogether. Settings turns them back on.
+  Future<void> closeTips() => setEnabled(false);
 
   Future<void> setEnabled(bool value) async {
     _enabled = value;
