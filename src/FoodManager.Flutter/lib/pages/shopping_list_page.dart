@@ -378,6 +378,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (confirmed != true) {
       return;
     }
+    // Before the Delete is saved, and not waited for (spec 033).
+    unawaited(widget.services.categorisationTelemetryService.itemsDiscarded(widget.list.id, _allItems));
     await widget.services.listRepository.delete(widget.list.id);
     if (!mounted) {
       return;
@@ -546,6 +548,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (toRemove.isEmpty) {
       return;
     }
+    unawaited(widget.services.categorisationTelemetryService.itemsDiscarded(widget.list.id, toRemove));
     for (final ShoppingItem item in toRemove) {
       await _shoppingListRepository.delete(item.id);
     }

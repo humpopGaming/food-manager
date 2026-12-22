@@ -167,13 +167,14 @@ class ShoppingListRepository {
   static void _keepSuggestion({required ShoppingItem from, required ShoppingItem on}) =>
       on.suggestion = from.suggestion;
 
-  /// The only write of an Item's suggestion (spec 033). [transition] returns the new value, or null
-  /// to leave it; the result is null then, or when the Item has gone. Nothing is queued for sync.
+  /// With [settleSuggestions], the only writes of an Item's suggestion (spec 033). [transition]
+  /// returns the new value, or null to leave it; the result is null then, or when the Item or its
+  /// list has gone. Nothing is queued for sync.
   Future<CategorisationSuggestion?> updateSuggestion(
     String itemId,
     CategorisationSuggestion? Function(CategorisationSuggestion? stored) transition,
   ) {
-    return _listRepository.updateItems<CategorisationSuggestion?>(_listId, (List<ShoppingItem> items) async {
+    return _listRepository.updateItemsIfPresent<CategorisationSuggestion?>(_listId, (List<ShoppingItem> items) {
       for (final ShoppingItem item in items) {
         if (item.id == itemId) {
           final CategorisationSuggestion? next = transition(item.suggestion);
@@ -185,6 +186,25 @@ class ShoppingListRepository {
       }
       return null;
     });
+  }
+
+  /// Applies [transition] to the suggestion of each Item in [itemIds] in one write, returning what
+  /// each held before. Items without one, or already gone, are left out.
+  Future<Map<String, CategorisationSuggestion>> settleSuggestions(
+    Set<String> itemIds,
+    CategorisationSuggestion Function(CategorisationSuggestion stored) transition,
+  ) async {
+    final Map<String, CategorisationSuggestion> before = <String, CategorisationSuggestion>{};
+    await _listRepository.updateItemsIfPresent<void>(_listId, (List<ShoppingItem> items) {
+      for (final ShoppingItem item in items) {
+        final CategorisationSuggestion? stored = item.suggestion;
+        if (stored != null && itemIds.contains(item.id)) {
+          before[item.id] = stored;
+          item.suggestion = transition(stored);
+        }
+      }
+    });
+    return before;
   }
 
   /// Reassigns every item in category [from] to category [to] (used when a

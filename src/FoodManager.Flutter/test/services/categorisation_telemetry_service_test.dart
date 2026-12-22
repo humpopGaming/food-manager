@@ -278,6 +278,76 @@ void main() {
     expect((await h.queued()).single['outcome'], 'accepted');
   });
 
+  // The page's real order: the call is left unawaited and the Delete is saved straight after it.
+  test('a Delete saved straight after, not waiting for telemetry, still records accepted', () async {
+    final ShoppingItem item = await h.add('Milk');
+
+    final Future<void> recorded = h.service.itemDiscarded(h.listId, item);
+    await h.repo.delete(item.id);
+    await recorded;
+
+    expect((await h.queued()).single['outcome'], 'accepted');
+    expect(item.suggestion!.state, SuggestionState.resolved, reason: 'an undo keeps what was recorded');
+  });
+
+  test('deleting several Items at once records each, before any of them goes', () async {
+    final ShoppingItem milk = await h.add('Milk');
+    final ShoppingItem cheese = await h.add('Cheese');
+
+    final Future<void> recorded = h.service.itemsDiscarded(h.listId, <ShoppingItem>[milk, cheese]);
+    await h.repo.delete(milk.id);
+    await h.repo.delete(cheese.id);
+    await recorded;
+
+    expect((await h.queued()).map((Map<String, dynamic> p) => p['outcome']), <String>['accepted', 'accepted']);
+  });
+
+  test('a Delete is not held up or blocked when telemetry fails', () async {
+    final List<String> errors = <String>[];
+    h.service = CategorisationTelemetryService(
+      analytics: h.analytics,
+      settings: h.settings,
+      outbox: h.outbox,
+      listRepository: h.lists,
+      categories: () async => throw StateError('no categories'),
+      correctionCount: () async => 0,
+      onError: (Object e, StackTrace? s, String area) => errors.add(area),
+    );
+    final ShoppingItem item = await h.add('Milk');
+
+    final Future<void> recorded = h.service.itemDiscarded(h.listId, item);
+    await h.repo.delete(item.id);
+    await recorded;
+
+    expect(await h.repo.getAll(), isEmpty);
+    expect(errors, <String>['categorization.telemetry']);
+  });
+
+  test('a list deleted inside the window is not an error, for its timers or a late move', () async {
+    final List<String> errors = <String>[];
+    h.service = CategorisationTelemetryService(
+      analytics: h.analytics,
+      settings: h.settings,
+      outbox: h.outbox,
+      listRepository: h.lists,
+      categories: () async => <Category>[],
+      correctionCount: () async => 0,
+      observationWindow: const Duration(milliseconds: 100),
+      onError: (Object e, StackTrace? s, String area) => errors.add(area),
+    );
+    final ShoppingItem item = await h.add('Milk');
+
+    // Deleted elsewhere (another member), so nothing told the service first.
+    await h.lists.delete(h.listId);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await h.service.itemMoved(h.listId, item, fromCategoryId: _dairy, toCategoryId: _frozen);
+    await h.service.itemStruck(h.listId, item);
+    await h.service.itemDiscarded(h.listId, item);
+
+    expect(errors, isEmpty);
+    expect(await h.queued(), isEmpty);
+  });
+
   test('a voice Item left Uncategorised records not_sure once, however often it is retried', () async {
     final ShoppingItem item = await h.add('Widget', categoryId: kUncategorizedId, addPath: AddPath.voiceSync);
     await h.service.itemAdded(h.listId, item, h.result(kUncategorizedId), addPath: AddPath.voiceSync);
@@ -370,6 +440,17 @@ void main() {
       await h.service.itemDiscarded(h.listId, item);
 
       expect((await names()).single['outcome'], 'unfiled');
+    });
+
+    test('deleting a not-sure Item shares unfiled although the Delete does not wait', () async {
+      final ShoppingItem item = await h.add('Vvkq', categoryId: kUncategorizedId);
+
+      final Future<void> recorded = h.service.itemDiscarded(h.listId, item);
+      await h.repo.delete(item.id);
+      await recorded;
+
+      expect((await names()).single['outcome'], 'unfiled');
+      expect(item.suggestion!.state, SuggestionState.unfiled, reason: 'an undo must not share it again');
     });
 
     test('striking through a categorised Item shares nothing and resolves nothing', () async {

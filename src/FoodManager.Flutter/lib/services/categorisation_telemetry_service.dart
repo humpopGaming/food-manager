@@ -23,8 +23,9 @@ import 'shopping_list_repository.dart';
 /// the names of Items it got wrong or was not sure about are queued for our server. Nothing here touches the network or throws: every
 /// call is safe to leave unawaited from a page.
 ///
-/// Each method writes the Item's new state before its first `await`, so calls take effect in the
-/// order they are made (the list store serialises writes).
+/// [itemAdded], [itemMoved] and [itemsDiscarded] queue their write of the Item's suggestion before
+/// their first `await`, so they take effect ahead of a change saved straight after (the list store
+/// serialises writes). A list that has gone is treated like an Item that has gone.
 class CategorisationTelemetryService {
   CategorisationTelemetryService({
     required AnalyticsService analytics,
@@ -202,18 +203,40 @@ class CategorisationTelemetryService {
         await _share(item, after, outcome: wasNotSure ? 'not_sure_filed' : 'corrected', fromKey: from, toKey: to);
       });
 
-  /// The user Deleted [item]. Called before the Delete is saved.
-  Future<void> itemDiscarded(String listId, ShoppingItem item) => _guarded(() async {
-        await _shareUnfiled(listId, item);
-        final CategorisationSuggestion? after = await _repository(listId).updateSuggestion(
-          item.id,
-          (CategorisationSuggestion? s) =>
-              s?.state == SuggestionState.pending ? s!.copyWith(state: SuggestionState.resolved) : null,
+  /// The user Deleted [item]. See [itemsDiscarded].
+  Future<void> itemDiscarded(String listId, ShoppingItem item) => itemsDiscarded(listId, <ShoppingItem>[item]);
+
+  /// [items] are being removed: a Delete, the auto-delete of collected Items or a list's Delete.
+  /// Call before the removal is saved. The first thing this does, before any `await`, is queue the
+  /// write that reads and settles their suggestions, so it lands ahead of the removal and nobody
+  /// has to wait for it.
+  Future<void> itemsDiscarded(String listId, List<ShoppingItem> items) => _guarded(() async {
+        final List<ShoppingItem> leaving = List<ShoppingItem>.of(items);
+        final Map<String, CategorisationSuggestion> stored = await _repository(listId).settleSuggestions(
+          <String>{for (final ShoppingItem item in leaving) item.id},
+          (CategorisationSuggestion s) =>
+              s.state == SuggestionState.pending ? s.copyWith(state: SuggestionState.resolved) : s,
         );
-        if (after == null) return;
-        item.suggestion = after;
-        _timers.remove(item.id)?.cancel();
-        await _record(CategorisationOutcome.accepted, after);
+        for (final ShoppingItem item in leaving) {
+          final CategorisationSuggestion? before = stored[item.id];
+          if (before == null) continue;
+          _timers.remove(item.id)?.cancel();
+          // The in-memory Item is what an undo puts back, so it carries what has been recorded.
+          if (before.state == SuggestionState.pending) {
+            final CategorisationSuggestion resolved = before.copyWith(state: SuggestionState.resolved);
+            item.suggestion = resolved;
+            await _record(CategorisationOutcome.accepted, resolved);
+            continue;
+          }
+          item.suggestion = before;
+          if (before.state == SuggestionState.notSure &&
+              item.categoryId == kUncategorizedId &&
+              await _settings.getShareCategorisationNames()) {
+            final CategorisationSuggestion unfiled = before.copyWith(state: SuggestionState.unfiled);
+            item.suggestion = unfiled;
+            await _share(item, unfiled, outcome: 'unfiled', fromKey: categoryKeyFor(kUncategorizedId));
+          }
+        }
       });
 
   /// A not-sure Item the user is done with without ever filing it. Left as it is while sharing is
