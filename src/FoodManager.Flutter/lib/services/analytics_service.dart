@@ -42,8 +42,54 @@ enum ConnectFailureReason { signInFailed, network, notLinked, relinkInAlexa, ser
 /// The four one-time onboarding milestones (spec 018 FR-009).
 enum AnalyticsMilestone { firstLaunch, firstList, firstItem, fifthItem }
 
-/// Whether the user kept the AI's suggested category or corrected it.
-enum CategorisationOutcome { accepted, corrected }
+/// Whether the user kept the AI's suggested category or corrected it, or Categorisation was
+/// not sure (the Item stayed Uncategorised; spec 033).
+enum CategorisationOutcome { accepted, corrected, notSure }
+
+/// Rounds a similarity or margin to the nearest 0.05 (spec 033): no finer detail leaves the device.
+double roundToStep(double value) => (value.clamp(0.0, 1.0) * 20).round() / 20;
+
+/// What decided a suggestion (spec 033, contracts/categorisation-outcome-event.md). Keys and closed
+/// values only: never an Item name, a Category name or an identifier.
+class CategorisationDetails {
+  const CategorisationDetails({
+    required this.source,
+    required this.similarity,
+    required this.margin,
+    required this.exactSeed,
+    required this.modelV,
+    required this.seedV,
+    required this.addPath,
+    required this.suggested,
+    required this.categories,
+    required this.corrections,
+  });
+
+  final String source;
+  final double similarity;
+  final double margin;
+  final bool exactSeed;
+  final String modelV;
+  final String seedV;
+  final String addPath;
+  final String suggested;
+  final String categories;
+  final String corrections;
+
+  Map<String, Object?> get _parameters => <String, Object?>{
+        'source': source,
+        'similarity': roundToStep(similarity),
+        'margin': roundToStep(margin),
+        // A string: firebase_analytics refuses a bool.
+        'exact_seed': exactSeed.toString(),
+        'model_v': modelV,
+        'seed_v': seedV,
+        'add_path': addPath,
+        'suggested': suggested,
+        'categories': categories,
+        'corrections': corrections,
+      };
+}
 
 /// Confidence-bucket boundaries for `categorisation_outcome` (spec 018 §Clarifications
 /// 2026-09-22): low 0.35–0.55, medium 0.55–0.75, high 0.75–1.0, off the original
@@ -86,6 +132,9 @@ class AnalyticsService {
 
   bool get enabled => _enabled;
 
+  /// Told when the user changes consent, so queued data can be dropped at once (spec 033).
+  Future<void> Function(bool enabled)? onEnabledChanged;
+
   /// Read the persisted consent and mirror it into the SDK on startup.
   Future<void> initialise() async {
     _enabled = await _settings.getAnalyticsEnabled();
@@ -95,6 +144,7 @@ class AnalyticsService {
   Future<void> setEnabled(bool value) async {
     _enabled = value;
     await _settings.setAnalyticsEnabled(value);
+    await onEnabledChanged?.call(value);
     // Best-effort SDK mirror: setAnalyticsCollectionEnabled throws when Firebase is inert (no
     // google-services.json). The persisted consent above is the source of truth and the consent
     // gate in _log already honours _enabled, so a throw here must not propagate (Workstream D).
@@ -150,12 +200,32 @@ class AnalyticsService {
   Future<void> categorisationOutcome(
     CategorisationOutcome outcome,
     ConfidenceBucket confidenceBucket,
-    int secondsSinceAdd,
-  ) =>
+    int secondsSinceAdd, {
+    CategorisationDetails? details,
+    String? chosen,
+  }) =>
       _log('categorisation_outcome', <String, Object?>{
         'outcome': _snake(outcome),
         'confidence_bucket': _snake(confidenceBucket),
         'seconds_since_add': secondsSinceAdd,
+        ...?details?._parameters,
+        if (chosen != null) 'chosen': chosen,
+      });
+
+  /// The first move of an Item after its outcome was already recorded (spec 033).
+  Future<void> lateCorrection(
+    CategorisationDetails details,
+    ConfidenceBucket confidenceBucket, {
+    required String from,
+    required String to,
+    required int secondsSinceAdd,
+  }) =>
+      _log('late_correction', <String, Object?>{
+        'confidence_bucket': _snake(confidenceBucket),
+        'seconds_since_add': secondsSinceAdd,
+        ...details._parameters,
+        'from': from,
+        'to': to,
       });
 
   Future<void> itemAdded(SubmitMethod submitMethod, bool quantityTouched) => _log('item_added', <String, Object?>{
