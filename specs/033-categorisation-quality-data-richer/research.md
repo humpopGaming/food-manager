@@ -36,7 +36,7 @@ Inputs: `market-research.md`, issue #143, the maintainer's grilling answers (spe
 
 ## D-7 Retention
 
-- **Decision**: shared names: `ExpiresAtEpoch = receivedAt + 90 days` (native DynamoDB TTL; the JSON store prunes on write). Phase 1 outcomes: configurable `CategorisationQuality:OutcomeRetentionDays`, default 90 pending spec Open question 1.
+- **Decision**: shared names keep the UTC day only (the same details go to GA4 at about the same moment): `ExpiresAtEpoch = start of that day + 90 days` (native DynamoDB TTL; the JSON store prunes on write). Phase 1 outcomes: configurable `CategorisationQuality:OutcomeRetentionDays`, default 90 pending spec Open question 1.
 
 ## D-8 Model and seed versions without manual bumps
 

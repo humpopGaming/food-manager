@@ -4,7 +4,7 @@
 # One partition per UTC day and kind, so the report queries and never scans
 # (specs/033-categorisation-quality-data-richer/data-model.md):
 #   outcome:      PK=OUTCOME#<day>  SK=<receivedAt>#<id>
-#   shared name:  PK=NAME#<day>     SK=<receivedAt>#<id>
+#   shared name:  PK=NAME#<day>     SK=<day>#<id>   (no time of day is stored)
 #   daily salt:   PK=SALT#<day>     SK=SALT
 #   sender count: PK=CAP#<day>      SK=<senderHash>
 

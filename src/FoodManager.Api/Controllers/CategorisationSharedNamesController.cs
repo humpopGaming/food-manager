@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Amazon.Lambda.APIGatewayEvents;
+using Amazon.Lambda.AspNetCoreServer;
 using FoodManager.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,13 +15,20 @@ public class CategorisationSharedNamesController(
     CategorisationQualityOptions options,
     TimeProvider? clock = null) : ControllerBase
 {
+    private const string Path = "/categorisation/shared-names";
     private const int MaxBodyBytes = 2 * 1024;
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
-    [HttpPost("/categorisation/shared-names")]
+    [HttpPost(Path)]
     public async Task<IActionResult> Post()
     {
+        // API Gateway throttles this exact route key (infra/lambda.tf). ASP.NET also matches other
+        // cases and a trailing slash, which arrive through the unthrottled $default route.
+        if (HttpContext.Items[AbstractAspNetCoreFunction.LAMBDA_REQUEST_OBJECT] is APIGatewayHttpApiV2ProxyRequest gateway
+            && gateway.RouteKey != $"POST {Path}")
+            return NotFound();
+
         // Read by hand: the size limit applies before parsing, and MVC's Newtonsoft binder would
         // reshape a name that looks like a date.
         var buffer = new byte[MaxBodyBytes + 1];
@@ -44,8 +53,7 @@ public class CategorisationSharedNamesController(
             };
         }
 
-        await repository.AddSharedNameAsync(new StoredSharedName(Guid.NewGuid().ToString(), now,
-            now.AddDays(options.SharedNameRetentionDays).ToUnixTimeSeconds(), sender, data));
+        await repository.AddSharedNameAsync(StoredSharedName.On(now, options.SharedNameRetentionDays, sender, data));
         return StatusCode(StatusCodes.Status201Created);
     }
 

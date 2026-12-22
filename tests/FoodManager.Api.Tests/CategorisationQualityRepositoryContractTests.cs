@@ -1,3 +1,4 @@
+using Amazon.DynamoDBv2.Model;
 using FoodManager.Api.Services;
 using Xunit;
 
@@ -43,13 +44,21 @@ public abstract class CategorisationQualityRepositoryContractTests
     public async Task SharedNamesKeepTheExactTextAndSenderHash()
     {
         var repo = CreateRepository();
-        var at = AFutureInstant();
-        var stored = new StoredSharedName(Guid.NewGuid().ToString(), at, at.AddDays(90).ToUnixTimeSeconds(),
-            "0123456789abcdef", Name("=Crème \"brûlée\" <b> 🥛"));
+        var stored = StoredSharedName.On(AFutureInstant(), 90, "0123456789abcdef", Name("=Crème \"brûlée\" <b> 🥛"));
 
         await repo.AddSharedNameAsync(stored);
 
         Assert.Equal(stored, Assert.Single(await repo.ListSharedNamesAsync(stored.Day)));
+    }
+
+    [Fact]
+    public void ASharedNameKeepsTheDayOnly()
+    {
+        var name = StoredSharedName.On(new DateTimeOffset(2026, 3, 1, 23, 59, 58, 123, TimeSpan.Zero), 90, "h", Name("a"));
+
+        Assert.Equal(new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero), name.ReceivedAt);
+        Assert.Equal(new DateTimeOffset(2026, 5, 30, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds(), name.ExpiresAtEpoch);
+        Assert.NotEqual(name.Id, StoredSharedName.On(name.ReceivedAt, 90, "h", Name("a")).Id);
     }
 
     [Fact]
@@ -131,4 +140,26 @@ public sealed class DynamoDbCategorisationQualityRepositoryTests(DynamoDbErrorsT
     // Same PK/SK-only schema as the errors table, so its fixture does.
     protected override ICategorisationQualityRepository CreateRepository() =>
         new DynamoDbCategorisationQualityRepository(fixture.Provider);
+
+    [Fact]
+    public async Task ASharedNamesKeyAndAttributesHoldNoTimeOfDay()
+    {
+        var name = StoredSharedName.On(DateTimeOffset.UtcNow.AddDays(4000), 90, "h", new SharedNameData
+        {
+            Schema = 1, Name = "Milk", Outcome = "unfiled", FromKey = "uncategorised", Similarity = 0, Source = "none",
+            ExactSeedMatch = false, ModelSha = "unknown", SeedSha = "unknown", AddPath = "typed", AppVersion = "1",
+        });
+
+        await CreateRepository().AddSharedNameAsync(name);
+
+        var page = await fixture.Provider.Client.QueryAsync(new QueryRequest
+        {
+            TableName = fixture.Provider.TableName,
+            KeyConditionExpression = "PK = :pk",
+            ExpressionAttributeValues = new() { [":pk"] = new($"NAME#{name.Day:yyyy-MM-dd}") },
+        });
+        var item = Assert.Single(page.Items);
+        Assert.Equal($"{name.Day:yyyy-MM-dd}#{name.Id}", item["SK"].S);
+        Assert.Equal($"{name.Day:yyyy-MM-dd}", item["ReceivedAt"].S);
+    }
 }

@@ -64,9 +64,8 @@ public class DevCategorisationController(
         if (data is null || string.IsNullOrEmpty(senderHash))
             return Problem(title: "Invalid shared name.", statusCode: StatusCodes.Status400BadRequest);
 
-        var now = _clock.GetUtcNow();
-        await repository.AddSharedNameAsync(new StoredSharedName(Guid.NewGuid().ToString(), now,
-            now.AddDays(options.SharedNameRetentionDays).ToUnixTimeSeconds(), senderHash, data));
+        await repository.AddSharedNameAsync(
+            StoredSharedName.On(_clock.GetUtcNow(), options.SharedNameRetentionDays, senderHash, data));
         return StatusCode(StatusCodes.Status201Created);
     }
 

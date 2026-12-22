@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Amazon.DynamoDBv2;
@@ -18,11 +19,12 @@ public sealed class DynamoDbCategorisationQualityRepository(DynamoDbClientProvid
     private readonly string _table = provider.TableName;
 
     public Task AddOutcomeAsync(StoredOutcome outcome) => PutAsync(
-        $"OUTCOME#{outcome.Day:yyyy-MM-dd}", outcome.Id, outcome.ReceivedAt, outcome.ExpiresAtEpoch,
-        JsonSerializer.Serialize(outcome.Data, Json), senderHash: null);
+        $"OUTCOME#{outcome.Day:yyyy-MM-dd}", outcome.Id, outcome.ReceivedAt.UtcDateTime.ToString("O"),
+        outcome.ExpiresAtEpoch, JsonSerializer.Serialize(outcome.Data, Json), senderHash: null);
 
+    // The day only (StoredSharedName.On), in the sort key too: the id keeps it unique.
     public Task AddSharedNameAsync(StoredSharedName name) => PutAsync(
-        $"NAME#{name.Day:yyyy-MM-dd}", name.Id, name.ReceivedAt, name.ExpiresAtEpoch,
+        $"NAME#{name.Day:yyyy-MM-dd}", name.Id, name.Day.ToString("yyyy-MM-dd"), name.ExpiresAtEpoch,
         JsonSerializer.Serialize(name.Data, Json), name.SenderHash);
 
     public async Task<IReadOnlyList<StoredOutcome>> ListOutcomesAsync(DateOnly day) =>
@@ -33,7 +35,8 @@ public sealed class DynamoDbCategorisationQualityRepository(DynamoDbClientProvid
 
     public async Task<IReadOnlyList<StoredSharedName>> ListSharedNamesAsync(DateOnly day) =>
         (await QueryAsync($"NAME#{day:yyyy-MM-dd}"))
-        .Select(i => new StoredSharedName(i["Id"].S, DateTimeOffset.Parse(i["ReceivedAt"].S),
+        .Select(i => new StoredSharedName(i["Id"].S,
+            DateTimeOffset.Parse(i["ReceivedAt"].S, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
             long.Parse(i["ExpiresAtEpoch"].N), i["SenderHash"].S,
             JsonSerializer.Deserialize<SharedNameData>(i["Data"].S, Json)!))
         .ToList();
@@ -121,11 +124,11 @@ public sealed class DynamoDbCategorisationQualityRepository(DynamoDbClientProvid
         return response.Item is { Count: > 0 } item ? Convert.FromBase64String(item["Salt"].S) : null;
     }
 
-    private Task PutAsync(string pk, string id, DateTimeOffset receivedAt, long expiresAt, string data, string? senderHash)
+    private Task PutAsync(string pk, string id, string receivedAt, long expiresAt, string data, string? senderHash)
     {
-        var item = Key(pk, $"{receivedAt.UtcDateTime:O}#{id}");
+        var item = Key(pk, $"{receivedAt}#{id}");
         item["Id"] = new(id);
-        item["ReceivedAt"] = new(receivedAt.UtcDateTime.ToString("O"));
+        item["ReceivedAt"] = new(receivedAt);
         item["ExpiresAtEpoch"] = Number(expiresAt);
         item["Data"] = new(data);
         if (senderHash is not null) item["SenderHash"] = new(senderHash);

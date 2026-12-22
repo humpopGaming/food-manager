@@ -49,6 +49,14 @@ public sealed record StoredSharedName(
     string Id, DateTimeOffset ReceivedAt, long ExpiresAtEpoch, string SenderHash, SharedNameData Data)
 {
     public DateOnly Day => DateOnly.FromDateTime(ReceivedAt.UtcDateTime);
+
+    /// <summary>A new record holding the UTC day only, expiry included: the same details go to
+    /// analytics at about the same moment, so a time of day would help tie a name to them.</summary>
+    public static StoredSharedName On(DateTimeOffset now, int retentionDays, string senderHash, SharedNameData data)
+    {
+        var day = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        return new(Guid.NewGuid().ToString(), day, day.AddDays(retentionDays).ToUnixTimeSeconds(), senderHash, data);
+    }
 }
 
 /// <summary>Retention and limits (spec 033 D-6, D-7).</summary>

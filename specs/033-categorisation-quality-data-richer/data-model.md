@@ -49,7 +49,7 @@ Telemetry types share a cap of 50 records; oldest evicted first.
 
 ### SharedNameRecord
 
-`id`, `day`, `receivedAt`, `expiresAtEpoch (= receivedAt + 90 d)`, `senderHash (16 hex)`, `name (1–80 chars, safety-validated)`, `outcome (corrected|not_sure_filed|unfiled)`, `fromKey`, `toKey?`, `similarity`, `source`, `exactSeedMatch`, `modelSha`, `seedSha`, `addPath`, `appVersion`.
+`id`, `day`, `receivedAt` (the UTC day only, no time of day), `expiresAtEpoch (= start of that day + 90 d)`, `senderHash (16 hex)`, `name (1–80 chars, safety-validated)`, `outcome (corrected|not_sure_filed|unfiled)`, `fromKey`, `toKey?`, `similarity`, `source`, `exactSeedMatch`, `modelSha`, `seedSha`, `addPath`, `appVersion`.
 
 ### DailySalt
 
@@ -64,7 +64,7 @@ Telemetry types share a cap of 50 records; oldest evicted first.
 | Item | PK | SK |
 |---|---|---|
 | Outcome | `OUTCOME#<day>` | `<receivedAt ISO>#<id>` |
-| Shared name | `NAME#<day>` | `<receivedAt ISO>#<id>` |
+| Shared name | `NAME#<day>` | `<day>#<id>` |
 | Salt | `SALT#<day>` | `SALT` |
 | Counter | `CAP#<day>` | `<senderHash>` |
 
