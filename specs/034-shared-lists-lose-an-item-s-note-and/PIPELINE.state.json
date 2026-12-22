@@ -10,19 +10,85 @@
     130,
     144
   ],
-  "stage": "verify",
+  "stage": "fix",
   "state": "running",
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 0,
+    "round": 1,
     "findings": []
   },
   "statusCommentId": 7930963498,
   "prNumber": null,
-  "backendChanged": null,
-  "infraChanged": null,
-  "regression": null,
+  "backendChanged": true,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "1d83b97a23a8db49b5e74e1632f6c0ccb9ae70de",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/household_sync_test.dart",
+      "integration_test/multi_provider_sign_in_and_identity_test.dart",
+      "integration_test/paywall_screenshots_test.dart",
+      "integration_test/shopping_list_crud_test.dart",
+      "integration_test/store_screenshots_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 320340,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 155955,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 112094,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/household_sync_test.dart",
+        "passed": true,
+        "durationMs": 259963,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
+        "passed": true,
+        "durationMs": 254605,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/paywall_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 207467,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 196973,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/store_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 139864,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-12-22T00:17:41.790086Z"
+  },
   "devRun": null,
   "timeline": [
     {
@@ -58,6 +124,48 @@
       "stage": "code",
       "kind": "done",
       "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T01:48:47.259440Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 8 suites, 27.5 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T01:49:55.877535Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "All unit tests pass (flutter 1736, dotnet 902), coverage 92.51%, full pre-merge emulator suite passes 8/8 including household_sync_test; store_screenshots hang needed a re-run",
+      "details": "# Verify: issue #127 (bug batch: #127, #130, #144) — branch 034-shared-lists-lose-an-item-s-note-and\n\nSha tested: 1d83b97a23a8db49b5e74e1632f6c0ccb9ae70de. Base: ab9893a61f8ebdfb834706af4e4870248f1e0507.\nchanged: 24 files, backendChanged=true, infraChanged=false (no infra-apply block).\naffectedAreas: lib/services/household_sync_service.dart, lib/services/household_repository.dart\n\n## Unit results\n- flutter test (src/FoodManager.Flutter): PASS — \"All tests passed!\" (1736 tests).\n- dotnet test FoodManager.slnx: PASS — 902 passed, 0 failed, 0 skipped (FoodManager.Api.Tests). DynamoDB Local was started on :8000 (container foodmanager-dynamodb-local) before the run.\n\n## Coverage\n- flutter test --coverage: line coverage 92.51% (LH 13517 / LF 14612, from coverage/lcov.info).\n\n## Full suite (pre-merge, emulator emulator-5554, local API https://10.0.2.2:5001)\n| Suite | Result | Time |\n|---|---|---|\n| integration_test/alexa_voice_list_option_test.dart | PASS | 320 s |\n| integration_test/categorization_accuracy_test.dart | PASS | 156 s |\n| integration_test/embedder_parity_test.dart | PASS | 112 s |\n| integration_test/household_sync_test.dart | PASS | 260 s |\n| integration_test/multi_provider_sign_in_and_identity_test.dart | PASS | 255 s |\n| integration_test/paywall_screenshots_test.dart | PASS | 207 s |\n| integration_test/shopping_list_crud_test.dart | PASS | 197 s |\n| integration_test/store_screenshots_test.dart | PASS | 140 s |\n\nOverall: result \"pass\", failed: [] (regression run 4, 27.5 min).\n\n**integration_test/household_sync_test.dart (note + Strike-through step): PASSED** on this sha.\n\n## Failures\nNone. No suite failed; no flaky-test records were needed (no re-runs for failures).\n\n## Run incident (not a suite failure)\n- Regression pass 3 hung on integration_test/store_screenshots_test.dart: the test VM came up at 00:48 and produced no further output for ~55 min. I killed that ff process tree (my process only) and re-ran `FF regression --target pre-merge`; pass 4 completed all 8 suites (pass). Earlier suites in passes 1–2 and paywall/CRUD in pass 3 were already recorded as passed and were not re-run in pass 4 — the pass 4 result lists all 8 as passed.\n- Worth a look: store_screenshots_test.dart can hang indefinitely on this emulator; the ff regression call has no effective per-call stop in this run.\n\n## Evidence\n- `FF evidence`: not available (\"a bug run has no feature suite to capture\").\n\n## Agent-checked scenarios\n- None. specs/034-shared-lists-lose-an-item-s-note-and/agent-checks.md does not exist; no agent-checked (not tested) scenarios.\n\n## Housekeeping\n- Local API stopped (stopped: true). Device lock released (released: true).\n- DynamoDB Local container left running (started by this verify run).\n"
+    },
+    {
+      "at": "2026-12-22T01:50:02.780337Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T01:50:23.078177Z",
+      "stage": "review",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T01:53:01.752256Z",
+      "stage": "review",
+      "kind": "step",
+      "text": "Round 1: 2 code-quality, 1 security, 0 tests",
+      "details": null
+    },
+    {
+      "at": "2026-12-22T01:53:08.521059Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
       "details": null
     }
   ]
