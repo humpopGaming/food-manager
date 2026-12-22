@@ -41,6 +41,14 @@ Bug batches (2026-10-05): `/bug-factory` with no argument takes every approved b
 The API and the app always move together: one commit, one build number, dev first, then prod.
 
 1. **Merge a PR to `main`.** The **Tests** workflow ran on the PR (.NET tests, `flutter analyze`, `flutter test`). There is no branch protection on this plan, so a red PR can still merge. **Deploy to Dev no longer re-runs the tests** (they cost ~12 Actions minutes and had already run on the PR), so before merging check the PR's Tests run is green and run `./deploy/test-all.ps1` locally (~2 min).
+
+   **When GitHub Actions can't run (billing), development does not stop.** If the Tests jobs fail in seconds with "The job was not started because recent account payments have failed or your spending limit needs to be increased", the code was never tested: it is not a code failure, and there is nothing to fix in the branch. Run the same checks locally and follow the same process with them in place of the Tests run:
+   - *Version name bumped*: compare `pubspec.yaml`'s version name on `origin/main` and the branch (skip for docs-only PRs).
+   - *API, App tests*: `./deploy/test-all.ps1` (starts Docker + DynamoDB Local itself; runs `dotnet test`, `flutter analyze --no-fatal-infos`, `flutter test`, and the script tests).
+   - *Feature Factory helper tests*: in `.claude/skills/feature-factory/ff`, `dart analyze --fatal-infos` and `dart test`.
+   - The emulator suites the change needs, exactly as always (Definition of done below).
+
+   Say in the PR (a comment is enough) that CI could not run for billing and list what was run locally with the results; then merge as usual if everything passes. Deploy to Dev, Promote to Prod and Release to Play are Actions too, so they wait until billing is fixed; tell the maintainer, and re-run the PR's Tests (`gh run rerun <id>`) once it is. Never point a local run at prod to stand in for a deploy.
 2. **Deploy to Dev runs automatically.** API to dev AWS → smoke test → "Food Manager DEV" build uploaded to the single Play listing's **Internal testing** track only. Build number = (100 + the run number) × 10, so a dev build ends in 0. Docs-only changes (`*.md`, `specs/`, `docs/`) don't trigger it.
 3. **Test on your phone.** Update Food Manager DEV from Play (internal testing); Settings shows "Version … (Build N)". Run the `integration_test/` emulator suites against that commit.
 4. **Run Promote to Prod** (Actions tab) with dev build N, ticking that the emulator suites passed. It refuses unless dev is running exactly build N, then deploys that commit's API to prod, uploads the prod app as build **N + 1** to internal testing, and creates GitHub Release `v<version>+<N+1>`.
