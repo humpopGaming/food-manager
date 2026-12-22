@@ -363,6 +363,9 @@ class HouseholdRepository {
         'categoryName': categoryNames[item.categoryId] ?? '',
         'source': item.source == ItemSource.manual ? 'Manual' : 'Voice',
         'isPurchased': item.isPurchased,
+        'note': item.note,
+        'isStruck': item.isStruck,
+        'checkedAt': item.checkedAt?.toUtc().toIso8601String(),
         'createdAt': item.createdAt.toUtc().toIso8601String(),
         'updatedAt': item.updatedAt.toUtc().toIso8601String(),
       };

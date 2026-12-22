@@ -44,6 +44,8 @@ void main() {
   test('connectivity failures are treated as expected, other errors are not', () {
     expect(ErrorReportingService.isExpectedConnectivityFailure(const SocketException('offline')), isTrue);
     expect(ErrorReportingService.isExpectedConnectivityFailure(TimeoutException('slow')), isTrue);
+    // A connection dropped part-way through a response (#144).
+    expect(ErrorReportingService.isExpectedConnectivityFailure(const HttpException('Software caused connection abort')), isTrue);
     expect(ErrorReportingService.isExpectedConnectivityFailure(const FormatException('bad json')), isFalse);
     expect(ErrorReportingService.isExpectedConnectivityFailure(StateError('bug')), isFalse);
   });

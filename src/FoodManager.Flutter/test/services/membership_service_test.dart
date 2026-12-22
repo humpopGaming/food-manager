@@ -191,11 +191,52 @@ void main() {
     expect(cached.first.label, 'Mum');
   });
 
+  test('getMembers() treats a 404 as the household being gone: nothing reported, cached members dropped (#130)',
+      () async {
+    final HouseholdRepository householdRepository = HouseholdRepository();
+    final List<String> reported = <String>[];
+    int status = 200;
+    final HttpServer server = await startServer((HttpRequest request) async {
+      request.response.statusCode = status;
+      if (status == 200) {
+        request.response.write(jsonEncode(<Map<String, dynamic>>[
+          <String, dynamic>{'deviceId': 'owner-device', 'label': 'Mum', 'isOwner': true, 'joinedAt': '2026-08-01T09:00:00Z'},
+        ]));
+      }
+      await request.response.close();
+    });
+    final MembershipService service = MembershipService(
+      householdRepository: householdRepository,
+      connectivityService: ConnectivityService(probe: buildFakeProbe(online: true)),
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      onError: (Object e, StackTrace? s, String context) => reported.add('$context: $e'),
+    );
+
+    await withRealHttp(() => service.getMembers('household-1'));
+    await withRealHttp(() => service.getMembers('household-2'));
+    status = 404;
+    final List<MembershipInfo> gone = await withRealHttp(() => service.getMembers('household-1'));
+    await server.close(force: true);
+
+    expect(gone, isEmpty);
+    expect(reported, isEmpty);
+
+    // Offline later: the gone household has no stale members; the other keeps its cache.
+    final MembershipService offline = MembershipService(
+      householdRepository: householdRepository,
+      connectivityService: ConnectivityService(probe: buildFakeProbe(online: false)),
+      baseUrl: 'http://127.0.0.1:1',
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(await offline.getMembers('household-1'), isEmpty);
+    expect(await offline.getMembers('household-2'), hasLength(1));
+  });
+
   test('MembershipRequestException names its status so a report says what failed', () {
     expect(MembershipRequestException(statusCode: 403, body: '').toString(), contains('403'));
   });
 
-  for (final int status in <int>[403, 404]) {
+  for (final int status in <int>[403, 500]) {
     test('getMembers() reports a $status with its status and still serves the cached members', () async {
       final HouseholdRepository householdRepository = HouseholdRepository();
       final List<String> reported = <String>[];

@@ -21,7 +21,7 @@ Ordered by `joinedAt` ascending (owner is always first since they "join" at hous
 creation).
 
 **Errors**:
-- `404` — household does not exist.
+- `404` — household does not exist. The app treats this as an answer, not an error: nothing is reported and the cached members for that household are dropped (#130).
 - `403` — `callerDeviceId` is not a member of this household (`{"error": "Not a member of this household."}`).
 
 ## `DELETE /households/{householdId}/members/{deviceId}?callerDeviceId={callerDeviceId}`

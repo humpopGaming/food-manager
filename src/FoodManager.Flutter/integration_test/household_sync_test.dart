@@ -27,7 +27,8 @@ import 'package:uuid/uuid.dart';
 ///
 /// Covers: joining with an invite code; another phone's item appearing after a refresh; a voice item
 /// (stored Uncategorised, as the Alexa path leaves it) being categorised here and sent back (#123); and
-/// an item added here reaching the server; the sharer's badge colour arriving on join; and leaving.
+/// an item added here reaching the server; a note and Strike-through surviving a sync; the sharer's
+/// badge colour arriving on join; and leaving.
 const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://10.0.2.2:5001');
 const String _otherDevice = 'integration-test-other-phone';
 
@@ -114,6 +115,24 @@ class _Api {
       if ((item['name']! as String).toLowerCase() == name.toLowerCase()) return item['categoryId'] as String;
     }
     return null;
+  }
+
+  /// The other phone adds a note to an item and Strikes it through.
+  Future<void> otherPhoneAnnotates(String householdId, String name, {required String note}) async {
+    final (int _, Object? json) = await send('GET', '/households/$householdId/items?deviceId=$_otherDevice');
+    final Map<Object?, Object?> item = (json! as List<Object?>)
+        .cast<Map<Object?, Object?>>()
+        .firstWhere((Map<Object?, Object?> i) => (i['name']! as String).toLowerCase() == name.toLowerCase());
+    final (int status, Object? updated) =
+        await send('PUT', '/households/$householdId/items/${item['id']}', body: <String, Object?>{
+      'deviceId': _otherDevice,
+      'name': item['name'],
+      'categoryId': item['categoryId'],
+      'note': note,
+      'isStruck': true,
+      'isPurchased': false,
+    });
+    expect(status, 200, reason: 'the other phone should be able to edit an item: $updated');
   }
 
   Future<List<String>> itemNames(String householdId) async {
@@ -238,6 +257,18 @@ void main() {
         'the server to receive Butter from this phone');
     expect((await api.itemNames(shared.householdId)).map((String n) => n.toLowerCase()),
         containsAll(<String>['bread', 'milk', 'butter']));
+
+    // A note and Strike-through set by the other phone arrive, and a refresh doesn't clear them (#127).
+    await api.otherPhoneAnnotates(shared.householdId, 'bread', note: 'seeded');
+    for (int attempt = 0; attempt < 2; attempt++) {
+      await tester.fling(find.byType(Scrollable).first, const Offset(0, 500), 1500);
+      await tester.pump(const Duration(seconds: 2));
+    }
+    await _waitUntil(tester, () async {
+      final lists = await services.listRepository.getAllOrdered();
+      final bread = lists.firstWhere((l) => l.name == listName).items.firstWhere((i) => i.name.toLowerCase() == 'bread');
+      return bread.note == 'seeded' && bread.isStruck;
+    }, "Bread's note and Strike-through to survive the sync");
 
     // Leaving takes the list off this phone at once and ends its membership.
     await tester.tap(find.byTooltip('List options'));

@@ -14,6 +14,10 @@ public sealed class AddItemRequest
     public string? Unit { get; set; }
     public Guid CategoryId { get; set; }
     public string Source { get; set; } = "Manual";
+    public string? Note { get; set; }
+    public bool IsPurchased { get; set; }
+    public bool IsStruck { get; set; }
+    public DateTimeOffset? CheckedAt { get; set; }
 }
 
 public sealed class UpdateItemRequest
@@ -94,7 +98,11 @@ public class HouseholdItemsController : ControllerBase
             Quantity = request.Quantity,
             Unit = request.Unit,
             CategoryId = request.CategoryId,
-            Source = source
+            Source = source,
+            Note = request.Note,
+            IsPurchased = request.IsPurchased,
+            IsStruck = request.IsStruck,
+            CheckedAt = request.CheckedAt
         };
 
         var shoppingListRepository = _dataFactory.CreateShoppingListRepository(householdId);
@@ -203,10 +211,7 @@ public class HouseholdItemsController : ControllerBase
     {
         var categoryRepository = _dataFactory.CreateCategoryRepository(householdId);
         var category = await categoryRepository.GetByIdAsync(item.CategoryId);
-        return new ShoppingItemDto(
-            item.Id, item.Name, item.Quantity, item.Unit, item.CategoryId,
-            category?.Name ?? string.Empty, item.Source.ToString(), item.IsPurchased,
-            item.CreatedAt, item.UpdatedAt);
+        return ShoppingItemDto.From(item, category?.Name ?? string.Empty);
     }
 
     private async Task<List<ShoppingItemDto>> ToDtosAsync(Guid householdId, IReadOnlyList<ShoppingItem> items)
@@ -216,10 +221,7 @@ public class HouseholdItemsController : ControllerBase
         var categoryNamesById = categories.ToDictionary(c => c.Id, c => c.Name);
 
         return items
-            .Select(item => new ShoppingItemDto(
-                item.Id, item.Name, item.Quantity, item.Unit, item.CategoryId,
-                categoryNamesById.GetValueOrDefault(item.CategoryId, string.Empty),
-                item.Source.ToString(), item.IsPurchased, item.CreatedAt, item.UpdatedAt))
+            .Select(item => ShoppingItemDto.From(item, categoryNamesById.GetValueOrDefault(item.CategoryId, string.Empty)))
             .ToList();
     }
 }

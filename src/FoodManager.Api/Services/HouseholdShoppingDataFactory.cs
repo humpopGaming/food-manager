@@ -57,22 +57,7 @@ public class HouseholdShoppingDataFactory : IHouseholdShoppingDataFactory
         var shoppingListRepository = CreateShoppingListRepository(householdId);
         foreach (var dto in items)
         {
-            var source = Enum.TryParse<ItemSource>(dto.Source, ignoreCase: true, out var parsed)
-                ? parsed
-                : ItemSource.Manual;
-
-            await shoppingListRepository.AddWithIdAsync(new ShoppingItem
-            {
-                Id = dto.Id,
-                Name = dto.Name,
-                Quantity = dto.Quantity,
-                Unit = dto.Unit,
-                CategoryId = dto.CategoryId,
-                Source = source,
-                IsPurchased = dto.IsPurchased,
-                CreatedAt = dto.CreatedAt,
-                UpdatedAt = dto.UpdatedAt
-            });
+            await shoppingListRepository.AddWithIdAsync(dto.ToItem());
         }
     }
 

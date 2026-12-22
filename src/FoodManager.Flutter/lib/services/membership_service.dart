@@ -78,15 +78,23 @@ class MembershipService {
   final JsonStore _cache;
   final ErrorReporter? _onError;
 
+  /// Never throws. A 404 means the server no longer has this household (deleted, or the list was
+  /// shared against another environment): an expected answer, so nothing is reported and its cached
+  /// members are dropped (#130). The list itself is left as it is.
   Future<List<MembershipInfo>> getMembers(String householdId) async {
     if (_connectivityService.isOffline.value) {
       return _readCache(householdId);
     }
     try {
       final HouseholdInfo info = await _householdRepository.read();
-      final List<dynamic> response = await _get(
-        '$_baseUrl/households/$householdId/members?deviceId=${info.deviceId}',
-      );
+      final List<dynamic> response;
+      try {
+        response = await _get('$_baseUrl/households/$householdId/members?deviceId=${info.deviceId}');
+      } on MembershipRequestException catch (e) {
+        if (e.statusCode != HttpStatus.notFound) rethrow;
+        await _cache.update((Map<String, dynamic> doc) async => doc.remove(householdId));
+        return <MembershipInfo>[];
+      }
       final List<MembershipInfo> members =
           response.map((dynamic e) => MembershipInfo.fromJson(e as Map<String, dynamic>)).toList();
       await _writeCache(householdId, members);

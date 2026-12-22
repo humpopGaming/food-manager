@@ -1,0 +1,31 @@
+[
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "The error-reporting rule still names only SocketException/TimeoutException as unreported connectivity failures, although report() now also drops HandshakeException and HttpException (docs/premium-delivery-plan.md line 34 repeats the old pair).",
+    "file": "CLAUDE.md",
+    "rule": "docs made obsolete by the change",
+    "triage": "fix-now",
+    "triageReason": "Consequence of the change: #144's fix adds HttpException to ErrorReportingService.isExpectedConnectivityFailure, so CLAUDE.md's Error reporting line (and docs/premium-delivery-plan.md:34) naming only SocketException/TimeoutException is now stale; update both to the full set (Socket, Timeout, Handshake, HttpException)."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "Other connectivity classifiers still exclude HttpException, so a connection dropped mid-response during member removal or leave, account deletion or the Alexa connect check is treated as a generic failure rather than offline (shared_list_actions.dart:48, account_deletion_service.dart:94, alexa_connection_service.dart:18/100/335, auth_service.dart:450, recipe_widgets.dart:13).",
+    "file": "src/FoodManager.Flutter/lib/pages/shared_list_actions.dart",
+    "rule": "no-network behaviour consistency",
+    "triage": "out-of-scope",
+    "triageReason": "Independent of the change: none of these classifiers (shared_list_actions, account_deletion_service, alexa_connection_service, auth_service, recipe_widgets) were touched and all excluded HttpException before #127, so a dropped-mid-response connection already showed the generic failure; reverting would not remove it.",
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/149"
+  },
+  {
+    "source": "security",
+    "severity": "medium",
+    "summary": "The new Note field (and the existing Name/Unit strings) has no server-side length cap on POST /households/{id}/items, invite create/redeem seeding (ShoppingItemDto.ToItem via HouseholdsController and UserAccountsController SeedAsync) or the existing PUT path, so a household member can store arbitrarily large notes that then go to every member on each 30 s poll and can push a DynamoDB item past its 400 KB limit and cause 500s. RecipesController already caps Notes at 5000 characters; add a matching check here.",
+    "file": "src/FoodManager.Api/Controllers/HouseholdItemsController.cs",
+    "rule": "input-size-limit",
+    "triage": "out-of-scope",
+    "triageReason": "Does not disappear on revert: before #127 PUT /households/{id}/items already accepted and stored an uncapped Note, and Name/Unit were uncapped on every path and returned on every poll, so the same oversized-item / 400 KB DynamoDB failure was reachable; #127 only widens it to POST and invite seeding. Recorded as a pre-release server input-limit item.",
+    "followUp": "RELEASE-CHECKLIST.md"
+  }
+]
