@@ -22,11 +22,13 @@ State transitions:
 ```
 categorised:  pending --(move < 2 min)--> moved          [outcome corrected; shared name `corrected`]
               pending --(window expires / startup sweep)--> resolved [outcome accepted]
+              pending --(Delete, auto-delete or list Delete)--> resolved [outcome accepted]
               resolved --(first move)--> moved           [late_correction; shared name `corrected`]
 uncategorised: notSure (outcome not_sure at add)
               notSure --(first filing)--> filed          [late_correction from uncategorised; shared name `not_sure_filed`]
-              notSure --(strike-through or delete while Uncategorised)--> unfiled [shared name `unfiled`]
+              notSure --(a Strike-through, a Delete, the auto-delete of collected Items or the Delete of its Shopping List, while Uncategorised)--> unfiled [shared name `unfiled`]
 moved / filed / unfiled: terminal, nothing further recorded
+undo of a Delete: the Item keeps the settled state, so nothing is recorded again
 ```
 
 Older Items have no `suggestion` → nothing is recorded for them. Deleting a Category (Items moved to Uncategorised by the app) is not a move by the user and changes no state.
