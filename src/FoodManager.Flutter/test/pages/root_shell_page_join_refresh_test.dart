@@ -3,37 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/design.dart';
-import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/pages/root_shell_page.dart';
-import 'package:food_manager/services/app_services.dart';
-import 'package:food_manager/services/invite_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../slow_invites.dart';
 import '../test_support.dart';
-
-/// Saves the joined list only once [answer] completes, like a server on a slow connection.
-class _SlowInvites implements InviteService {
-  _SlowInvites(this._services);
-  final AppServices _services;
-  final Completer<void> answer = Completer<void>();
-  bool asked = false;
-
-  @override
-  Future<RedeemResult> redeemInvite(String code) async {
-    asked = true;
-    await answer.future;
-    final ShoppingList list = await _services.listRepository.create('Family Shop');
-    return RedeemResult(householdId: 'h1', listId: list.id);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Services extends AppServices {
-  @override
-  late final _SlowInvites inviteService = _SlowInvites(this);
-}
 
 void main() {
   setUp(() async {
@@ -43,7 +17,7 @@ void main() {
   });
 
   testWidgets('a join that finishes after switching to My Lists still shows the list there', (tester) async {
-    final _Services services = _Services();
+    final SlowInviteServices services = SlowInviteServices();
     await pumpWithRealIO(tester, MaterialApp(theme: FmAppTheme.light(), home: RootShellPage(services: services)));
 
     await tester.tap(find.text('Settings').last);
