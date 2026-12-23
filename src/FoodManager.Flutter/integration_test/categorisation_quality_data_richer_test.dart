@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/pages/root_shell_page.dart';
+import 'package:food_manager/pages/settings_page.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
@@ -159,15 +160,21 @@ Future<void> _strike(WidgetTester tester, String name) async {
   await _pumpFor(tester, const Duration(seconds: 1));
 }
 
-/// Settings -> the Food Manager card -> "Help improve categorisation", then back to the List tab.
-Future<void> _toggleSharing(WidgetTester tester) async {
-  await _tap(tester, find.text('Settings').last);
+Finder _tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+
+/// Settings -> the Food Manager card -> "Help improve categorisation", then back to the My Lists tab
+/// (which still shows the list, if one was open). [whileOnAboutPage] runs with the toggle changed.
+Future<void> _toggleSharing(WidgetTester tester, {Future<void> Function()? whileOnAboutPage}) async {
+  await _tap(tester, _tab('Settings'));
   final Finder about = find.byKey(const Key('settings-about-card'));
-  await tester.scrollUntilVisible(about, 300, scrollable: find.byType(Scrollable).last);
+  // The page's own list: the invite code field further up is a Scrollable too.
+  await tester.scrollUntilVisible(about, 300,
+      scrollable: find.descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable)).first);
   await _tap(tester, about);
   await _tap(tester, find.byKey(const Key('about-share-names')));
+  await whileOnAboutPage?.call();
   await _tap(tester, find.byTooltip('Back'));
-  await _tap(tester, find.text('List').last);
+  await _tap(tester, _tab('My Lists'));
 }
 
 /// Flushes until the server's export satisfies [done].
@@ -291,7 +298,8 @@ void main() {
     await binding.convertFlutterSurfaceToImage();
     final AppServices services = _services();
     await _boot(tester, services);
-    await _toggleSharing(tester);
+    // The evidence for the toggle and its wording.
+    await _toggleSharing(tester, whileOnAboutPage: () async => binding.takeScreenshot('s5-about-sharing-on'));
     await _openList(tester);
     await _addItem(tester, 'Oat Milk 2L');
     await _move(tester, 'Oat Milk 2L', _frozenId);
@@ -354,7 +362,6 @@ void main() {
     await _move(tester, 'Qzxv', _snacksId);
     expect(await _queued(services, 'categorisation-shared-name'), 2);
 
-    await _tap(tester, find.byTooltip('Back'));
     await _toggleSharing(tester);
     expect(await _queued(services, 'categorisation-shared-name'), 0);
     await binding.takeScreenshot('s7-sharing-off');
