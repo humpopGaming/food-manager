@@ -9,7 +9,7 @@ import 'package:food_manager/models/categorisation_suggestion.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/categorisation_telemetry_sender.dart';
 import 'package:food_manager/services/events_client.dart';
-import 'package:food_manager/services/list_repository.dart';
+import 'package:food_manager/services/shopping_list_repository.dart';
 import 'package:food_manager/services/outbox_repository.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
@@ -31,7 +31,7 @@ Future<void> _addAndCorrect(AppServices services) async {
   final CategorisationResult result =
       await services.aiCategorizationService.suggestWithDetails('Oat Milk 2L', categories);
   final DateTime now = DateTime.now().toUtc();
-  final ShoppingItem item = await shoppingListRepositoryFor(list).add(
+  final ShoppingItem item = await ShoppingListRepository(listId: list.id, listRepository: services.listRepository).add(
         ShoppingItem(id: '', name: 'Oat Milk 2L', categoryId: result.categoryId, createdAt: now, updatedAt: now),
       );
   await services.categorisationTelemetryService.itemAdded(list.id, item, result);
