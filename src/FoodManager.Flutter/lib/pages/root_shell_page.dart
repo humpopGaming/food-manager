@@ -252,7 +252,10 @@ class _RootShellPageState extends State<RootShellPage> {
         recipeToList: widget.services.recipeToList,
         categories: widget.services.recipeCategories,
       ),
-      SettingsPage(services: widget.services),
+      SettingsPage(
+        services: widget.services,
+        onListJoined: () => unawaited(_listsHomeKey.currentState?.refresh()),
+      ),
     ];
 
     return PopScope(
