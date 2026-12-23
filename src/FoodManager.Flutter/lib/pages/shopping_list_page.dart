@@ -378,16 +378,24 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (confirmed != true) {
       return;
     }
+    // Read fresh: what an undo restores must hold every Item added since the page opened, and be
+    // the objects telemetry marks as recorded (spec 033).
+    ShoppingList leaving = widget.list;
+    try {
+      leaving = await widget.services.listRepository.getById(widget.list.id);
+    } on StateError {
+      // Already gone (removed by a sync): the page's copy is all there is.
+    }
     // Before the Delete is saved, and not waited for (spec 033).
-    unawaited(widget.services.categorisationTelemetryService.itemsDiscarded(widget.list.id, _allItems));
-    await widget.services.listRepository.delete(widget.list.id);
+    unawaited(widget.services.categorisationTelemetryService.itemsDiscarded(leaving.id, leaving.items));
+    await widget.services.listRepository.delete(leaving.id);
     if (!mounted) {
       return;
     }
     if (widget.onDeleted != null) {
-      widget.onDeleted!(widget.list);
+      widget.onDeleted!(leaving);
     } else {
-      Navigator.of(context).pop(widget.list);
+      Navigator.of(context).pop(leaving);
     }
   }
 
