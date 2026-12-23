@@ -185,6 +185,7 @@ Future<void> _toggleSharing(WidgetTester tester, {Future<void> Function()? while
       scrollable: find.descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable)).first);
   await _tap(tester, about);
   await _tap(tester, find.byKey(const Key('about-share-names')));
+  await _pumpFor(tester, const Duration(seconds: 1)); // the switch and its ripple
   await whileOnAboutPage?.call();
   await _tap(tester, find.byTooltip('Back'));
   await _tap(tester, _tab('My Lists'));
@@ -314,7 +315,10 @@ void main() {
     final AppServices services = _services();
     await _boot(tester, services);
     // The evidence for the toggle and its wording.
-    await _toggleSharing(tester, whileOnAboutPage: () async => binding.takeScreenshot('s5-about-sharing-on'));
+    await _toggleSharing(tester, whileOnAboutPage: () async {
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('about-share-names'))).value, isTrue);
+      await binding.takeScreenshot('s5-about-sharing-on');
+    });
     await _openList(tester);
     await _addItem(tester, 'Oat Milk 2L');
     await _move(tester, 'Oat Milk 2L', _frozenId);
