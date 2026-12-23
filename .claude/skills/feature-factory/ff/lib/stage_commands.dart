@@ -137,7 +137,8 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
         switch (op) {
           case 'start':
             final run = x.requireRun(n);
-            final r = await api.start(issue: n, worktree: run.worktree);
+            final r = await api.start(
+                issue: n, worktree: run.worktree, sha: await Git(ctx.proc, run.worktree).head());
             if (!r.ok) throw FfBlocked(await blockRun(x, run, r.code!, r.problem!, r.next!, details: r.details));
             return CliResult.ok(r.toJson());
           case 'stop':
@@ -172,9 +173,19 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
           url = x.config.devApiBaseUrl;
           build = d.build;
         }
-        final serial = await _serial(x, run);
         final runner =
             RegressionRunner(config: x.config, proc: ctx.proc, clock: ctx.clock, flutterDir: flutterDirOf(x.config, run));
+        final onLocalApi = [
+          if (target == 'dev')
+            for (final s in runner.discover()) if (x.config.deviceLocalApiSuites.contains(s)) s.split('/').last,
+        ];
+        final local = onLocalApi.isEmpty ? null : (await localApiOf(x)).status();
+        if (onLocalApi.isNotEmpty && 
+            (local?.issue != n || local!.sha != head || !await ctx.probe(x.config.localApiHealthUrl))) {
+          throw UsageError('start the local API at the dev build commit first: ff local-api start --issue $n '
+              '(device.local_api_suites needs it: ${onLocalApi.join(', ')})');
+        }
+        final serial = await _serial(x, run);
         var reg = run.regression;
         if ((args['fresh'] as bool) || reg == null || reg.target != target || reg.sha != head || reg.url != url) {
           reg = RegressionRun(target: target, sha: head, url: url, build: build, suites: runner.discover(),
@@ -191,7 +202,8 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
         if (result != 'incomplete') {
           final mins = (reg.totalMs / 60000).toStringAsFixed(1);
           run.addEvent(x.event(run.stage, 'step',
-              'Full device suite ($target): $result — ${reg.suites.length} suites, $mins min',
+              'Full device suite ($target): $result — ${reg.suites.length} suites, $mins min'
+              '${onLocalApi.isEmpty ? '' : ' (${onLocalApi.length} against the local API: ${onLocalApi.join(', ')})'}',
               details: reg.failed.isEmpty ? null : _failureText(reg.failed, devRuns)));
           if (target == 'dev') {
             devRuns.record(build: build!, sha: head, passed: result == 'pass', suites: reg.suites, issue: n);
@@ -212,7 +224,7 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
           'sha': head,
           'url': url,
           'build': build,
-          'suites': [for (final s in reg.suites) {'suite': s, 'passed': reg.results[s]?.passed}],
+          'suites': [for (final s in reg.suites) {'suite': s, 'passed': reg.results[s]?.passed, 'url': reg.results[s]?.url}],
           'remaining': reg.remaining,
           'totalMinutes': double.parse((reg.totalMs / 60000).toStringAsFixed(1)),
           'failed': [

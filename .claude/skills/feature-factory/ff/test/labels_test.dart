@@ -12,8 +12,12 @@ FeatureRun at(Stage s, RunState st, {bool codeStarted = false}) {
 }
 
 void main() {
-  test('eleven labels with colours, including main-regression and the bug-triage pair', () {
-    expect(factoryLabels, hasLength(11));
+  test('setup knows every label a run can be given', () {
+    expect(factoryLabels.map((l) => l.name), containsAll([mergedLabel, onDevLabel, releasedLabel]));
+  });
+
+  test('thirteen labels with colours, including main-regression and the bug-triage pair', () {
+    expect(factoryLabels, hasLength(13));
     expect(factoryLabels.every((l) => l.name.startsWith('factory:') && l.color.length == 6), isTrue);
     expect(factoryLabels.map((l) => l.name), contains(mainRegressionLabel));
     expect(factoryLabels.map((l) => l.name), containsAll([bugTriagedLabel, bugApprovedLabel]));

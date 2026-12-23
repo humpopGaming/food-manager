@@ -81,6 +81,10 @@ void main() {
     final yaml = fullConfigYaml.replaceFirst(
         'emulator_url: https://10.0.2.2:5001', 'emulator_url: https://imdefmjo6a.execute-api.eu-west-1.amazonaws.com/');
     expect(problemsOf(yaml), contains(startsWith('local_api.emulator_url: is the prod API — never allowed')));
+    for (final same in [':443', '/v1', ':443/v1/']) {
+      expect(problemsOf(yaml.replaceFirst('amazonaws.com/', 'amazonaws.com$same')),
+          contains(startsWith('local_api.emulator_url: is the prod API — never allowed')), reason: same);
+    }
   });
 
   test('local_api is required', () {

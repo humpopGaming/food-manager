@@ -40,6 +40,9 @@ flutter test --flavor dev integration_test/alexa_voice_list_option_test.dart
   `flutter test --flavor dev integration_test/categorisation_quality_data_richer_test.dart --dart-define=API_BASE_URL=https://10.0.2.2:5001`.
   Never point it at the dev or prod AWS API. Scenario 8's host half is the report's "local server"
   Pester case, run by `deploy/test-all.ps1`.
+- `categorisation_telemetry_accepted_test.dart` (issue #156) - the app's own categorisation outcome and
+  opt-in Item name are accepted by whichever API `API_BASE_URL` names. The only spec 033 suite that
+  runs against the deployed **dev** API; it leaves one test record of each kind there. Never prod.
 - **Not covered here**: real Alexa voice commands (needs the Lambda + a linked
   account). Those are covered by `deploy/alexa-lambda/regression/` instead —
   see that folder's README.
