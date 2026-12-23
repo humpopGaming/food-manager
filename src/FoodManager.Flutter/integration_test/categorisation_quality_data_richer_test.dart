@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart';
 import 'package:food_manager/pages/root_shell_page.dart';
 import 'package:food_manager/pages/settings_page.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -101,6 +102,14 @@ Future<void> _waitFor(WidgetTester tester, Finder finder, {Duration timeout = co
   }
 }
 
+Future<void> _waitForGone(WidgetTester tester, Finder finder, {Duration timeout = const Duration(seconds: 20)}) async {
+  final DateTime deadline = DateTime.now().add(timeout);
+  while (finder.evaluate().isNotEmpty) {
+    if (DateTime.now().isAfter(deadline)) throw TestFailure('Timed out waiting for $finder to go');
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> _pumpFor(WidgetTester tester, Duration duration) async {
   final DateTime end = DateTime.now().add(duration);
   while (DateTime.now().isBefore(end)) {
@@ -156,8 +165,12 @@ Future<void> _delete(WidgetTester tester, String name) async {
 }
 
 Future<void> _strike(WidgetTester tester, String name) async {
+  // The toast after an add floats over the last rows for a few seconds and would take the tap.
+  await _waitForGone(tester, find.textContaining('Sorted into'));
   await _tap(tester, _item(name));
   await _pumpFor(tester, const Duration(seconds: 1));
+  final FmListRow row = tester.widget(find.ancestor(of: _item(name), matching: find.byType(FmListRow)));
+  expect(row.struck, isTrue, reason: 'the tap on $name did not strike it through');
 }
 
 Finder _tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
@@ -196,6 +209,8 @@ Future<int> _queued(AppServices services, String type) async =>
 
 void main() {
   final IntegrationTestWidgetsFlutterBinding binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // A tap that lands on something else fails there, not later as a record that never arrived.
+  WidgetController.hitTestWarningShouldBeFatal = true;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
