@@ -21,8 +21,11 @@ void main() {
     });
     await services.settingsService.setAnalyticsEnabled(analytics);
     await services.settingsService.setShareCategorisationNames(sharing);
-    await services.outboxRepository.enqueue(OutboxRepository.categorisationOutcomeType, <String, dynamic>{});
-    await services.outboxRepository.enqueue(OutboxRepository.sharedNameType, <String, dynamic>{});
+    // The one without consent first: a failed send stops the pass, so nothing after it is looked at.
+    await services.outboxRepository
+        .enqueue(sharing ? OutboxRepository.categorisationOutcomeType : OutboxRepository.sharedNameType, <String, dynamic>{});
+    await services.outboxRepository
+        .enqueue(sharing ? OutboxRepository.sharedNameType : OutboxRepository.categorisationOutcomeType, <String, dynamic>{});
 
     await services.categorisationTelemetrySender.flush();
     return (<String>[for (final OutboxRecord r in await services.outboxRepository.list()) r.type], tried);
@@ -36,7 +39,7 @@ void main() {
 
   test('analytics on, sharing off: only the outcome is sent', () async {
     final (List<String> left, int tried) = await flushed(analytics: true, sharing: false);
-    expect(left, contains(OutboxRepository.categorisationOutcomeType));
+    expect(left, <String>[OutboxRepository.categorisationOutcomeType]);
     expect(tried, 1);
   });
 }
