@@ -33,6 +33,7 @@ expire by themselves).
 | By confidence | The same counts split by similarity: low below 0.55, medium below 0.75, high from 0.75. |
 | Wrong suggestions by source | Which of the three sources (the user's `correction`, the `seed` dictionary, the `category_name`) won when the suggestion was wrong. |
 | Corrected away from / to | Default Category keys Items are moved out of and into. A user's own Categories appear only as `custom`. |
+| Not sure, nearest Category | The Category a not-sure Item came closest to. Compare it with where such Items are then filed: the same Category means Categorisation was right but not confident enough. |
 | Not sure, then filed under | Where Items end up after Categorisation gave up on them. |
 | By model and seed version | Accepted rate per shipped model and seed dictionary, to see whether a change helped. |
 | Shared names | From users who turned on "Help improve categorisation": each exact name with what happened, how many records and how many sender-days. |

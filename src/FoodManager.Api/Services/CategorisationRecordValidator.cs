@@ -28,7 +28,8 @@ public static partial class CategorisationRecordValidator
     private static readonly string[] OutcomeProperties =
     [
         "schema", "outcome", "source", "similarity", "margin", "exactSeedMatch", "modelSha", "seedSha", "addPath",
-        "suggestedKey", "fromKey", "toKey", "categoriesBucket", "correctionsBucket", "secondsSinceAdd", "appVersion",
+        "suggestedKey", "nearestKey", "fromKey", "toKey", "categoriesBucket", "correctionsBucket", "secondsSinceAdd",
+        "appVersion",
     ];
 
     private static readonly string[] NameProperties =
@@ -54,6 +55,9 @@ public static partial class CategorisationRecordValidator
             var seconds = json.GetProperty("secondsSinceAdd").GetInt64();
             if (seconds < 0) return null;
             if (!moved && (json.TryGetProperty("fromKey", out _) || json.TryGetProperty("toKey", out _))) return null;
+            // Absent when nothing came close at all (no candidates).
+            var hasNearest = json.TryGetProperty("nearestKey", out _);
+            if (hasNearest && outcome != "not_sure") return null;
 
             return new OutcomeData
             {
@@ -67,6 +71,7 @@ public static partial class CategorisationRecordValidator
                 SeedSha = Matching(json, "seedSha", Sha()),
                 AddPath = OneOf(json, "addPath", AddPaths),
                 SuggestedKey = OneOf(json, "suggestedKey", CategoryKeys),
+                NearestKey = hasNearest ? OneOf(json, "nearestKey", CategoryKeys) : null,
                 FromKey = moved ? OneOf(json, "fromKey", CategoryKeys) : null,
                 ToKey = moved ? OneOf(json, "toKey", CategoryKeys) : null,
                 CategoriesBucket = OneOf(json, "categoriesBucket", CategoriesBuckets),

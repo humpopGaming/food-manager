@@ -156,6 +156,7 @@ void main() {
       'seedSha': 'abcdef012345',
       'addPath': 'typed',
       'suggestedKey': 'uncategorised',
+      'nearestKey': 'bakery',
       'categoriesBucket': '1-5',
       'correctionsBucket': '1-10',
       'secondsSinceAdd': 0,
@@ -164,7 +165,36 @@ void main() {
     expect(h.sink.events.single.name, 'categorisation_outcome');
     expect(h.sink.events.single.params['outcome'], 'not_sure');
     expect(h.sink.events.single.params['confidence_bucket'], 'low');
+    expect(h.sink.events.single.params['nearest'], 'bakery');
     expect(h.enqueued, 1);
+  });
+
+  test('only not sure names a nearest Category, and only when there was one', () async {
+    final ShoppingItem item = await h.add('Milk');
+    await h.move(item, _mine);
+    final ShoppingItem unknown =
+        await h.repo.add(ShoppingItem(id: '', name: 'Qzxv', categoryId: kUncategorizedId, createdAt: h.now, updatedAt: h.now));
+    await h.service.itemAdded(
+      h.listId,
+      unknown,
+      const CategorisationResult(
+        categoryId: kUncategorizedId,
+        similarity: 0,
+        margin: 0,
+        source: SuggestionSource.none,
+        nearestCategoryId: null,
+        exactSeedMatch: false,
+        modelSha: 'unknown',
+        seedSha: 'unknown',
+      ),
+    );
+
+    final List<Map<String, dynamic>> sent = await h.queued();
+    expect(<Object?>[for (final Map<String, dynamic> p in sent) p['outcome']], <String>['corrected', 'not_sure']);
+    for (final Map<String, dynamic> p in sent) {
+      expect(p.containsKey('nearestKey'), isFalse);
+    }
+    expect(h.sink.events.where((e) => e.params.containsKey('nearest')), isEmpty);
   });
 
   test('a move inside the window records corrected, with from and to keys', () async {

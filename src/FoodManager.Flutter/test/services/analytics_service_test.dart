@@ -63,6 +63,7 @@ const Map<String, Set<String>> _closedEnums = <String, Set<String>>{
   'exact_seed': <String>{'true', 'false'},
   'suggested': _categoryKeys,
   'chosen': _categoryKeys,
+  'nearest': _categoryKeys,
   'categories': <String>{'1-5', '6-10', '11-20', '21+'},
   'corrections': <String>{'0', '1-10', '11-50', '51-200', '201+'},
   'confidence_bucket': <String>{'low', 'medium', 'high'},

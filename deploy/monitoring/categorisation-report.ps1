@@ -119,6 +119,7 @@ try {
   Write-Section 'Wrong suggestions by source' $report.wrongBySource
   Write-Section 'Corrected away from' $report.correctedAwayFrom
   Write-Section 'Corrected to' $report.correctedTo
+  Write-Section 'Not sure, nearest Category' $report.notSureNearest
   Write-Section 'Not sure, then filed under' $report.notSureFiledTo
   Write-Section 'By model and seed version' $report.byVersion
   Write-Section 'Shared names (senderDays = one sender on one day)' $report.sharedNames

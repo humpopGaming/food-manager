@@ -19,12 +19,13 @@ Sent only while analytics consent is on. Never contains an Item name, a Category
 | add_path | `typed` \| `voice_sync` |
 | suggested | Category key |
 | chosen | Category key (only for `corrected`) |
+| nearest | Category key it fell short of (only for `not_sure`; absent when there were no candidates) |
 | categories | `1-5` \| `6-10` \| `11-20` \| `21+` |
 | corrections | `0` \| `1-10` \| `11-50` \| `51-200` \| `201+` |
 
 ### `late_correction` (new)
 
-Same parameters except `outcome`; plus `from`, `to` (Category keys) and `seconds_since_add`.
+Same parameters except `outcome` and `nearest`; plus `from`, `to` (Category keys) and `seconds_since_add`.
 
 GA4 parameter names are at most 40 characters and values at most 100 — all within limits. No custom-dimension registration is required for the report (D-2).
 
@@ -44,6 +45,7 @@ Request (unchanged envelope): `{ "type": "categorisation-outcome", "payload": { 
   "seedSha": "abcdef012345",
   "addPath": "typed | voice_sync",
   "suggestedKey": "dairy",
+  "nearestKey": "bakery",        // not_sure only; absent when there were no candidates
   "fromKey": "dairy",            // corrected / late_correction only
   "toKey": "custom",             // corrected / late_correction only
   "categoriesBucket": "6-10",

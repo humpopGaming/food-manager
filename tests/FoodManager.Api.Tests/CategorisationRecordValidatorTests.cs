@@ -56,7 +56,17 @@ public class CategorisationRecordValidatorTests
         Assert.NotNull(Parse(With(Outcome(), "outcome", "not_sure")));
     }
 
+    [Fact]
+    public void NotSureMayNameTheNearestCategory()
+    {
+        var notSure = With(Outcome(), "outcome", "not_sure");
+        Assert.Null(Parse(notSure)!.NearestKey);
+        Assert.Equal("bakery", Parse(With(notSure, "nearestKey", "bakery"))!.NearestKey);
+        Assert.Null(Parse(With(notSure, "nearestKey", "Cheese shop")));
+    }
+
     [Theory]
+    [InlineData("nearestKey", "\"dairy\"")] // only for not sure
     [InlineData("outcome", "\"maybe\"")]
     [InlineData("source", "\"model\"")]
     [InlineData("addPath", "\"alexa\"")]

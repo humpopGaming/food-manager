@@ -19,6 +19,7 @@ Read-only. Windows PowerShell 5.1 compatible.
   "wrongBySource": [ { "source": "seed", "wrong": 0, "share": 0.0 } ],
   "correctedAwayFrom": [ { "key": "dairy", "count": 0 } ],
   "correctedTo": [ { "key": "frozen", "count": 0 } ],
+  "notSureNearest": [ { "key": "bakery", "count": 0 } ],
   "notSureFiledTo": [ { "key": "produce", "count": 0 } ],
   "byVersion": [ { "modelSha": "...", "seedSha": "...", "outcomes": 0, "acceptedRate": 0.0 } ],
   "sharedNames": [ { "name": "...", "outcome": "corrected", "fromKey": "...", "toKey": "...", "records": 0, "senderDays": 0, "seenWidely": false } ]

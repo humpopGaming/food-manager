@@ -204,6 +204,7 @@ class AnalyticsService {
     int secondsSinceAdd, {
     CategorisationDetails? details,
     String? chosen,
+    String? nearest,
   }) =>
       _log('categorisation_outcome', <String, Object?>{
         'outcome': _snake(outcome),
@@ -211,6 +212,7 @@ class AnalyticsService {
         'seconds_since_add': secondsSinceAdd,
         ...?details?._parameters,
         if (chosen != null) 'chosen': chosen,
+        if (nearest != null) 'nearest': nearest,
       });
 
   /// The first move of an Item after its outcome was already recorded (spec 033).

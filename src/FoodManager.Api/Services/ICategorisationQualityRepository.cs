@@ -14,6 +14,7 @@ public sealed record OutcomeData
     public required string SeedSha { get; init; }
     public required string AddPath { get; init; }
     public required string SuggestedKey { get; init; }
+    public string? NearestKey { get; init; }
     public string? FromKey { get; init; }
     public string? ToKey { get; init; }
     public required string CategoriesBucket { get; init; }

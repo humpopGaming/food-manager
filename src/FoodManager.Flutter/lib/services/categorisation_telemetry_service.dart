@@ -322,6 +322,7 @@ class CategorisationTelemetryService {
       categories: categoriesBucket(categoryCount),
       corrections: correctionsBucket(await _correctionCount()),
     );
+    final String? nearest = outcome == CategorisationOutcome.notSure ? s.nearestKey : null;
     final ConfidenceBucket bucket = ConfidenceBucket.bucketFor(s.similarity);
     final String version = await _appVersion();
     // Consent can have been withdrawn while the above was read.
@@ -330,7 +331,8 @@ class CategorisationTelemetryService {
     if (outcome == null) {
       await _analytics.lateCorrection(details, bucket, from: fromKey!, to: toKey!, secondsSinceAdd: seconds);
     } else {
-      await _analytics.categorisationOutcome(outcome, bucket, seconds, details: details, chosen: toKey);
+      await _analytics.categorisationOutcome(outcome, bucket, seconds,
+          details: details, chosen: toKey, nearest: nearest);
     }
     await _outbox.enqueue(OutboxRepository.categorisationOutcomeType, <String, dynamic>{
       'schema': 1,
@@ -348,6 +350,7 @@ class CategorisationTelemetryService {
       'seedSha': s.seedSha,
       'addPath': details.addPath,
       'suggestedKey': s.categoryKey,
+      if (nearest != null) 'nearestKey': nearest,
       if (fromKey != null) 'fromKey': fromKey,
       if (toKey != null) 'toKey': toKey,
       'categoriesBucket': details.categories,

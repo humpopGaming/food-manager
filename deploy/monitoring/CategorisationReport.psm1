@@ -97,6 +97,7 @@ function Get-CategorisationReport {
         wrongBySource     = $wrongBySource
         correctedAwayFrom = @(Get-KeyCounts $wrong 'fromKey')
         correctedTo       = @(Get-KeyCounts $wrong 'toKey')
+        notSureNearest    = @(Get-KeyCounts @($all | Where-Object { $_.outcome -eq 'not_sure' -and $_.nearestKey }) 'nearestKey')
         notSureFiledTo    = @(Get-KeyCounts $filed 'toKey')
         byVersion         = $byVersion
         sharedNames       = @(Get-SharedNameRows @($SharedNames | Where-Object { $_ }))

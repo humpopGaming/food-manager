@@ -56,6 +56,13 @@ Describe 'Get-CategorisationReport' {
         ($report.correctedTo | ForEach-Object { $_.key }) -join ',' | Should Be 'bakery,frozen'
         "$($report.notSureFiledTo[0].key)=$($report.notSureFiledTo[0].count)" | Should Be 'produce=1'
     }
+    It 'counts the nearest Category of not-sure Items, leaving out those with none' {
+        $near = foreach ($key in 'bakery', 'dairy', 'bakery') {
+            New-Outcome 'not_sure' 'seed' 0.4 | Add-Member -NotePropertyName nearestKey -NotePropertyValue $key -PassThru
+        }
+        $r = Get-CategorisationReport -Outcomes (@($near) + $outcomes) -SharedNames @() -Environment 'local' -From 'a' -To 'b'
+        ($r.notSureNearest | ForEach-Object { "$($_.key)=$($_.count)" }) -join ',' | Should Be 'bakery=2,dairy=1'
+    }
     It 'reports the accepted rate by model and seed version' {
         $report.byVersion.Count | Should Be 2
         $v = $report.byVersion | Where-Object { $_.modelSha -eq 'aaaaaaaaaaaa' }
@@ -67,6 +74,7 @@ Describe 'Get-CategorisationReport' {
         $json | Should Match '"wrongBySource":\[\]'
         $json | Should Match '"sharedNames":\[\]'
         $json | Should Match '"byVersion":\[\]'
+        $json | Should Match '"notSureNearest":\[\]'
         $json | Should Match '"acceptedRate":0'
     }
 }

@@ -254,6 +254,7 @@ void main() {
     await binding.takeScreenshot('s2-not-sure');
     expect(e.outcomes.single['outcome'], 'not_sure');
     expect(e.outcomes.single['suggestedKey'], 'uncategorised');
+    expect(e.outcomes.single['nearestKey'], allOf(isA<String>(), isNot('uncategorised')));
   });
 
   testWidgets('S3 a correction, and a late correction after a restart', (WidgetTester tester) async {
