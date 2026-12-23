@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 2 of 3 |
-| **State** | BLOCKED since 2026-12-23 00:55 UTC |
-| **Why** | the same finding survived 2 rounds — security: "Still: hidden characters get through, because filtering by Cc/Cf/Zl/Zp plus the tag block misses invisible characters in other Unicode categories (variation selectors U+FE00-FE0F and U+E0100-E01EF, U+034F, U+180B-180D, Hangul fillers U+115F/U+1160/U+3164/U+FFA0, unassigned U+2065), so an unauthenticated sender can still store a name that carries hidden text (the 240 supplementary selectors can encode arbitrary bytes) or looks blank or identical to another name in the maintainer's console, JSON and CSV report. The gap is the same in the app's SharedNameCleaner, whose regex was run against these code points, and it makes the 'so none is missed' comments wrong. A fix should still allow U+FE0F (and U+FE0E) directly after a visible non-ASCII character or in a keycap, since emoji need it." ([details](#2026-12-23-0055-utc--fix--blocked)) |
-| **Next** | fix it by hand or adjust the spec, then /feature-factory 143 --stage fix |
+| **Stage** | fix — round 3 of 3 |
+| **State** | BLOCKED since 2026-12-23 08:31 UTC |
+| **Why** | the fix loop hit its cap with failing tests: integration_test/household_sync_test.dart ([details](#2026-12-23-0831-utc--fix--blocked)) |
+| **Next** | fix them by hand or adjust the spec, then /feature-factory 143 --stage fix |
 | **Device-test lock** | not held |
 | **Links** | [issue #143](https://github.com/humpopGaming/food-manager/issues/143) · [research](market-research.md) · [spec](spec.md) · [plan](plan.md) · [tasks](tasks.md) |
 
@@ -55,6 +55,8 @@
 | At 200% text (evidence run only; the suite passes at normal size) S5 never delivers the `unfiled` name for "Grandma's pills": the not_sure record arrives but the Strike-through does not record anything within 30 s, so either the test's `_strike` tap misses the Item once rows are taller (no ensureVisible, unlike `_openEditSheet`) or the app loses the record; find out which (log: scratchpad logcat-r2.txt line 59262). | code-quality | fix-now | 2 |
 | The My Lists header is a fixed 64px high Container, so its two-line title overflows by 14px at 200% text; this fails every test in the 2.0 evidence run. | ux | out-of-scope | 2 |
 | The s5-about-sharing-on evidence screenshot is taken while the switch is still animating, so it does not show the toggle clearly on; wait for the animation before the screenshot. | ux | fix-now | 2 |
+| integration_test/household_sync_test.dart fails: after Join, the shared list never appears on My Lists (timed out at line 207), on 3 of 3 runs at 2ae4f74. | tests | fix-now | 3 |
+| The hidden-characters finding is closed, but the server still accepts ordinary spaces at the start or end of a shared name, which the app trims, so a caller who skips the app can make "Milk" and "Milk " separate, identical-looking rows in the report. | security | fix-now | 3 |
 
 ## Timeline
 
@@ -405,3 +407,207 @@ the same finding survived 2 rounds — security: "Still: hidden characters get t
 ```text
 security low src/FoodManager.Api/Services/CategorisationRecordValidator.cs: Still: hidden characters get through, because filtering by Cc/Cf/Zl/Zp plus the tag block misses invisible characters in other Unicode categories (variation selectors U+FE00-FE0F and U+E0100-E01EF, U+034F, U+180B-180D, Hangul fillers U+115F/U+1160/U+3164/U+FFA0, unassigned U+2065), so an unauthenticated sender can still store a name that carries hidden text (the 240 supplementary selectors can encode arbitrary bytes) or looks blank or identical to another name in the maintainer's console, JSON and CSV report. The gap is the same in the app's SharedNameCleaner, whose regex was run against these code points, and it makes the 'so none is missed' comments wrong. A fix should still allow U+FE0F (and U+FE0E) directly after a visible non-ASCII character or in a keycap, since emoji need it. (rounds 1, 2)
 ```
+
+### 2026-12-23 07:08 UTC — fix · unblocked
+
+Block cleared
+
+### 2026-12-23 07:22 UTC — fix · started
+
+Fix round 3 of 3
+
+### 2026-12-23 07:37 UTC — fix · step
+
+Full device suite (pre-merge): fail — 9 suites, 9.8 min
+
+```text
+integration_test/household_sync_test.dart — never passed on a dev build here
+Timed out waiting for Found 0 widgets with widget matching predicate: []. On screen: FOOD MANAGER |
+My Lists |  |  | All Lists (1) | Personal (1) | Shared (0) |  | Start a Fresh List | Give it a
+name to get started. | 󰓶 | e.g. Supermarket, Market, Pharmacy | Create |  | ML | My List |  |
+Updated 219 days ago |  | Empty | View items |  | Ad | Enjoying Food Manager? Go Premium for
+recipes, meal planning and no ads. | Remove ads |  | My Lists | 󰔟 | Meal Planner |  | Recipes | 
+| Settings
+
+When the exception was thrown, this was the stack:
+#0      _waitFor (file:///C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart:154:7)
+<asynchronous suspension>
+#1      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart:207:5)
+<asynchronous suspension>
+#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+The test description was:
+  a shared list stays in step with another phone, in both directions
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:59 +0 -1: a shared list stays in step with another phone, in both directions [E]
+  Test failed. See exception logs above.
+  The test description was: a shared list stays in step with another phone, in both directions
+  
+00:59 +0 -1: (tearDownAll)
+01:01 +0 -1: Some tests failed.
+
+Failing tests:
+  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart: a shared list stays in step with another phone, in both directions
+
+WARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics, flutter_web_auth_2
+Future versions of Flutter will fail to build if your app uses plugins that apply KGP.
+
+Please check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.
+If no such version exists, report the issue to the plugin. If necessary, here is a guide on filing 
+an issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors
+
+… 1 more lines (see the command output)
+```
+
+### 2026-12-23 07:44 UTC — fix · step
+
+Full device suite (pre-merge): fail — 9 suites, 16.8 min
+
+```text
+integration_test/household_sync_test.dart — never passed on a dev build here
+Timed out waiting for Found 0 widgets with widget matching predicate: []. On screen: FOOD MANAGER |
+My Lists |  |  | All Lists (1) | Personal (1) | Shared (0) |  | Start a Fresh List | Give it a
+name to get started. | 󰓶 | e.g. Supermarket, Market, Pharmacy | Create |  | ML | My List |  |
+Updated 219 days ago |  | Empty | View items |  | Ad | Enjoying Food Manager? Go Premium for
+recipes, meal planning and no ads. | Remove ads |  | My Lists | 󰔟 | Meal Planner |  | Recipes | 
+| Settings
+
+When the exception was thrown, this was the stack:
+#0      _waitFor (file:///C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart:154:7)
+<asynchronous suspension>
+#1      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart:207:5)
+<asynchronous suspension>
+#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+The test description was:
+  a shared list stays in step with another phone, in both directions
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:59 +0 -1: a shared list stays in step with another phone, in both directions [E]
+  Test failed. See exception logs above.
+  The test description was: a shared list stays in step with another phone, in both directions
+  
+00:59 +0 -1: (tearDownAll)
+01:01 +0 -1: Some tests failed.
+
+Failing tests:
+  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart: a shared list stays in step with another phone, in both directions
+
+WARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics, flutter_web_auth_2
+Future versions of Flutter will fail to build if your app uses plugins that apply KGP.
+
+Please check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.
+If no such version exists, report the issue to the plugin. If necessary, here is a guide on filing 
+an issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors
+
+… 1 more lines (see the command output)
+```
+
+### 2026-12-23 08:23 UTC — fix · step
+
+Evidence: 1.0-light ok, 1.0-dark ok, 2.0-light failed, 2.0-dark failed
+
+```text
+2.0-light: Resolving dependencies...
+Downloading packages...
+  _flutterfire_internals 1.3.59 (1.4.0 available)
+  accessibility_tools 2.8.0 (3.0.0 available)
+  archive 4.0.9 (4.8.0 available)
+  cli_util 0.4.2 (0.6.2 available)
+  clock 1.1.2 (1.1.3 available)
+  code_assets 1.2.1 (2.2.0 available)
+  connectivity_plus 6.1.5 (7.3.2 available)
+  cross_file 0.3.5+4 (0.4.1 available)
+  crypto 3.0.7 (3.0.8 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  dbus 0.7.15 (0.8.1 available)
+  desktop_webview_window 0.3.0 (0.4.3 available)
+  device_info_plus 13.2.0 (13.3.0 available)
+  firebase_analytics 11.6.0 (13.2.0 available)
+  firebase_analytics_platform_interface 4.4.3 (6.1.0 available)
+  firebase_analytics_web 0.5.10+16 (0.6.4+16 available)
+  firebase_core 3.15.2 (5.3.0 available)
+  firebase_core_platform_interface 6.0.3 (8.2.0 available)
+  firebase_core_web 2.24.1 (4.3.0 available)
+  flutter_lints 5.0.0 (6.0.0 available)
+  flutter_secure_storage 10.0.0 (11.2.0 available)
+  flutter_secure_storage_darwin 0.2.0 (0.4.3 available)
+  flutter_secure_storage_linux 3.0.2 (3.0.3 available)
+  flutter_secure_storage_platform_interface 2.0.3 (2.1.1 available)
+  flutter_web_auth_2 5.1.0 (6.1.0 available)
+  flutter_web_auth_2_platform_interface 5.0.0 (6.0.0 available)
+  google_mobile_ads 9.2.0 (9.3.0 available)
+  google_sign_in 6.3.0 (7.2.0 available)
+  google_sign_in_android 6.2.1 (7.2.20 available)
+  google_sign_in_ios 5.9.0 (6.4.1 available)
+  google_sign_in_platform_interface 2.5.0 (3.1.0 available)
+  google_sign_in_web 0.12.4+4 (1.1.3 available)
+  hooks 2.0.2 (2.2.0 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+  image 4.9.1 (4.13.1 available)
+  in_app_purchase 3.3.1 (3.3.2 available)
+  in_app_purchase_storekit 0.4.15 (0.4.17+1 available)
+… 2750 more lines (see the command output)
+```
+
+### 2026-12-23 08:25 UTC — verify · step
+
+Verify r3 NOT PASSED: unit green (Flutter 1830, .NET 1056); household_sync fails twice at Join (line 207); 2.0 evidence S1-S8 fail (14px overflow plus secondary); 1.0 evidence ok
+
+```text
+# Verify summary, issue 143, round 3
+
+HEAD 2ae4f7462aee8a067e6fc625c169ebffd4d49a61 (branch 033-categorisation-quality-data-richer). Result: NOT PASSED. One integration suite fails on two separate runs (household_sync_test.dart), and the 2.0 text-size evidence variants fail.
+
+## Unit tests
+
+| Suite | Result |
+|---|---|
+| Flutter `flutter test --coverage` (src/FoodManager.Flutter) | 1830 passed, 0 failed, 0 skipped |
+| .NET `dotnet test FoodManager.slnx` (DYNAMODB_LOCAL_URL=http://localhost:8000) | 1056 passed, 0 failed, 0 skipped (FoodManager.Api.Tests.dll, 20 s) |
+
+Logs: `C:/Users/atSim/AppData/Local/Temp/claude/s/308313726116/scratchpad/flutter-unit-r3.txt`, `.../dotnet-unit-r3.txt`
+
+Coverage (from `src/FoodManager.Flutter/coverage/lcov.info`): 13981 of 15088 lines hit = 92.66%.
+
+## Integration regression (`ff regression --target pre-merge`, emulator-5554, local API https://10.0.2.2:5001)
+
+Pass 1 (`regression-r3-1.json`): result `fail`, 9.8 min. Suites 1 to 4 passed. household_sync failed. Suites 5 to 9 never ran (listed as `remaining`).
+
+Pass 2 (`regression-r3-2.json`): result `fail`, 16.8 min, all 9 suites ran (pass 2 re-ran suites 1 to 4 too, so they are two runs each).
+
+| Suite | Pass 1 | Pass 2 |
+|---|---|---|
+| alexa_voice_list_option_test.dart | passed | passed |
+| categorisation_quality_data_richer_test.dart | passed | passed |
+| categorization_accuracy_test.dart | passed | passed |
+| embedder_parity_test.dart | passed | passed |
+| household_sync_test.dart | FAILED | FAILED |
+| multi_provider_sign_in_and_identity_test.dart | not run | passed |
+| paywall_screenshots_test.dart | not run | passed |
+| shopping_list_crud_test.dart | not run | passed |
+| store_screenshots_test.dart | not run | passed |
+
+Per-suite times were not reported by ff; totals are above.
+
+### Failure: household_sync_test.dart ("a shared list stays in step with another phone, in both directions")
+
+Real failure, not flaky: same error on both runs. Not recorded with `ff flaky`.
+
+First failing assertion, `integration_test/household_sync_test.dart:207` (`await _waitFor(tester, _text(listName));`, after tapping Join at line 202 and a 3 s pump):
+… 64 more lines (see the command output)
+```
+
+### 2026-12-23 08:31 UTC — fix · blocked
+
+the fix loop hit its cap with failing tests: integration_test/household_sync_test.dart
