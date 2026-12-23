@@ -25,7 +25,6 @@ class _EggsOnlyEmbedder implements Embedder {
   Future<List<double>> embed(String text) async => text == 'Eggs' ? <double>[1, 0] : <double>[0, 1];
 }
 
-/// The server stores voice Items Uncategorised; the app files them when it syncs (#123).
 CategorisationResult _suggestion(String categoryId) => CategorisationResult(
       categoryId: categoryId,
       similarity: 0.8,
@@ -37,6 +36,7 @@ CategorisationResult _suggestion(String categoryId) => CategorisationResult(
       seedSha: 'abcdef012345',
     );
 
+/// The server stores voice Items Uncategorised; the app files them when it syncs (#123).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
