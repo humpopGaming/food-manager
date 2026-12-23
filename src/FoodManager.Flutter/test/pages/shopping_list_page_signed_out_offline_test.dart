@@ -122,7 +122,7 @@ void main() {
     expect(services.authService.account.value, isNull);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
-    services.categorisationOutcomeTracker.dispose();
+    services.categorisationTelemetryService.dispose();
   });
 }
 

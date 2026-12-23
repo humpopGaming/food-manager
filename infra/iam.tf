@@ -251,6 +251,26 @@ resource "aws_iam_role_policy" "lambda_runtime_permissions" {
   policy = data.aws_iam_policy_document.lambda_runtime_permissions.json
 }
 
+# Categorisation quality data (spec 033). Its own policy, not a line in runtime-permissions: that one
+# references the SES sender identity, which dev and prod state both hold, so targeting it would move
+# prod's sender to the dev configuration set (RELEASE-CHECKLIST.md, "Untangle the shared SES sender").
+data "aws_iam_policy_document" "lambda_catquality_permissions" {
+  statement {
+    sid    = "CategorisationQualityAccess"
+    effect = "Allow"
+    # All a deployed API calls here: put a record or salt, read the salt, count a sender. Query,
+    # Scan and Delete are Development-only; the report uses the maintainer's own credentials.
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+    resources = [aws_dynamodb_table.catquality.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "lambda_catquality_permissions" {
+  name   = "catquality-permissions"
+  role   = aws_iam_role.lambda_execution.id
+  policy = data.aws_iam_policy_document.lambda_catquality_permissions.json
+}
+
 output "deploy_role_arn" {
   value = aws_iam_role.deploy.arn
 }

@@ -1,0 +1,22 @@
+[
+  {
+    "severity": "medium",
+    "summary": "FR-002 / US1-2: a not_sure outcome was sent without the nearest Category.",
+    "outcome": "fixed: nearestKey sent, validated, reported"
+  },
+  {
+    "severity": "low",
+    "summary": "A join from an invite link stayed hidden on My Lists when its sheet was closed before a slow join finished.",
+    "outcome": "fixed, with a widget test"
+  },
+  {
+    "severity": "low",
+    "summary": "RELEASE-CHECKLIST 2l listed the disclosures after the API deploy.",
+    "outcome": "fixed: grouped by before merging, before Promote to Prod, any time after"
+  },
+  {
+    "severity": "low",
+    "summary": "US2-6 consent wiring in AppServices was not tested.",
+    "outcome": "fixed: test added, the code was right"
+  }
+]

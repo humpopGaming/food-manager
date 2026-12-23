@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 
+import '../models/categorisation_suggestion.dart';
 import '../models/category.dart';
 import '../models/household_info.dart';
 import '../models/outbox_record.dart';
@@ -41,9 +42,11 @@ class HouseholdSyncService {
     required ListRepository listRepository,
     String baseUrl = apiBaseUrl,
     ErrorReporter? onError,
-    Future<String> Function(String name)? categoriseVoiceItem,
+    Future<CategorisationResult> Function(String name)? suggestVoiceItem,
+    Future<void> Function(String listId, ShoppingItem item, CategorisationResult result)? onVoiceItemSuggested,
   })  : _onError = onError,
-        _categoriseVoiceItem = categoriseVoiceItem,
+        _suggestVoiceItem = suggestVoiceItem,
+        _onVoiceItemSuggested = onVoiceItemSuggested,
         _outboxRepository = outboxRepository,
         _householdRepository = householdRepository,
         _listRepository = listRepository,
@@ -52,7 +55,10 @@ class HouseholdSyncService {
   final OutboxRepository _outboxRepository;
   final HouseholdRepository _householdRepository;
   final ErrorReporter? _onError;
-  final Future<String> Function(String name)? _categoriseVoiceItem;
+
+  /// Categorises a voice Item on-device, saying what decided it (spec 033).
+  final Future<CategorisationResult> Function(String name)? _suggestVoiceItem;
+  final Future<void> Function(String listId, ShoppingItem item, CategorisationResult result)? _onVoiceItemSuggested;
   final ListRepository _listRepository;
   final String _baseUrl;
 
@@ -213,8 +219,8 @@ class HouseholdSyncService {
     ShoppingListRepository repository, {
     Future<void> Function()? onCategorised,
   }) async {
-    final Future<String> Function(String name)? categorise = _categoriseVoiceItem;
-    if (categorise == null) return;
+    final Future<CategorisationResult> Function(String name)? suggest = _suggestVoiceItem;
+    if (suggest == null) return;
     try {
       final List<ShoppingItem> waiting = (await repository.getAll())
           .where((ShoppingItem i) => i.source == ItemSource.voice && i.categoryId == kUncategorizedId)
@@ -240,9 +246,14 @@ class HouseholdSyncService {
       for (final ShoppingItem item in waiting) {
         if (userChanged.contains(item.id)) continue;
         final String? queued = queuedCategories[item.id];
-        final String categoryId = queued ?? await categorise(item.name);
+        // Only a Category the app picks here is a suggestion; a queued one was recorded then.
+        final CategorisationResult? suggestion = queued == null ? await suggest(item.name) : null;
+        final String categoryId = queued ?? suggestion!.categoryId;
+        if (categoryId != kUncategorizedId) {
+          if (await repository.fileUncategorised(item.id, categoryId) == null) continue;
+        }
+        if (suggestion != null) await _onVoiceItemSuggested?.call(repository.listId, item, suggestion);
         if (categoryId == kUncategorizedId) continue;
-        if (await repository.fileUncategorised(item.id, categoryId) == null) continue;
         changed = true;
         if (queued == null) {
           await _outboxRepository.enqueue(typeCategorise, <String, dynamic>{

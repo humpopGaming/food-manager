@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../models/categorisation_suggestion.dart';
 import '../models/category.dart';
 import '../models/category_correction.dart';
 import 'category_matcher.dart';
@@ -43,19 +44,36 @@ class AiCategorizationService {
   Future<SeedDictionary>? _seedDictionaryFuture;
 
   Future<String> suggestCategory(String itemName, List<Category> categories) async =>
-      (await suggestCategoryWithConfidence(itemName, categories)).categoryId;
+      (await _match(itemName, categories))?.categoryId ?? kUncategorizedId;
 
-  /// Same suggestion as [suggestCategory], plus the match's top cosine similarity — needed
-  /// by `CategorisationOutcomeTracker` (spec 018) to bucket `categorisation_outcome`'s
-  /// `confidence_bucket` parameter. Added as a sibling rather than changing
-  /// [suggestCategory]'s return type, to keep that pre-existing public signature (and
-  /// every call site/test not concerned with confidence) untouched.
-  Future<({String categoryId, double similarity})> suggestCategoryWithConfidence(
-    String itemName,
-    List<Category> categories,
-  ) async {
+  /// The same suggestion as [suggestCategory] with what decided it, for the categorisation quality
+  /// data (spec 033).
+  Future<CategorisationResult> suggestWithDetails(String itemName, List<Category> categories) async {
+    final CategoryMatch? match = await _match(itemName, categories);
+    // Without a match the add must not wait for the dictionary to load.
+    final SeedDictionary? seeds = match == null ? _seedDictionary : await _ensureSeedDictionary();
+    final String name = itemName.trim().toLowerCase();
+    return CategorisationResult(
+      categoryId: match?.categoryId ?? kUncategorizedId,
+      similarity: match?.nearestSimilarity ?? 0,
+      margin: match?.margin ?? 0,
+      source: switch (match?.winningSource) {
+        NeighborSource.correction => SuggestionSource.correction,
+        NeighborSource.seed => SuggestionSource.seed,
+        NeighborSource.categoryName => SuggestionSource.categoryName,
+        null => SuggestionSource.none,
+      },
+      nearestCategoryId: match?.nearestCategoryId,
+      exactSeedMatch: seeds?.entries.any((SeedEntry e) => e.name.trim().toLowerCase() == name) ?? false,
+      modelSha: seeds?.modelSha ?? 'unknown',
+      seedSha: seeds?.seedSha ?? 'unknown',
+    );
+  }
+
+  /// Null when there is nothing to match: a blank name, or no embedding.
+  Future<CategoryMatch?> _match(String itemName, List<Category> categories) async {
     if (itemName.trim().isEmpty) {
-      return (categoryId: kUncategorizedId, similarity: 0.0);
+      return null;
     }
 
     await _ensureCategoryEmbeddings(categories);
@@ -66,14 +84,13 @@ class AiCategorizationService {
       // categorisation feature is then down for this session. (Deduped by the reporter.)
       _onError?.call(StateError('Embedder returned no vector (model failed to load)'), StackTrace.current,
           'categorization.embedder_unavailable');
-      return (categoryId: kUncategorizedId, similarity: 0.0);
+      return null;
     }
     final List<double> itemEmbedding = _normalize(rawEmbedding);
 
     final List<Neighbor> pool = await _buildPool(categories);
 
-    final CategoryMatch match = matchCategory(itemEmbedding: itemEmbedding, pool: pool);
-    return (categoryId: match.categoryId, similarity: match.topSimilarity);
+    return matchCategory(itemEmbedding: itemEmbedding, pool: pool);
   }
 
   Future<List<Neighbor>> _buildPool(List<Category> categories) async {

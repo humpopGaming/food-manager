@@ -347,6 +347,27 @@ Found by review: a `deviceId` was the only proof of identity on sharing calls, a
 - [ ] Until a phone updates, someone who already learned its `deviceId` (only possible for current testers who shared a list) could register a secret for it first. That phone would then get 401 on sharing calls; fix by clearing its `DEVICE#<id>` row in DynamoDB.
 - [x] Device suites on `FoodManager_API35` against this branch's API run locally (Development), 2026-12-21: `household_sync_test`, `multi_provider_sign_in_and_identity_test` (7/7), `alexa_voice_list_option_test`, `shopping_list_crud_test` all pass. Not run: the categorisation accuracy/parity suites (untouched code). Not yet seen on a real phone against the dev API.
 
+## 2l. Categorisation quality data (spec 033, issue #143, branch `033-categorisation-quality-data-richer`)
+
+**Before merging** (a merge deploys the dev API and sends the build with the toggle to internal testing):
+
+- [ ] **Maintainer: `terraform apply` the new table and route** (`infra/catquality-table.tf`, `POST /categorisation/shared-names`) for **dev**. Prod: see below. Not applied by any pipeline. **Targeted only, never a full apply** while the shared SES sender (dev and prod state) is not untangled: `-target` `aws_dynamodb_table.catquality`, `aws_iam_role_policy.lambda_catquality_permissions`, `aws_lambda_function.api`, `aws_apigatewayv2_route.shared_names` and `aws_apigatewayv2_stage.default`. The table permission is its own policy so that this set does not depend on the SES identity (checked with `terraform graph`, 2026-12-22). The plan must not mention `aws_sesv2_email_identity`
+- [ ] **Maintainer: repeat the same targeted apply on dev before merging**, once the review round 1 fix is on the branch. It narrows `aws_iam_role_policy.lambda_catquality_permissions` (already applied to dev) to `GetItem`, `PutItem` and `UpdateItem`; expect that policy to change in place. Prod gets the narrowed policy with its first apply
+- [ ] **Maintainer: approve the toggle copy** ("Help improve categorisation", About page) and the **constitution v2.4.0** amendment (Principle IV) at PR review
+- [ ] **Privacy policy, before MERGING** (a merge sends the build with the toggle to internal testing). It must say that users who turn on "Help improve categorisation" send the exact names of some Items, which may contain personal details or text that other people on a shared list typed or said, to our server, kept 90 days with no account or device identifier; and that usage data now includes how good each suggestion was (Category keys, never names)
+  - [ ] The API's own page (`wwwroot/privacy-policy.html`): drafted on this branch in review round 1 and deployed with the API, ahead of the app build. **Maintainer: approve the wording at PR review**
+  - [ ] **Maintainer: the companion website's copy**, same text, before merging
+- [ ] **Maintainer: Play Data safety, before MERGING**: the same disclosure (optional, user-turned-on collection of other user-generated content)
+- [ ] Emulator: `integration_test/categorisation_quality_data_richer_test.dart` S1 to S8 and the unchanged `categorization_accuracy_test.dart`
+
+**Before Promote to Prod**:
+
+- [ ] **Maintainer: the same targeted `terraform apply` for prod** (same `-target` list and the same check of the plan). Promote to Prod then deploys the API before the app build, which matters: an older API files the unknown `categorisation-outcome` type with the errors
+
+**Any time after**:
+
+- [ ] GA4: register the new parameters as custom dimensions if you want them in GA4 reports (`source`, `suggested`, `chosen`, `nearest`, `from`, `to`, `model_v`, `seed_v`, `add_path`, `exact_seed`, `categories`, `corrections`)
+
 ## 3. Android build and Play policy
 
 - [x] **16 KB page-size alignment — FIXED 2026-09-25** on branch `fix/onnxruntime-16kb-alignment`: replaced the four `libonnxruntime.so` with the ones from `com.microsoft.onnxruntime:onnxruntime-android:1.23.2` (ELF LOAD `p_align` 0x4000; the plugin requests ORT API v14, which newer runtimes still serve). Verified: a local signed release AAB has every `.so` for `arm64-v8a` and `x86_64` (10 libs) at ≥ 0x4000, and `embedder_parity_test` (cosine ≥ 0.99999995) plus `categorization_accuracy_test` pass on the `FoodManager_API35` emulator (x86_64) against the new runtime. Also run on the maintainer's Pixel 8 Pro (arm64) 2026-09-25: parity (cosine ≥ 0.9999999999999) and accuracy suites pass, so the new arm64 `.so` loads and works. Previous finding, kept for context: **CONFIRMED FAILING 2026-09-21.** The app targets SDK 36 and Play requires 16 KB alignment for Android 15+ targets. All four ABIs of the committed `libonnxruntime.so` have ELF LOAD `p_align` 0x1000 (4 KB); arm64-v8a and x86_64 are the ones that matter. Play will reject the upload. Fix: swap in an onnxruntime Android build linked with 16 KB alignment (recent Microsoft onnxruntime-android releases), then re-run the categorisation integration suites. Original note: `libonnxruntime.so` (committed prebuilt in `src/FoodManager.Flutter/third_party/onnxruntime/android/src/main/jniLibs/`) failed the check on a debug build (2026-09-20). Check a **release** AAB to see which libraries really fail. Replace with an aligned build if `libonnxruntime.so` still fails. Confirm Play's current requirement for the target SDK (believed enforced for Android 15+ targets, unverified)

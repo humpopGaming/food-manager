@@ -18,6 +18,14 @@ class OutboxRepository {
   /// beyond this, the oldest queued record is evicted first.
   static const int maxRecords = 200;
 
+  /// Categorisation quality records (spec 033): small, expendable, and capped together at
+  /// [maxTelemetryRecords] so they never push out an error report or a household-sync change.
+  static const String categorisationOutcomeType = 'categorisation-outcome';
+  static const String sharedNameType = 'categorisation-shared-name';
+  static const int maxTelemetryRecords = 50;
+
+  static bool _isTelemetry(OutboxRecord r) => r.type == categorisationOutcomeType || r.type == sharedNameType;
+
   static const Uuid _uuid = Uuid();
 
   final JsonStore _store;
@@ -32,6 +40,14 @@ class OutboxRepository {
         capturedAt: DateTime.now().toUtc(),
       );
       records.add(record);
+      if (_isTelemetry(record)) {
+        // Only older telemetry (or, with none left, this record) makes room for telemetry.
+        int telemetry = records.where(_isTelemetry).length;
+        while (telemetry > 0 && (telemetry > maxTelemetryRecords || records.length > maxRecords)) {
+          records.removeAt(records.indexWhere(_isTelemetry));
+          telemetry--;
+        }
+      }
       while (records.length > maxRecords) {
         records.removeAt(0);
       }
@@ -49,6 +65,15 @@ class OutboxRepository {
     return _store.update((Map<String, dynamic> doc) async {
       final List<OutboxRecord> records = _recordsOf(doc);
       records.removeWhere((OutboxRecord r) => r.id == id);
+      doc['records'] = records.map((OutboxRecord r) => r.toJson()).toList();
+    });
+  }
+
+  /// Drops every queued record of [type] (consent withdrawn).
+  Future<void> removeWhereType(String type) {
+    return _store.update((Map<String, dynamic> doc) async {
+      final List<OutboxRecord> records = _recordsOf(doc);
+      records.removeWhere((OutboxRecord r) => r.type == type);
       doc['records'] = records.map((OutboxRecord r) => r.toJson()).toList();
     });
   }

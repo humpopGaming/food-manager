@@ -26,9 +26,20 @@ public class EventsController : ControllerBase
 
     private readonly ITelemetryEventSink _sink;
 
-    public EventsController(ITelemetryEventSink sink)
+    /// Phase 1 Categorisation outcomes (spec 033): data for the maintainer's report, not errors.
+    public const string CategorisationOutcomeType = "categorisation-outcome";
+
+    private readonly ICategorisationQualityRepository? _quality;
+    private readonly CategorisationQualityOptions _options;
+    private readonly TimeProvider _clock;
+
+    public EventsController(ITelemetryEventSink sink, ICategorisationQualityRepository? quality = null,
+        CategorisationQualityOptions? options = null, TimeProvider? clock = null)
     {
         _sink = sink;
+        _quality = quality;
+        _options = options ?? new CategorisationQualityOptions();
+        _clock = clock ?? TimeProvider.System;
     }
 
     [HttpPost]
@@ -58,6 +69,21 @@ public class EventsController : ControllerBase
 
         var payload = JsonSerializer.Deserialize<JsonElement>(raw);
         var id = Guid.NewGuid();
+
+        // Never to the sinks: they log an error line, fill the error table and page the maintainer.
+        if (request.Type == CategorisationOutcomeType && _quality is not null)
+        {
+            var data = CategorisationRecordValidator.ParseOutcome(payload);
+            if (data is null)
+            {
+                return Problem(title: "Invalid categorisation outcome.", statusCode: StatusCodes.Status400BadRequest);
+            }
+            var now = _clock.GetUtcNow();
+            await _quality.AddOutcomeAsync(new StoredOutcome(
+                id.ToString(), now, now.AddDays(_options.OutcomeRetentionDays).ToUnixTimeSeconds(), data));
+            return Created(string.Empty, new { id });
+        }
+
         await _sink.TrackAsync(request.Type, "client", payload);
 
         return Created(string.Empty, new { id });

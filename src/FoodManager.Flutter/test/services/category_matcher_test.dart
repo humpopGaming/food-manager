@@ -190,6 +190,68 @@ void main() {
     });
   });
 
+  // Spec 033 (D-11): what decided the match, for the quality data. Results are unchanged.
+  group('match details', () {
+    test('winning source is that of the closest neighbour voting for the winner', () {
+      final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[
+        _n('a', _v(0.9, _sqrt1m(0.9)), NeighborSource.seed),
+        _n('a', _v(0.8, _sqrt1m(0.8)), NeighborSource.correction),
+        _n('b', _v(0.95, _sqrt1m(0.95)), NeighborSource.categoryName),
+      ]);
+      expect(match.categoryId, 'a');
+      expect(match.winningSource, NeighborSource.seed);
+      expect(match.nearestCategoryId, 'a');
+      expect(match.nearestSimilarity, match.topSimilarity);
+    });
+
+    test('equally close neighbours credit the more trusted source', () {
+      final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[
+        _n('a', _v(1, 0), NeighborSource.categoryName),
+        _n('a', _v(1, 0), NeighborSource.seed),
+      ]);
+      expect(match.winningSource, NeighborSource.seed);
+    });
+
+    test('margin is the top-two score gap over the winner score', () {
+      final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[
+        _n('a', _v(0.8, 0.6), NeighborSource.correction), // 0.8
+        _n('b', _v(0.6, 0.8), NeighborSource.correction), // 0.6
+      ]);
+      expect(match.margin, closeTo(0.25, 1e-9));
+    });
+
+    test('margin is 1 when only one Category voted: there was no runner-up', () {
+      final CategoryMatch match = matchCategory(
+          itemEmbedding: _v(1, 0), pool: <Neighbor>[_n('a', _v(0.8, 0.6), NeighborSource.seed)]);
+      expect(match.margin, 1);
+    });
+
+    test('margin is 0 when two Categories tie', () {
+      final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[
+        _n('a', _v(0.8, 0.6), NeighborSource.seed),
+        _n('b', _v(0.8, 0.6), NeighborSource.seed),
+      ]);
+      expect(match.margin, 0);
+    });
+
+    test('below the threshold the nearest Category is still named', () {
+      final CategoryMatch match = matchCategory(
+          itemEmbedding: _v(1, 0), pool: <Neighbor>[_n('a', _v(0.4, _sqrt1m(0.4)), NeighborSource.seed)]);
+      expect(match.categoryId, kUncategorizedId);
+      expect(match.topSimilarity, 0);
+      expect(match.nearestCategoryId, 'a');
+      expect(match.nearestSimilarity, closeTo(0.4, 1e-6));
+      expect(match.winningSource, NeighborSource.seed);
+    });
+
+    test('with no candidates there is no source and no nearest Category', () {
+      final CategoryMatch match = matchCategory(itemEmbedding: _v(1, 0), pool: <Neighbor>[]);
+      expect(match.winningSource, isNull);
+      expect(match.nearestCategoryId, isNull);
+      expect(match.margin, 0);
+    });
+  });
+
   group('Neighbor weight', () {
     test('weight is derived from source, never settable directly', () {
       expect(_n('a', _v(1, 0), NeighborSource.correction).weight, kCorrectionWeight);

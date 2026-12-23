@@ -74,6 +74,6 @@ void main() {
     expect(find.byKey(_chip('Milk')), findsNothing);
     expect(find.byKey(_chip('Mince')), findsOneWidget);
 
-    services.categorisationOutcomeTracker.dispose();
+    services.categorisationTelemetryService.dispose();
   });
 }

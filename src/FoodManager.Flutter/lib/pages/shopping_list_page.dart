@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../design/design.dart';
+import '../models/categorisation_suggestion.dart';
 import '../models/category.dart';
 import '../models/category_correction.dart';
 import '../models/shopping_amounts.dart';
@@ -377,14 +378,24 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (confirmed != true) {
       return;
     }
-    await widget.services.listRepository.delete(widget.list.id);
+    // Read fresh: what an undo restores must hold every Item added since the page opened, and be
+    // the objects telemetry marks as recorded (spec 033).
+    ShoppingList leaving = widget.list;
+    try {
+      leaving = await widget.services.listRepository.getById(widget.list.id);
+    } on StateError {
+      // Already gone (removed by a sync): the page's copy is all there is.
+    }
+    // Before the Delete is saved, and not waited for (spec 033).
+    unawaited(widget.services.categorisationTelemetryService.itemsDiscarded(leaving.id, leaving.items));
+    await widget.services.listRepository.delete(leaving.id);
     if (!mounted) {
       return;
     }
     if (widget.onDeleted != null) {
-      widget.onDeleted!(widget.list);
+      widget.onDeleted!(leaving);
     } else {
-      Navigator.of(context).pop(widget.list);
+      Navigator.of(context).pop(leaving);
     }
   }
 
@@ -545,6 +556,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (toRemove.isEmpty) {
       return;
     }
+    unawaited(widget.services.categorisationTelemetryService.itemsDiscarded(widget.list.id, toRemove));
     for (final ShoppingItem item in toRemove) {
       await _shoppingListRepository.delete(item.id);
     }
@@ -672,9 +684,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (!mounted) {
       return;
     }
-    final (:String categoryId, :double similarity) = await widget
-        .services.aiCategorizationService
-        .suggestCategoryWithConfidence(raw, _categories);
+    final CategorisationResult suggestion =
+        await widget.services.aiCategorizationService.suggestWithDetails(raw, _categories);
+    final String categoryId = suggestion.categoryId;
 
     try {
       final DateTime addedAt = DateTime.now().toUtc();
@@ -691,7 +703,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       unawaited(_recordPurchaseHistory(added.name));
       unawaited(widget.services.onboardingMilestoneTracker.recordItemAdded());
       unawaited(widget.services.analyticsService.itemAdded(submitMethod, quantity != 1));
-      widget.services.categorisationOutcomeTracker.suggested(added.id, similarity, addedAt);
+      unawaited(widget.services.categorisationTelemetryService.itemAdded(widget.list.id, added, suggestion));
       if (!mounted) {
         return;
       }
@@ -715,6 +727,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
 
   Future<void> _toggleStruck(ShoppingItem item) async {
     setState(() => item.isStruck = !item.isStruck);
+    if (item.isStruck) {
+      unawaited(widget.services.categorisationTelemetryService.itemStruck(widget.list.id, item));
+    }
     await _shoppingListRepository.update(item);
   }
 
@@ -756,6 +771,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         // it the same way, only when the category actually changed (spec
         // 015 US2, FR-004/FR-005).
         if (result.categoryId != originalCategoryId) {
+          unawaited(widget.services.categorisationTelemetryService.itemMoved(widget.list.id, item,
+              fromCategoryId: originalCategoryId, toCategoryId: result.categoryId));
           await widget.services.correctionService.record(
             CategoryCorrection(
               itemName: item.name,
@@ -764,7 +781,6 @@ class _ShoppingListPageState extends State<ShoppingListPage>
               timestamp: DateTime.now().toUtc(),
             ),
           );
-          unawaited(widget.services.categorisationOutcomeTracker.corrected(item.id));
         }
       },
       onDelete: () => _deleteItem(item),
@@ -795,6 +811,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         setState(_clearPendingUndo);
       }
     });
+    // Before the Delete is saved: the service reads the Item's stored suggestion.
+    unawaited(widget.services.categorisationTelemetryService.itemDiscarded(widget.list.id, item));
     await _shoppingListRepository.delete(item.id);
   }
 
@@ -882,6 +900,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       }
     });
     if (originalCategoryId != categoryId) {
+      unawaited(widget.services.categorisationTelemetryService
+          .itemMoved(widget.list.id, dragged, fromCategoryId: originalCategoryId, toCategoryId: categoryId));
       await widget.services.correctionService.record(
         CategoryCorrection(
           itemName: dragged.name,
@@ -890,7 +910,6 @@ class _ShoppingListPageState extends State<ShoppingListPage>
           timestamp: DateTime.now().toUtc(),
         ),
       );
-      unawaited(widget.services.categorisationOutcomeTracker.corrected(dragged.id));
     }
     await _shoppingListRepository.saveAll(_allItems);
   }

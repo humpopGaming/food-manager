@@ -45,7 +45,11 @@ const Set<String> _allEventNames = <String>{
   'categorisation_outcome',
   'item_added',
   'add_abandoned',
+  'late_correction',
 };
+
+/// Spec 033: the Category keys allowed in `suggested`/`chosen`/`from`/`to`.
+const Set<String> _categoryKeys = <String>{'produce', 'dairy', 'bakery', 'frozen', 'custom', 'uncategorised'};
 
 const Map<String, Set<String>> _closedEnums = <String, Set<String>>{
   'entry_point': <String>{'list_drawer', 'settings'},
@@ -53,7 +57,15 @@ const Map<String, Set<String>> _closedEnums = <String, Set<String>>{
   'reason': <String>{'sign_in_failed', 'network', 'not_linked', 'relink_in_alexa', 'server'},
   'from': <String>{'list_drawer', 'settings'},
   'milestone': <String>{'first_launch', 'first_list', 'first_item', 'fifth_item'},
-  'outcome': <String>{'accepted', 'corrected'},
+  'outcome': <String>{'accepted', 'corrected', 'not_sure'},
+  'source': <String>{'correction', 'seed', 'category_name', 'none'},
+  'add_path': <String>{'typed', 'voice_sync'},
+  'exact_seed': <String>{'true', 'false'},
+  'suggested': _categoryKeys,
+  'chosen': _categoryKeys,
+  'nearest': _categoryKeys,
+  'categories': <String>{'1-5', '6-10', '11-20', '21+'},
+  'corrections': <String>{'0', '1-10', '11-50', '51-200', '201+'},
   'confidence_bucket': <String>{'low', 'medium', 'high'},
   'submit_method': <String>{'keyboard', 'button'},
   // firebase_analytics requires String or num — quantityTouched (bool, Dart-side) is sent
@@ -63,7 +75,23 @@ const Map<String, Set<String>> _closedEnums = <String, Set<String>>{
 
 /// Numeric parameters aren't enum-checked by `_closedEnums` (they're not free text either —
 /// snake_case-string-only is the concern that check guards against).
-const Set<String> _nonEnumParameters = <String>{'seconds_since_previous', 'seconds_since_add'};
+const Set<String> _nonEnumParameters = <String>{'seconds_since_previous', 'seconds_since_add', 'similarity', 'margin'};
+
+/// Content fingerprints: 12 hex characters, nothing else.
+const Set<String> _fingerprints = <String>{'model_v', 'seed_v'};
+
+const CategorisationDetails _details = CategorisationDetails(
+  source: 'category_name',
+  similarity: 0.6321,
+  margin: 0.21,
+  exactSeed: false,
+  modelV: '0a1b2c3d4e5f',
+  seedV: 'abcdef012345',
+  addPath: 'voice_sync',
+  suggested: 'dairy',
+  categories: '6-10',
+  corrections: '1-10',
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -86,7 +114,9 @@ void main() {
     await s.disconnected(AnalyticsEntryPoint.settings);
     await s.voiceListChanged(AnalyticsEntryPoint.listDrawer);
     await s.onboardingMilestone(AnalyticsMilestone.firstItem, 42);
-    await s.categorisationOutcome(CategorisationOutcome.corrected, ConfidenceBucket.medium, 7);
+    await s.categorisationOutcome(CategorisationOutcome.corrected, ConfidenceBucket.medium, 7,
+        details: _details, chosen: 'frozen');
+    await s.lateCorrection(_details, ConfidenceBucket.medium, from: 'dairy', to: 'custom', secondsSinceAdd: 900);
     await s.itemAdded(SubmitMethod.keyboard, true);
     await s.addAbandoned();
   }
@@ -110,7 +140,14 @@ void main() {
     for (final event in sink.events) {
       event.params.forEach((String key, Object? value) {
         if (_nonEnumParameters.contains(key)) return;
-        final allowed = _closedEnums[key];
+        if (_fingerprints.contains(key)) {
+          expect(value, matches(r'^[0-9a-f]{12}$'));
+          return;
+        }
+        // `from` is an entry point on the Alexa events and a Category key on a late correction.
+        final allowed = event.name == 'late_correction' && (key == 'from' || key == 'to')
+            ? _categoryKeys
+            : _closedEnums[key];
         expect(allowed, isNotNull, reason: 'unexpected parameter "$key" on ${event.name}');
         expect(allowed, contains(value), reason: '"$value" is not in the closed enum for "$key"');
       });
@@ -143,7 +180,10 @@ void main() {
     final (service, sink) = await make();
     await emitEverything(service);
     for (final event in sink.events) {
-      for (final value in event.params.values) {
+      // Buckets and fingerprints are checked against their own closed shapes above.
+      for (final value in event.params.entries
+          .where((e) => !<String>{..._fingerprints, 'categories', 'corrections'}.contains(e.key))
+          .map((e) => e.value)) {
         expect(value is String ? RegExp(r'^[a-z_]+$').hasMatch(value) : true, isTrue,
             reason: '${event.name} parameter "$value" is not a snake_case enum token');
       }
@@ -170,6 +210,45 @@ void main() {
     await service.categorisationOutcome(CategorisationOutcome.accepted, ConfidenceBucket.high, 30);
     expect(sink.events.single.name, 'categorisation_outcome');
     expect(sink.events.single.params, {'outcome': 'accepted', 'confidence_bucket': 'high', 'seconds_since_add': 30});
+  });
+
+  test('categorisation_outcome carries what decided the suggestion, numbers in 0.05 steps', () async {
+    final (service, sink) = await make();
+    await service.categorisationOutcome(CategorisationOutcome.notSure, ConfidenceBucket.low, 0, details: _details);
+    expect(sink.events.single.params, {
+      'outcome': 'not_sure',
+      'confidence_bucket': 'low',
+      'seconds_since_add': 0,
+      'source': 'category_name',
+      'similarity': 0.65,
+      'margin': 0.2,
+      'exact_seed': 'false',
+      'model_v': '0a1b2c3d4e5f',
+      'seed_v': 'abcdef012345',
+      'add_path': 'voice_sync',
+      'suggested': 'dairy',
+      'categories': '6-10',
+      'corrections': '1-10',
+    });
+  });
+
+  test('late_correction has the same parameters, with from and to instead of outcome', () async {
+    final (service, sink) = await make();
+    await service.lateCorrection(_details, ConfidenceBucket.medium, from: 'dairy', to: 'frozen', secondsSinceAdd: 900);
+    expect(sink.events.single.name, 'late_correction');
+    expect(sink.events.single.params.keys.toSet(), <String>{
+      'confidence_bucket', 'seconds_since_add', 'source', 'similarity', 'margin', 'exact_seed', 'model_v', 'seed_v', //
+      'add_path', 'suggested', 'categories', 'corrections', 'from', 'to',
+    });
+  });
+
+  test('changing consent tells whoever is listening', () async {
+    final (service, _) = await make();
+    final List<bool> heard = <bool>[];
+    service.onEnabledChanged = (bool value) async => heard.add(value);
+    await service.setEnabled(false);
+    await service.setEnabled(true);
+    expect(heard, <bool>[false, true]);
   });
 
   test('itemAdded records exact name and parameters', () async {

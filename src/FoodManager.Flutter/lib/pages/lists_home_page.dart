@@ -441,6 +441,8 @@ class ListsHomePageState extends State<ListsHomePage> {
 
   Future<void> _deleteList(ShoppingList list) async {
     _clearPendingUndo();
+    // Before the Delete is saved, and not waited for (spec 033).
+    unawaited(widget.services.categorisationTelemetryService.itemsDiscarded(list.id, list.items));
     await widget.services.listRepository.delete(list.id);
     if (!mounted) {
       return;
