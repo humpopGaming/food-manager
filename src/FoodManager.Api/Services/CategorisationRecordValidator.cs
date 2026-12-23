@@ -115,10 +115,10 @@ public static partial class CategorisationRecordValidator
 
     // 1-80 UTF-16 code units of real text and no unpaired surrogate. The rule (data-model.md) says
     // what MAY appear, so a character nobody thought of is refused. The app's SharedNameCleaner
-    // applies the same rule.
+    // applies the same rule, and trims: an outer space would only make a second row that looks the same.
     public static bool IsSafeName(string name)
     {
-        if (name.Length is 0 or > MaxNameLength) return false;
+        if (name.Length is 0 or > MaxNameLength || name[0] == ' ' || name[^1] == ' ') return false;
         var runes = new List<int>(name.Length);
         for (var i = 0; i < name.Length;)
         {

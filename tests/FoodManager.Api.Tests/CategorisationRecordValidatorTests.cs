@@ -123,6 +123,8 @@ public class CategorisationRecordValidatorTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
+    [InlineData(" Milk")]
+    [InlineData("Milk ")]
     [InlineData("tab\there")]
     [InlineData("nul\u0000")]
     [InlineData("c1\u0085")]
