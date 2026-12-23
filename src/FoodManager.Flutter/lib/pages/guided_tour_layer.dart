@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../design/design.dart';
@@ -21,6 +23,18 @@ class _GuidedTourLayerState extends State<GuidedTourLayer> {
   Rect? _spot;
   bool _watching = false;
 
+  /// Shown for a few seconds after a tap on the app itself, which the tour holds still.
+  bool _paused = false;
+  Timer? _pausedTimer;
+
+  void _onBlockedTap() {
+    _pausedTimer?.cancel();
+    setState(() => _paused = true);
+    _pausedTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _paused = false);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -31,12 +45,17 @@ class _GuidedTourLayerState extends State<GuidedTourLayer> {
   @override
   void dispose() {
     widget.tour.current.removeListener(_onStep);
+    _pausedTimer?.cancel();
     super.dispose();
   }
 
   void _onStep() {
     if (!mounted) return;
-    setState(() => _spot = _findSpot());
+    _pausedTimer?.cancel();
+    setState(() {
+      _spot = _findSpot();
+      _paused = false;
+    });
     _watch();
   }
 
@@ -82,6 +101,8 @@ class _GuidedTourLayerState extends State<GuidedTourLayer> {
                 stepNumber: widget.tour.stepNumber,
                 stepCount: widget.tour.stepCount,
                 spot: _spot,
+                paused: _paused,
+                onBlockedTap: _onBlockedTap,
                 onNext: widget.tour.next,
                 onBack: widget.tour.back,
                 onSkip: widget.tour.skip,
@@ -99,6 +120,8 @@ class _TourOverlay extends StatelessWidget {
     required this.stepNumber,
     required this.stepCount,
     required this.spot,
+    required this.paused,
+    required this.onBlockedTap,
     required this.onNext,
     required this.onBack,
     required this.onSkip,
@@ -108,6 +131,8 @@ class _TourOverlay extends StatelessWidget {
   final int stepNumber;
   final int stepCount;
   final Rect? spot;
+  final bool paused;
+  final VoidCallback onBlockedTap;
   final VoidCallback onNext;
   final VoidCallback onBack;
   final VoidCallback onSkip;
@@ -171,7 +196,7 @@ class _TourOverlay extends StatelessWidget {
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () {},
+                onTap: onBlockedTap,
                 child: CustomPaint(painter: _ScrimPainter(hole: hole, color: const Color(0xA6000000))),
               ),
             ),
@@ -244,6 +269,24 @@ class _TourOverlay extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 6),
                 child: Text(step.body, style: TextStyle(fontSize: 15, height: 1.4, color: colors.onSurfaceVariant)),
               ),
+              if (paused)
+                Padding(
+                  key: const Key('guided-tour-paused'),
+                  padding: const EdgeInsets.only(top: 10, right: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Icon(Icons.pause_circle_outline, size: 18, color: colors.primary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'The app is paused during the tour. Tap Next to carry on, or Skip tour to use it.',
+                          style: TextStyle(fontSize: 13, height: 1.35, color: colors.onSurface),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 8),
               // Full width so Next sits at the right; still wraps under very large text.
               SizedBox(

@@ -119,13 +119,28 @@ void main() {
     expect(find.byType(FmEditItemSheet), findsOneWidget);
     await next(tester);
 
-    // 7. The menu closes and the real Manage Categories page opens.
+    // 7. The menu stays open and the spotlight moves to its Manage Categories row, so it is clear
+    // where the next page comes from.
+    await next(tester);
+    expect(find.text('Organize & custom aisles'), findsOneWidget);
+    expect(find.byType(CategoryManagementPage), findsNothing);
+    expect(spotlit(tester, services, TourTarget.categoriesRow), isTrue);
+
+    // 8. The menu closes and the real Manage Categories page opens.
     await next(tester);
     expect(find.text('Organize & custom aisles'), findsNothing); // the menu has closed
     expect(find.byType(CategoryManagementPage), findsOneWidget);
     expect(spotlit(tester, services, TourTarget.categories), isTrue);
 
-    // 8. Back on the list, with the Settings tab lit.
+    // Back from the page closes it and shows the menu again, on that row.
+    await tester.tap(find.byKey(const Key('guided-tour-back')).hitTestable());
+    await settle(tester);
+    expect(find.byType(CategoryManagementPage), findsNothing);
+    expect(spotlit(tester, services, TourTarget.categoriesRow), isTrue);
+    await next(tester);
+    expect(find.byType(CategoryManagementPage), findsOneWidget);
+
+    // 9. Back on the list, with the Settings tab lit.
     await next(tester);
     expect(find.byType(CategoryManagementPage), findsNothing);
     expect(spotlit(tester, services, TourTarget.settingsTab), isTrue);

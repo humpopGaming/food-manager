@@ -44,8 +44,11 @@ class FmListOptionRow {
     this.destructive = false,
     this.tint = FmListOptionTint.primary,
     this.trailingIcon,
+    this.key,
   });
 
+  /// Marks the row, e.g. for the guided tour's spotlight.
+  final Key? key;
   final IconData icon;
   final String title;
   final String description;
@@ -319,6 +322,7 @@ class _FmListOptionsCard extends StatelessWidget {
           };
     final IconData? trailingIcon = row.destructive ? null : (row.trailingIcon ?? Icons.chevron_right);
     return InkWell(
+      key: row.key,
       onTap: () => onSelect(row.onTap),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),

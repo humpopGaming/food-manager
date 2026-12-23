@@ -97,6 +97,24 @@ void main() {
     expect(taps, 0);
   });
 
+  testWidgets('tapping the app during the tour says it is paused, and how to carry on', (tester) async {
+    await pump(tester);
+    tour.start(TourSource.settings);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('guided-tour-paused')), findsNothing);
+
+    await tester.tapAt(const Offset(400, 500));
+    await tester.pump();
+    expect(find.byKey(const Key('guided-tour-paused')), findsOneWidget);
+    expect(find.textContaining('paused during the tour'), findsOneWidget);
+    expect(taps, 0);
+
+    // It goes again after a few seconds, or on moving on.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('guided-tour-paused')), findsNothing);
+  });
+
   testWidgets('a step whose part is not on screen still shows its card', (tester) async {
     await pump(tester);
     tour.start(TourSource.settings);

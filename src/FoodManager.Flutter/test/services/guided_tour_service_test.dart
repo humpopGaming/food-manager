@@ -30,6 +30,7 @@ void main() {
       TourTarget.newItem,
       TourTarget.editSheet,
       TourTarget.optionsMenu,
+      TourTarget.categoriesRow,
       TourTarget.categories,
       TourTarget.settingsTab,
     ]);
@@ -152,9 +153,19 @@ void main() {
     tour.skip();
   });
 
-  test('every step says it in one short line', () {
+  test('every step is short: a line, or a few short bullet points', () {
     for (final TourStep step in tourSteps) {
-      expect(step.body.length, lessThanOrEqualTo(60), reason: '${step.id}: "${step.body}"');
+      for (final String line in step.body.split('\n')) {
+        expect(line.length, lessThanOrEqualTo(52), reason: '${step.id}: "$line"');
+      }
     }
+  });
+
+  test('the item and menu steps say exactly what the user asked for', () {
+    String body(String id) => tourSteps.firstWhere((TourStep s) => s.id == id).body;
+    expect(body('your_item'),
+        '• Tap to strike through\n• Swipe left to delete\n• Swipe right to collect\n• Hold to edit');
+    expect(body('edit_item'), "• Change the item's name, category and quantity");
+    expect(body('list_options'), 'Manage your list from here.');
   });
 }

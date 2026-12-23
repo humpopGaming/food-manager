@@ -6,7 +6,17 @@ import 'analytics_service.dart';
 
 /// A part of the app the guided tour shines its spotlight on. Each one is marked in the widget
 /// tree with [GuidedTourService.keyFor].
-enum TourTarget { addList, firstList, addItem, newItem, editSheet, optionsMenu, categories, settingsTab }
+enum TourTarget {
+  addList,
+  firstList,
+  addItem,
+  newItem,
+  editSheet,
+  optionsMenu,
+  categoriesRow,
+  categories,
+  settingsTab,
+}
 
 enum TourScreen { listsHome, list, any }
 
@@ -34,7 +44,7 @@ class TourStep {
   final String? demoText;
 }
 
-/// The tour works on the real screens: steps 4 to 7 add a real "Test item" to the open list, open
+/// The tour works on the real screens: steps 4 to 8 add a real "Test item" to the open list, open
 /// its real edit sheet, the real list options menu and the real Manage Categories page. The item is
 /// deleted again when the tour ends (see [GuidedTourService.onEnd]).
 const List<TourStep> tourSteps = <TourStep>[
@@ -66,21 +76,28 @@ const List<TourStep> tourSteps = <TourStep>[
     target: TourTarget.newItem,
     screen: TourScreen.list,
     title: 'On your list',
-    body: 'Tap to strike through. Swipe left to delete.',
+    body: '• Tap to strike through\n• Swipe left to delete\n• Swipe right to collect\n• Hold to edit',
   ),
   TourStep(
     id: 'edit_item',
     target: TourTarget.editSheet,
     screen: TourScreen.list,
     title: 'Change an item',
-    body: 'Hold to edit.',
+    body: "• Change the item's name, category and quantity",
   ),
   TourStep(
     id: 'list_options',
     target: TourTarget.optionsMenu,
     screen: TourScreen.list,
     title: 'List options',
-    body: 'Categories, sharing and Alexa live here.',
+    body: 'Manage your list from here.',
+  ),
+  TourStep(
+    id: 'manage_categories',
+    target: TourTarget.categoriesRow,
+    screen: TourScreen.list,
+    title: 'Manage Categories',
+    body: 'Next opens it, as a tap would.',
   ),
   TourStep(
     id: 'categories',

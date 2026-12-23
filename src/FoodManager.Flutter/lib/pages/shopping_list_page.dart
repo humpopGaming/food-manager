@@ -203,7 +203,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   @override
   void dispose() {
     widget.services.guidedTour.current.removeListener(_onTourStep);
-    _tourMenuClose?.complete();
+    _closeTourMenu();
     _toastTimer?.cancel();
     _undoTimer?.cancel();
     _undoCountdownController.dispose();
@@ -728,6 +728,12 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   Future<void>? _tourItemAdding;
   Completer<void>? _tourMenuClose;
 
+  void _closeTourMenu() {
+    final Completer<void>? close = _tourMenuClose;
+    if (close != null && !close.isCompleted) close.complete();
+    _tourMenuClose = null;
+  }
+
   ShoppingItem? get _tourItem {
     for (final ShoppingItem i in _allItems) {
       if (i.id == _tourItemId) return i;
@@ -739,19 +745,26 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// its edit sheet, open the options menu, open Manage Categories. Whatever the previous step
   /// opened as a route the shell has already closed; the options menu is closed here.
   void _onTourStep() {
-    _tourMenuClose?.complete();
-    _tourMenuClose = null;
+    final TourTarget? target = widget.services.guidedTour.current.value?.target;
+    // The menu shows across its two steps (the menu, then its Manage Categories row) and closes
+    // for any other.
+    final bool menuStep = target == TourTarget.optionsMenu || target == TourTarget.categoriesRow;
+    if (!menuStep) {
+      _closeTourMenu();
+    }
     if (!mounted) return;
     setState(() {}); // the example row carries the spotlight key only during its step
-    switch (widget.services.guidedTour.current.value?.target) {
+    if (menuStep && _tourMenuClose == null) {
+      unawaited(_openListOptions(forTour: true));
+      return;
+    }
+    switch (target) {
       case TourTarget.addItem:
         unawaited(_warmTourCategorisation());
       case TourTarget.newItem:
         unawaited(_tourItemAdding = _addTourItem());
       case TourTarget.editSheet:
         unawaited(_openTourEditSheet());
-      case TourTarget.optionsMenu:
-        unawaited(_openListOptions(forTour: true));
       case TourTarget.categories:
         unawaited(_openManageCategories());
       default:
@@ -1089,6 +1102,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       itemCount: activeCount,
       rows: <FmListOptionRow>[
         FmListOptionRow(
+          key: forTour ? widget.services.guidedTour.keyFor(TourTarget.categoriesRow) : null,
           icon: Icons.category_outlined,
           title: 'Manage Categories',
           description: 'Organize & custom aisles',
