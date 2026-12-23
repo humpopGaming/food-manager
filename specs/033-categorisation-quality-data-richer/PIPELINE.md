@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 3 of 3 |
-| **State** | BLOCKED since 2026-12-23 08:31 UTC |
-| **Why** | the fix loop hit its cap with failing tests: integration_test/household_sync_test.dart ([details](#2026-12-23-0831-utc--fix--blocked)) |
-| **Next** | fix them by hand or adjust the spec, then /feature-factory 143 --stage fix |
+| **Stage** | pr |
+| **State** | WAITING for you to merge |
+| **Why** | — |
+| **Next** | Review and merge PR #155, then run `/feature-factory 143` |
 | **Device-test lock** | not held |
-| **Links** | [issue #143](https://github.com/humpopGaming/food-manager/issues/143) · [research](market-research.md) · [spec](spec.md) · [plan](plan.md) · [tasks](tasks.md) |
+| **Links** | [issue #143](https://github.com/humpopGaming/food-manager/issues/143) · [PR #155](https://github.com/humpopGaming/food-manager/pull/155) · [research](market-research.md) · [spec](spec.md) · [plan](plan.md) · [tasks](tasks.md) |
 
 ## Gate decisions
 
@@ -611,3 +611,19 @@ First failing assertion, `integration_test/household_sync_test.dart:207` (`await
 ### 2026-12-23 08:31 UTC — fix · blocked
 
 the fix loop hit its cap with failing tests: integration_test/household_sync_test.dart
+
+### 2026-12-23 08:35 UTC — fix · unblocked
+
+Block cleared
+
+### 2026-12-23 09:04 UTC — fix · step
+
+Full device suite (pre-merge): pass — 9 suites, 15.4 min
+
+### 2026-12-23 09:05 UTC — fix · done
+
+fix complete
+
+### 2026-12-23 09:06 UTC — pr · done
+
+pr complete

@@ -7,15 +7,9 @@
   "worktree": "C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer",
   "kind": "feature",
   "batch": [],
-  "stage": "fix",
-  "state": "blocked",
-  "blocked": {
-    "code": "tests-failing",
-    "reason": "the fix loop hit its cap with failing tests: integration_test/household_sync_test.dart",
-    "nextAction": "fix them by hand or adjust the spec, then /feature-factory 143 --stage fix",
-    "detailRef": "#2026-12-23-0831-utc--fix--blocked",
-    "since": "2026-12-23T08:31:43.674905Z"
-  },
+  "stage": "pr",
+  "state": "waiting-merge",
+  "blocked": null,
   "gates": [
     {
       "gate": 1,
@@ -533,12 +527,12 @@
     ]
   },
   "statusCommentId": 7867392893,
-  "prNumber": null,
+  "prNumber": 155,
   "backendChanged": true,
   "infraChanged": true,
   "regression": {
     "target": "pre-merge",
-    "sha": "2ae4f7462aee8a067e6fc625c169ebffd4d49a61",
+    "sha": "2980be5ae940d6339aa97491fe9116fc4251e18c",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -556,59 +550,59 @@
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
         "passed": true,
-        "durationMs": 82103,
+        "durationMs": 99685,
         "failure": null
       },
       {
         "suite": "integration_test/categorisation_quality_data_richer_test.dart",
         "passed": true,
-        "durationMs": 240652,
+        "durationMs": 247598,
         "failure": null
       },
       {
         "suite": "integration_test/categorization_accuracy_test.dart",
         "passed": true,
-        "durationMs": 69582,
+        "durationMs": 45166,
         "failure": null
       },
       {
         "suite": "integration_test/embedder_parity_test.dart",
         "passed": true,
-        "durationMs": 53197,
+        "durationMs": 37055,
         "failure": null
       },
       {
         "suite": "integration_test/household_sync_test.dart",
-        "passed": false,
-        "durationMs": 142375,
-        "failure": "Timed out waiting for Found 0 widgets with widget matching predicate: []. On screen: FOOD MANAGER |\nMy Lists |  |  | All Lists (1) | Personal (1) | Shared (0) |  | Start a Fresh List | Give it a\nname to get started. | 󰓶 | e.g. Supermarket, Market, Pharmacy | Create |  | ML | My List |  |\nUpdated 219 days ago |  | Empty | View items |  | Ad | Enjoying Food Manager? Go Premium for\nrecipes, meal planning and no ads. | Remove ads |  | My Lists | 󰔟 | Meal Planner |  | Recipes | \n| Settings\n\nWhen the exception was thrown, this was the stack:\n#0      _waitFor (file:///C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart:154:7)\n<asynchronous suspension>\n#1      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart:207:5)\n<asynchronous suspension>\n#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  a shared list stays in step with another phone, in both directions\n════════════════════════════════════════════════════════════════════════════════════════════════════\n00:59 +0 -1: a shared list stays in step with another phone, in both directions [E]\n  Test failed. See exception logs above.\n  The test description was: a shared list stays in step with another phone, in both directions\n  \n00:59 +0 -1: (tearDownAll)\n01:01 +0 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/033-categorisation-quality-data-richer/src/FoodManager.Flutter/integration_test/household_sync_test.dart: a shared list stays in step with another phone, in both directions\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics, flutter_web_auth_2\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+        "passed": true,
+        "durationMs": 113895,
+        "failure": null
       },
       {
         "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
         "passed": true,
-        "durationMs": 162819,
+        "durationMs": 143883,
         "failure": null
       },
       {
         "suite": "integration_test/paywall_screenshots_test.dart",
         "passed": true,
-        "durationMs": 109492,
+        "durationMs": 99508,
         "failure": null
       },
       {
         "suite": "integration_test/shopping_list_crud_test.dart",
         "passed": true,
-        "durationMs": 68967,
+        "durationMs": 67098,
         "failure": null
       },
       {
         "suite": "integration_test/store_screenshots_test.dart",
         "passed": true,
-        "durationMs": 77043,
+        "durationMs": 73068,
         "failure": null
       }
     ],
-    "startedAt": "2026-12-23T07:27:19.508364Z"
+    "startedAt": "2026-12-23T08:49:19.583998Z"
   },
   "devRun": null,
   "timeline": [
@@ -876,6 +870,34 @@
       "stage": "fix",
       "kind": "blocked",
       "text": "the fix loop hit its cap with failing tests: integration_test/household_sync_test.dart",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T08:35:00.961095Z",
+      "stage": "fix",
+      "kind": "unblocked",
+      "text": "Block cleared",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T09:04:52.217639Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 9 suites, 15.4 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T09:05:52.621808Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T09:06:14.041757Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
       "details": null
     }
   ]
