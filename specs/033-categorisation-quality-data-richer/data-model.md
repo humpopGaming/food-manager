@@ -76,7 +76,12 @@ The report queries one partition per day per kind (no scans). Day partitions are
 
 ## Validation rules (server and client)
 
-- `name`: string, after cleaning 1–80 UTF-16 code units, not trimmed-empty, and no hidden characters, judged by Unicode category: control (Cc), format (Cf: zero-width and bidi controls, soft hyphen, tags), line and paragraph separators (Zl, Zp), unpaired surrogates (Cs), and all of U+E0000–U+E007F. One exception: a zero-width joiner or non-joiner (U+200D, U+200C) stays when it sits between two visible non-ASCII characters (emoji families, Persian and Indic words). Emoji flags spelt with tag characters lose their tags.
+- `name`: string, after cleaning 1–80 UTF-16 code units. The rule says what MAY appear; the app (`SharedNameCleaner`) removes everything else and the server (`CategorisationRecordValidator`) refuses it. Both test suites loop over every code point against `tests/fixtures/shared-name/`.
+  1. **Categories**: letters (L*), marks (M*), numbers (N*), punctuation (P*), symbols (S*) and the plain space U+0020. Nothing else: no control, format, private-use or unassigned code point, line or paragraph separator, or unpaired surrogate. Any other space separator (Zs) becomes U+0020 in the app and is refused by the server.
+  2. **Not invisible**: no character with `Default_Ignorable_Code_Point`, and none of the blanks U+2800, U+1D159, U+13441, U+13442, U+16FE4. .NET lacks the property, so the server lists what it covers in those categories: U+034F, U+115F–1160, U+17B4–17B5, U+180B–180D, U+180F, U+3164, U+FE00–FE0F, U+FFA0, U+E0100–E01EF.
+  3. **The only exceptions**, judged on the neighbours left once 1 and 2 are applied, never two in a row except (b) after its own selector: (a) U+200D or U+200C between two letters or marks that are both in U+0600–0DFF, U+0F00–109F or U+1780–18AF; (b) U+200D between two emoji (non-ASCII symbols), the left one optionally followed by its own U+FE0F; (c) U+FE0E or U+FE0F directly after a non-ASCII symbol or U+203C, U+2049, U+2139, U+3030, U+303D, or after 0–9, # or * when U+20E3 comes next.
+  4. At least one letter, number, punctuation mark or symbol is left. The app applies the 80 cap and then checks 3 again, so a cut never leaves a dangling joiner or selector.
+  Emoji flags spelt with tag characters lose their tags. A text or emoji selector after a symbol is kept even where it does not change the drawing (accepted).
 - keys: one of the 11 Category keys (`custom` included); `toKey` required for `corrected`/`not_sure_filed`, absent for `unfiled`.
 - `similarity`, `margin`: number 0–1 in steps of 0.05.
 - `modelSha`, `seedSha`: `^[0-9a-f]{12}$`, or the literal `unknown` (the model or seed dictionary did not load). `appVersion`: `^[0-9A-Za-z.+-]{1,32}$`.

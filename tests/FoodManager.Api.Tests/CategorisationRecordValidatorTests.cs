@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FoodManager.Api.Services;
@@ -148,6 +150,101 @@ public class CategorisationRecordValidatorTests
     [InlineData("\u0645\u200C \u0634")]
     public void AnUnsafeOrEmptyNameIsRefused(string name) =>
         Assert.Null(ParseName(With(SharedName(), "name", name)));
+
+    // The fixtures the app's shared_name_cleaner_test.dart reads too.
+    private static string Fixture(string file) => Path.Combine(AppContext.BaseDirectory, "fixtures", file);
+
+    private static HashSet<int> RefusedCodePoints()
+    {
+        var refused = new HashSet<int>();
+        foreach (var line in File.ReadLines(Fixture("refused-ranges.txt")))
+        {
+            if (line.Length == 0 || line[0] == '#') continue;
+            var ends = line.Split('-').Select(h => int.Parse(h, NumberStyles.HexNumber)).ToArray();
+            for (var c = ends[0]; c <= ends[^1]; c++) refused.Add(c);
+        }
+        return refused;
+    }
+
+    private static bool Accepts(string name) => CategorisationRecordValidator.IsSafeName(name);
+
+    [Fact]
+    public void BetweenTwoLetters_OnlyWhatTheSharedFixtureDoesNotRefuseIsAccepted()
+    {
+        var refused = RefusedCodePoints();
+        var wrong = new List<string>();
+        var accepted = 0;
+        for (var c = 0; c <= 0x10FFFF; c++)
+        {
+            if (!Rune.IsValid(c)) continue;
+            var accepts = Accepts($"a{new Rune(c)}b");
+            var unassigned = Rune.GetUnicodeCategory(new Rune(c)) == UnicodeCategory.OtherNotAssigned;
+            if (accepts == (refused.Contains(c) || unassigned)) wrong.Add(c.ToString("X4"));
+            if (accepts) accepted++;
+        }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} code points differ: {string.Join(' ', wrong.Take(20))}");
+        Assert.True(accepted > 140_000); // the loop really did let real text through
+    }
+
+    [Fact]
+    public void WhatTheAppSendsForTheSharedNamesIsAccepted_AndAnythingItWouldChangeIsNot()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(Fixture("names.json")));
+        foreach (var c in document.RootElement.EnumerateArray())
+        {
+            var dirty = c.GetProperty("dirty").GetString()!;
+            var clean = c.GetProperty("clean").GetString();
+            var shown = string.Join(' ', dirty.EnumerateRunes().Select(r => r.Value.ToString("X4")));
+            if (clean is not null)
+                Assert.Equal(clean, ParseName(With(SharedName(), "name", clean))?.Name);
+            if (clean != dirty)
+                Assert.True(!Accepts(dirty), $"accepted {shown}");
+        }
+    }
+
+    // Every variation selector and both joiners, where each is spelling and where it could only hide.
+    [Fact]
+    public void ASelectorOrJoinerIsAcceptedOnlyWhereItSpellsSomething()
+    {
+        string[] spelt = ["\u2764|", "\u203C|", "\u2139|", "\u303D|", "1|\u20E3", "#|\u20E3", "*|\u20E3"];
+        string[] hidden = ["a|b", "1|2", "\u00E9|b", "\u725B|\u5976", " |x", "|x", "x|", "+|x", "a|\u20E3"];
+        var selectors = Enumerable.Range(0xFE00, 16).Concat(Enumerable.Range(0xE0100, 240)).ToList();
+        Assert.Equal(256, selectors.Count);
+        foreach (var place in spelt.Concat(hidden))
+        {
+            var around = place.Split('|');
+            foreach (var c in selectors)
+            {
+                var expected = spelt.Contains(place) && c is 0xFE0E or 0xFE0F;
+                Assert.True(expected == Accepts(around[0] + new Rune(c) + around[1]), $"{place} {c:X4}");
+            }
+        }
+
+        // place -> the joiners accepted there
+        var joinerPlaces = new Dictionary<string, int[]>
+        {
+            ["\u0645|\u0634"] = [0x200C, 0x200D],
+            ["\u0915\u094D|\u0937"] = [0x200C, 0x200D],
+            ["\u1780|\u1781"] = [0x200C, 0x200D],
+            ["\U0001F468|\U0001F469"] = [0x200D],
+            ["\U0001F3F3\uFE0F|\U0001F308"] = [0x200D],
+            ["a|b"] = [],
+            ["\u00E9|\u00E9"] = [],
+            ["\u725B|\u5976"] = [],
+            ["\u0645|a"] = [],
+            ["\u0645|\U0001F469"] = [],
+            ["\U0001F468|a"] = [],
+            ["\u0660|\u0661"] = [], // Arabic digits are neither letters nor marks
+            ["|x"] = [],
+            ["x|"] = [],
+        };
+        foreach (var (place, kept) in joinerPlaces)
+        {
+            var around = place.Split('|');
+            foreach (var c in new[] { 0x200C, 0x200D })
+                Assert.True(kept.Contains(c) == Accepts(around[0] + new Rune(c) + around[1]), $"{place} {c:X4}");
+        }
+    }
 
     [Fact]
     public void NamesAreAtMost80Characters()

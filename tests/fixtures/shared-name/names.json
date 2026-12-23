@@ -1,0 +1,194 @@
+[
+ {
+  "dirty": "m\u0000i\tl\nk\u0085 \u200bs\u200fh\u2060a\ufeffk\u202ae\u202e \u2066t\u2069ea",
+  "clean": "milk shake tea"
+ },
+ {
+  "dirty": "ab\u2028\u2029\u061c\u00ad\u180e\u2061\u2064cd",
+  "clean": "abcd"
+ },
+ {
+  "dirty": "ab\udb40\udc41\udb40\udc01\udb40\udc00cd",
+  "clean": "abcd"
+ },
+ {
+  "dirty": "mi\ufe00l\ufe0fk\udb40\udd00\udb40\uddef",
+  "clean": "milk"
+ },
+ {
+  "dirty": "mi\u034fl\u180bk\u180f",
+  "clean": "milk"
+ },
+ {
+  "dirty": "\u115fmi\u1160l\u3164k\uffa0",
+  "clean": "milk"
+ },
+ {
+  "dirty": "mi\u2065l\u17b4k\u17b5",
+  "clean": "milk"
+ },
+ {
+  "dirty": "mi\u2800l\ud834\udd59k\ud80d\udc41\ud80d\udc42\ud81b\udfe4",
+  "clean": "milk"
+ },
+ {
+  "dirty": "mi\ue000l\udb80\udc00k",
+  "clean": "milk"
+ },
+ {
+  "dirty": "Oat\u00a0Milk\u30002L",
+  "clean": "Oat Milk 2L"
+ },
+ {
+  "dirty": "zero\u200cwi\u200ddth",
+  "clean": "zerowidth"
+ },
+ {
+  "dirty": "\u200dleading",
+  "clean": "leading"
+ },
+ {
+  "dirty": "trailing\u200d",
+  "clean": "trailing"
+ },
+ {
+  "dirty": "\u00e9\u200d\u00e9 \u725b\u200c\u5976",
+  "clean": "\u00e9\u00e9 \u725b\u5976"
+ },
+ {
+  "dirty": "\u0645\u200c\u200c\u0634",
+  "clean": "\u0645\u0634"
+ },
+ {
+  "dirty": "\u0645\u200c \u0634",
+  "clean": "\u0645 \u0634"
+ },
+ {
+  "dirty": "\ud83d\udc68\u200c\ud83d\udc69",
+  "clean": "\ud83d\udc68\ud83d\udc69"
+ },
+ {
+  "dirty": "\ud83d\udc68\u200d\u200d\ud83d\udc69",
+  "clean": "\ud83d\udc68\ud83d\udc69"
+ },
+ {
+  "dirty": "\ud83d\udc68\ufe0f\ufe0f\u200d\ud83d\udc69",
+  "clean": "\ud83d\udc68\ufe0f\ud83d\udc69"
+ },
+ {
+  "dirty": "\u2764\ufe0f\ufe0f \u2764\ufe0e\ufe0f",
+  "clean": "\u2764\ufe0f \u2764\ufe0e"
+ },
+ {
+  "dirty": "7\ufe0f up",
+  "clean": "7 up"
+ },
+ {
+  "dirty": "tea \ufe0fbags",
+  "clean": "tea bags"
+ },
+ {
+  "dirty": "\u2764\u0007\ufe0f",
+  "clean": "\u2764\ufe0f"
+ },
+ {
+  "dirty": "\udb40\udd00\ufe00",
+  "clean": null
+ },
+ {
+  "dirty": " \u200d \u3000 ",
+  "clean": null
+ },
+ {
+  "dirty": "\u0301 \u0302",
+  "clean": null
+ },
+ {
+  "dirty": "Oat Milk 2L",
+  "clean": "Oat Milk 2L"
+ },
+ {
+  "dirty": "Grandma's pills",
+  "clean": "Grandma's pills"
+ },
+ {
+  "dirty": "7-up",
+  "clean": "7-up"
+ },
+ {
+  "dirty": "50% fat",
+  "clean": "50% fat"
+ },
+ {
+  "dirty": "Cr\u00e8me fra\u00eeche \ud83e\udd5b",
+  "clean": "Cr\u00e8me fra\u00eeche \ud83e\udd5b"
+ },
+ {
+  "dirty": "Cre\u0300me",
+  "clean": "Cre\u0300me"
+ },
+ {
+  "dirty": "=SUM(A1) <b>'x'</b>",
+  "clean": "=SUM(A1) <b>'x'</b>"
+ },
+ {
+  "dirty": "\u725b\u5976 2\u516c\u5347",
+  "clean": "\u725b\u5976 2\u516c\u5347"
+ },
+ {
+  "dirty": "\u041c\u043e\u043b\u043e\u043a\u043e",
+  "clean": "\u041c\u043e\u043b\u043e\u043a\u043e"
+ },
+ {
+  "dirty": "\uc6b0\uc720",
+  "clean": "\uc6b0\uc720"
+ },
+ {
+  "dirty": "\u05d7\u05dc\u05d1",
+  "clean": "\u05d7\u05dc\u05d1"
+ },
+ {
+  "dirty": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 snacks",
+  "clean": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 snacks"
+ },
+ {
+  "dirty": "\ud83d\udc69\ud83c\udffd\u200d\ud83c\udf73",
+  "clean": "\ud83d\udc69\ud83c\udffd\u200d\ud83c\udf73"
+ },
+ {
+  "dirty": "\ud83c\udff3\ufe0f\u200d\ud83c\udf08",
+  "clean": "\ud83c\udff3\ufe0f\u200d\ud83c\udf08"
+ },
+ {
+  "dirty": "\u2764\ufe0f\u200d\ud83d\udd25 sauce",
+  "clean": "\u2764\ufe0f\u200d\ud83d\udd25 sauce"
+ },
+ {
+  "dirty": "\ud83d\udc69\u200d\u2764\ufe0f\u200d\ud83d\udc68",
+  "clean": "\ud83d\udc69\u200d\u2764\ufe0f\u200d\ud83d\udc68"
+ },
+ {
+  "dirty": "1\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3",
+  "clean": "1\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3"
+ },
+ {
+  "dirty": "\ud83c\uddec\ud83c\udde7 bacon",
+  "clean": "\ud83c\uddec\ud83c\udde7 bacon"
+ },
+ {
+  "dirty": "\u00a9\ufe0f \u203c\ufe0f \u2049\ufe0f \u2139\ufe0f \u3030\ufe0f \u303d\ufe0f \u2615\ufe0e",
+  "clean": "\u00a9\ufe0f \u203c\ufe0f \u2049\ufe0f \u2139\ufe0f \u3030\ufe0f \u303d\ufe0f \u2615\ufe0e"
+ },
+ {
+  "dirty": "\u0645\u06cc\u200c\u0634\u0648\u062f",
+  "clean": "\u0645\u06cc\u200c\u0634\u0648\u062f"
+ },
+ {
+  "dirty": "\u0915\u094d\u200d\u0937",
+  "clean": "\u0915\u094d\u200d\u0937"
+ },
+ {
+  "dirty": "\u0dc1\u0dca\u200d\u0dbb\u0dd3",
+  "clean": "\u0dc1\u0dca\u200d\u0dbb\u0dd3"
+ }
+]

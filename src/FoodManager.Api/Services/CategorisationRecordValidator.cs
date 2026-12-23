@@ -113,34 +113,87 @@ public static partial class CategorisationRecordValidator
         }
     }
 
-    // 1-80 UTF-16 code units of real text: no hidden characters and no unpaired surrogate. The app's
-    // SharedNameCleaner applies the same rules.
-    private static bool IsSafeName(string name)
+    // 1-80 UTF-16 code units of real text and no unpaired surrogate. The rule (data-model.md) says
+    // what MAY appear, so a character nobody thought of is refused. The app's SharedNameCleaner
+    // applies the same rule.
+    public static bool IsSafeName(string name)
     {
-        if (name.Length is 0 or > MaxNameLength || string.IsNullOrWhiteSpace(name)) return false;
+        if (name.Length is 0 or > MaxNameLength) return false;
+        var runes = new List<int>(name.Length);
         for (var i = 0; i < name.Length;)
         {
             if (!Rune.TryGetRuneAt(name, i, out var rune)) return false;
-            if (IsJoiner(rune.Value)
-                    ? !(IsJoinable(name, i - 1) && IsJoinable(name, i + 1))
-                    : IsHidden(rune)) return false;
+            runes.Add(rune.Value);
             i += rune.Utf16SequenceLength;
         }
-        return true;
+
+        var visible = false;
+        for (var i = 0; i < runes.Count; i++)
+        {
+            var c = runes[i];
+            if (IsJoiner(c) || IsSelector(c))
+            {
+                if (!Spells(runes, i)) return false;
+                continue;
+            }
+            var category = CategoryOf(c);
+            if (c == ' ') continue;
+            if (!IsText(category) || IsInvisible(c)) return false;
+            visible |= !IsMark(category);
+        }
+        return visible;
     }
 
-    // By Unicode category, so none is missed, plus the whole tag block (unassigned code points too).
-    private static bool IsHidden(Rune rune) =>
-        Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
-            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
-        || rune.Value is >= 0xE0000 and <= 0xE007F;
+    private static UnicodeCategory CategoryOf(int c) => Rune.GetUnicodeCategory(new Rune(c));
 
-    // Zero-width non-joiner and joiner: emoji families and Persian or Indic words are spelt with them,
-    // between two visible non-ASCII characters. Anywhere else they spell nothing.
+    private static bool IsLetter(UnicodeCategory c) => c <= UnicodeCategory.OtherLetter;
+
+    private static bool IsMark(UnicodeCategory c) =>
+        c is >= UnicodeCategory.NonSpacingMark and <= UnicodeCategory.EnclosingMark;
+
+    private static bool IsSymbol(UnicodeCategory c) =>
+        c is >= UnicodeCategory.MathSymbol and <= UnicodeCategory.OtherSymbol;
+
+    // Letters, marks, numbers, punctuation, symbols.
+    private static bool IsText(UnicodeCategory c) =>
+        c <= UnicodeCategory.OtherNumber
+        || c is >= UnicodeCategory.ConnectorPunctuation and <= UnicodeCategory.OtherSymbol;
+
+    // Characters of those categories that draw nothing: what Unicode's Default_Ignorable_Code_Point
+    // property (which .NET lacks) holds among them, then the blanks no property names.
+    private static bool IsInvisible(int c) =>
+        c is 0x034F or (>= 0x115F and <= 0x1160) or (>= 0x17B4 and <= 0x17B5) or (>= 0x180B and <= 0x180D)
+            or 0x180F or 0x3164 or (>= 0xFE00 and <= 0xFE0F) or 0xFFA0 or (>= 0xE0100 and <= 0xE01EF)
+            or 0x2800 or 0x1D159 or 0x13441 or 0x13442 or 0x16FE4;
+
+    // The only invisible characters ever accepted, and only where they spell something.
     private static bool IsJoiner(int c) => c is 0x200C or 0x200D;
 
-    private static bool IsJoinable(string name, int i) =>
-        i >= 0 && i < name.Length && name[i] > '\u007F' && !char.IsWhiteSpace(name[i]) && !IsJoiner(name[i]);
+    private static bool IsSelector(int c) => c is 0xFE0E or 0xFE0F;
+
+    // In a script that spells words with joiners.
+    private static bool IsInJoinerScript(int c) =>
+        c is (>= 0x0600 and <= 0x0DFF) or (>= 0x0F00 and <= 0x109F) or (>= 0x1780 and <= 0x18AF)
+        && CategoryOf(c) is var category && (IsLetter(category) || IsMark(category));
+
+    private static bool IsEmoji(int c) => c > 0x7F && IsSymbol(CategoryOf(c));
+
+    // Whether the joiner or selector at i spells something between its neighbours.
+    private static bool Spells(List<int> name, int i)
+    {
+        int At(int j) => j < 0 || j >= name.Count ? 0 : name[j];
+        int before = At(i - 1), after = At(i + 1);
+        if (IsSelector(name[i]))
+        {
+            // A text or emoji form of a symbol, or of a keycap's digit.
+            return IsEmoji(before)
+                || before is 0x203C or 0x2049 or 0x2139 or 0x3030 or 0x303D
+                || (after == 0x20E3 && before is (>= '0' and <= '9') or '#' or '*');
+        }
+        if (IsInJoinerScript(before) && IsInJoinerScript(after)) return true;
+        // An emoji sequence; its left part may carry its own selector.
+        return name[i] == 0x200D && IsEmoji(before == 0xFE0F ? At(i - 2) : before) && IsEmoji(after);
+    }
 
     // What JsonElement throws for a missing property, a wrong kind or an unreadable string.
     private static bool IsBadValue(Exception e) =>
