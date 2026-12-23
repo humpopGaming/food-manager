@@ -68,7 +68,11 @@ void main() {
 
     expect(await client.sendWithResult(outcome.type, outcome.payload), DeliveryResult.delivered);
     expect(await client.postJson(CategorisationTelemetrySender.sharedNamesPath, name.payload), DeliveryResult.delivered);
-    // The answer above means "stored", not "anything goes".
+    // The answers above mean "checked and stored", not "anything goes": /events takes any other type unchecked.
+    expect(
+      await client.sendWithResult(outcome.type, <String, dynamic>{...outcome.payload, 'outcome': 'nonsense'}),
+      DeliveryResult.rejected,
+    );
     expect(
       await client.postJson(
           CategorisationTelemetrySender.sharedNamesPath, <String, dynamic>{...name.payload, 'name': ' <b>x</b> '}),

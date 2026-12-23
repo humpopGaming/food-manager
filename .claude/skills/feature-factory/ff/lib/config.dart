@@ -266,7 +266,7 @@ class FactoryConfig {
       ('dev.api_base_url', c._secRaw('dev', 'api_base_url')),
       ('local_api.emulator_url', c._secRaw('local_api', 'emulator_url')),
     ]) {
-      if (url != null && url != 'TODO' && prod.isNotEmpty && prod != 'todo' && _norm('$url') == prod) {
+      if (url != null && url != 'TODO' && prod.isNotEmpty && prod != 'todo' && _host('$url') == _host(prod)) {
         v.problems.add(Problem(key, 'is the prod API — never allowed',
             'dev work must never target prod; use a dev or local URL'));
       }
@@ -275,9 +275,15 @@ class FactoryConfig {
   }
 
   /// True when [url] is the configured prod API (used to refuse device runs).
-  bool isProdUrl(String url) => _norm(url) == _norm(prodApiBaseUrl);
+  bool isProdUrl(String url) => _host(url) == _host(prodApiBaseUrl);
 
   Object? _secRaw(String section, String key) => _sec(section)[key];
+
+  /// Compared by host, so a port or a path never hides the prod API.
+  static String _host(String u) {
+    final h = Uri.tryParse(_norm(u))?.host ?? '';
+    return h.isEmpty ? _norm(u) : h;
+  }
 
   static String _norm(String u) => u.trim().toLowerCase().replaceAll(RegExp(r'/+$'), '');
 

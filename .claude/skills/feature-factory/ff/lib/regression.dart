@@ -42,7 +42,9 @@ class RegressionRunner {
   /// Runs every suite in [run] that has no result yet. Stops starting new
   /// suites once [budget] has passed, so one call fits a shell timeout.
   Future<void> runAll(RegressionRun run, {required String serial, Duration? budget, void Function()? onSuiteDone}) async {
-    if (config.isProdUrl(run.url)) throw ProdUrlRefused(run.url);
+    for (final url in {run.url, for (final s in run.remaining) urlFor(s, run)}) {
+      if (config.isProdUrl(url)) throw ProdUrlRefused(url);
+    }
     final started = clock.now();
     for (final suite in run.remaining) {
       if (budget != null && clock.now().difference(started) >= budget) return;

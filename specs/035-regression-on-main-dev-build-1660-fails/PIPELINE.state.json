@@ -7,7 +7,7 @@
   "worktree": "C:/repos/food-manager.worktrees/035-regression-on-main-dev-build-1660-fails",
   "kind": "fix",
   "batch": [],
-  "stage": "code",
+  "stage": "verify",
   "state": "running",
   "blocked": null,
   "gates": [],
@@ -27,6 +27,13 @@
       "stage": "code",
       "kind": "started",
       "text": "Fix run started on issue #156: Regression on main: dev build 1660 fails the device suites",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T11:02:57.966543Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
       "details": null
     }
   ]

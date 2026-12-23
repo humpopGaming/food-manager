@@ -137,7 +137,8 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
         switch (op) {
           case 'start':
             final run = x.requireRun(n);
-            final r = await api.start(issue: n, worktree: run.worktree);
+            final r = await api.start(
+                issue: n, worktree: run.worktree, sha: await Git(ctx.proc, run.worktree).head());
             if (!r.ok) throw FfBlocked(await blockRun(x, run, r.code!, r.problem!, r.next!, details: r.details));
             return CliResult.ok(r.toJson());
           case 'stop':
@@ -178,7 +179,9 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
           if (target == 'dev')
             for (final s in runner.discover()) if (x.config.deviceLocalApiSuites.contains(s)) s.split('/').last,
         ];
-        if (onLocalApi.isNotEmpty && (await localApiOf(x)).status()?.issue != n) {
+        final local = onLocalApi.isEmpty ? null : (await localApiOf(x)).status();
+        if (onLocalApi.isNotEmpty && 
+            (local?.issue != n || local!.sha != head || !await ctx.probe(x.config.localApiHealthUrl))) {
           throw UsageError('start the local API at the dev build commit first: ff local-api start --issue $n '
               '(device.local_api_suites needs it: ${onLocalApi.join(', ')})');
         }

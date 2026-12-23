@@ -205,6 +205,28 @@ void main() {
         expect(state().devRun!.result, 'pending');
       });
 
+      test('refuses a local API still running from another commit', () async {
+        suite('needs_local_api_test.dart');
+        await deviceReady();
+        proc.on('git rev-parse HEAD', const ProcResult(0, 'branch-sha\n'));
+        await apiRunning();
+        proc.on('git rev-parse HEAD', const ProcResult(0, 'sha1\n'));
+        final r = await ff(['regression', '--issue', '42', '--target', 'dev']);
+        expect(r.exitCode, 1);
+        expect(r.json['error'], contains('local-api start'));
+        expect(proc.lines.where((l) => l.startsWith('flutter test')), isEmpty);
+      });
+
+      test('refuses a local API that is recorded but no longer answers', () async {
+        suite('needs_local_api_test.dart');
+        await deviceReady();
+        await apiRunning();
+        proc.killed.addAll(proc.started.keys);
+        final r = await ff(['regression', '--issue', '42', '--target', 'dev']);
+        expect(r.exitCode, 1);
+        expect(state().devRun!.result, 'pending', reason: 'a dead API is not a regression on main');
+      });
+
       test('with the local API up, every suite runs and the report says which API each one used', () async {
         suite('needs_local_api_test.dart');
         await deviceReady();

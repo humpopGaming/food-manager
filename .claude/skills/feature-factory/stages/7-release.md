@@ -63,8 +63,9 @@ Launch one Agent with this prompt, filled in:
 ```
 **Ready for prod — build <build>** (commit <sha7>, Deploy to Dev: <runUrl>)
 
-The full device suite passed for this dev build (<n> suites against the dev API; <m> against
-the same commit's API run locally: <names, from `suites[].url`>). It ships every PR merged since
+The full device suite passed for this dev build (against the dev API, except
+the suites in `device.local_api_suites`, which ran against the same commit's API locally:
+{config.device.local_api_suites}). It ships every PR merged since
 <lastProdTag, or "the first prod release">:
 - #<pr> <title> (<branch>)
 …
