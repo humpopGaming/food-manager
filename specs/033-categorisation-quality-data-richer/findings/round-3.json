@@ -1,0 +1,20 @@
+[
+  {
+    "source": "tests",
+    "severity": "high",
+    "summary": "integration_test/household_sync_test.dart fails: after Join, the shared list never appears on My Lists (timed out at line 207), on 3 of 3 runs at 2ae4f74.",
+    "file": "src/FoodManager.Flutter/integration_test/household_sync_test.dart",
+    "rule": null,
+    "triage": "fix-now",
+    "triageReason": "Confirmed on the emulator, and it is an app bug that predates this change: RootShellPage reloads My Lists only when its tab is selected, so when a join finishes after the switch the saved list is not shown until the tab is left and reopened (probe: saved after 1967 ms, not shown after 12 s, shown after leaving and returning). The suite waits a fixed 3 s, so it passes only when the join is faster than that. Fix: have SettingsPage tell RootShellPage when a join succeeds and refresh My Lists there, with a widget test where the join finishes after the tab switch; keep the suite's wait as it is."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The hidden-characters finding is closed, but the server still accepts ordinary spaces at the start or end of a shared name, which the app trims, so a caller who skips the app can make \"Milk\" and \"Milk \" separate, identical-looking rows in the report.",
+    "file": "src/FoodManager.Api/Services/CategorisationRecordValidator.cs",
+    "rule": "FR-012, data-model.md name rule",
+    "triage": "fix-now",
+    "triageReason": "IsSafeName does not refuse a leading or trailing U+0020. Refuse it, with a test for each end."
+  }
+]
