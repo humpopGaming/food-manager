@@ -324,7 +324,8 @@ class _AboutPageState extends State<AboutPage> {
           subtitle: Text(
             'Sends us the exact names of items that were sorted wrongly or not sorted, to improve sorting. '
             'This includes items added earlier or by voice, and names that others on a shared list typed or said. '
-            'Names may contain personal details. Nothing identifies you. Kept for 90 days.',
+            'Names are sent as written, so leave this off if your list has personal details. '
+            'Nothing identifies you. Kept for 90 days.',
             style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, height: 1.4),
           ),
         ),

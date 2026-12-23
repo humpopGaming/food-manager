@@ -308,18 +308,14 @@ void main() {
         tester.getTopLeft(find.byKey(shareKey)).dy,
         greaterThan(tester.getTopLeft(find.text('Share anonymous usage data')).dy),
       );
-      final String subtitle = (tile.subtitle! as Text).data!;
-      for (final String said in <String>[
-        'exact names', // what is sent
-        'sorted wrongly or not sorted',
-        'to improve sorting', // what for (FR-010)
-        'added earlier', 'by voice', 'others on a shared list', // whose text, and from when
-        'personal details',
-        'Nothing identifies you',
-        '90 days',
-      ]) {
-        expect(subtitle, contains(said));
-      }
+      // Whole, so no edit can drop a line spec.md records as decided (Gate 2, item 2).
+      expect(
+        (tile.subtitle! as Text).data,
+        'Sends us the exact names of items that were sorted wrongly or not sorted, to improve sorting. '
+        'This includes items added earlier or by voice, and names that others on a shared list typed or said. '
+        'Names are sent as written, so leave this off if your list has personal details. '
+        'Nothing identifies you. Kept for 90 days.',
+      );
       final SemanticsHandle handle = tester.ensureSemantics();
       expect(find.bySemanticsLabel(RegExp('Help improve categorisation')), findsOneWidget);
       handle.dispose();
