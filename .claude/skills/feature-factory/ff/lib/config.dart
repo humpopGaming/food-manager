@@ -85,6 +85,7 @@ final _schema = <String, _K>{
     'test_args': _optStr,
     'required_when_changed': _optList,
     'local_files': _optList,
+    'local_api_suites': _optList,
     'boot': _optStr,
     'boot_timeout_seconds': _optInt,
   }),
@@ -313,6 +314,10 @@ class FactoryConfig {
   /// every new run's worktree so device suites don't fail on a missing file
   /// that already exists on this machine.
   List<String> get deviceLocalFiles => _strings(_sec('device')['local_files']);
+  /// Suites that use the API's Development-only endpoints, which a deployed API
+  /// answers with 404. On a dev run they use the local API built from the dev
+  /// build's commit; every other suite uses the dev API. Never a way to skip one.
+  List<String> get deviceLocalApiSuites => _strings(_sec('device')['local_api_suites']);
   String? get deviceBoot => _sec('device')['boot'] as String?;
   List<String> get deviceTestArgs =>
       '${_sec('device')['test_args'] ?? ''}'.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();

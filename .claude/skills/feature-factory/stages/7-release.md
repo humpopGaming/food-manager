@@ -23,9 +23,12 @@ Launch one Agent with this prompt, filled in:
 >    - `ready` with `cached: true` → go to step 3.
 >    - `ready` → step 2.
 > 2. Full device suite against dev (the worktree is now at the dev build's commit):
->    `{FF} lock acquire --kind device --issue {issue}`, `{FF} device --issue {issue}`, then
+>    `{FF} lock acquire --kind device --issue {issue}`, `{FF} device --issue {issue}`,
+>    `{FF} local-api stop --issue {issue}`, `{FF} local-api start --issue {issue}` (always restart
+>    it, so it is built from the dev build's commit; `device.local_api_suites` use it), then
 >    `{FF} regression --issue {issue} --target dev` repeatedly until `result` is not
->    `incomplete`. Always finish with `{FF} lock release --kind device --issue {issue}`.
+>    `incomplete`. Always finish with `{FF} local-api stop --issue {issue}` and
+>    `{FF} lock release --kind device --issue {issue}`.
 > 3. If the dev result is `fail` → return
 >    `FAILED: build <build> — <failing suites> — main-regression issue #<mainRegression.issue>`
 >    (if `mainRegression` is missing, run `{FF} main-health --issue {issue}` for it).
@@ -60,7 +63,8 @@ Launch one Agent with this prompt, filled in:
 ```
 **Ready for prod — build <build>** (commit <sha7>, Deploy to Dev: <runUrl>)
 
-The full device suite passed against this dev build. It ships every PR merged since
+The full device suite passed for this dev build (<n> suites against the dev API; <m> against
+the same commit's API run locally: <names, from `suites[].url`>). It ships every PR merged since
 <lastProdTag, or "the first prod release">:
 - #<pr> <title> (<branch>)
 …

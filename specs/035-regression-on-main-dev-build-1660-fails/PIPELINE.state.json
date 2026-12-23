@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "issue": 156,
+  "slug": "regression-on-main-dev-build-1660-fails",
+  "specDir": "specs/035-regression-on-main-dev-build-1660-fails",
+  "branch": "035-regression-on-main-dev-build-1660-fails",
+  "worktree": "C:/repos/food-manager.worktrees/035-regression-on-main-dev-build-1660-fails",
+  "kind": "fix",
+  "batch": [],
+  "stage": "code",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 7989873853,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-12-23T10:56:37.384271Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Fix run started on issue #156: Regression on main: dev build 1660 fails the device suites",
+      "details": null
+    }
+  ]
+}

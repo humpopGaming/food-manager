@@ -127,11 +127,13 @@ class SuiteResult {
   final bool passed;
   final int durationMs;
   final String? failure;
-  SuiteResult(this.suite, {required this.passed, required this.durationMs, this.failure});
+  final String? url; // the API it ran against; null in records from before issue #156
+  SuiteResult(this.suite, {required this.passed, required this.durationMs, this.failure, this.url});
 
-  Map<String, Object?> toJson() => {'suite': suite, 'passed': passed, 'durationMs': durationMs, 'failure': failure};
-  factory SuiteResult.fromJson(Map j) =>
-      SuiteResult(j['suite'], passed: j['passed'], durationMs: j['durationMs'], failure: j['failure']);
+  Map<String, Object?> toJson() =>
+      {'suite': suite, 'passed': passed, 'durationMs': durationMs, 'failure': failure, 'url': url};
+  factory SuiteResult.fromJson(Map j) => SuiteResult(j['suite'],
+      passed: j['passed'], durationMs: j['durationMs'], failure: j['failure'], url: j['url']);
 }
 
 /// One full run of every device suite at one commit against one API (research R17).

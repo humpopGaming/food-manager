@@ -172,9 +172,17 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
           url = x.config.devApiBaseUrl;
           build = d.build;
         }
-        final serial = await _serial(x, run);
         final runner =
             RegressionRunner(config: x.config, proc: ctx.proc, clock: ctx.clock, flutterDir: flutterDirOf(x.config, run));
+        final onLocalApi = [
+          if (target == 'dev')
+            for (final s in runner.discover()) if (x.config.deviceLocalApiSuites.contains(s)) s.split('/').last,
+        ];
+        if (onLocalApi.isNotEmpty && (await localApiOf(x)).status()?.issue != n) {
+          throw UsageError('start the local API at the dev build commit first: ff local-api start --issue $n '
+              '(device.local_api_suites needs it: ${onLocalApi.join(', ')})');
+        }
+        final serial = await _serial(x, run);
         var reg = run.regression;
         if ((args['fresh'] as bool) || reg == null || reg.target != target || reg.sha != head || reg.url != url) {
           reg = RegressionRun(target: target, sha: head, url: url, build: build, suites: runner.discover(),
@@ -191,7 +199,8 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
         if (result != 'incomplete') {
           final mins = (reg.totalMs / 60000).toStringAsFixed(1);
           run.addEvent(x.event(run.stage, 'step',
-              'Full device suite ($target): $result — ${reg.suites.length} suites, $mins min',
+              'Full device suite ($target): $result — ${reg.suites.length} suites, $mins min'
+              '${onLocalApi.isEmpty ? '' : ' (${onLocalApi.length} against the local API: ${onLocalApi.join(', ')})'}',
               details: reg.failed.isEmpty ? null : _failureText(reg.failed, devRuns)));
           if (target == 'dev') {
             devRuns.record(build: build!, sha: head, passed: result == 'pass', suites: reg.suites, issue: n);
@@ -212,7 +221,7 @@ Map<String, Command> buildStageCommands(RunIO Function(CliContext) io) => {
           'sha': head,
           'url': url,
           'build': build,
-          'suites': [for (final s in reg.suites) {'suite': s, 'passed': reg.results[s]?.passed}],
+          'suites': [for (final s in reg.suites) {'suite': s, 'passed': reg.results[s]?.passed, 'url': reg.results[s]?.url}],
           'remaining': reg.remaining,
           'totalMinutes': double.parse((reg.totalMs / 60000).toStringAsFixed(1)),
           'failed': [
