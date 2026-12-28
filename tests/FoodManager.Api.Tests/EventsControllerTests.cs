@@ -104,4 +104,58 @@ public class EventsControllerTests
         Assert.Equal(413, ((ObjectResult)result).StatusCode);
         _mockSink.Verify(s => s.TrackAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()), Times.Never);
     }
+
+    // Spec 033 (D-3): Categorisation outcomes are data, not errors.
+
+    private (EventsController Controller, Mock<ICategorisationQualityRepository> Store) WithStore()
+    {
+        var store = new Mock<ICategorisationQualityRepository>();
+        return (new EventsController(_mockSink.Object, store.Object, new CategorisationQualityOptions { OutcomeRetentionDays = 30 }), store);
+    }
+
+    [Fact]
+    public async Task Post_CategorisationOutcome_IsStoredAndNeverReachesTheErrorSinks()
+    {
+        var (controller, store) = WithStore();
+        StoredOutcome? stored = null;
+        store.Setup(s => s.AddOutcomeAsync(It.IsAny<StoredOutcome>())).Callback<StoredOutcome>(o => stored = o);
+
+        var result = await controller.Post(new EventSubmissionRequest
+        {
+            Type = "categorisation-outcome",
+            Payload = JToken.Parse(CategorisationRecordValidatorTests.Outcome().ToJsonString()),
+        });
+
+        Assert.Equal(201, Assert.IsType<CreatedResult>(result).StatusCode);
+        Assert.Equal("dairy", stored!.Data.SuggestedKey);
+        Assert.Equal(stored.ReceivedAt.AddDays(30).ToUnixTimeSeconds(), stored.ExpiresAtEpoch);
+        _mockSink.Verify(s => s.TrackAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Post_InvalidCategorisationOutcome_Returns400AndStoresNothing()
+    {
+        var (controller, store) = WithStore();
+
+        var result = await controller.Post(new EventSubmissionRequest
+        {
+            Type = "categorisation-outcome",
+            Payload = JToken.Parse("{\"schema\":1,\"name\":\"milk\"}"),
+        });
+
+        Assert.Equal(400, ((ObjectResult)result).StatusCode);
+        store.Verify(s => s.AddOutcomeAsync(It.IsAny<StoredOutcome>()), Times.Never);
+        _mockSink.Verify(s => s.TrackAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Post_OtherTypes_StillGoOnlyToTheSink()
+    {
+        var (controller, store) = WithStore();
+
+        await controller.Post(new EventSubmissionRequest { Type = "client-error", Payload = JToken.Parse("{}") });
+
+        _mockSink.Verify(s => s.TrackAsync("client-error", "client", It.IsAny<JsonElement>()), Times.Once);
+        store.VerifyNoOtherCalls();
+    }
 }

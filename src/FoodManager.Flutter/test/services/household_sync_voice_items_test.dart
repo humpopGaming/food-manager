@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/categorisation_suggestion.dart';
 import 'package:food_manager/models/category.dart';
 import 'package:food_manager/models/category_correction.dart';
 import 'package:food_manager/models/shopping_item.dart';
@@ -23,6 +24,17 @@ class _EggsOnlyEmbedder implements Embedder {
   @override
   Future<List<double>> embed(String text) async => text == 'Eggs' ? <double>[1, 0] : <double>[0, 1];
 }
+
+CategorisationResult _suggestion(String categoryId) => CategorisationResult(
+      categoryId: categoryId,
+      similarity: 0.8,
+      margin: 0.3,
+      source: SuggestionSource.seed,
+      nearestCategoryId: _dairy,
+      exactSeedMatch: false,
+      modelSha: '0a1b2c3d4e5f',
+      seedSha: 'abcdef012345',
+    );
 
 /// The server stores voice Items Uncategorised; the app files them when it syncs (#123).
 void main() {
@@ -87,11 +99,13 @@ void main() {
         householdRepository: HouseholdRepository(),
         listRepository: listRepository,
         baseUrl: baseUrl ?? 'http://127.0.0.1:${server.port}',
-        categoriseVoiceItem: categorise ??
-            (String name) async {
-              asked.add(name);
-              return name == 'Eggs' ? _dairy : kUncategorizedId;
-            },
+        suggestVoiceItem: (String name) async => _suggestion(
+          await (categorise ??
+              (String name) async {
+                asked.add(name);
+                return name == 'Eggs' ? _dairy : kUncategorizedId;
+              })(name),
+        ),
         onError: (Object error, StackTrace? stack, String area) => errors.add(area),
       );
 
@@ -258,5 +272,62 @@ void main() {
 
     expect(await localCategories(), <String, String>{'eggs': _dairy});
     expect(await outbox.list(), hasLength(1));
+  });
+
+  // Spec 033: what the app decided about a voice Item is handed on for the quality data.
+
+  HouseholdSyncService suggesting(List<String> heard) => HouseholdSyncService(
+        outboxRepository: outbox,
+        householdRepository: HouseholdRepository(),
+        listRepository: listRepository,
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        suggestVoiceItem: (String name) async => CategorisationResult(
+          categoryId: name == 'Eggs' ? _dairy : kUncategorizedId,
+          similarity: 0.6,
+          margin: 0.1,
+          source: SuggestionSource.seed,
+          nearestCategoryId: _dairy,
+          exactSeedMatch: false,
+          modelSha: '0a1b2c3d4e5f',
+          seedSha: 'abcdef012345',
+        ),
+        onVoiceItemSuggested: (String listId, ShoppingItem item, CategorisationResult result) async =>
+            heard.add('${listId == repository.listId}:${item.name}:${result.categoryId}'),
+      );
+
+  test('a voice Item filed on sync, or left Uncategorised, is handed to the quality data', () async {
+    serverItems = <Map<String, dynamic>>[serverItem('eggs', 'Eggs'), serverItem('widget', 'Widget')];
+    final List<String> heard = <String>[];
+    final HouseholdSyncService syncer = suggesting(heard);
+    await withRealHttp(() => syncer.reconcile('house-1', repository));
+
+    await withRealHttp(() => syncer.categoriseVoiceItems('house-1', repository));
+
+    expect(heard, <String>['true:Eggs:$_dairy', 'true:Widget:$kUncategorizedId']);
+    expect((await repository.getAll()).firstWhere((ShoppingItem i) => i.id == 'eggs').categoryId, _dairy);
+  });
+
+  test("merging the server's copy of an Item keeps the local suggestion", () async {
+    final HouseholdSyncService syncer = suggesting(<String>[]);
+    await withRealHttp(() => syncer.reconcile('house-1', repository));
+    final CategorisationSuggestion local = CategorisationSuggestion(
+      categoryId: _dairy,
+      categoryKey: 'dairy',
+      nearestKey: 'dairy',
+      similarity: 0.6,
+      margin: 0.1,
+      source: SuggestionSource.seed,
+      exactSeedMatch: false,
+      modelSha: '0a1b2c3d4e5f',
+      seedSha: 'abcdef012345',
+      addPath: AddPath.voiceSync,
+      addedAt: DateTime.utc(2026),
+      state: SuggestionState.pending,
+    );
+    await repository.updateSuggestion('eggs', (_) => local);
+
+    await withRealHttp(() => syncer.reconcile('house-1', repository));
+
+    expect((await repository.getAll()).single.suggestion?.addPath, AddPath.voiceSync);
   });
 }

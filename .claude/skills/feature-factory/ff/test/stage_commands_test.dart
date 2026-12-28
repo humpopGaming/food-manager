@@ -195,6 +195,51 @@ void main() {
         expect(state().devRun!.result, 'fail');
       });
 
+      test('a suite that needs the local API is not run, or skipped, until that API is up', () async {
+        suite('needs_local_api_test.dart');
+        await deviceReady();
+        final r = await ff(['regression', '--issue', '42', '--target', 'dev']);
+        expect(r.exitCode, 1);
+        expect(r.json['error'], allOf(contains('local-api start'), contains('needs_local_api_test.dart')));
+        expect(proc.lines.where((l) => l.startsWith('flutter test')), isEmpty);
+        expect(state().devRun!.result, 'pending');
+      });
+
+      test('refuses a local API still running from another commit', () async {
+        suite('needs_local_api_test.dart');
+        await deviceReady();
+        proc.on('git rev-parse HEAD', const ProcResult(0, 'branch-sha\n'));
+        await apiRunning();
+        proc.on('git rev-parse HEAD', const ProcResult(0, 'sha1\n'));
+        final r = await ff(['regression', '--issue', '42', '--target', 'dev']);
+        expect(r.exitCode, 1);
+        expect(r.json['error'], contains('local-api start'));
+        expect(proc.lines.where((l) => l.startsWith('flutter test')), isEmpty);
+      });
+
+      test('refuses a local API that is recorded but no longer answers', () async {
+        suite('needs_local_api_test.dart');
+        await deviceReady();
+        await apiRunning();
+        proc.killed.addAll(proc.started.keys);
+        final r = await ff(['regression', '--issue', '42', '--target', 'dev']);
+        expect(r.exitCode, 1);
+        expect(state().devRun!.result, 'pending', reason: 'a dead API is not a regression on main');
+      });
+
+      test('with the local API up, every suite runs and the report says which API each one used', () async {
+        suite('needs_local_api_test.dart');
+        await deviceReady();
+        await apiRunning();
+        final r = await ff(['regression', '--issue', '42', '--target', 'dev']);
+        expect(r.json['result'], 'pass', reason: r.output);
+        final urls = {for (final s in r.json['suites'] as List) (s as Map)['suite']: s['url']};
+        expect(urls, hasLength(3));
+        expect(urls['integration_test/needs_local_api_test.dart'], 'https://10.0.2.2:5001');
+        expect(urls['integration_test/per_store_lists_test.dart'], contains('1x1afs3tg3'));
+        expect(state().timeline.last.text, contains('1 against the local API: needs_local_api_test.dart'));
+      });
+
       test('refuses when HEAD is not the dev build commit', () async {
         save(state()..devRun = DevRun(build: 142, sha: 'other', result: 'pending'));
         await deviceReady();

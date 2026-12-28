@@ -101,19 +101,12 @@ public class SqliteInviteRepositoryTests : IDisposable
         var collidingCode = int.Parse(existing.Code);
         var freeCode = collidingCode == 12345 ? 54321 : 12345;
 
-        var sutWithRiggedRandom = new SqliteInviteRepository(
-            _dbPath, new SequenceRandom([collidingCode, freeCode]));
+        var codes = new Queue<string>([collidingCode.ToString("D5"), freeCode.ToString("D5")]);
+        var sutWithRiggedRandom = new SqliteInviteRepository(_dbPath, codes.Dequeue);
 
         var invite = await sutWithRiggedRandom.GenerateAsync(Guid.NewGuid(), "label");
 
         Assert.NotEqual(existing.Code, invite.Code);
         Assert.Equal(freeCode.ToString("D5"), invite.Code);
-    }
-
-    private sealed class SequenceRandom : Random
-    {
-        private readonly Queue<int> _values;
-        public SequenceRandom(IEnumerable<int> values) => _values = new Queue<int>(values);
-        public override int Next(int minValue, int maxValue) => _values.Dequeue();
     }
 }

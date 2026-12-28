@@ -31,18 +31,21 @@ if (Test-Path $ignoreFile) {
 
 $label = 'auto-detected'
 if (-not $DryRun) {
-  & gh label create $label --description 'Filed by the automated error-log scan' --color 'c2e0c6' 2>$null | Out-Null
+  # --force makes this succeed when the label already exists. Under Windows PowerShell 5.1 any
+  # stderr from a native command is fatal while ErrorActionPreference is Stop, so relax it here:
+  # a failed label create is not a reason to stop filing (gh issue create reports a missing label).
+  $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  & gh label create $label --force --description 'Filed by the automated error-log scan' --color 'c2e0c6' 2>&1 | Out-Null
+  $ErrorActionPreference = $prevPref
 }
 
 $existing = @()
 $json = & gh issue list --label $label --state all --limit 300 --json 'number,state,body,closedAt'
 if ($LASTEXITCODE -ne 0) { throw 'gh issue list failed (not logged in?)' }
-if ($json) { $existing = @($json | ConvertFrom-Json) }
+$existing = @(ConvertFrom-IssueListJson -Json $json)
+Write-Host "Checked $($existing.Count) existing '$label' issue(s) for matching signatures."
 
-function Find-Existing([string]$id) {
-  $marker = "error-signature: $id -->"
-  $existing | Where-Object { $_.body -and $_.body.Contains($marker) }
-}
+function Find-Existing([string]$id) { Find-IssueBySignature -Issues $existing -Id $id }
 
 # Normalise both kinds of finding into one list.
 $items = @()
@@ -65,7 +68,8 @@ foreach ($it in $items) {
   if ($ignored -contains $it.Id) { continue }
   if ($it.Kind -eq 'group' -and $foldedIds -contains $it.Id) { continue }
   $hits = @(Find-Existing $it.Id)
-  $open = @($hits | Where-Object { $_.state -eq 'OPEN' })
+  # Oldest first: the original (usually the triaged one) gets the "seen again" comment.
+  $open = @($hits | Where-Object { $_.state -eq 'OPEN' } | Sort-Object { [int]$_.number })
 
   if ($open.Count -gt 0) {
     $n = $open[0].number
@@ -100,7 +104,8 @@ foreach ($it in $items) {
 
   $tmp = New-TemporaryFile
   try {
-    Set-Content -Path $tmp -Value $body -Encoding UTF8
+    # UTF-8 without a byte-order mark (Set-Content -Encoding UTF8 adds one on 5.1).
+    [System.IO.File]::WriteAllText($tmp.FullName, $body, (New-Object System.Text.UTF8Encoding $false))
     $url = & gh issue create --title $title --body-file $tmp --label 'bug' --label $label
     Write-Host "Filed $url  [$($it.Id)]"
     $filed++

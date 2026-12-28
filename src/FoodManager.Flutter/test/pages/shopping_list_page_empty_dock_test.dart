@@ -29,7 +29,7 @@ void main() {
       await services.featureTips.hydrate();
       list = (await services.listRepository.getAllOrdered()).first;
     });
-    addTearDown(services.categorisationOutcomeTracker.dispose);
+    addTearDown(services.categorisationTelemetryService.dispose);
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
     await settleRealIO(tester);
 

@@ -417,9 +417,17 @@ void main() {
 
     // An earlier install (device 'other-phone') made a list the account's voice list; Alexa is linked.
     final Map<String, dynamic> earlier = await http.signInByEmail(z);
+    // A device id unique to this run, with its secret: the API registers the first secret it
+    // sees for a device id, so a fixed id would be refused on the next run.
     final _Response designate = await http.send('POST', '/users/me/voice-list',
-        jsonBody: <String, Object>{'deviceId': 'other-phone', 'listName': 'Weekly shop'},
-        headers: <String, String>{'Authorization': 'Bearer ${earlier['sessionToken']}'});
+        jsonBody: <String, Object>{
+          'deviceId': 'other-phone-${DateTime.now().microsecondsSinceEpoch}',
+          'listName': 'Weekly shop',
+        },
+        headers: <String, String>{
+          'Authorization': 'Bearer ${earlier['sessionToken']}',
+          'X-Device-Secret': 'integration-test-other-phone-secret-0123456',
+        });
     expect(designate.status, 200);
     await http.resetEmailCodes();
     await _linkAlexaOverHttp(http, z);

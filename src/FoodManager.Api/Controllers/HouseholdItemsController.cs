@@ -14,6 +14,10 @@ public sealed class AddItemRequest
     public string? Unit { get; set; }
     public Guid CategoryId { get; set; }
     public string Source { get; set; } = "Manual";
+    public string? Note { get; set; }
+    public bool IsPurchased { get; set; }
+    public bool IsStruck { get; set; }
+    public DateTimeOffset? CheckedAt { get; set; }
 }
 
 public sealed class UpdateItemRequest
@@ -50,15 +54,18 @@ public class HouseholdItemsController : ControllerBase
     private readonly IHouseholdRepository _households;
     private readonly IMembershipRepository _memberships;
     private readonly IHouseholdShoppingDataFactory _dataFactory;
+    private readonly IDeviceAuthenticator _devices;
 
     public HouseholdItemsController(
         IHouseholdRepository households,
         IMembershipRepository memberships,
-        IHouseholdShoppingDataFactory dataFactory)
+        IHouseholdShoppingDataFactory dataFactory,
+        IDeviceAuthenticator devices)
     {
         _households = households;
         _memberships = memberships;
         _dataFactory = dataFactory;
+        _devices = devices;
     }
 
     // The client polls this endpoint (page open, periodic timer, app resume, pull-to-refresh —
@@ -90,11 +97,15 @@ public class HouseholdItemsController : ControllerBase
         var item = new ShoppingItem
         {
             Id = request.Id,
-            Name = request.Name,
+            Name = SharingInput.Cut(request.Name ?? string.Empty, SharingInput.MaxItemName),
             Quantity = request.Quantity,
-            Unit = request.Unit,
+            Unit = SharingInput.CutOrNull(request.Unit, SharingInput.MaxUnit),
             CategoryId = request.CategoryId,
-            Source = source
+            Source = source,
+            Note = request.Note,
+            IsPurchased = request.IsPurchased,
+            IsStruck = request.IsStruck,
+            CheckedAt = request.CheckedAt
         };
 
         var shoppingListRepository = _dataFactory.CreateShoppingListRepository(householdId);
@@ -114,11 +125,11 @@ public class HouseholdItemsController : ControllerBase
         var item = new ShoppingItem
         {
             Id = itemId,
-            Name = request.Name,
+            Name = SharingInput.Cut(request.Name ?? string.Empty, SharingInput.MaxItemName),
             Quantity = request.Quantity,
-            Unit = request.Unit,
+            Unit = SharingInput.CutOrNull(request.Unit, SharingInput.MaxUnit),
             CategoryId = request.CategoryId,
-            Note = request.Note,
+            Note = SharingInput.CutOrNull(request.Note, SharingInput.MaxNote),
             IsPurchased = request.IsPurchased,
             IsStruck = request.IsStruck,
             CheckedAt = request.CheckedAt
@@ -183,14 +194,14 @@ public class HouseholdItemsController : ControllerBase
 
     private async Task<IActionResult?> AuthorizeAsync(Guid householdId, string? deviceId)
     {
-        if (string.IsNullOrWhiteSpace(deviceId))
-            return Problem(title: "deviceId is required.", statusCode: StatusCodes.Status400BadRequest);
+        var check = await _devices.VerifyAsync(deviceId);
+        if (check != DeviceCheck.Ok) return SharingInput.DeviceProblem(this, check);
 
         var household = await _households.GetByIdAsync(householdId);
         if (household is null)
             return Problem(title: "Household not found.", statusCode: StatusCodes.Status404NotFound);
 
-        var isMember = await _memberships.ExistsAsync(householdId, deviceId);
+        var isMember = await _memberships.ExistsAsync(householdId, deviceId!);
         if (!isMember)
             return Problem(
                 title: "Device is not a member of this household.",
@@ -203,10 +214,7 @@ public class HouseholdItemsController : ControllerBase
     {
         var categoryRepository = _dataFactory.CreateCategoryRepository(householdId);
         var category = await categoryRepository.GetByIdAsync(item.CategoryId);
-        return new ShoppingItemDto(
-            item.Id, item.Name, item.Quantity, item.Unit, item.CategoryId,
-            category?.Name ?? string.Empty, item.Source.ToString(), item.IsPurchased,
-            item.CreatedAt, item.UpdatedAt);
+        return ShoppingItemDto.From(item, category?.Name ?? string.Empty);
     }
 
     private async Task<List<ShoppingItemDto>> ToDtosAsync(Guid householdId, IReadOnlyList<ShoppingItem> items)
@@ -216,10 +224,7 @@ public class HouseholdItemsController : ControllerBase
         var categoryNamesById = categories.ToDictionary(c => c.Id, c => c.Name);
 
         return items
-            .Select(item => new ShoppingItemDto(
-                item.Id, item.Name, item.Quantity, item.Unit, item.CategoryId,
-                categoryNamesById.GetValueOrDefault(item.CategoryId, string.Empty),
-                item.Source.ToString(), item.IsPurchased, item.CreatedAt, item.UpdatedAt))
+            .Select(item => ShoppingItemDto.From(item, categoryNamesById.GetValueOrDefault(item.CategoryId, string.Empty)))
             .ToList();
     }
 }

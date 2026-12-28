@@ -20,13 +20,15 @@ public class LinkStatusControllerTests
     private readonly Mock<IAlexaOAuthTokenRepository> _alexaTokens = new();
     private readonly Mock<IHouseholdRepository> _households = new();
     private readonly Mock<IGoogleIdentityService> _google = new();
+    private readonly Mock<IDeviceAuthenticator> _devices = TestDevices.AllowAll();
     private readonly LinkStatusController _sut;
 
     public LinkStatusControllerTests()
     {
         _sut = new LinkStatusController(
             _sessions.Object, _accounts.Object, _alexaTokens.Object, _households.Object, _google.Object,
-            NullLogger<LinkStatusController>.Instance);
+            NullLogger<LinkStatusController>.Instance,
+            _devices.Object);
         _sessions.Setup(s => s.IssueAsync(It.IsAny<Guid>(), It.IsAny<string?>())).ReturnsAsync("session-token-abc");
     }
 
@@ -283,6 +285,24 @@ public class LinkStatusControllerTests
 
         Assert.Equal("auto", body.VoiceListSet);
         _accounts.Verify(a => a.SetDesignatedHouseholdAsync(accountId, listId), Times.Once);
+    }
+
+    [Fact]
+    public async Task ByBearer_OwnersDeviceIdWithoutItsSecret_DoesNotDesignate()
+    {
+        var accountId = Guid.NewGuid();
+        var listId = Guid.NewGuid();
+        _sessions.Setup(s => s.ResolveAccountAsync("bearer-1")).ReturnsAsync(accountId);
+        _accounts.Setup(a => a.GetByIdAsync(accountId)).ReturnsAsync(Account(accountId));
+        _alexaTokens.Setup(t => t.HasActiveTokenAsync(accountId)).ReturnsAsync(true);
+        _households.Setup(h => h.GetByIdAsync(listId)).ReturnsAsync(new Household { Id = listId, Name = "Groceries", OwnerDeviceId = "device-1" });
+        _devices.Setup(d => d.VerifyAsync("device-1")).ReturnsAsync(DeviceCheck.WrongSecret);
+        UseBearer("bearer-1");
+
+        var body = Linked(await _sut.Poll(new LinkStatusController.PollRequest { OriginatingListId = listId, DeviceId = "device-1" }));
+
+        Assert.Equal("not_owner", body.DesignationSkipped);
+        _accounts.Verify(a => a.SetDesignatedHouseholdAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
     }
 
     [Fact]

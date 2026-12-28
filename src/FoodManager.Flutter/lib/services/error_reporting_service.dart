@@ -84,9 +84,14 @@ class ErrorReportingService {
 
   /// Being offline or on a slow connection is normal for this app, not a bug — those failures are
   /// handled with UI/retry, and reporting them would drown out real errors.
+  /// `dart:io` throws [HttpException] when a connection drops part-way through a response (#144);
+  /// HTTP status codes arrive as the app's own `*RequestException` types, which are still reported.
   @visibleForTesting
   static bool isExpectedConnectivityFailure(Object error) =>
-      error is SocketException || error is TimeoutException || error is HandshakeException;
+      error is SocketException ||
+      error is TimeoutException ||
+      error is HandshakeException ||
+      error is HttpException;
 
   /// Wires Flutter's global error hooks to [captureError]. Call once during
   /// app startup.
@@ -129,7 +134,10 @@ class ErrorReportingService {
       if (!await _isEnabled()) return;
       if (_capturedThisSession >= _maxCapturesPerSession) return;
 
-      final String message = sanitize(error.toString(), _maxMessageLength);
+      // A FormatException's text quotes the source it failed to parse (a corrupt lists.json holds
+      // Item names), so only its own message is sent.
+      final String text = error is FormatException ? 'FormatException: ${error.message}' : error.toString();
+      final String message = sanitize(text, _maxMessageLength);
       final String signature = '${context ?? screen}|${message.length > 200 ? message.substring(0, 200) : message}';
       final DateTime now = _now();
       final DateTime? last = _recentSignatures[signature];

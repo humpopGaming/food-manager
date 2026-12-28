@@ -85,6 +85,7 @@ final _schema = <String, _K>{
     'test_args': _optStr,
     'required_when_changed': _optList,
     'local_files': _optList,
+    'local_api_suites': _optList,
     'boot': _optStr,
     'boot_timeout_seconds': _optInt,
   }),
@@ -265,7 +266,7 @@ class FactoryConfig {
       ('dev.api_base_url', c._secRaw('dev', 'api_base_url')),
       ('local_api.emulator_url', c._secRaw('local_api', 'emulator_url')),
     ]) {
-      if (url != null && url != 'TODO' && prod.isNotEmpty && prod != 'todo' && _norm('$url') == prod) {
+      if (url != null && url != 'TODO' && prod.isNotEmpty && prod != 'todo' && _host('$url') == _host(prod)) {
         v.problems.add(Problem(key, 'is the prod API — never allowed',
             'dev work must never target prod; use a dev or local URL'));
       }
@@ -274,9 +275,15 @@ class FactoryConfig {
   }
 
   /// True when [url] is the configured prod API (used to refuse device runs).
-  bool isProdUrl(String url) => _norm(url) == _norm(prodApiBaseUrl);
+  bool isProdUrl(String url) => _host(url) == _host(prodApiBaseUrl);
 
   Object? _secRaw(String section, String key) => _sec(section)[key];
+
+  /// Compared by host, so a port or a path never hides the prod API.
+  static String _host(String u) {
+    final h = Uri.tryParse(_norm(u))?.host ?? '';
+    return h.isEmpty ? _norm(u) : h;
+  }
 
   static String _norm(String u) => u.trim().toLowerCase().replaceAll(RegExp(r'/+$'), '');
 
@@ -313,6 +320,10 @@ class FactoryConfig {
   /// every new run's worktree so device suites don't fail on a missing file
   /// that already exists on this machine.
   List<String> get deviceLocalFiles => _strings(_sec('device')['local_files']);
+  /// Suites that use the API's Development-only endpoints, which a deployed API
+  /// answers with 404. On a dev run they use the local API built from the dev
+  /// build's commit; every other suite uses the dev API. Never a way to skip one.
+  List<String> get deviceLocalApiSuites => _strings(_sec('device')['local_api_suites']);
   String? get deviceBoot => _sec('device')['boot'] as String?;
   List<String> get deviceTestArgs =>
       '${_sec('device')['test_args'] ?? ''}'.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();

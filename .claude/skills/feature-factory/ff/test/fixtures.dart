@@ -23,6 +23,7 @@ device:
   avd: FoodManager_API35
   suites: integration_test/
   test_args: --flavor dev
+  local_api_suites: [integration_test/needs_local_api_test.dart]
   required_when_changed:
     - lib/services/ai_categorization_service.dart
 

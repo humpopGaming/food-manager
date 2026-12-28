@@ -91,6 +91,8 @@ void main() {
 
     await tester.scrollUntilVisible(find.byKey(const Key('about-delete-account')), 200.0,
         scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byKey(const Key('about-delete-account')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('about-delete-account')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('about-delete-confirm')));

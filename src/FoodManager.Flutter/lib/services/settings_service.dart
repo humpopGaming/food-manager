@@ -90,6 +90,7 @@ class SettingsService {
   /// Anonymous usage analytics (spec 012, FR-038/FR-039). Collection defaults **on**; the
   /// first-run one-line disclosure is shown once, tracked by [_analyticsDisclosureSeenKey].
   static const String _analyticsEnabledKey = 'analytics_enabled';
+  static const String _shareCategorisationNamesKey = 'share_categorisation_names';
   static const String _analyticsDisclosureSeenKey = 'analytics_disclosure_seen';
 
   /// The first-launch offer of the guided tour (`showFirstLaunchIntro`) has been made: it is made once.
@@ -172,6 +173,18 @@ class SettingsService {
   Future<void> setAnalyticsEnabled(bool value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_analyticsEnabledKey, value);
+  }
+
+  /// "Help improve categorisation" (spec 033): sends the names of Items Categorisation got wrong or
+  /// was not sure about. Off until the user turns it on.
+  Future<bool> getShareCategorisationNames() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_shareCategorisationNamesKey) ?? false;
+  }
+
+  Future<void> setShareCategorisationNames(bool value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_shareCategorisationNamesKey, value);
   }
 
   /// Whether the first-run analytics disclosure has been acknowledged. Defaults to **false**.

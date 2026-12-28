@@ -1,0 +1,42 @@
+# Code points a shared name may not hold between two ASCII letters (spec 033, data-model.md), read by
+# shared_name_cleaner_test.dart and CategorisationRecordValidatorTests.cs. Surrogates and unassigned
+# code points are not listed: both suites refuse whatever their runtime has not assigned.
+0000-001F
+007F-00A0
+00AD
+034F
+0600-0605
+061C
+06DD
+070F
+0890-0891
+08E2
+115F-1160
+1680
+17B4-17B5
+180B-180F
+2000-200F
+2028-202F
+205F-2064
+2066-206F
+2800
+3000
+3164
+E000-F8FF
+FE00-FE0F
+FEFF
+FFA0
+FFF9-FFFB
+110BD
+110CD
+13430-1343F
+13441-13442
+16FE4
+1BCA0-1BCA3
+1D159
+1D173-1D17A
+E0001
+E0020-E007F
+E0100-E01EF
+F0000-FFFFD
+100000-10FFFD

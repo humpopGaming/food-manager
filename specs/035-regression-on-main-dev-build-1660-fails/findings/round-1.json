@@ -1,0 +1,50 @@
+[
+ {
+  "source": "security",
+  "severity": "medium",
+  "summary": "A dev run accepted a local API built from another commit, so the gate could go green on stale code",
+  "file": ".claude/skills/feature-factory/ff/lib/stage_commands.dart",
+  "rule": null,
+  "triage": "fix-now"
+ },
+ {
+  "source": "security",
+  "severity": "low",
+  "summary": "The prod refusal did not cover the per-suite URL and compared whole URLs, not hosts",
+  "file": ".claude/skills/feature-factory/ff/lib/regression.dart",
+  "rule": null,
+  "triage": "fix-now"
+ },
+ {
+  "source": "code-quality",
+  "severity": "medium",
+  "summary": "A recorded but dead or stale local API was accepted on a dev run",
+  "file": ".claude/skills/feature-factory/ff/lib/stage_commands.dart",
+  "rule": null,
+  "triage": "fix-now"
+ },
+ {
+  "source": "code-quality",
+  "severity": "medium",
+  "summary": "The new device suite could pass while /events no longer checked outcomes",
+  "file": "src/FoodManager.Flutter/integration_test/categorisation_telemetry_accepted_test.dart",
+  "rule": null,
+  "triage": "fix-now"
+ },
+ {
+  "source": "code-quality",
+  "severity": "medium",
+  "summary": "The hand-off text asked for suite counts that nothing passes on",
+  "file": ".claude/skills/feature-factory/stages/7-release.md",
+  "rule": null,
+  "triage": "fix-now"
+ },
+ {
+  "source": "code-quality",
+  "severity": "low",
+  "summary": "CLAUDE.md and SKILL.md still say every suite is re-run against the dev build",
+  "file": "CLAUDE.md",
+  "rule": null,
+  "triage": "fix-now"
+ }
+]

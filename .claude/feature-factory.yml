@@ -24,6 +24,12 @@ device:
   suites: integration_test/
   test_args: --flavor dev        # CLAUDE.md: always the dev flavor locally
   boot_timeout_seconds: 300
+  # These read test data back through the API's Development-only /dev/* endpoints, which the
+  # deployed dev API answers with 404. On a dev run they use the local API built from the same
+  # commit; every other suite uses the dev API (issue #156).
+  local_api_suites:
+    - integration_test/categorisation_quality_data_richer_test.dart
+    - integration_test/multi_provider_sign_in_and_identity_test.dart
   # Every suite runs on every device run. These are the areas CLAUDE.md's Definition of
   # done item 2 names (categorisation, Alexa/voice path, sync, Alexa connect flow); a change
   # here is called out in the Gate 3 summary.

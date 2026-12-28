@@ -53,6 +53,7 @@ public class UserAccountsController : ControllerBase
     private readonly IRecipeRepository? _recipes;
     private readonly IPlannerRepository? _planner;
     private readonly ILogger<UserAccountsController> _logger;
+    private readonly IDeviceAuthenticator? _devices;
 
     public UserAccountsController(
         IUserAccountRepository userAccounts,
@@ -66,8 +67,10 @@ public class UserAccountsController : ControllerBase
         ISignInMethodRepository? signInMethods = null,
         EmailCodeService? emailCodes = null,
         IRecipeRepository? recipes = null,
-        IPlannerRepository? planner = null)
+        IPlannerRepository? planner = null,
+        IDeviceAuthenticator? devices = null)
     {
+        _devices = devices;
         _userAccounts = userAccounts;
         _households = households;
         _memberships = memberships;
@@ -92,8 +95,10 @@ public class UserAccountsController : ControllerBase
         var (account, unauthorized) = await ResolveAccountAsync(request.GoogleIdToken);
         if (unauthorized is not null) return unauthorized;
 
-        if (string.IsNullOrWhiteSpace(request.DeviceId))
-            return Problem(title: "deviceId is required.", statusCode: StatusCodes.Status400BadRequest);
+        // Proves the request comes from this device, not just someone who knows its id. Fails
+        // closed when no authenticator is wired.
+        var check = _devices is null ? DeviceCheck.MissingSecret : await _devices.VerifyAsync(request.DeviceId);
+        if (check != DeviceCheck.Ok) return SharingInput.DeviceProblem(this, check);
 
         FoodManager.Shared.Models.Household household;
         if (request.HouseholdId is Guid existingHouseholdId)
@@ -113,12 +118,14 @@ public class UserAccountsController : ControllerBase
             if (string.IsNullOrWhiteSpace(request.ListName))
                 return Problem(title: "listName is required when householdId is absent.", statusCode: StatusCodes.Status400BadRequest);
 
-            household = await _households.CreateAsync(request.ListName, request.DeviceId);
-            await _memberships.CreateAsync(household.Id, request.DeviceId, string.Empty);
-            await _dataFactory.SeedAsync(
-                household.Id,
-                (IReadOnlyList<ShoppingItemDto>?)request.Items ?? [],
-                (IReadOnlyList<CategoryDto>?)request.Categories ?? []);
+            var seed = SharingInput.Seed(request.Items, request.Categories);
+            if (seed is null)
+                return Problem(title: "This list has too many items to share.", statusCode: StatusCodes.Status400BadRequest);
+
+            household = await _households.CreateAsync(
+                SharingInput.Cut(request.ListName.Trim(), SharingInput.MaxListName), request.DeviceId!);
+            await _memberships.CreateAsync(household.Id, request.DeviceId!, string.Empty);
+            await _dataFactory.SeedAsync(household.Id, seed.Value.Items, seed.Value.Categories);
         }
 
         await EnsureAccountMembershipAsync(household.Id, account!);

@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/design.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/pages/about_page.dart';
 import 'package:food_manager/services/account_deletion_service.dart';
@@ -12,6 +14,8 @@ import 'package:food_manager/services/app_services.dart';
 import 'package:food_manager/services/feedback_service.dart' show LaunchUri;
 import 'package:food_manager/services/google_sign_in_service.dart';
 import 'package:food_manager/services/settings_service.dart';
+
+import 'package:path_provider/path_provider.dart';
 
 import '../test_support.dart';
 
@@ -182,10 +186,10 @@ void main() {
     final AppServices services = makeServices(settings: settings, sink: sink);
     await pumpAbout(tester, services);
 
-    final Switch toggle = tester.widget(find.byType(Switch));
+    final Switch toggle = tester.widget(find.byType(Switch).first);
     expect(toggle.value, isTrue);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
 
     expect(sink.collectionEnabled, isFalse);
@@ -208,6 +212,8 @@ void main() {
   Future<void> tapDelete(WidgetTester tester) async {
     await tester.scrollUntilVisible(find.byKey(const Key('about-delete-account')), 200.0,
         scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byKey(const Key('about-delete-account')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('about-delete-account')));
     await tester.pumpAndSettle();
   }
@@ -286,5 +292,102 @@ void main() {
 
     gate.complete();
     await tester.pumpAndSettle();
+  });
+
+  // Spec 033: "Help improve categorisation", directly under the analytics toggle.
+  group('sharing Item names', () {
+    const Key shareKey = Key('about-share-names');
+
+    testWidgets('is off by default, sits under the analytics toggle and says what is sent', (tester) async {
+      await pumpAbout(tester, makeServices());
+
+      final SwitchListTile tile = tester.widget(find.byKey(shareKey));
+      expect(tile.value, isFalse);
+      expect(find.text('Help improve categorisation'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(shareKey)).dy,
+        greaterThan(tester.getTopLeft(find.text('Share anonymous usage data')).dy),
+      );
+      // Whole, so no edit can drop a line spec.md records as decided (Gate 2, item 2).
+      expect(
+        (tile.subtitle! as Text).data,
+        'Sends us the exact names of items that were sorted wrongly or not sorted, to improve sorting. '
+        'This includes items added earlier or by voice, and names that others on a shared list typed or said. '
+        'Names are sent as written, so leave this off if your list has personal details. '
+        'Nothing identifies you. Kept for 90 days.',
+      );
+      final SemanticsHandle handle = tester.ensureSemantics();
+      expect(find.bySemanticsLabel(RegExp('Help improve categorisation')), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('a tap on the row turns it on and off, leaving analytics alone', (tester) async {
+      final SettingsService settings = SettingsService();
+      final AppServices services = makeServices(settings: settings);
+      await pumpAbout(tester, services);
+
+      await tester.tap(find.text('Help improve categorisation'));
+      await tester.pumpAndSettle();
+      expect(await settings.getShareCategorisationNames(), isTrue);
+      expect(await settings.getAnalyticsEnabled(), isTrue);
+      expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isTrue);
+
+      await tester.tap(find.text('Help improve categorisation'));
+      await tester.pump();
+      expect(await settings.getShareCategorisationNames(), isFalse);
+      expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isFalse);
+    });
+
+    testWidgets('both toggle explanations use the higher-contrast text colour', (tester) async {
+      await pumpAbout(tester, makeServices());
+
+      final Color expected = FmColorScheme.resolve(Brightness.light).onSurfaceVariant;
+      for (final SwitchListTile tile in tester.widgetList<SwitchListTile>(find.byType(SwitchListTile))) {
+        expect((tile.subtitle! as Text).style!.color, expected);
+      }
+    });
+
+    testWidgets('the whole explanation stays readable at 200% text', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpAbout(tester, makeServices());
+
+      await tester.scrollUntilVisible(find.byKey(const Key('about-licenses')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(tester.takeException(), isNull);
+      final SwitchListTile tile = tester.widget(find.byKey(shareKey));
+      expect((tile.subtitle! as Text).maxLines, isNull);
+    });
+
+    testWidgets('a purge that fails after "off" was saved leaves the toggle off, with no message', (tester) async {
+      final SettingsService settings = SettingsService();
+      await settings.setShareCategorisationNames(true);
+      late final Directory documents;
+      await tester.runAsync(() async => documents = await getApplicationDocumentsDirectory());
+      File('${documents.path}/outbox.json').writeAsStringSync('{not json');
+      await pumpWithRealIO(tester, MaterialApp(home: AboutPage(services: makeServices(settings: settings), version: '1', buildNumber: '1')));
+      await settleRealIO(tester);
+      expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isTrue);
+
+      await tester.tap(find.text('Help improve categorisation'));
+      await settleRealIO(tester);
+
+      expect(await settings.getShareCategorisationNames(), isFalse);
+      expect(tester.widget<SwitchListTile>(find.byKey(shareKey)).value, isFalse);
+      expect(find.textContaining("Couldn't change"), findsNothing);
+    });
+
+    testWidgets('meets the accessibility guidelines', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await pumpAbout(tester, makeServices());
+
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      handle.dispose();
+    });
   });
 }

@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
+import 'package:food_manager/models/household_info.dart';
 import 'package:food_manager/services/household_repository.dart';
 import 'package:food_manager/services/household_sync_service.dart';
 import 'package:food_manager/services/list_repository.dart';
 import 'package:food_manager/services/outbox_repository.dart';
 import 'package:food_manager/services/shopping_list_repository.dart';
 
+import '../annotated_item.dart';
 import '../test_support.dart';
 
 void main() {
@@ -55,6 +57,20 @@ void main() {
     expect(records.single.type, 'shopping-item-add');
     expect(records.single.payload['householdId'], 'house-1');
     expect(records.single.payload['item']['id'], 'item-1');
+  });
+
+  test('enqueueAdd() sends the note, Strike-through and purchased state (#127)', () async {
+    final outboxRepository = OutboxRepository();
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: HouseholdRepository(),
+      listRepository: ListRepository(),
+      baseUrl: 'http://127.0.0.1:1',
+    );
+
+    await service.enqueueAdd('house-1', annotatedItem());
+
+    expectAnnotations((await outboxRepository.list()).single.payload['item'] as Map<String, dynamic>);
   });
 
   test('enqueueUpdate() and enqueueDelete() write the documented payload shapes', () async {
@@ -133,6 +149,42 @@ void main() {
 
     final remaining = await outboxRepository.list();
     expect(remaining, isEmpty);
+
+    await server.close(force: true);
+  });
+
+  test('every sync call proves this device with its secret', () async {
+    final outboxRepository = OutboxRepository();
+    final householdRepository = HouseholdRepository();
+    final info = await householdRepository.read();
+
+    final List<String?> secrets = <String?>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      secrets.add(request.headers.value(deviceSecretHeader));
+      await request.drain<void>();
+      request.response.statusCode = 200;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(request.method == 'GET' ? '[]' : '{}');
+      await request.response.close();
+    });
+
+    final service = HouseholdSyncService(
+      outboxRepository: outboxRepository,
+      householdRepository: householdRepository,
+      listRepository: ListRepository(),
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    final listRepository = ListRepository();
+    final seeded = (await listRepository.getAllOrdered()).first;
+    await service.enqueueRename('house-1', 'New Name');
+    await withRealHttp(() => service.flush());
+    await withRealHttp(() => service.reconcile(
+        'house-1', ShoppingListRepository(listId: seeded.id, listRepository: listRepository)));
+
+    expect(secrets, isNotEmpty);
+    expect(secrets, everyElement(info.deviceSecret));
 
     await server.close(force: true);
   });

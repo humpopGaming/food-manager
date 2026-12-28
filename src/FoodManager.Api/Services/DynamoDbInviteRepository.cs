@@ -14,6 +14,8 @@ namespace FoodManager.Api.Services;
 /// leaves a consumed invite with no membership (contracts/repository-contracts.md).</summary>
 public class DynamoDbInviteRepository : IInviteRepository
 {
+    /// <summary>Where codes come from: <see cref="InviteCodes.Next"/>, or a fixed sequence in tests.</summary>
+    private readonly Func<string> _nextCode;
     private static readonly TimeSpan DefaultValidFor = TimeSpan.FromHours(1);
 
     /// <summary>How long a redeemed invite row is kept before native TTL sweeps it — long enough
@@ -25,13 +27,12 @@ public class DynamoDbInviteRepository : IInviteRepository
 
     private readonly IAmazonDynamoDB _db;
     private readonly string _table;
-    private readonly Random _random;
 
-    public DynamoDbInviteRepository(DynamoDbClientProvider provider, Random? random = null)
+    public DynamoDbInviteRepository(DynamoDbClientProvider provider, Func<string>? nextCode = null)
     {
+        _nextCode = nextCode ?? InviteCodes.Next;
         _db = provider.Client;
         _table = provider.TableName;
-        _random = random ?? new Random();
     }
 
     private static string Pk(Guid householdId) => $"HOUSEHOLD#{householdId}";
@@ -46,7 +47,7 @@ public class DynamoDbInviteRepository : IInviteRepository
         string code;
         while (true)
         {
-            code = _random.Next(0, 100000).ToString("D5");
+            code = _nextCode();
             var existing = await FindByCodeAsync(code);
             var isActiveCollision = existing is not null && existing.RedeemedAt is null && existing.ExpiresAt > now;
             if (!isActiveCollision) break;

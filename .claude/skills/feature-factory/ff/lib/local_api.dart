@@ -14,12 +14,13 @@ class LocalApiState {
   final int issue;
   final String worktree;
   final DateTime startedAt;
-  LocalApiState(this.pid, this.issue, this.worktree, this.startedAt);
+  final String? sha; // the commit it was built from
+  LocalApiState(this.pid, this.issue, this.worktree, this.startedAt, this.sha);
 
   Map<String, Object?> toJson() =>
-      {'pid': pid, 'issue': issue, 'worktree': worktree, 'startedAt': startedAt.toUtc().toIso8601String()};
+      {'pid': pid, 'issue': issue, 'worktree': worktree, 'startedAt': startedAt.toUtc().toIso8601String(), 'sha': sha};
   factory LocalApiState.fromJson(Map j) =>
-      LocalApiState(j['pid'], j['issue'], j['worktree'], DateTime.parse(j['startedAt']));
+      LocalApiState(j['pid'], j['issue'], j['worktree'], DateTime.parse(j['startedAt']), j['sha']);
 }
 
 class LocalApiResult {
@@ -60,12 +61,12 @@ class LocalApi {
   LocalApiState? status() =>
       _stateFile.existsSync() ? LocalApiState.fromJson(jsonDecode(_stateFile.readAsStringSync()) as Map) : null;
 
-  Future<LocalApiResult> start({required int issue, required String worktree, void Function()? onStarted}) async {
+  Future<LocalApiResult> start({required int issue, required String worktree, required String sha, void Function()? onStarted}) async {
     final health = config.localApiHealthUrl;
     final current = status();
     var stoppedOurs = false;
     if (current != null) {
-      if (current.issue == issue && current.worktree == worktree && await probe(health)) {
+      if (current.issue == issue && current.worktree == worktree && current.sha == sha && await probe(health)) {
         return LocalApiResult.up(config.localApiEmulatorUrl, reused: true);
       }
       await stop();
@@ -83,7 +84,7 @@ class LocalApi {
     Directory(_dir).createSync(recursive: true);
     File(logFile).writeAsStringSync('');
     final pid = await proc.startDetached(config.localApiStart, cwd: worktree, logFile: logFile);
-    _stateFile.writeAsStringSync(jsonEncode(LocalApiState(pid, issue, worktree, clock.now()).toJson()));
+    _stateFile.writeAsStringSync(jsonEncode(LocalApiState(pid, issue, worktree, clock.now(), sha).toJson()));
     onStarted?.call();
 
     final timeout = config.localApiStartupTimeout;
