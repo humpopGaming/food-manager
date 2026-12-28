@@ -4,11 +4,15 @@ New `HouseholdItemsController` (or equivalent) in `FoodManager.Api`, scoped by `
 
 Every request requires `deviceId` to have a `Membership` row for `householdId` (research.md §8) — a request from a non-member device is rejected regardless of endpoint.
 
+## `ShoppingItemDto`
+
+`id`, `name`, `quantity`, `unit`, `categoryId`, `categoryName`, `source`, `isPurchased`, `createdAt`, `updatedAt`, `note`, `isStruck`, `checkedAt`. The app replaces its Items with these after a sync, so every response (and the seed snapshot a sharing device sends) carries the whole Item (#127).
+
 ## `POST /households/{householdId}/items`
 
 Adds an item (FR-007's `add`).
 
-**Request**: `{ "deviceId": "string", "id": "string (uuid, client-generated)", "name": "string", "quantity": "decimal?", "unit": "string?", "categoryId": "guid", "source": "string" }`
+**Request**: `{ "deviceId": "string", "id": "string (uuid, client-generated)", "name": "string", "quantity": "decimal?", "unit": "string?", "categoryId": "guid", "source": "string", "note": "string?", "isPurchased": "bool", "isStruck": "bool", "checkedAt": "ISO8601?" }`
 
 **Response**: `201 Created` → `ShoppingItemDto` persisted under the client-supplied `id` (never server-generated — the item already exists locally with this id, from `ShoppingListRepository.add()`, before it's ever synced; minting a different id here would desync the client's local copy from the server copy the moment it's added offline), with server-assigned `CreatedAt`, `UpdatedAt` (research.md §5). `403 Forbidden` if `deviceId` is not a member. `404 Not Found` if `householdId` doesn't exist.
 
