@@ -244,6 +244,8 @@ class AppServices {
       householdRepository: householdRepository,
       listRepository: listRepository,
       categoryRepository: categoryRepository,
+      sendPending: () => householdSyncService.flush(),
+      onJoined: (String householdId) => householdSyncService.cancelPendingLeave(householdId),
     );
     this.alexaConnectionService = alexaConnectionService ??
         AlexaConnectionService(
@@ -395,18 +397,14 @@ class AppServices {
   /// Voice Items that arrive Uncategorised are categorised afterwards, by
   /// `HouseholdSyncService.categoriseVoiceItems`, once the caller has shown
   /// the synced list.
-  /// Leaves a list someone else shared and drops this device's copy at once, rather than waiting
-  /// for the next sync to be refused. Throws, keeping the list, if the server could not be told;
-  /// a household the server no longer has (404) has nothing left to tell.
+  /// Leaves a list someone else shared. This device's copy goes at once; the server is told behind,
+  /// from the outbox, and retried until it hears — so it works offline and never keeps the user
+  /// waiting.
   Future<void> leaveSharedList(String householdId) async {
-    await householdSyncService.flush();
-    try {
-      await membershipService.leave(householdId);
-    } on MembershipRequestException catch (e) {
-      if (e.statusCode != 404) rethrow;
-    }
-    await householdSyncService.discardPendingFor(householdId);
+    await householdSyncService.enqueueLeave(householdId);
     await listRepository.applyRemoteDelete(householdId);
+    unawaited(householdSyncService.flush().catchError(
+        (Object error, StackTrace stack) => errorReportingService.report(error, stack, 'membership.leave')));
   }
 
   Future<SyncOutcome> syncListWithServer(String householdId, ShoppingListRepository shoppingListRepository) async {

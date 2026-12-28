@@ -287,10 +287,12 @@ void main() {
         () async => (await services.listRepository.getAllOrdered()).every((l) => l.name != listName),
         'the list to be removed from this phone');
     await _waitFor(tester, find.text('You left "$listName".'));
-    final (int status, Object? members) =
-        await api.send('GET', '/households/${shared.householdId}/members?deviceId=$_otherDevice');
-    expect(status, 200);
-    expect(members, hasLength(1), reason: 'only the other phone should still be on the list');
+    // The server is told behind the scenes, so it may hear a moment later.
+    await _waitUntil(tester, () async {
+      final (int status, Object? members) =
+          await api.send('GET', '/households/${shared.householdId}/members?deviceId=$_otherDevice');
+      return status == 200 && (members! as List<Object?>).length == 1;
+    }, 'only the other phone to still be on the list');
   });
 
   // Spec 036: the real server refuses a phone whose secret it does not recognise. The list says so,

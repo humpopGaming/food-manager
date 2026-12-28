@@ -23,6 +23,7 @@ const String typeDelete = 'shopping-item-delete';
 const String typeCategorise = 'shopping-item-categorise';
 const String typeListRename = 'list-rename';
 const String typeListDelete = 'list-delete';
+const String typeLeave = 'list-leave';
 
 /// How fetching a shared list from the server went (see [HouseholdSyncService.reconcile]).
 enum SyncOutcome {
@@ -160,6 +161,25 @@ class HouseholdSyncService {
     await flush();
   }
 
+  /// Queues "this phone has left [householdId]". Nothing is sent here: the caller takes the list off
+  /// this phone first and then calls [flush], so leaving never waits on the network.
+  Future<void> enqueueLeave(String householdId) async {
+    final HouseholdInfo info = await _householdRepository.read();
+    await _outboxRepository.enqueue(typeLeave, <String, dynamic>{
+      'householdId': householdId,
+      'deviceId': info.deviceId,
+    });
+  }
+
+  /// Forgets a leave that has not been sent yet, because this phone has just joined that list again.
+  Future<void> cancelPendingLeave(String householdId) async {
+    for (final OutboxRecord record in await _outboxRepository.list()) {
+      if (record.type == typeLeave && record.payload['householdId'] == householdId) {
+        await _outboxRepository.ack(record.id);
+      }
+    }
+  }
+
   /// Drops every queued shopping-sync record for [householdId] (spec 020). Used when the list is
   /// detached from its household (account deletion): [flush] never acks a non-2xx answer, so
   /// records for a household that no longer exists or that this device has left would otherwise
@@ -191,12 +211,21 @@ class HouseholdSyncService {
           record.type != typeUpdate &&
           record.type != typeDelete &&
           record.type != typeListRename &&
-          record.type != typeListDelete) {
+          record.type != typeListDelete &&
+          record.type != typeLeave) {
+        continue;
+      }
+      // A leave queued under an identity this phone has since replaced could never be accepted.
+      if (record.type == typeLeave &&
+          record.payload['deviceId'] != (await _householdRepository.read()).deviceId) {
+        await _outboxRepository.ack(record.id);
         continue;
       }
       final bool delivered = await _send(record);
       if (delivered) {
         await _outboxRepository.ack(record.id);
+        // Changes to a list this phone has left would be refused for ever.
+        if (record.type == typeLeave) await discardPendingFor(record.payload['householdId'] as String);
       }
     }
   }
@@ -380,12 +409,20 @@ class HouseholdSyncService {
           '$_baseUrl/households/$householdId?deviceId=${Uri.encodeQueryComponent(deviceId)}',
           <String, dynamic>{},
         );
+      case typeLeave:
+        return _request(
+          'DELETE',
+          '$_baseUrl/households/$householdId/members/me?callerDeviceId=${Uri.encodeQueryComponent(deviceId)}',
+          <String, dynamic>{},
+          // Already off the list, or the list is gone: there is nothing left to tell.
+          alsoDone: const <int>{403, 404},
+        );
       default:
         return Future<bool>.value(true);
     }
   }
 
-  Future<bool> _request(String method, String url, Map<String, dynamic> body) async {
+  Future<bool> _request(String method, String url, Map<String, dynamic> body, {Set<int> alsoDone = const <int>{}}) async {
     final HouseholdInfo info = await _householdRepository.read();
     final HttpClient httpClient = HttpClient();
     if (kDebugMode) {
@@ -404,7 +441,7 @@ class HouseholdSyncService {
       if (response.statusCode >= 500 || response.statusCode == 401) {
         _onError?.call(StateError('HTTP ${response.statusCode} from $method'), StackTrace.current, 'household_sync.request');
       }
-      return response.statusCode >= 200 && response.statusCode < 300;
+      return (response.statusCode >= 200 && response.statusCode < 300) || alsoDone.contains(response.statusCode);
     } catch (error, stack) {
       _onError?.call(error, stack, 'household_sync.request');
       return false;

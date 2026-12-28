@@ -66,6 +66,8 @@ class InviteService {
     required CategoryRepository categoryRepository,
     String baseUrl = apiBaseUrl,
     this.onHouseholdEstablished,
+    this.sendPending,
+    this.onJoined,
   })  : _householdRepository = householdRepository,
         _listRepository = listRepository,
         _categoryRepository = categoryRepository,
@@ -80,6 +82,12 @@ class InviteService {
   /// either by generating the first invite for that list or by redeeming
   /// another household's invite.
   final void Function(String householdId)? onHouseholdEstablished;
+
+  /// Sends queued changes before joining, so a leave made earlier cannot arrive after this join.
+  final Future<void> Function()? sendPending;
+
+  /// Called once a redeem has made this phone a member of [householdId] again or for the first time.
+  final Future<void> Function(String householdId)? onJoined;
 
   /// Generates a fresh invite for the list identified by [listId], labeled
   /// [inviteeLabel] for whoever redeems it (always required, FR-029). On the
@@ -135,6 +143,7 @@ class InviteService {
   /// distinguishing "not found" from "already used"/"expired" (Acceptance
   /// Scenario 2.4), leaving local state untouched.
   Future<RedeemResult> redeemInvite(String code) async {
+    await sendPending?.call();
     final HouseholdInfo info = await _householdRepository.read();
 
     late final Map<String, dynamic> response;
@@ -157,6 +166,7 @@ class InviteService {
     }
 
     final String householdId = response['householdId'] as String;
+    await onJoined?.call(householdId);
     final Map<String, String> remoteIdToLocalId = await _mergeRemoteCategories(
       (response['categories'] as List<dynamic>).cast<Map<String, dynamic>>(),
     );

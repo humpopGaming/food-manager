@@ -142,6 +142,8 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Sends anything still queued from last time, such as leaving a list while offline.
+    unawaited(widget.services.householdSyncService.flush());
     // First read of the single source of truth (research.md §7).
     unawaited(widget.services.alexaConnectionService.refresh());
     // Alexa's voice list not being on this phone (reinstall / new phone) blocks with a dialog
