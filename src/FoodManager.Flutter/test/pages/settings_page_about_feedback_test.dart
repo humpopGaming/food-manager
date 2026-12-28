@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/google_account.dart';
+import 'package:food_manager/pages/how_it_works_page.dart';
 import 'package:food_manager/pages/settings_page.dart';
 import 'package:food_manager/services/analytics_service.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -148,5 +149,21 @@ void main() {
     expect(find.text('About Food Manager'), findsOneWidget);
     expect(find.byKey(const Key('about-licenses')), findsOneWidget);
     expect(find.text('Share anonymous usage data'), findsOneWidget);
+  });
+
+  testWidgets('"How Food Manager works" opens its own page', (tester) async {
+    final AppServices services = makeServices();
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services, feedbackService: _feedback(opens: true))));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings-onboarding-tour')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HowItWorksPage), findsOneWidget);
+    expect(services.guidedTour.isRunning, isFalse);
+    // The switch lives on that page now, not on Settings itself.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-tips-switch')), findsNothing);
   });
 }

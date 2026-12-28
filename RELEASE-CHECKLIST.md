@@ -368,9 +368,13 @@ Found by review: a `deviceId` was the only proof of identity on sharing calls, a
 
 - [ ] GA4: register the new parameters as custom dimensions if you want them in GA4 reports (`source`, `suggested`, `chosen`, `nearest`, `from`, `to`, `model_v`, `seed_v`, `add_path`, `exact_seed`, `categories`, `corrections`)
 
-## 2m. Shared lists after a restore, and visible sync problems (spec 036, planned 2026-12-28)
+## 2n. Shared-list input limits (found 2026-12-22 by Feature Factory review of #127, branch `034-shared-lists-lose-an-item-s-note-and`)
 
-- [ ] Merge PR #150 first (Strike-through and notes are lost on sync in 1611).
+- [ ] Server-side length caps on an Item's `Name`, `Unit` and `Note` for `POST`/`PUT /households/{id}/items` and the invite create/redeem seeding (`ShoppingItemDto.ToItem` via `HouseholdsController` and `UserAccountsController`): today any household member can store an arbitrarily long string that goes to every member on each 30 s poll and can push a DynamoDB item past its 400 KB limit (500s). Match `RecipesController`'s 5000-character `Notes` cap, return 400, and keep the app's own field limits in step. Pre-existing on `PUT` (Note) and every path (Name/Unit); #127 only widened it to `POST` and seeding.
+
+## 2o. Shared lists after a restore, and visible sync problems (spec 036, planned 2026-12-28)
+
+- [x] PR #150 merged 2026-12-28 (Strike-through and notes are lost on sync in 1611).
 - [ ] **Before the next Promote to Prod:** members panel uses `isYou` (broken on `main` since `ea5dfc2`).
 - [ ] **Before the next Promote to Prod:** a phone rejected with 401 is told so and has a way back.
 - [ ] Restore notice; `outbox.json` out of backups.

@@ -1,0 +1,254 @@
+{
+  "schema": 1,
+  "issue": 156,
+  "slug": "regression-on-main-dev-build-1660-fails",
+  "specDir": "specs/035-regression-on-main-dev-build-1660-fails",
+  "branch": "035-regression-on-main-dev-build-1660-fails",
+  "worktree": "C:/repos/food-manager.worktrees/035-regression-on-main-dev-build-1660-fails",
+  "kind": "fix",
+  "batch": [],
+  "stage": "pr",
+  "state": "waiting-merge",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 1,
+    "findings": [
+      {
+        "fingerprint": "554cbeae875f3809",
+        "source": "security",
+        "severity": "medium",
+        "summary": "A dev run accepted a local API built from another commit, so the gate could go green on stale code",
+        "file": ".claude/skills/feature-factory/ff/lib/stage_commands.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "31247ab0ea547df9",
+        "source": "security",
+        "severity": "low",
+        "summary": "The prod refusal did not cover the per-suite URL and compared whole URLs, not hosts",
+        "file": ".claude/skills/feature-factory/ff/lib/regression.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-35b2ccd11cbdb01a",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "A recorded but dead or stale local API was accepted on a dev run",
+        "file": ".claude/skills/feature-factory/ff/lib/stage_commands.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-2cac11cf316af18",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "The new device suite could pass while /events no longer checked outcomes",
+        "file": "src/FoodManager.Flutter/integration_test/categorisation_telemetry_accepted_test.dart",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "0291e08395b20703",
+        "source": "code-quality",
+        "severity": "medium",
+        "summary": "The hand-off text asked for suite counts that nothing passes on",
+        "file": ".claude/skills/feature-factory/stages/7-release.md",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "-49aae81e12adb7b6",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "CLAUDE.md and SKILL.md still say every suite is re-run against the dev build",
+        "file": "CLAUDE.md",
+        "triage": "fix-now",
+        "triageReason": null,
+        "sameAs": null,
+        "seenInRounds": [
+          1
+        ],
+        "followUp": null
+      }
+    ]
+  },
+  "statusCommentId": 7989873853,
+  "prNumber": 157,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "e5ab00bdefc9273016c786a6a943f3aa981a4570",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorisation_quality_data_richer_test.dart",
+      "integration_test/categorisation_telemetry_accepted_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/household_sync_test.dart",
+      "integration_test/multi_provider_sign_in_and_identity_test.dart",
+      "integration_test/paywall_screenshots_test.dart",
+      "integration_test/shopping_list_crud_test.dart",
+      "integration_test/store_screenshots_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 55027,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorisation_quality_data_richer_test.dart",
+        "passed": true,
+        "durationMs": 215914,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorisation_telemetry_accepted_test.dart",
+        "passed": true,
+        "durationMs": 39791,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 37061,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 32984,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/household_sync_test.dart",
+        "passed": true,
+        "durationMs": 103870,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
+        "passed": true,
+        "durationMs": 111611,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/paywall_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 90609,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 48370,
+        "failure": null
+      },
+      {
+        "suite": "integration_test/store_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 65129,
+        "failure": null
+      }
+    ],
+    "startedAt": "2026-12-23T11:08:55.623978Z"
+  },
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-12-23T10:56:37.384271Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Fix run started on issue #156: Regression on main: dev build 1660 fails the device suites",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T11:02:57.966543Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T11:22:22.143577Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 10 suites, 13.3 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T11:22:58.717658Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "All tests and all 10 device suites pass at e5ab00b",
+      "details": "test-all.ps1 exit 0: .NET 1060, Flutter 1835 passed. ff: 348 passed. Full device suite pre-merge at e5ab00b: pass, 10 suites, 13.3 min.\n"
+    },
+    {
+      "at": "2026-12-23T11:23:03.577068Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T11:23:09.379810Z",
+      "stage": "review",
+      "kind": "started",
+      "text": "Fix round 1 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T11:23:27.997540Z",
+      "stage": "review",
+      "kind": "done",
+      "text": "review complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T11:24:09.300299Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-23T11:24:24.577189Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
+      "details": null
+    }
+  ]
+}

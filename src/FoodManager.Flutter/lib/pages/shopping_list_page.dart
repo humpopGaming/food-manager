@@ -18,6 +18,8 @@ import '../services/app_services.dart';
 import '../services/invite_link_service.dart' show inviteShareMessage;
 import '../services/duplicate_item_exception.dart';
 import '../services/entitlement_service.dart' show Feature;
+import '../services/feature_tips_service.dart';
+import '../services/guided_tour_service.dart';
 import '../services/household_repository.dart';
 import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart';
@@ -25,6 +27,7 @@ import '../services/membership_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import '../services/shopping_list_repository.dart';
+import 'feature_tip_slot.dart';
 import 'alexa_connect_launcher.dart';
 import 'category_management_page.dart';
 import 'settings_page.dart';
@@ -184,6 +187,11 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     _undoCountdownController = AnimationController(vsync: this, duration: const Duration(seconds: 4));
     _alexaStatus = widget.services.alexaConnectionService.status.value;
     widget.services.alexaConnectionService.status.addListener(_onAlexaStatusChanged);
+    widget.services.guidedTour.current.addListener(_onTourStep);
+    // The tour opens this page during its Add items step, after that step was announced.
+    if (widget.services.guidedTour.isRunning) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onTourStep());
+    }
     WidgetsBinding.instance.addObserver(this);
     _initialLoad = _load();
     // A shared list's server sync is a nice-to-have on top of the
@@ -195,6 +203,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
 
   @override
   void dispose() {
+    widget.services.guidedTour.current.removeListener(_onTourStep);
+    _closeTourMenu();
     _toastTimer?.cancel();
     _undoTimer?.cancel();
     _undoCountdownController.dispose();
@@ -316,7 +326,12 @@ class _ShoppingListPageState extends State<ShoppingListPage>
 
   DrawerAlexaState get _drawerAlexaState => drawerAlexaState(_alexaStatus, _listHouseholdId);
 
-  Future<void> _connectToAlexa() => launchAlexaConnectFlow(
+  Future<void> _connectToAlexa() {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.voice));
+    return _launchAlexaConnect();
+  }
+
+  Future<void> _launchAlexaConnect() => launchAlexaConnectFlow(
         context,
         services: widget.services,
         entryPoint: ConnectEntryPoint.list,
@@ -471,6 +486,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// design-system widget, matching `FmCollaboratorsSheet`'s own
   /// caller-owns-persistence/side-effects split.
   Future<void> _openShareList() async {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.shareList));
     await showFmShareListSheet(
       context,
       listName: widget.list.name,
@@ -717,6 +733,120 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     }
   }
 
+  // ── The guided tour, on this real screen ────────────────────────────────────
+
+  /// The example item the tour added (deleted again when the tour ends), and how to close the
+  /// options menu the tour opened.
+  String? _tourItemId;
+  Future<void>? _tourItemAdding;
+  Completer<void>? _tourMenuClose;
+
+  void _closeTourMenu() {
+    final Completer<void>? close = _tourMenuClose;
+    if (close != null && !close.isCompleted) close.complete();
+    _tourMenuClose = null;
+  }
+
+  ShoppingItem? get _tourItem {
+    for (final ShoppingItem i in _allItems) {
+      if (i.id == _tourItemId) return i;
+    }
+    return null;
+  }
+
+  /// Each tour step that belongs to an open list does its thing here: add the example item, open
+  /// its edit sheet, open the options menu, open Manage Categories. Whatever the previous step
+  /// opened as a route the shell has already closed; the options menu is closed here.
+  void _onTourStep() {
+    final TourTarget? target = widget.services.guidedTour.current.value?.target;
+    // The menu shows across its two steps (the menu, then its Manage Categories row) and closes
+    // for any other.
+    final bool menuStep = target == TourTarget.optionsMenu || target == TourTarget.categoriesRow;
+    if (!menuStep) {
+      _closeTourMenu();
+    }
+    if (!mounted) return;
+    setState(() {}); // the example row carries the spotlight key only during its step
+    if (menuStep && _tourMenuClose == null) {
+      unawaited(_openListOptions(forTour: true));
+      return;
+    }
+    switch (target) {
+      case TourTarget.addItem:
+        unawaited(_warmTourCategorisation());
+      case TourTarget.newItem:
+        unawaited(_tourItemAdding = _addTourItem());
+      case TourTarget.editSheet:
+        unawaited(_openTourEditSheet());
+      case TourTarget.categories:
+        unawaited(_openManageCategories());
+      default:
+        break;
+    }
+  }
+
+  /// The first categorisation on a fresh install loads the model, which takes seconds; doing it
+  /// while the Add items step shows makes the example item appear at once on Next.
+  Future<void> _warmTourCategorisation() async {
+    try {
+      await _initialLoad;
+      if (!mounted) return;
+      final String name = tourSteps.firstWhere((TourStep s) => s.target == TourTarget.addItem).demoText ?? 'Test item';
+      await widget.services.aiCategorizationService.suggestWithDetails(name, _categories);
+    } catch (error, stack) {
+      widget.services.errorReportingService.report(error, stack, 'tour.warm_categorisation');
+    }
+  }
+
+  /// Opens the example item's real edit sheet, waiting for the item if Next was pressed before it
+  /// finished saving.
+  Future<void> _openTourEditSheet() async {
+    await _tourItemAdding;
+    final ShoppingItem? item = _tourItem;
+    if (!mounted || item == null || widget.services.guidedTour.current.value?.target != TourTarget.editSheet) return;
+    await _handleNameHold(item, forTour: true);
+  }
+
+  /// Adds the tour's example item for real, sorted like any other, without counting it as the
+  /// user's (no analytics, milestones or purchase history). Never on a shared list, where the
+  /// household would see it. Deleted again when the tour ends.
+  Future<void> _addTourItem() async {
+    if (_tourItemId != null || widget.list.householdId != null) return;
+    await _initialLoad;
+    if (!mounted) return;
+    final String name = tourSteps.firstWhere((TourStep s) => s.target == TourTarget.addItem).demoText ?? 'Test item';
+    final String categoryId =
+        (await widget.services.aiCategorizationService.suggestWithDetails(name, _categories)).categoryId;
+    final ShoppingListRepository repository = _shoppingListRepository;
+    final ShoppingItem added;
+    try {
+      final DateTime now = DateTime.now().toUtc();
+      added = await repository
+          .add(ShoppingItem(id: '', name: name, categoryId: categoryId, createdAt: now, updatedAt: now));
+    } on DuplicateItemException {
+      return; // The user already has one; the step shows its card without a spotlight.
+    }
+    Future<void> remove() async {
+      await repository.delete(added.id);
+      if (mounted) setState(() => _allItems.removeWhere((ShoppingItem i) => i.id == added.id));
+      if (_tourItemId == added.id) _tourItemId = null;
+    }
+
+    if (!widget.services.guidedTour.isRunning) {
+      await remove(); // skipped while it was being added
+      return;
+    }
+    widget.services.guidedTour.onEnd(remove);
+    if (!mounted) return;
+    setState(() {
+      _tourItemId = added.id;
+      _allItems.add(added);
+    });
+    final String categoryName =
+        _categories.firstWhere((Category c) => c.id == categoryId, orElse: () => _categories.first).name;
+    _showToast('Sorted into $categoryName');
+  }
+
   Future<void> _togglePurchased(ShoppingItem item) async {
     setState(() {
       item.isPurchased = !item.isPurchased;
@@ -726,6 +856,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   }
 
   Future<void> _toggleStruck(ShoppingItem item) async {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.strikeThrough));
     setState(() => item.isStruck = !item.isStruck);
     if (item.isStruck) {
       unawaited(widget.services.categorisationTelemetryService.itemStruck(widget.list.id, item));
@@ -743,7 +874,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     unawaited(_toggleStruck(item));
   }
 
-  Future<void> _handleNameHold(ShoppingItem item) async {
+  Future<void> _handleNameHold(ShoppingItem item, {bool forTour = false}) async {
+    if (!forTour) unawaited(widget.services.featureTips.markUsed(AppFeature.editItem));
     final String originalCategoryId = item.categoryId;
     await showFmEditItemSheet(
       context,
@@ -784,6 +916,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         }
       },
       onDelete: () => _deleteItem(item),
+      sheetKey: forTour ? widget.services.guidedTour.keyFor(TourTarget.editSheet) : null,
     );
   }
 
@@ -796,6 +929,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   }
 
   Future<void> _deleteItem(ShoppingItem item) async {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.deleteItem));
     _clearPendingUndo();
     if (!_allItems.any((ShoppingItem i) => i.id == item.id)) {
       return;
@@ -978,7 +1112,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// overflow menu with Stitch's "LIST OPTIONS" sheet (icon + title +
   /// description rows, a separated destructive row) — see
   /// list_options_sheet.dart's header.
-  Future<void> _openListOptions() async {
+  Future<void> _openListOptions({bool forTour = false}) async {
+    if (forTour) _tourMenuClose = Completer<void>();
     final int activeCount = _allItems.where((ShoppingItem i) => !i.isPurchased).length;
     final FmListOptionRow? alexaRow = _alexaOptionRow();
     await showFmListOptionsSheet(
@@ -987,22 +1122,14 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       itemCount: activeCount,
       rows: <FmListOptionRow>[
         FmListOptionRow(
+          key: forTour ? widget.services.guidedTour.keyFor(TourTarget.categoriesRow) : null,
           icon: Icons.category_outlined,
           title: 'Manage Categories',
           description: 'Organize & custom aisles',
-          onTap: () => unawaited(
-            Navigator.of(context)
-                .push<void>(
-                  MaterialPageRoute<void>(
-                    settings: const RouteSettings(name: '/shopping-list/manage-categories'),
-                    builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
-                  ),
-                )
-                // The pushed page may have reordered (or renamed/added/
-                // deleted) categories — reload so this page reflects it the
-                // instant it regains focus, not just on next launch.
-                .then((_) => unawaited(_load())),
-          ),
+          onTap: () {
+            unawaited(widget.services.featureTips.markUsed(AppFeature.manageCategories));
+            unawaited(_openManageCategories());
+          },
         ),
         if (_isOwner)
           FmListOptionRow(
@@ -1054,8 +1181,21 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                   destructive: true,
                   onTap: () => unawaited(_leaveList()),
                 ),
+      cardKey: forTour ? widget.services.guidedTour.keyFor(TourTarget.optionsMenu) : null,
+      dismissWhen: forTour ? _tourMenuClose?.future : null,
     );
   }
+
+  Future<void> _openManageCategories() => Navigator.of(context)
+      .push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/shopping-list/manage-categories'),
+          builder: (_) => CategoryManagementPage(services: widget.services, list: widget.list),
+        ),
+      )
+      // The pushed page may have reordered (or renamed/added/deleted) categories — reload so this
+      // page reflects it the instant it regains focus, not just on next launch.
+      .then((_) => unawaited(_load()));
 
   @override
   Widget build(BuildContext context) {
@@ -1131,6 +1271,15 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                   Column(
                     children: <Widget>[
                       _progressBar(context),
+                      if (!_isLoading)
+                        FeatureTipSlot(
+                          services: widget.services,
+                          screen: TipScreen.list,
+                          hasItems: !_isListEmpty,
+                          skip: _drawerAlexaState == DrawerAlexaState.notConnected
+                              ? const <AppFeature>{}
+                              : const <AppFeature>{AppFeature.voice},
+                        ),
                       if (!_isLoading && !_isListEmpty) _categoryFilterChips(),
                       Expanded(
                         child: RefreshIndicator(
@@ -1160,7 +1309,17 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         _toastOrUndoBar(context),
-                        _addItemBar(),
+                        KeyedSubtree(
+                          key: widget.services.guidedTour.keyFor(TourTarget.addItem),
+                          // The guided tour types its example into the field during its step.
+                          child: ValueListenableBuilder<String>(
+                            valueListenable: widget.services.guidedTour.typed,
+                            builder: (BuildContext context, String typed, Widget? _) => _addItemBar(
+                              demoText:
+                                  widget.services.guidedTour.current.value?.target == TourTarget.addItem ? typed : null,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -1299,6 +1458,8 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         // categorisation, duplicate handling and the toast all behave alike.
         child: FmShoppingEmptyState(
           onAddStaple: (String name) => unawaited(_commitAddItem(name, 1, submitMethod: SubmitMethod.button)),
+          // The same clearance the populated list leaves for the floating add-item dock.
+          bottomInset: 96,
         ),
       );
     }
@@ -1466,23 +1627,32 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         return true; // Delete: swipe left removes the row.
       },
       onDismissed: (_) => _deleteItem(item),
-      child: FmListRow(
-        title: item.name,
-        qty: _qtyLabel(item),
-        note: item.note,
-        showCheckbox: true,
-        checked: item.isPurchased,
-        struck: item.isStruck,
-        trailing: FmRowTrailing.grip,
-        density: density,
-        onToggle: (_) => _togglePurchased(item),
-        onTitleTap: () => _handleNameSingleTap(item),
-        onTitleHold: () => _handleNameHold(item),
-        drag: drag,
-        cardStyle: true,
+      child: _tourMark(
+        item,
+        FmListRow(
+          title: item.name,
+          qty: _qtyLabel(item),
+          note: item.note,
+          showCheckbox: true,
+          checked: item.isPurchased,
+          struck: item.isStruck,
+          trailing: FmRowTrailing.grip,
+          density: density,
+          onToggle: (_) => _togglePurchased(item),
+          onTitleTap: () => _handleNameSingleTap(item),
+          onTitleHold: () => _handleNameHold(item),
+          drag: drag,
+          cardStyle: true,
+        ),
       ),
     );
   }
+
+  /// The tour's example item carries the spotlight key during its step only.
+  Widget _tourMark(ShoppingItem item, Widget row) =>
+      item.id == _tourItemId && widget.services.guidedTour.current.value?.target == TourTarget.newItem
+          ? KeyedSubtree(key: widget.services.guidedTour.keyFor(TourTarget.newItem), child: row)
+          : row;
 
   // Real Stitch markup (`shopping-list.html`): the chip always reads
   // "Qty {n}" (e.g. "Qty 1", "Qty 3"), never a bare number — this
@@ -1759,8 +1929,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   /// (Scaffold's default) already keeps this bar above the keyboard since
   /// it sits in the `Column`'s last slot inside `SafeArea`; nothing extra
   /// is needed here for keyboard anchoring (FR-011).
-  Widget _addItemBar() {
+  Widget _addItemBar({String? demoText}) {
     return FmAddItemBar(
+      demoText: demoText,
       suggestions: _suggestions,
       onQueryChanged: _onAddQueryChanged,
       onSubmit: (String name, int quantity, {required bool viaKeyboard}) => unawaited(_commitAddItem(

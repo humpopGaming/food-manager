@@ -28,6 +28,7 @@ device:
   suites: integration_test/                      # relative to flutter_dir; EVERY *_test.dart here runs on every device run
   test_args: --flavor dev                        # optional; added to every `flutter test` / `flutter drive`
   boot_timeout_seconds: 300                      # optional, default 300
+  local_api_suites: [integration_test/a_test.dart] # optional; on a dev run these use the local API (they need its Development-only endpoints), never skipped
   required_when_changed:                         # optional; only called out in the Gate 3 summary, never used to skip suites
     - lib/services/ai_categorization_service.dart
     - lib/services/alexa_connection_service.dart

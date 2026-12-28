@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/models/shopping_item.dart';
 import 'package:food_manager/models/shopping_list.dart';
 import 'package:food_manager/services/category_repository.dart';
 import 'package:food_manager/services/household_repository.dart';
@@ -9,6 +10,7 @@ import 'package:food_manager/services/json_store.dart';
 import 'package:food_manager/services/list_repository.dart';
 import 'package:food_manager/services/session_token_store.dart';
 
+import '../annotated_item.dart';
 import '../test_support.dart';
 
 void main() {
@@ -84,6 +86,9 @@ void main() {
     final ListRepository listRepository = ListRepository();
     final CategoryRepository categoryRepository = CategoryRepository(listRepository);
     final ShoppingList list = (await listRepository.getAllOrdered()).first;
+    await listRepository.updateItems<void>(list.id, (List<ShoppingItem> items) async {
+      items.add(annotatedItem());
+    });
 
     Map<String, dynamic>? receivedBody;
     final HttpServer server = await startServer((HttpRequest request, Map<String, dynamic> body) async {
@@ -109,6 +114,7 @@ void main() {
     expect(receivedBody!['listName'], list.name);
     expect(receivedBody!['items'], isA<List<dynamic>>());
     expect(receivedBody!['categories'], isNotEmpty);
+    expectAnnotations((receivedBody!['items'] as List<dynamic>).single as Map<String, dynamic>);
 
     final ShoppingList updated = await listRepository.getById(list.id);
     expect(updated.householdId, 'household-1');

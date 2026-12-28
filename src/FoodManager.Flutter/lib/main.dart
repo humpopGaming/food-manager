@@ -6,8 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'design/theme.dart';
-import 'pages/analytics_disclosure.dart';
 import 'pages/app_update_prompt.dart';
+import 'pages/first_launch_intro.dart';
+import 'pages/guided_tour_layer.dart';
 import 'pages/root_shell_page.dart';
 import 'pages/voice_list_gap_dialog.dart';
 import 'services/app_services.dart';
@@ -49,6 +50,8 @@ Future<void> main() async {
     services.alexaConnectionService.hydrate(),
     // The signed-in account (any sign-in method), from the local cache, before the first frame.
     services.authService.hydrate(),
+    // Which features the user has already tried, so tips only offer new ones.
+    services.featureTips.hydrate(),
     // Firebase Analytics (spec 012, FR-036). Guarded: without
     // android/app/google-services.json (T003, maintainer-manual) initializeApp
     // throws — the app must still run, analytics simply stays inert.
@@ -150,12 +153,10 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
       _appUpdate.start();
       unawaited(widget.services.appUpdateService.checkForUpdate());
     });
-    // First-run analytics disclosure (FR-038) — shown once, non-blocking.
+    // First launch: the offer of a guided tour (fresh installs only), then the one-time analytics
+    // disclosure (FR-038), one after the other.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final BuildContext? ctx = _navigatorKey.currentContext;
-      if (ctx != null) {
-        unawaited(maybeShowAnalyticsDisclosure(ctx, widget.services.settingsService));
-      }
+      unawaited(showFirstLaunchIntro(_navigatorKey, widget.services.settingsService, widget.services.guidedTour));
     });
   }
 
@@ -214,6 +215,9 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
           navigatorObservers: <NavigatorObserver>[
             if (analyticsObserver != null) analyticsObserver,
           ],
+          // The guided tour draws above every route, sheets and menus included.
+          builder: (BuildContext context, Widget? child) =>
+              GuidedTourLayer(tour: services.guidedTour, child: child ?? const SizedBox.shrink()),
           home: RootShellPage(services: services),
         );
       },

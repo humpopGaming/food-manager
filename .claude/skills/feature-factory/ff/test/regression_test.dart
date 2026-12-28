@@ -74,6 +74,20 @@ void main() {
     expect(run.results, hasLength(3), reason: 'the other suites still run');
   });
 
+  test('on a dev run, a suite listed in device.local_api_suites uses the local API, the rest use dev', () async {
+    suite('needs_local_api_test.dart');
+    final run = RegressionRun(
+        target: 'dev', sha: 'abc', url: config.devApiBaseUrl, suites: runner().discover(), startedAt: clock.now());
+    await runner().runAll(run, serial: 'emulator-5554');
+    String urlOf(String s) => proc.lines.singleWhere((l) => l.contains(s)).split('API_BASE_URL=').last;
+    expect(urlOf('needs_local_api_test'), config.localApiEmulatorUrl);
+    expect(urlOf('shopping_list_crud_test'), config.devApiBaseUrl);
+    expect(run.results['integration_test/needs_local_api_test.dart']!.url, config.localApiEmulatorUrl);
+    expect(RegressionRun.fromJson(run.toJson()).results['integration_test/shopping_list_crud_test.dart']!.url,
+        config.devApiBaseUrl);
+    expect(run.results, hasLength(4), reason: 'no suite is skipped');
+  });
+
   test('refuses to run against the prod API', () async {
     final run = fresh(config.prodApiBaseUrl);
     expect(() => runner().runAll(run, serial: 'emulator-5554'), throwsA(isA<ProdUrlRefused>()));
