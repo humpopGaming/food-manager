@@ -40,6 +40,7 @@ class AboutPage extends StatefulWidget {
 
 class _AboutPageState extends State<AboutPage> {
   bool _analyticsEnabled = true;
+  bool _shareNames = false;
   bool _deleting = false;
 
   AccountDeletionService get _deletion => widget.accountDeletionService ?? widget.services.accountDeletionService;
@@ -52,6 +53,33 @@ class _AboutPageState extends State<AboutPage> {
   void initState() {
     super.initState();
     _loadAnalytics();
+    _loadShareNames();
+  }
+
+  Future<void> _loadShareNames() async {
+    final bool share = await widget.services.settingsService.getShareCategorisationNames();
+    if (mounted) setState(() => _shareNames = share);
+  }
+
+  Future<void> _setShareNames(bool value) async {
+    HapticFeedback.selectionClick();
+    setState(() => _shareNames = value);
+    try {
+      await widget.services.categorisationTelemetryService.setShareNames(value);
+    } catch (error, stack) {
+      widget.services.errorReportingService.report(error, stack, 'about.share_names');
+      // Show what is actually saved: turning it off saves first and then clears the queue, so a
+      // failure there leaves it off.
+      bool stored = !value;
+      try {
+        stored = await widget.services.settingsService.getShareCategorisationNames();
+      } catch (_) {
+        // Unreadable: assume the choice did not save.
+      }
+      if (!mounted) return;
+      setState(() => _shareNames = stored);
+      if (stored != value) _snack("Couldn't change that setting. Try again.");
+    }
   }
 
   Future<void> _loadAnalytics() async {
@@ -252,11 +280,12 @@ class _AboutPageState extends State<AboutPage> {
       key: key,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        // 14 keeps the row at least 48 tall, the smallest tap target.
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            Text(label, style: TextStyle(fontSize: 15, color: colors.onSurface)),
+            // Wraps at large text sizes.
+            Expanded(child: Text(label, style: TextStyle(fontSize: 15, color: colors.onSurface))),
             Icon(Icons.chevron_right, size: 18, color: colors.outline),
           ],
         ),
@@ -278,7 +307,26 @@ class _AboutPageState extends State<AboutPage> {
           subtitle: Text(
             'Helps us improve grocery categorization and smart suggestions. It never includes '
             'your lists, items, email or name.',
-            style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
+            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, height: 1.4),
+          ),
+        ),
+      ),
+      // Spec 033: opt-in, off by default, and says exactly what leaves the phone.
+      Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile(
+          key: const Key('about-share-names'),
+          value: _shareNames,
+          onChanged: _setShareNames,
+          activeThumbColor: colors.primary,
+          contentPadding: EdgeInsets.zero,
+          title: Text('Help improve categorisation', style: TextStyle(fontSize: 15, color: colors.onSurface)),
+          subtitle: Text(
+            'Sends us the exact names of items that were sorted wrongly or not sorted, to improve sorting. '
+            'This includes items added earlier or by voice, and names that others on a shared list typed or said. '
+            'Names are sent as written, so leave this off if your list has personal details. '
+            'Nothing identifies you. Kept for 90 days.',
+            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, height: 1.4),
           ),
         ),
       ),

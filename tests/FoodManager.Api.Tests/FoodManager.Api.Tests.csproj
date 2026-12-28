@@ -21,4 +21,9 @@
     <ProjectReference Include="..\..\src\FoodManager.Api\FoodManager.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Shared with the app's shared_name_cleaner_test.dart. -->
+    <None Include="..\fixtures\shared-name\*" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

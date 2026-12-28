@@ -1,0 +1,16 @@
+[
+  {
+    "source": "tests",
+    "severity": "high",
+    "summary": "integration_test/household_sync_test.dart fails: after Join, the shared list never appears on My Lists (timed out at line 207), on 3 of 3 runs at 2ae4f74.",
+    "file": "src/FoodManager.Flutter/integration_test/household_sync_test.dart",
+    "rule": null
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The hidden-characters finding is closed, but the server still accepts ordinary spaces at the start or end of a shared name, which the app trims, so a caller who skips the app can make \"Milk\" and \"Milk \" separate, identical-looking rows in the report.",
+    "file": "src/FoodManager.Api/Services/CategorisationRecordValidator.cs",
+    "rule": "FR-012, data-model.md name rule"
+  }
+]

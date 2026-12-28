@@ -45,7 +45,7 @@ void main() {
 
   test('start runs local_api.start in the feature worktree and waits for health', () async {
     downFor = 3;
-    final r = await api().start(issue: 42, worktree: 'C:/wt/022-x');
+    final r = await api().start(issue: 42, worktree: 'C:/wt/022-x', sha: 'sha1');
     expect(r.ok, isTrue, reason: r.problem);
     expect(proc.started.values.single, 'dotnet run --project src/FoodManager.Api -- --environment Development');
     expect(proc.startedCwd.values.single, 'C:/wt/022-x');
@@ -58,7 +58,7 @@ void main() {
     downFor = 1 << 30;
     File('${common.path}/feature-factory/local-api.log').createSync(recursive: true);
     final a = api();
-    final pending = a.start(issue: 42, worktree: 'w');
+    final pending = a.start(issue: 42, worktree: 'w', sha: 'sha1');
     final r = await pending;
     expect(r.ok, isFalse);
     expect(r.code, 'local-api-failed');
@@ -70,7 +70,7 @@ void main() {
   test('the log excerpt is the last 40 lines of what the API printed', () async {
     downFor = 1 << 30;
     final a = api();
-    final r = await a.start(issue: 42, worktree: 'w', onStarted: () {
+    final r = await a.start(issue: 42, worktree: 'w', sha: 'sha1', onStarted: () {
       File(a.logFile).writeAsStringSync(List.generate(60, (i) => 'log $i').join('\n'));
     });
     expect(r.details!.split('\n'), hasLength(40));
@@ -79,7 +79,7 @@ void main() {
 
   test('something else already answering on the port → refused, nothing started', () async {
     upBeforeStart = true;
-    final r = await api().start(issue: 42, worktree: 'w');
+    final r = await api().start(issue: 42, worktree: 'w', sha: 'sha1');
     expect(r.ok, isFalse);
     expect(r.code, 'local-api-port-busy');
     expect(r.next, contains('stop the API'));
@@ -87,23 +87,31 @@ void main() {
   });
 
   test('already running for this feature → reused, not started twice', () async {
-    await api().start(issue: 42, worktree: 'w');
-    final again = await api().start(issue: 42, worktree: 'w');
+    await api().start(issue: 42, worktree: 'w', sha: 'sha1');
+    final again = await api().start(issue: 42, worktree: 'w', sha: 'sha1');
     expect(again.ok, isTrue);
     expect(again.reused, isTrue);
     expect(proc.started, hasLength(1));
   });
 
+  test('left running from an earlier commit of the same worktree → restarted, never reused', () async {
+    await api().start(issue: 42, worktree: 'w', sha: 'old');
+    final again = await api().start(issue: 42, worktree: 'w', sha: 'new');
+    expect(again.reused, isFalse);
+    expect(proc.started, hasLength(2));
+    expect(api().status()!.sha, 'new');
+  });
+
   test('left running by another feature → stopped first, then started here', () async {
-    await api().start(issue: 41, worktree: 'w41');
+    await api().start(issue: 41, worktree: 'w41', sha: 'sha1');
     final first = proc.started.keys.single;
-    await api().start(issue: 42, worktree: 'w42');
+    await api().start(issue: 42, worktree: 'w42', sha: 'sha1');
     expect(proc.killed, [first]);
     expect(api().status()!.issue, 42);
   });
 
   test('stop kills it and forgets it; stopping twice is fine', () async {
-    await api().start(issue: 42, worktree: 'w');
+    await api().start(issue: 42, worktree: 'w', sha: 'sha1');
     expect(await api().stop(), isTrue);
     expect(proc.killed, hasLength(1));
     expect(api().status(), isNull);

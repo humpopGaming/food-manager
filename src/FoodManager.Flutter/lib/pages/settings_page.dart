@@ -34,9 +34,13 @@ import '../design/core/app_mark.dart';
 /// deliberately-honest deviations from Stitch's fictional content changed —
 /// see the per-section doc comments below for what and why.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({required this.services, this.feedbackService, super.key});
+  const SettingsPage({required this.services, this.feedbackService, this.onListJoined, super.key});
 
   final AppServices services;
+
+  /// Called once a list joined with a code is saved, so `RootShellPage` can show it on My Lists
+  /// even when the user went there before a slow join finished.
+  final VoidCallback? onListJoined;
 
   /// Test seam for "Send feedback"; defaults to the real mail-app launcher.
   final FeedbackService? feedbackService;
@@ -354,6 +358,7 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       await widget.services.inviteService.redeemInvite(code);
       if (!mounted) return;
+      widget.onListJoined?.call();
       setState(() {
         _joinBusy = false;
         _joined = true;

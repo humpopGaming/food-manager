@@ -1,5 +1,7 @@
 # Contract: Household Members
 
+> **Revised 2026-12-21 (list-sharing security):** members are returned as `{memberId, label, isOwner, joinedAt, isYou}` — `memberId` is the membership's random id, never a device id. `DELETE …/members/{memberId}` takes that id, or `me` to leave. Every call also needs the caller's `X-Device-Secret` header (401 without it). See `RELEASE-CHECKLIST.md` §2k.
+
 Added to `src/FoodManager.Api/Controllers/HouseholdsController.cs`, alongside the existing
 `invites`/`redeem`/rename/delete actions on the same controller. Caller identity continues
 to be a plain `deviceId` (no bearer/session auth exists on this controller today — matches

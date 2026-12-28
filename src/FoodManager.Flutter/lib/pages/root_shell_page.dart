@@ -93,7 +93,6 @@ class _RootShellPageState extends State<RootShellPage> {
       _selectedIndex = 0;
       _selectedList = null;
     });
-    bool joined = false;
     try {
       await showFmBottomSheet<void>(
         context,
@@ -108,7 +107,8 @@ class _RootShellPageState extends State<RootShellPage> {
               }
               rethrow;
             }
-            joined = true;
+            // Here, not when the sheet closes: it can be closed before a slow join finishes.
+            unawaited(_listsHomeKey.currentState?.refresh());
           },
           errorMessage: (Object error) => error is RedeemException
               ? redeemFailureMessage(error.reason)
@@ -118,7 +118,6 @@ class _RootShellPageState extends State<RootShellPage> {
     } finally {
       _joinSheetOpen = false;
     }
-    if (joined) unawaited(_listsHomeKey.currentState?.refresh());
     // A link that arrived while the sheet was open.
     if (mounted) unawaited(_offerInviteLink());
   }
@@ -252,7 +251,10 @@ class _RootShellPageState extends State<RootShellPage> {
         recipeToList: widget.services.recipeToList,
         categories: widget.services.recipeCategories,
       ),
-      SettingsPage(services: widget.services),
+      SettingsPage(
+        services: widget.services,
+        onListJoined: () => unawaited(_listsHomeKey.currentState?.refresh()),
+      ),
     ];
 
     return PopScope(

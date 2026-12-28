@@ -1,0 +1,200 @@
+[
+  {
+    "source": "code-quality",
+    "severity": "high",
+    "summary": "Delete loses its record: `_deleteItem` calls `itemDiscarded` unawaited and then `delete`, but `itemDiscarded` awaits `_shareUnfiled` (and, for an Uncategorised Item, the settings read) before `updateSuggestion`, so the Item is already gone and neither `unfiled` (FR-011 case 3) nor the in-window `accepted` is recorded, which most likely explains S4 seeing 3 of 4 outcomes (app bug, assuming 'vvkq' was categorised); the unit tests miss it because they await `itemDiscarded` before `repo.delete`.",
+    "file": "src/FoodManager.Flutter/lib/services/categorisation_telemetry_service.dart",
+    "rule": "async race",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: both paths of itemDiscarded await (at least the _shareUnfiled call) before queuing updateSuggestion, so _deleteItem's repository.delete enters the store's write chain first and the update finds no Item. The S4 log supports it: 'vvkq' has no record at all, not even not_sure, so it was categorised and its accepted was lost. Fix: make the store update itemDiscarded's first statement (before any await) and decide on sharing from the state it returns, so the unawaited call from the page still precedes the Delete; add a test that does not await itemDiscarded before repo.delete, for both the accepted and the unfiled case."
+  },
+  {
+    "source": "code-quality",
+    "severity": "high",
+    "summary": "Test bug behind S5-S8: `_toggleSharing` scrolls `find.byType(Scrollable).last`, which on Settings is most likely the invite-code TextField's scrollable (settings_page.dart:691) rather than the page ListView, so `settings-about-card` is never found and `scrollUntilVisible` throws 'No element' (use `.first`, as the settings widget tests do; not run to confirm).",
+    "file": "src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart",
+    "rule": "broken device test",
+    "triage": "fix-now",
+    "triageReason": "Confirmed by reading and by the log (scrollUntilVisible gives up without ever building settings-about-card); not re-run. Fix: scroll the page's own list, e.g. the first Scrollable inside SettingsPage, as the settings widget tests do with .first. S5 to S8 have never got past this helper, so their later assertions are still unproven."
+  },
+  {
+    "source": "code-quality",
+    "severity": "medium",
+    "summary": "When the embedder is unavailable, `_ensureCategoryEmbeddings` returns before the seed dictionary loads, so `suggestWithDetails` sends modelSha/seedSha 'unknown', which the server's 12-hex check rejects with 400 and the sender drops, so the spec's model-failure edge case (`not_sure`, source `none`) never reaches the report.",
+    "file": "src/FoodManager.Flutter/lib/services/ai_categorization_service.dart",
+    "rule": "spec edge case: uncategorised by model failure",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: with no embedding the seed dictionary is never loaded, both versions are 'unknown', the validator's 12-hex pattern refuses them and the sender drops the 400; a corrupt seed asset gives 'unknown' too and loses every outcome. Fix: accept the literal 'unknown' for modelSha and seedSha in CategorisationRecordValidator and the contracts/data-model, with server tests, so the failure shows in the report as its own version row."
+  },
+  {
+    "source": "code-quality",
+    "severity": "medium",
+    "summary": "Deleting a Shopping List within the observation window leaves its timers running, and `_resolve` then has `updateItems` throw `StateError('List ... not found')`, which `_guarded` sends to error reporting for each pending Item (the same happens if the list goes through a remote delete).",
+    "file": "src/FoodManager.Flutter/lib/services/categorisation_telemetry_service.dart",
+    "rule": "SC-005 / unhandled expected state",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: ListRepository.updateItems throws StateError for a missing list, and _guarded reports it from every timer left running (the reporter's dedupe limits repeats, but a normal list delete still raises a client error, against SC-005). Fix: treat a list that has gone like an Item that has gone (updateSuggestion returns null, nothing reported), with a test that deletes the list inside the window."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "The auto-delete sweep of purchased Items (`_sweepAutoDelete`) removes Items without calling `itemDiscarded`, so a never-filed not-sure Item is not shared as `unfiled`, and with a sweep delay shorter than 2 minutes a pending Item's `accepted` is lost.",
+    "file": "src/FoodManager.Flutter/lib/pages/shopping_list_page.dart",
+    "rule": "FR-001 / FR-011",
+    "triage": "fix-now",
+    "triageReason": "Partly confirmed. A not-sure Item that is collected and then auto-deleted is never shared as unfiled, although the user is done with it (FR-011 case 3). The second half does not hold: the shortest auto-delete delay is 5 minutes, longer than the 2 minute window. Fix: call itemDiscarded for each swept Item before its delete in _sweepAutoDelete, with a page test."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "The new share-names methods were inserted between `getAnalyticsDisclosureSeen` and its doc comment, so that comment now documents `getShareCategorisationNames` and the original method has none.",
+    "file": "src/FoodManager.Flutter/lib/services/settings_service.dart",
+    "rule": "stale or misplaced comment",
+    "triage": "fix-now",
+    "triageReason": "Confirmed in settings_service.dart lines 175-188. Fix: move the analytics-disclosure comment back above getAnalyticsDisclosureSeen, leaving only the spec 033 comment on the new getter."
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "Production no longer passes `categoriseVoiceItem` to HouseholdSyncService (only the fallback path and tests use it), and the `suggestCategoryWithConfidence` doc still says CategorisationTelemetryService needs it for the confidence bucket, although it now uses `suggestWithDetails`.",
+    "file": "src/FoodManager.Flutter/lib/services/household_sync_service.dart",
+    "rule": "obsolete code left by change",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: AppServices passes only suggestVoiceItem, so the categoriseVoiceItem parameter, its field and the `?? categorise!` fallback serve tests only. Fix: remove them and move those tests to suggestVoiceItem; also remove suggestCategoryWithConfidence, whose only callers (suggestCategory and the recipe wiring in AppServices) use just the Category id, by folding it into suggestCategory."
+  },
+  {
+    "source": "code-quality",
+    "severity": "medium",
+    "summary": "`margin` is 0 when only one Category voted (seen on the emulator: 'bread' → bakery, similarity 0.8, margin 0), the same value as a dead heat, so the report cannot tell a unanimous vote from a toss-up; with no runner-up the formula (winner - 0) / winner gives 1, which is what should be recorded, and research.md/data-model.md/tests should say so.",
+    "file": "src/FoodManager.Flutter/lib/services/category_matcher.dart",
+    "rule": "FR-001 margin is meaningful",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: category_matcher.dart returns 0 when one Category voted, the same as a tie, and the S4 log shows it for 'bread' (similarity 0.8, margin 0). Research D-11 chose 0 on purpose, but that makes FR-001's margin unreadable. Fix: record 1 with a single voter (0 stays for a tie or no candidates) and update the tests, the doc comment, research.md, data-model.md and tasks.md T004."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The evidence has no screenshot or accessibility dump of the About page (all 12 pairs show the shopping list), so the new toggle's contrast, 200% text wrapping, TalkBack label and focus order were checked from code only.",
+    "file": "specs/033-categorisation-quality-data-richer/evidence",
+    "rule": "Evidence completeness",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: no evidence file shows the About page, which holds this change's only new UI. Fix: have the device suite take a named screenshot of the toggle on the About page when it turns sharing on, and recapture the evidence (light, dark, 200% text, accessibility dump) once S4 to S8 pass."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The new consent text is 13px `colors.outline` (#707A6E) on the white card, about 4.47:1 in light mode and just under the 4.5:1 minimum, using the same style as the neighbouring analytics subtitle.",
+    "file": "src/FoodManager.Flutter/lib/pages/about_page.dart",
+    "rule": "WCAG 2.1 AA 1.4.3 contrast (minimum)",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: #707A6E on #FFFFFF computes to 4.47:1, under 4.5:1 for 13px text, and this is new consent text. Fix: use colors.onSurfaceVariant for the new subtitle, and for the analytics subtitle beside it so the two rows still match (that one predates the change; it is the same one-token edit)."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The copy says names may include \"anything you type\" but does not say that items added before opting in are sent if later moved, struck through or deleted, or that voice-added (Alexa) names, possibly spoken by another household member, are sent too.",
+    "file": "src/FoodManager.Flutter/lib/pages/about_page.dart",
+    "rule": "Consent copy complete and accurate",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: suggestions are stored whether or not sharing is on, so Items added before opting in qualify later, and voice Items filed on this phone are included. Fix, together with the purpose and other-member findings: the subtitle says plainly that it covers Items already on the lists, Items added by voice, and text that other people sharing a list typed or said; update about_page_test. The maintainer approves the wording at PR review."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The toggle copy does not say what the names are used for beyond the title, although spec FR-010 requires it (for example, \"We use them to fix how items are sorted\").",
+    "file": "src/FoodManager.Flutter/lib/pages/about_page.dart",
+    "rule": "spec FR-010 toggle copy",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: the subtitle never says what the names are used for, which FR-010 requires. Fix: add a short purpose sentence (for example, 'We use them to fix how items are sorted') in the same copy edit, with a widget test."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "If purging the queue throws while turning sharing off, the preference is already saved as off but the page flips the switch back to on and says the setting could not be changed, so the toggle shows the wrong state.",
+    "file": "src/FoodManager.Flutter/lib/pages/about_page.dart",
+    "rule": "Error state shows the true setting",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: setShareNames saves the preference and then purges, so a purge error reaches the page after 'off' is already stored and the page flips the switch back to on. Nothing is sent meanwhile, because the sender re-checks the preference. Fix: on an error show the stored preference instead of !value, and only say it could not be changed when the stored value differs; test with a purge that throws."
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The privacy policy linked from the same card does not yet mention sharing Item names or the 90-day retention; RELEASE-CHECKLIST.md section 2l tracks this as due before an app build with the toggle ships, and a merge to main sends such a build to internal testing.",
+    "file": "src/FoodManager.Api/wwwroot/privacy-policy.html",
+    "rule": "Consent copy matches privacy policy",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: the policy has no word on shared Item names or the 90 days, and still says the list is not sent anywhere unless listed actions are taken. Fix on this branch: draft the disclosure in the API's privacy-policy.html (opt-in, exact names that may hold personal details or text from other people on a shared list, a daily scrambled sender code, 90 days, how to turn it off; usage data now includes suggestion quality) and update its date, so it ships with the API deploy that precedes the app build; the maintainer approves the wording at PR review. The companion website and Play Data safety stay maintainer steps, now marked in RELEASE-CHECKLIST.md 2l as due before merging."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The invisible-character check is a short block-list that misses U+2028/2029, U+061C (a bidi control), U+00AD, U+180E, U+2061-2064 and the U+E0000 tag characters, so an unauthenticated sender can store names carrying hidden text or line breaks that reach the maintainer's console, JSON and CSV report, contrary to the 'stripped of control and invisible characters' decision (the app's SharedNameCleaner has the same gap).",
+    "file": "src/FoodManager.Api/Services/CategorisationRecordValidator.cs",
+    "rule": "incomplete-input-sanitisation",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: neither list covers U+2028/2029, U+061C, U+00AD, U+180E, U+2061-2064 or the tag characters, and char.IsControl does not either. Fix: replace both lists with Unicode categories checked per code point (control, format, line separator, paragraph separator, surrogate; \\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Cs} in Dart), with the same cases tested on both sides."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "On a shared list the name sent is the Item's current name, and synced copies keep the local suggestion, so text another household member typed (a rename) or spoke (a voice Item) is sent once this user has opted in, although that other person never did.",
+    "file": "src/FoodManager.Flutter/lib/services/categorisation_telemetry_service.dart",
+    "rule": "consent-scope",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: _share sends item.name as it is now, so another member's rename or spoken Item goes out under this user's opt-in. In-scope fix: the toggle copy (and the privacy policy draft) says plainly that text other people on a shared list typed or said may be included. Whether to leave other people's Items out altogether is the maintainer's decision and goes in the Gate 3 summary."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The new telemetry catch-all reports raw exceptions from reading lists.json, and a Dart FormatException from jsonDecode includes an excerpt of the source text that sanitize() does not remove, so with a corrupted list file Item names can reach an error report and CloudWatch even with name sharing off (needs a corrupt file; writes are atomic, so unlikely).",
+    "file": "src/FoodManager.Flutter/lib/services/categorisation_telemetry_service.dart",
+    "rule": "user-data-in-error-report",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: JsonStore.read calls jsonDecode, whose FormatException text quotes part of the source, _guarded passes it to the reporter unchanged, and sanitize() has no rule for it. Fix: in ErrorReportingService.report, build the message of a FormatException from its message only, never its source excerpt, which also covers the older callers; test with a corrupt document holding an Item name."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "A shared name is stored with a sub-second receivedAt plus the same similarity, source, Category keys, fingerprints and app version that are sent at about the same moment in the GA4 late_correction/categorisation_outcome event, so someone with access to both could link a name to a GA4 app-instance id; storing only the day (all the report uses) would weaken the link.",
+    "file": "src/FoodManager.Api/Services/DynamoDbCategorisationQualityRepository.cs",
+    "rule": "cross-dataset-linkability",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: ReceivedAt and the sort key carry sub-second time beside fields that also go to GA4. Fix: store shared names with the UTC day only, in ReceivedAt, the sort key (day plus random id) and ExpiresAtEpoch, which the finding does not mention but which gives the same time to the second (now + 90 days); compute expiry from the start of the day, do the same in the JSON store and the dev seed, and update data-model.md."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The API Lambda role is granted DeleteItem, TransactWriteItems and Query on the quality table, though the deployed code only needs GetItem, PutItem and UpdateItem (Query and Delete are used only by Development-only endpoints), so a compromised API could read or erase every shared name, and the repository comment saying the deployed role may not delete is wrong.",
+    "file": "infra/iam.tf",
+    "rule": "least-privilege",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: in a deployed environment the code only calls GetItem, PutItem and UpdateItem on this table; Query, Scan and DeleteItem sit behind Development-only endpoints and the report uses the maintainer's own credentials. Fix: cut the separate lambda_catquality_permissions policy to those three actions (never moving it into runtime-permissions), which makes the repository comment true, and correct T029. This changes a policy already applied to dev, so RELEASE-CHECKLIST.md 2l now asks for the targeted dev apply again before merge."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The GitHub deploy role is newly given read, write and delete on the quality table holding users' Item names and the daily salts, and nothing in this change's deploy or report code needs it.",
+    "file": "infra/iam.tf",
+    "rule": "least-privilege",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: this change adds catquality to deploy_permissions, and neither the deploy workflows nor the report use the deploy role for it. Fix: remove that one line. aws_iam_role_policy.deploy_permissions is not in the checklist's targeted apply set, so the grant should not exist in dev yet and needs no extra target; that was read from the configuration, not checked in AWS."
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "The 10/s throttle is bound to the exact API Gateway route key, but ASP.NET routing also accepts a different case or a trailing slash, so POST /categorisation/shared-names/ goes through the $default route and skips that throttle, leaving only the 200-a-day per-sender cap (the existing /events route has the same pattern and no per-sender cap).",
+    "file": "infra/lambda.tf",
+    "rule": "route-throttle-bypass",
+    "triage": "fix-now",
+    "triageReason": "Confirmed for the new route: API Gateway route keys match exactly while ASP.NET ignores case and a trailing slash, so variants reach the action through $default. Fix: the action answers 404 when the API Gateway request (LAMBDA_REQUEST_OBJECT) has a RouteKey other than 'POST /categorisation/shared-names', so only the throttled route works however the path is spelled; without that object (local run) it behaves as now. The route must exist before the API deploy, as the checklist already orders. The same pattern on /events predates this change and is left alone."
+  },
+  {
+    "source": "tests",
+    "severity": "high",
+    "summary": "categorisation_quality_data_richer_test.dart fails: S4 \"Server never had the expected records\" (3 of 4 outcomes; the deleted Item's record is missing); S5, S6, S7 and S8 \"Bad state: No element\" in scrollUntilVisible from _toggleSharing (test line 166)",
+    "file": "src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart",
+    "rule": null,
+    "triage": "fix-now",
+    "triageReason": "Failing test, two causes. S4 is the app bug in the first finding: the Delete overtakes the outcome write, so the categorised 'vvkq' leaves no accepted record. S5 to S8 are the test bug in the second finding: _toggleSharing scrolls the wrong Scrollable. Fix both, then run the whole suite on the emulator; do not lower S4's expected count."
+  }
+]

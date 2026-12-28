@@ -1,0 +1,134 @@
+[
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "Deleting a list from the Shopping List page records `_allItems`, but undo restores `widget.list.items`, older separate objects that never get the resolved/unfiled state, so after an undo an Item can record `accepted` or share its `unfiled` name a second time (the stale undo snapshot predates this change; recording on list Delete is new in round 1).",
+    "file": "src/FoodManager.Flutter/lib/pages/shopping_list_page.dart",
+    "rule": "doubled record on list delete and undo (FR-004 / FR-011)",
+    "triage": "fix-now",
+    "triageReason": "Confirmed. ShoppingListPage passes _allItems to itemsDiscarded, which writes the settled state onto those objects, but then hands widget.list back for the undo. ListRepository reads new objects from the file on every call, so widget.list.items still says pending or notSure (and is the list as it was when the page opened); restore() saves that, and the next start or removal records it again. The old snapshot predates this change, the doubled record does not. Fix: in _deleteList read the list fresh from listRepository.getById after the confirmation, pass its items to itemsDiscarded before the Delete, and hand that same list to onDeleted/pop, so what was recorded is what an undo restores (this also stops the undo losing Items added since the page opened). If the list has already gone, fall back to widget.list. ListsHomePage already uses one object for both. Test: delete a list from its page with one pending and one not-sure Item and sharing on, undo, start the service again and delete again; each Item has exactly one accepted or unfiled record.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "Deleting a list and auto-delete now record outcomes and send `unfiled` names (the privacy policy says so), but spec FR-011 and acceptance scenario US2-4 mention only Strike-through or Delete of an Item, and the data-model.md state transitions likewise omit list deletion and auto-delete.",
+    "file": "specs/033-categorisation-quality-data-richer/spec.md",
+    "rule": "spec text matches code (FR-011)",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: FR-011 case 3, US2 scenario 4 and the data-model.md transitions name only Strike-through and Delete of an Item. Fix (text only): in all three say 'a Strike-through, a Delete, the auto-delete of collected Items or the Delete of its Shopping List'. In data-model.md also add the transition pending --(Delete, auto-delete or list Delete)--> resolved [outcome accepted], and say an undo keeps the settled state. Also bring the US2 introduction (case 3) into line.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "The toggle copy was rewritten, but spec.md Gate 2 decision 2 still quotes the old wording as the decided copy (and tasks.md T025 points to it), so the maintainer's approval at PR review has no matching spec text.",
+    "file": "specs/033-categorisation-quality-data-richer/spec.md",
+    "rule": "spec text matches code",
+    "triage": "fix-now",
+    "triageReason": "Confirmed. Fix together with the toggle subtitle finding: record the final wording in spec.md 'Decided at Gate 2' item 2, keeping the original there as the wording decided at Gate 2 and noting it was revised in review rounds 1 and 2 (whose names, earlier and voice Items, purpose) and awaits the maintainer's approval at PR review. Final wording, exactly: \"Sends us the exact names of items that were sorted wrongly or not sorted, to improve sorting. This includes items added earlier or by voice, and names that others on a shared list typed or said. Names are sent as written, so leave this off if your list has personal details. Nothing identifies you. Kept for 90 days.\" tasks.md T025 keeps pointing to that item, so say there that the final wording is in it.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "tasks.md T005 still says `suggestCategoryWithConfidence` keeps its signature, although round 1 removed that method.",
+    "file": "specs/033-categorisation-quality-data-richer/tasks.md",
+    "rule": "stale spec text",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: T005 says suggestCategory and suggestCategoryWithConfidence keep their signatures, and round 1 removed the second. Fix (text only): keep the task as done and add that suggestCategoryWithConfidence was removed in review round 1 because nothing in the app called it any more; suggestCategory is unchanged.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "The new `_suggestion` helper was inserted between the doc comment about the server storing voice Items Uncategorised and `main()`, so that comment now documents the helper.",
+    "file": "src/FoodManager.Flutter/test/services/household_sync_voice_items_test.dart",
+    "rule": "stale or misplaced comment",
+    "triage": "fix-now",
+    "triageReason": "Confirmed in household_sync_voice_items_test.dart: '/// The server stores voice Items Uncategorised...' sits directly above _suggestion. Fix: move _suggestion above that comment (after _EggsOnlyEmbedder) so the comment is on main() again.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The new usage-data bullet says the data includes \"how long it took\", which reads as how long sorting took, but the value sent is `secondsSinceAdd`, the time between adding the item and the recorded outcome (such as a later move), so it should say that.",
+    "file": "src/FoodManager.Api/wwwroot/privacy-policy.html",
+    "rule": "Privacy policy accuracy, plain English",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: the value sent is secondsSinceAdd, the time from adding the Item to the outcome or move, not how long sorting took. Fix: replace 'how long it took' with 'how long after it was added this happened'.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The new third bullet (\"How well items are sorted\") leaves the following paragraph saying \"Neither includes ... neither is used for advertising. You can turn both off\", so it is unclear which of the three kinds of data those promises and the off switch cover.",
+    "file": "src/FoodManager.Api/wwwroot/privacy-policy.html",
+    "rule": "Privacy policy accuracy, plain English",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: the bullet was added as a third kind of data and the paragraph after it still says 'Neither' and 'both'. The setting does turn off all three (outcomes stop and queued ones are dropped with analytics consent). Fix, exactly: 'None of these includes your shopping list contents, email or name, and none is used for advertising. You can turn all three off at any time with one setting, Settings &rarr; Food Manager (&ldquo;Share anonymous usage data&rdquo;). Error reports are kept for about 30 days.'",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The rewritten toggle subtitle dropped the advice \"leave this off if your list has personal details\", which is part of the copy recorded in spec.md as decided at Gate 2 (Open questions, item 2); the privacy policy still gives that advice, and spec.md still shows the old wording.",
+    "file": "src/FoodManager.Flutter/lib/pages/about_page.dart",
+    "rule": "spec 033 Gate 2 decision 2 (toggle copy)",
+    "triage": "fix-now",
+    "triageReason": "Confirmed: round 1's rewrite replaced the advice with 'Names may contain personal details.', dropping part of the Gate 2 decision. Fix: use this subtitle in about_page.dart, exactly: \"Sends us the exact names of items that were sorted wrongly or not sorted, to improve sorting. This includes items added earlier or by voice, and names that others on a shared list typed or said. Names are sent as written, so leave this off if your list has personal details. Nothing identifies you. Kept for 90 days.\" It keeps the Gate 2 line word for word and is about as long as today's text. In about_page_test.dart assert the whole string, not fragments, so a later edit cannot drop a decided line; spec.md records the same string (see the spec wording finding).",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "security",
+    "severity": "low",
+    "summary": "Still: hidden characters get through, because filtering by Cc/Cf/Zl/Zp plus the tag block misses invisible characters in other Unicode categories (variation selectors U+FE00-FE0F and U+E0100-E01EF, U+034F, U+180B-180D, Hangul fillers U+115F/U+1160/U+3164/U+FFA0, unassigned U+2065), so an unauthenticated sender can still store a name that carries hidden text (the 240 supplementary selectors can encode arbitrary bytes) or looks blank or identical to another name in the maintainer's console, JSON and CSV report. The gap is the same in the app's SharedNameCleaner, whose regex was run against these code points, and it makes the 'so none is missed' comments wrong. A fix should still allow U+FE0F (and U+FE0E) directly after a visible non-ASCII character or in a keycap, since emoji need it.",
+    "file": "src/FoodManager.Api/Services/CategorisationRecordValidator.cs",
+    "rule": "incomplete-input-sanitisation",
+    "triage": "fix-now",
+    "triageReason": "Confirmed, and it is the round 1 finding surviving: judging by category alone lets through the invisible characters Unicode files under letters and marks. Replace the block-list in both SharedNameCleaner (app, removes) and CategorisationRecordValidator (server, refuses) with this rule for what MAY appear. (1) Allowed categories: a character may appear only if its general category is a letter (L*), mark (M*), number (N*), punctuation (P*), symbol (S*) or the plain space U+0020. Everything else (Cc, Cf, Cs, Co, unassigned Cn, Zl, Zp) is not allowed. Any other space separator (Zs, e.g. no-break or ideographic space) is turned into U+0020 by the app and refused by the server. (2) Not invisible: of those, a character with the Unicode property Default_Ignorable_Code_Point is not allowed. Dart has it as \\p{Default_Ignorable_Code_Point}; .NET does not, so the server holds what the property adds outside category C: 034F, 115F-1160, 17B4-17B5, 180B-180D, 180F, 3164, FE00-FE0F, FFA0, E0100-E01EF (generated from Dart's property over every code point). Also not allowed, because they draw nothing and no property says so: 2800, 1D159, 13441, 13442, 16FE4. (3) The only exceptions, judged on the neighbours left once (1) and (2) are applied, never two exceptions in a row: (a) U+200D or U+200C between two letters or marks (L*, M*) that are both in scripts that use joiners: U+0600-U+0DFF, U+0F00-U+109F or U+1780-U+18AF; (b) U+200D between two emoji, where an emoji is a non-ASCII symbol (S*), the left one optionally followed by its own U+FE0F; (c) U+FE0E or U+FE0F directly after a non-ASCII symbol (S*) or one of U+203C, U+2049, U+2139, U+3030, U+303D, or after 0-9, # or * when U+20E3 comes next. (4) At least one letter, number, punctuation mark or symbol must be left, so a name of only marks or spaces is empty. The app applies the 80 cap and then checks (3) again, so a cut never leaves a dangling joiner or selector. This also drops today's 'any two non-ASCII characters' allowance for joiners, which lets an invisible joiner sit between two accented Latin or Chinese letters; the existing 'é' + joiner cap test needs a script from (a). Tests: loop over every code point U+0000-U+10FFFF (surrogates apart) placed between 'a' and 'b' in both suites and compare with one checked-in file of refused ranges read by both; leave unassigned code points out of the file and assert they are refused, since the two runtimes may know different Unicode versions. Loop all 256 variation selectors and both joiners in each legitimate and illegitimate position. Share a list of dirty names with their cleaned form: the app must produce it, cleaning it again must change nothing, and the server must accept it. Keep the emoji family, rainbow flag, keycap, Persian and Devanagari cases. Replace the 'so none is missed' comments and the rule in data-model.md, and adjust the policy's '(only invisible characters are removed)' if needed. Accepted limit: a text or emoji selector after a symbol is kept even where it does not change the drawing.",
+    "sameAs": "-6f5f5a86c49f669b",
+    "followUp": null
+  },
+  {
+    "source": "code-quality",
+    "severity": "low",
+    "summary": "At 200% text (evidence run only; the suite passes at normal size) S5 never delivers the `unfiled` name for \"Grandma's pills\": the not_sure record arrives but the Strike-through does not record anything within 30 s, so either the test's `_strike` tap misses the Item once rows are taller (no ensureVisible, unlike `_openEditSheet`) or the app loses the record; find out which (log: scratchpad logcat-r2.txt line 59262).",
+    "file": "src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart",
+    "rule": "evidence run at 2.0 text",
+    "triage": "fix-now",
+    "triageReason": "Cause found: a test bug, not a lost record. The log (line 59058, and 68356 in the dark run) shows the tap on 'Grandma's pills' at (158.1, 437.6) hit the 'Sorted into Uncategorized' toast instead of the Item, so the Strike-through never happened and there was nothing to record; the not_sure record and the other two names arrived. The toast floats over the bottom of the list for 2.5 seconds after an add; at 200% the third Item lies under it, and _strike taps about a second after the add. _strike does call ensureVisible (through _tap), but that only scrolls and does not know about the toast. _openEditSheet gets past it because it retries. Fix in the suite: _strike waits until no 'Sorted into' toast is shown (find.textContaining, with a timeout) before it taps, and then checks the Item is struck, so a missed tap fails there with a clear message; set WidgetController.hitTestWarningShouldBeFatal = true for the suite so no other missed tap passes silently. No app change: the toast covering the last row for 2.5 seconds is older behaviour and the row can be tapped once it goes.",
+    "sameAs": null,
+    "followUp": null
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The My Lists header is a fixed 64px high Container, so its two-line title overflows by 14px at 200% text; this fails every test in the 2.0 evidence run.",
+    "file": "src/FoodManager.Flutter/lib/pages/lists_home_page.dart",
+    "rule": "WCAG 2.1 AA 1.4.4 resize text",
+    "triage": "out-of-scope",
+    "triageReason": "Real, but it would exist with this change reverted: the fixed 64px header came with the September redesign (d6381a4, 2026-09-21), and this change only adds one telemetry line to _deleteList in that file. Not listed as a release blocker: at 200% text part of the header title is cut off and nothing stops working. Until it is fixed, 200% evidence runs report every test that shows My Lists as failed, so read their logs for other failures (as with S5).",
+    "sameAs": null,
+    "followUp": "https://github.com/humpopGaming/food-manager/issues/154"
+  },
+  {
+    "source": "ux",
+    "severity": "low",
+    "summary": "The s5-about-sharing-on evidence screenshot is taken while the switch is still animating, so it does not show the toggle clearly on; wait for the animation before the screenshot.",
+    "file": "src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart",
+    "rule": "Evidence shows the real state",
+    "triage": "fix-now",
+    "triageReason": "Confirmed from evidence/2.0-light/s5-about-sharing-on.png: the thumb is mid-slide and the ripple is still visible. _tap pumps a single 600 ms frame, which starts the switch animation but does not play it. Fix: in _toggleSharing call _pumpFor (about 1 second of real frames) after tapping the toggle and before whileOnAboutPage, and expect the SwitchListTile's value to be true before the screenshot. Recapture the four variants after the fixes, which the new wording needs anyway.",
+    "sameAs": null,
+    "followUp": null
+  }
+]

@@ -7,7 +7,8 @@
                                        Docker Desktop first if needed, for the contract tests)
     2. flutter analyze --no-fatal-infos
     3. flutter test
-    4. Pester and Python tests for the deploy scripts
+    4. Pester and Python tests for the deploy scripts (the script runs this checkout's API on a
+       free local port for the categorisation report test, and stops it afterwards)
   Release builds are made only by the "Deploy to Dev" / "Promote to Prod" workflows.
   The integration_test/ emulator suites are separate: see
   src/FoodManager.Flutter/integration_test/README.md.
@@ -76,6 +77,39 @@ finally {
 Write-Step "Error-scan tests (Pester)"
 $pester = Invoke-Pester (Join-Path $repoRoot "deploy/monitoring/ErrorScan.Tests.ps1") -PassThru -Quiet
 if ($pester.FailedCount -gt 0) { Write-Error "Error-scan tests failed."; exit 1 }
+
+Write-Step "Categorisation report tests (Pester, against a local API)"
+# The report's local-server case needs this checkout's API: run it here, on a free port with a
+# throwaway data folder, and stop it again. A missing local dependency is never a reason to skip.
+function Test-CategorisationReport {
+    $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
+    $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+    $data = Join-Path ([IO.Path]::GetTempPath()) "foodmgr-report-api-$PID"
+    New-Item -ItemType Directory -Force $data | Out-Null
+    $projectDir = Join-Path $repoRoot "src\FoodManager.Api"
+    $saved = $env:ASPNETCORE_ENVIRONMENT, $env:ASPNETCORE_URLS, $env:DataStore__BasePath
+    $env:ASPNETCORE_ENVIRONMENT = "Development"
+    $env:ASPNETCORE_URLS = "http://localhost:$port"
+    $env:DataStore__BasePath = $data
+    $env:CATQUALITY_API_BASE_URL = "http://localhost:$port"
+    $api = $null
+    try {
+        $api = Start-Process dotnet -ArgumentList "`"$projectDir\bin\Debug\net10.0\FoodManager.Api.dll`"" `
+            -WorkingDirectory $projectDir -PassThru -WindowStyle Hidden
+        for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-WebRequest "http://localhost:$port/dev/categorisation/export?days=1" -UseBasicParsing -TimeoutSec 2 | Out-Null; break }
+            catch { Start-Sleep 1 }
+        }
+        return (Invoke-Pester (Join-Path $repoRoot "deploy/monitoring/CategorisationReport.Tests.ps1") -PassThru -Quiet).FailedCount
+    }
+    finally {
+        if ($api -and -not $api.HasExited) { Stop-Process -Id $api.Id -Force -Confirm:$false; $api.WaitForExit() }
+        $env:ASPNETCORE_ENVIRONMENT, $env:ASPNETCORE_URLS, $env:DataStore__BasePath = $saved
+        Remove-Item Env:\CATQUALITY_API_BASE_URL
+        Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+if ((Test-CategorisationReport) -gt 0) { Write-Error "Categorisation report tests failed."; exit 1 }
 
 Write-Step "Play release script tests (Python)"
 python -m unittest discover -s (Join-Path $repoRoot "deploy/play")

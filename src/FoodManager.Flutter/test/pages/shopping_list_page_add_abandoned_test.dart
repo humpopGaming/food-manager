@@ -44,7 +44,7 @@ void main() {
       services = AppServices(embedder: _NullEmbedder(), analyticsService: analytics);
       list = (await services.listRepository.getAllOrdered()).first;
     });
-    addTearDown(services.categorisationOutcomeTracker.dispose);
+    addTearDown(services.categorisationTelemetryService.dispose);
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
     await tester.enterText(find.byKey(const Key('fm-add-item-bar-name')), 'Mi');
@@ -67,7 +67,7 @@ void main() {
       services = AppServices(embedder: _NullEmbedder(), analyticsService: analytics);
       list = (await services.listRepository.getAllOrdered()).first;
     });
-    addTearDown(services.categorisationOutcomeTracker.dispose);
+    addTearDown(services.categorisationTelemetryService.dispose);
     await pumpWithRealIO(tester, MaterialApp(home: ShoppingListPage(services: services, list: list)));
 
     await tester.tapAt(const Offset(200, 100));

@@ -22,6 +22,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
+from fingerprints import model_sha, seed_sha  # noqa: E402
 from tokenizer import Embedder  # noqa: E402
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -101,6 +102,8 @@ def main() -> int:
         "version": 1,
         "dim": DIM,
         "model": MODEL_PROVENANCE,
+        "modelSha": model_sha(MODEL_PATH),
+        "seedSha": seed_sha(labels, items),
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "labels": labels,
         "labelEmbeddings": matrix_to_base64(label_matrix),

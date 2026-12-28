@@ -35,19 +35,27 @@ class RegressionRunner {
     ]..sort();
   }
 
+  /// The API [suite] runs against (see `device.local_api_suites`).
+  String urlFor(String suite, RegressionRun run) =>
+      run.target == 'dev' && config.deviceLocalApiSuites.contains(suite) ? config.localApiEmulatorUrl : run.url;
+
   /// Runs every suite in [run] that has no result yet. Stops starting new
   /// suites once [budget] has passed, so one call fits a shell timeout.
   Future<void> runAll(RegressionRun run, {required String serial, Duration? budget, void Function()? onSuiteDone}) async {
-    if (config.isProdUrl(run.url)) throw ProdUrlRefused(run.url);
+    for (final url in {run.url, for (final s in run.remaining) urlFor(s, run)}) {
+      if (config.isProdUrl(url)) throw ProdUrlRefused(url);
+    }
     final started = clock.now();
     for (final suite in run.remaining) {
       if (budget != null && clock.now().difference(started) >= budget) return;
       final t0 = clock.now();
+      final url = urlFor(suite, run);
       final r = await proc.run('flutter', [
-        'test', ...config.deviceTestArgs, suite, '-d', serial, '--dart-define=API_BASE_URL=${run.url}',
+        'test', ...config.deviceTestArgs, suite, '-d', serial, '--dart-define=API_BASE_URL=$url',
       ], cwd: flutterDir);
       run.record(SuiteResult(suite,
           passed: r.ok,
+          url: url,
           durationMs: clock.now().difference(t0).inMilliseconds,
           failure: r.ok ? null : _tail('${r.stdout}\n${r.stderr}')));
       onSuiteDone?.call();

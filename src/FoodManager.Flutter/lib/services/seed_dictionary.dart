@@ -23,7 +23,13 @@ const int _expectedSchemaVersion = 1;
 /// contract. Fails closed on any malformed input — never throws into the
 /// add-item path.
 class SeedDictionary {
-  SeedDictionary._({required this.labels, required this.labelEmbeddings, required this.entries});
+  SeedDictionary._({
+    required this.labels,
+    required this.labelEmbeddings,
+    required this.entries,
+    this.modelSha = 'unknown',
+    this.seedSha = 'unknown',
+  });
 
   /// Test-only constructor for building a `SeedDictionary` directly from
   /// in-memory parts, bypassing asset loading/decoding entirely.
@@ -107,7 +113,15 @@ class SeedDictionary {
         entries.add(SeedEntry(name: name, label: label, embedding: itemMatrix[i]));
       }
 
-      return SeedDictionary._(labels: labels, labelEmbeddings: labelMatrix, entries: entries);
+      final Object? modelSha = json['modelSha'];
+      final Object? seedSha = json['seedSha'];
+      return SeedDictionary._(
+        labels: labels,
+        labelEmbeddings: labelMatrix,
+        entries: entries,
+        modelSha: modelSha is String ? modelSha : 'unknown',
+        seedSha: seedSha is String ? seedSha : 'unknown',
+      );
     } catch (e, st) {
       debugPrint('SeedDictionary: load failed ($e), degrading to empty\n$st');
       return empty();
@@ -122,6 +136,10 @@ class SeedDictionary {
   final List<String> labels;
   final List<Float32List> labelEmbeddings;
   final List<SeedEntry> entries;
+
+  /// Content fingerprints of the model and seed list this asset was generated from (spec 033).
+  final String modelSha;
+  final String seedSha;
 
   bool get isEmpty => entries.isEmpty && labels.isEmpty;
 }

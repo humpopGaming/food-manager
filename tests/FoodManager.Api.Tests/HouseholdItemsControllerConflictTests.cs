@@ -32,7 +32,7 @@ public class HouseholdItemsControllerConflictTests : IDisposable
         var mockMemberships = new Mock<IMembershipRepository>();
         mockMemberships.Setup(m => m.ExistsAsync(_householdId, DeviceId)).ReturnsAsync(true);
 
-        _controller = new HouseholdItemsController(mockHouseholds.Object, mockMemberships.Object, _dataFactory);
+        _controller = new HouseholdItemsController(mockHouseholds.Object, mockMemberships.Object, _dataFactory, TestDevices.AllowAll().Object);
     }
 
     public void Dispose()

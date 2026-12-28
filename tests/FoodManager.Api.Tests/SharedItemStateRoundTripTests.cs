@@ -31,7 +31,7 @@ public class SharedItemStateRoundTripTests : IDisposable
         _households.Setup(h => h.GetByIdAsync(_householdId))
             .ReturnsAsync(new Household { Id = _householdId, CreatedAt = DateTimeOffset.UtcNow });
         _memberships.Setup(m => m.ExistsAsync(_householdId, DeviceId)).ReturnsAsync(true);
-        _items = new HouseholdItemsController(_households.Object, _memberships.Object, _factory);
+        _items = new HouseholdItemsController(_households.Object, _memberships.Object, _factory, TestDevices.AllowAll().Object);
     }
 
     public void Dispose()
@@ -115,7 +115,9 @@ public class SharedItemStateRoundTripTests : IDisposable
         var invites = new Mock<IInviteRepository>();
         invites.Setup(i => i.RedeemAndCreateMembershipAsync("12345", "device-2"))
             .ReturnsAsync(new InviteRedemptionResult(InviteRedemptionOutcome.Success, new Invite { HouseholdId = _householdId }));
-        var households = new HouseholdsController(_households.Object, _memberships.Object, invites.Object, _factory);
+        _memberships.Setup(m => m.GetAllForHouseholdAsync(_householdId)).ReturnsAsync([]);
+        var households = new HouseholdsController(_households.Object, _memberships.Object, invites.Object, _factory,
+            TestDevices.AllowAll().Object, TestDevices.Limiter());
 
         var result = await households.RedeemInvite("12345", new RedeemInviteRequest { DeviceId = "device-2" });
 

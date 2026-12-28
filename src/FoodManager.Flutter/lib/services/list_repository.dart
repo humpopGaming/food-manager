@@ -324,6 +324,22 @@ class ListRepository {
     });
   }
 
+  /// [updateItems] for a caller to whom a list that has gone is no error: [mutate] is then not run
+  /// and the result is null.
+  Future<T?> updateItemsIfPresent<T>(String listId, T Function(List<ShoppingItem> items) mutate) {
+    return _store.update((Map<String, dynamic> doc) async {
+      final List<ShoppingList> lists = _listsOf(doc);
+      for (final ShoppingList list in lists) {
+        if (list.id == listId) {
+          final T result = mutate(list.items);
+          _writeBack(doc, lists);
+          return result;
+        }
+      }
+      return null;
+    });
+  }
+
   Future<List<String>> _currentCategoryIdsInOrder() async {
     final Map<String, dynamic> doc = await _categoriesStore.read();
     final List<dynamic> raw = doc['categories'] as List<dynamic>? ?? <dynamic>[];

@@ -41,7 +41,8 @@ public class UserAccountsControllerTests
             _mockAlexaTokens.Object,
             NullLogger<UserAccountsController>.Instance,
             _mockSessionTokens.Object,
-            _mockSignInMethods.Object);
+            _mockSignInMethods.Object,
+            devices: TestDevices.AllowAll().Object);
     }
 
     private void UseBearer(string token)
@@ -118,6 +119,32 @@ public class UserAccountsControllerTests
         _mockHouseholds.Verify(h => h.CreateAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
         _mockMemberships.Verify(m => m.CreateAsync(household.Id, "google:sub-1", "Alice"), Times.Once);
         _mockUserAccounts.Verify(u => u.SetDesignatedHouseholdAsync(account.Id, household.Id), Times.Once);
+    }
+
+    [Fact]
+    public async Task DesignateVoiceList_OwnersDeviceIdWithoutItsSecret_Returns401()
+    {
+        SetUpValidToken("good-token", "sub-1", "alice@example.com", "Alice");
+        var account = new UserAccount { Id = Guid.NewGuid(), GoogleSubject = "sub-1" };
+        _mockUserAccounts.Setup(u => u.GetOrCreateByGoogleSubjectAsync("sub-1", "alice@example.com", "Alice")).ReturnsAsync(account);
+        var ownerDeviceId = Guid.NewGuid().ToString();
+        var household = new Household { Id = Guid.NewGuid(), Name = "Someone's list", OwnerDeviceId = ownerDeviceId };
+        _mockHouseholds.Setup(h => h.GetByIdAsync(household.Id)).ReturnsAsync(household);
+        var devices = new Mock<IDeviceAuthenticator>();
+        devices.Setup(d => d.VerifyAsync(ownerDeviceId)).ReturnsAsync(DeviceCheck.WrongSecret);
+        var controller = new UserAccountsController(
+            _mockUserAccounts.Object, _mockHouseholds.Object, _mockMemberships.Object, _mockDataFactory.Object,
+            _mockGoogleIdentity.Object, _mockAlexaTokens.Object, NullLogger<UserAccountsController>.Instance,
+            _mockSessionTokens.Object, devices: devices.Object);
+
+        var result = await controller.DesignateVoiceList(new DesignateVoiceListRequest
+        {
+            GoogleIdToken = "good-token", HouseholdId = household.Id, DeviceId = ownerDeviceId,
+        });
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, Assert.IsType<ObjectResult>(result).StatusCode);
+        _mockUserAccounts.Verify(u => u.SetDesignatedHouseholdAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+        _mockMemberships.Verify(m => m.CreateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
