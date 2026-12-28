@@ -375,8 +375,8 @@ Found by review: a `deviceId` was the only proof of identity on sharing calls, a
 ## 2o. Shared lists after a restore, and visible sync problems (spec 036, planned 2026-12-28)
 
 - [x] PR #150 merged 2026-12-28 (Strike-through and notes are lost on sync in 1611).
-- [ ] **Before the next Promote to Prod:** members panel uses `isYou` (broken on `main` since `ea5dfc2`).
-- [ ] **Before the next Promote to Prod:** a phone rejected with 401 is told so and has a way back.
+- [x] **Before the next Promote to Prod:** members panel uses `isYou` (broken on `main` since `ea5dfc2`).
+- [x] **Before the next Promote to Prod:** a phone rejected with 401 is told so and has a way back.
 - [ ] Restore notice; `outbox.json` out of backups.
 - [ ] 404/403 messages, owner/your names, "Shared" only when another person is on the list.
 

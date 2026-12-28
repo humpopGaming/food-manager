@@ -24,6 +24,21 @@ const String typeCategorise = 'shopping-item-categorise';
 const String typeListRename = 'list-rename';
 const String typeListDelete = 'list-delete';
 
+/// How fetching a shared list from the server went (see [HouseholdSyncService.reconcile]).
+enum SyncOutcome {
+  /// The server's Items are now the local ones.
+  ok,
+
+  /// Nothing changed, and trying again later may work (offline, server trouble).
+  failed,
+
+  /// The server no longer recognises this phone (401). Waiting will not fix it.
+  rejected,
+
+  /// This phone is no longer a member (403): the local list has been dropped.
+  removed,
+}
+
 /// Enqueues shopping-list mutations into 004's `OutboxRepository` (new record
 /// types only — data-model.md Outbox Entry) and flushes them against
 /// contracts/household-list-sync.md's endpoints in queue order, on a poll
@@ -198,18 +213,19 @@ class HouseholdSyncService {
   /// "nice to have, not a hard dependency" posture as polling itself — EXCEPT
   /// a `403` (this device is no longer a member — e.g. the owner removed it,
   /// spec 016 FR-006), which is distinguished from a mere network hiccup: the
-  /// local list is dropped immediately. Returns `true` when that happened, so
-  /// the caller can also fire whatever "list gone" UI hook (e.g. popping an
-  /// open `ShoppingListPage`) applies.
-  Future<bool> reconcile(String householdId, ShoppingListRepository repository) async {
+  /// local list is dropped immediately ([SyncOutcome.removed]), and a `401`
+  /// ([SyncOutcome.rejected], spec 036), which the caller shows on the list.
+  Future<SyncOutcome> reconcile(String householdId, ShoppingListRepository repository) async {
     final _FetchItemsResult result = await _fetchItems(householdId);
     if (result.items != null) {
       await repository.saveAll(result.items!);
-    } else if (result.accessRevoked) {
-      await _listRepository.applyRemoteDelete(householdId);
-      return true;
+      return SyncOutcome.ok;
     }
-    return false;
+    if (result.accessRevoked) {
+      await _listRepository.applyRemoteDelete(householdId);
+      return SyncOutcome.removed;
+    }
+    return result.rejected ? SyncOutcome.rejected : SyncOutcome.failed;
   }
 
   /// The server never picks a Category for a voice Item (#123): it arrives Uncategorised and is
@@ -297,7 +313,8 @@ class HouseholdSyncService {
         if (response.statusCode >= 500 || response.statusCode == 401) {
           _onError?.call(StateError('HTTP ${response.statusCode} from fetch items'), StackTrace.current, 'household_sync.fetch_items');
         }
-        return _FetchItemsResult(items: null, accessRevoked: response.statusCode == 403);
+        return _FetchItemsResult(
+            items: null, accessRevoked: response.statusCode == 403, rejected: response.statusCode == 401);
       }
       final String body = await utf8.decoder.bind(response).join();
       final List<dynamic> decoded = jsonDecode(body) as List<dynamic>;
@@ -398,7 +415,8 @@ class HouseholdSyncService {
 }
 
 class _FetchItemsResult {
-  const _FetchItemsResult({required this.items, required this.accessRevoked});
+  const _FetchItemsResult({required this.items, required this.accessRevoked, this.rejected = false});
   final List<ShoppingItem>? items;
   final bool accessRevoked;
+  final bool rejected;
 }

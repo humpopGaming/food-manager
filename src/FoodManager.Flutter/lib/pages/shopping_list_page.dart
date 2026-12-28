@@ -21,6 +21,7 @@ import '../services/entitlement_service.dart' show Feature;
 import '../services/feature_tips_service.dart';
 import '../services/guided_tour_service.dart';
 import '../services/household_repository.dart';
+import '../services/household_sync_service.dart' show SyncOutcome;
 import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart';
 import '../services/membership_service.dart';
@@ -156,6 +157,9 @@ class _ShoppingListPageState extends State<ShoppingListPage>
   Timer? _toastTimer;
   String? _toastMessage;
 
+  /// The server no longer recognises this phone (401), so this list can't sync (spec 036).
+  bool _rejected = false;
+
   // Premium smart item suggestions (#77): chips above the add field, from the on-device add
   // history. Empty for a free user, with suggestions switched off, or while the field is unfocused.
   List<String> _suggestions = <String>[];
@@ -240,14 +244,18 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       return;
     }
     if (householdId == null) return;
-    final bool accessRevoked;
+    final SyncOutcome outcome;
     try {
-      accessRevoked = await widget.services.syncListWithServer(householdId, _shoppingListRepository);
+      outcome = await widget.services.syncListWithServer(householdId, _shoppingListRepository);
     } catch (_) {
       return;
     }
     if (!mounted) return;
-    if (accessRevoked) {
+    // A failed fetch (offline, server trouble) says nothing either way, so the banner stays as it was.
+    if (outcome == SyncOutcome.ok || outcome == SyncOutcome.rejected) {
+      setState(() => _rejected = outcome == SyncOutcome.rejected);
+    }
+    if (outcome == SyncOutcome.removed) {
       // This device is no longer a member (spec 016, FR-006) — leave
       // Navigator with nothing further to show for it.
       Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
@@ -436,7 +444,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
           return FmCollaboratorsSheet(
             people: members
                 .map((MembershipInfo m) =>
-                    FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+                    FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, isYou: m.isYou, joinedAt: m.joinedAt))
                 .toList(),
             viewerDeviceId: _deviceId,
             viewerIsOwner: _isOwner,
@@ -462,6 +470,48 @@ class _ShoppingListPageState extends State<ShoppingListPage>
       return;
     }
     unawaited(_refreshMemberCount(householdId));
+  }
+
+  Future<void> _reconnect() async {
+    final bool confirmed = await showFmConfirmDialog(
+      context,
+      title: 'Reconnect this phone?',
+      body: 'Every shared list on this phone stops being shared. No Items are deleted. For a list someone '
+          'shared with you, ask them for a new invite. For a list you own, share it again and send new invites.',
+      confirmLabel: 'Reconnect',
+    );
+    if (!confirmed || !mounted) return;
+    await widget.services.reconnectWithNewIdentity();
+    _closeAfterLeaving();
+  }
+
+  Widget _rejectedBanner(BuildContext context) {
+    final FmColorScheme colors = context.fmColors;
+    return Container(
+      key: const Key('shopping-list-rejected-banner'),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: colors.surfaceCard,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.red),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              "This phone is no longer recognised, so this list isn't syncing.",
+              style: TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 13, color: colors.textPrimary),
+            ),
+          ),
+          TextButton(
+            key: const Key('shopping-list-rejected-reconnect'),
+            onPressed: () => unawaited(_reconnect()),
+            child: const Text('Reconnect'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _leaveList() async {
@@ -556,7 +606,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     unawaited(_refreshMemberCount(householdId));
     return members
         .map((MembershipInfo m) =>
-            FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+            FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, isYou: m.isYou, joinedAt: m.joinedAt))
         .toList();
   }
 
@@ -1271,6 +1321,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
                   Column(
                     children: <Widget>[
                       _progressBar(context),
+                      if (_rejected) _rejectedBanner(context),
                       if (!_isLoading)
                         FeatureTipSlot(
                           services: widget.services,

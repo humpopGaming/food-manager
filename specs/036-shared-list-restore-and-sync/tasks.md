@@ -4,14 +4,14 @@ Tests first in each group. Start after PR #150 is merged and this branch is reba
 
 ## PR A (before the next Promote to Prod)
 
-- [ ] T001 Failing widget tests: joined member gets Leave, owner gets no Remove on own row, with
+- [x] T001 Failing widget tests: joined member gets Leave, owner gets no Remove on own row, with
       random member ids; old cache entries still work.
-- [ ] T002 Use `isYou` in the collaborators sheet, share sheet and both pages.
-- [ ] T003 Failing tests: 401 gives a `rejected` outcome, offline does not.
-- [ ] T004 `reconcile` returns an outcome; banner on the list page.
-- [ ] T005 Failing tests: new identity keeps all Items, detaches shared lists, drops queued changes.
-- [ ] T006 Confirmation and new-identity action.
-- [ ] T007 Run `household_sync_test`; version bump; PR.
+- [x] T002 Use `isYou` in the collaborators sheet, share sheet and both pages.
+- [x] T003 Failing tests: 401 gives a `rejected` outcome, offline does not.
+- [x] T004 `reconcile` returns an outcome; banner on the list page.
+- [x] T005 Failing tests: new identity keeps all Items, detaches shared lists, drops queued changes.
+- [x] T006 Confirmation and new-identity action.
+- [x] T007 Run `household_sync_test`; version bump; PR.
 
 ## PR B
 

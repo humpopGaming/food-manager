@@ -499,13 +499,57 @@ void main() {
       baseUrl: 'http://127.0.0.1:${server.port}',
     );
 
-    final bool accessRevoked =
+    final SyncOutcome outcome =
         await withRealHttp(() => service.reconcile('house-removed', shoppingListRepository));
 
-    expect(accessRevoked, isTrue);
+    expect(outcome, SyncOutcome.removed);
     final List<ShoppingList> remaining = await listRepository.getAllOrdered();
     expect(remaining.any((ShoppingList l) => l.id == shared.id), isFalse);
 
     await server.close(force: true);
+  });
+
+  // Spec 036, FR-002: a 401 means the server no longer recognises this phone. Waiting will not fix
+  // it, so it must be told apart from being offline, and nothing local may be lost.
+  test('reconcile() reports rejected on a 401 and keeps the list and its Items', () async {
+    final listRepository = ListRepository();
+    final householdRepository = HouseholdRepository();
+    final ShoppingList shared = await listRepository.create('Shared List');
+    await listRepository.setHouseholdId(shared.id, 'house-1', 'owner-device');
+    final shoppingListRepository = ShoppingListRepository(listId: shared.id, listRepository: listRepository);
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      await request.drain<void>();
+      request.response.statusCode = 401;
+      await request.response.close();
+    });
+    final service = HouseholdSyncService(
+      outboxRepository: OutboxRepository(),
+      householdRepository: householdRepository,
+      listRepository: listRepository,
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    final SyncOutcome outcome = await withRealHttp(() => service.reconcile('house-1', shoppingListRepository));
+
+    expect(outcome, SyncOutcome.rejected);
+    expect((await listRepository.getById(shared.id)).householdId, 'house-1');
+    await server.close(force: true);
+  });
+
+  test('reconcile() reports failed, not rejected, when the server cannot be reached', () async {
+    final listRepository = ListRepository();
+    final ShoppingList seeded = (await listRepository.getAllOrdered()).first;
+    final service = HouseholdSyncService(
+      outboxRepository: OutboxRepository(),
+      householdRepository: HouseholdRepository(),
+      listRepository: listRepository,
+      baseUrl: 'http://127.0.0.1:1',
+    );
+
+    final SyncOutcome outcome = await withRealHttp(() =>
+        service.reconcile('house-1', ShoppingListRepository(listId: seeded.id, listRepository: listRepository)));
+
+    expect(outcome, SyncOutcome.failed);
   });
 }

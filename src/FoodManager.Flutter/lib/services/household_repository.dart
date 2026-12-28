@@ -166,6 +166,12 @@ class HouseholdRepository {
     });
   }
 
+  /// Forgets this phone's identity; the next [read] makes a new one.
+  Future<void> resetIdentity() => _store.update((Map<String, dynamic> doc) async {
+        doc.remove('deviceId');
+        doc.remove('deviceSecret');
+      });
+
   /// Designates [listId] as the signed-in user's Alexa voice list (spec 007,
   /// FR-002/FR-003/FR-009 — also used to change an existing designation,
   /// US5). If [listId] has never been shared, seeds a new household from its

@@ -141,4 +141,26 @@ void main() {
       expect(find.byKey(const Key('fm-collaborators-sheet')), findsNothing);
     });
   });
+
+  // The server names members by a random member id, never the device id (ea5dfc2), and says which
+  // row is the caller's with `isYou` (spec 036, FR-001).
+  group('FmCollaboratorsSheet — your own row, by isYou', () {
+    List<FmCollaboratorPerson> people({required bool youOwn}) => <FmCollaboratorPerson>[
+          FmCollaboratorPerson(id: 'member-1', label: 'Mum', isOwner: true, isYou: youOwn, joinedAt: _joinedFirst),
+          FmCollaboratorPerson(id: 'member-2', label: 'Sam', isOwner: false, isYou: !youOwn, joinedAt: _joinedSecond),
+        ];
+
+    testWidgets('an owner gets no remove on their own row', (tester) async {
+      await _open(tester, people: people(youOwn: true), viewerDeviceId: 'my-device', viewerIsOwner: true);
+
+      expect(find.byKey(const Key('fm-collaborators-sheet-remove-member-1')), findsNothing);
+      expect(find.byKey(const Key('fm-collaborators-sheet-remove-member-2')), findsOneWidget);
+    });
+
+    testWidgets('a joined member gets Leave on their own row only', (tester) async {
+      await _open(tester, people: people(youOwn: false), viewerDeviceId: 'my-device', viewerIsOwner: false);
+
+      expect(find.text('Leave'), findsOneWidget);
+    });
+  });
 }

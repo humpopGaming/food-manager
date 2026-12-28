@@ -857,9 +857,9 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
                   _CollaboratorRow(
                     key: Key('fm-share-list-collaborator-${person.id}'),
                     person: person,
-                    isViewer: person.id == widget.viewerDeviceId,
+                    isViewer: person.isViewer(widget.viewerDeviceId),
                     colors: colors,
-                    onRemove: widget.onRemovePerson == null || person.isOwner || person.id == widget.viewerDeviceId
+                    onRemove: widget.onRemovePerson == null || person.isOwner || person.isViewer(widget.viewerDeviceId)
                         ? null
                         : () => unawaited(_remove(person)),
                   ),
