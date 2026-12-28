@@ -21,6 +21,7 @@ import 'about_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
 import 'paywall_page.dart';
+import 'how_it_works_page.dart';
 import 'linked_sign_in_methods_page.dart';
 import 'sign_in_page.dart';
 import 'voice_list_picker.dart';
@@ -402,6 +403,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         _premiumCard(colors),
                         const SizedBox(height: 14),
                         _feedbackCard(colors),
+                        const SizedBox(height: 14),
+                        _tourCard(colors),
                         const SizedBox(height: 14),
                         if (kDarkModeEnabled) ...<Widget>[
                           _appearanceCard(colors),
@@ -1338,6 +1341,41 @@ class _SettingsPageState extends State<SettingsPage> {
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
                   Text('Tell us what is working and what is not',
                       style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: colors.outline),
+          ],
+        ),
+      ]),
+    );
+  }
+
+  /// "How Food Manager works": opens its own page, with the guided tour and the tips switch.
+  Widget _tourCard(FmColorScheme colors) {
+    return InkWell(
+      key: const Key('settings-onboarding-tour'),
+      onTap: () => Navigator.of(context).push(HowItWorksPage.route(widget.services)),
+      borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+      child: _card(colors, children: <Widget>[
+        Row(
+          children: <Widget>[
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration:
+                  BoxDecoration(color: colors.primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.lightbulb_outline, size: 20, color: colors.primary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('How Food Manager works',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  Text('The tour, and tips', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
                 ],
               ),
             ),

@@ -15,7 +15,8 @@ void main() {
       expect(find.text('Your shopping list is empty'), findsOneWidget);
       expect(find.textContaining('Add your weekly groceries'), findsOneWidget);
       expect(find.text('No lists yet'), findsNothing);
-      expect(find.textContaining('voice restock with Alexa'), findsOneWidget);
+      // Tips come from the one-line tip at the top of the list now, not a box here.
+      expect(find.textContaining('voice restock with Alexa'), findsNothing);
     });
 
     testWidgets('offers the quick-add staples and reports the tapped one', (tester) async {

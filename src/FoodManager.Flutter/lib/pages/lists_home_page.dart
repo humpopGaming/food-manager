@@ -14,6 +14,9 @@ import '../services/app_services.dart';
 import '../services/invite_link_service.dart' show inviteShareMessage;
 import 'paywall_page.dart';
 import '../services/entitlement_service.dart' show Feature;
+import '../services/feature_tips_service.dart';
+import '../services/guided_tour_service.dart';
+import 'feature_tip_slot.dart';
 import '../services/household_repository.dart' show VoiceLinkStatus;
 import '../services/invite_service.dart' show InviteResult;
 import '../services/list_repository.dart' show DuplicateListMode;
@@ -122,10 +125,38 @@ class ListsHomePageState extends State<ListsHomePage> {
   void initState() {
     super.initState();
     _load();
+    widget.services.guidedTour.current.addListener(_onTourStep);
+    widget.services.guidedTour.typed.addListener(_onTourTyping);
+  }
+
+  // The first list card carries the tour's spotlight key only during its step, so the key is never
+  // on two widgets at once (a card being dragged is built twice).
+  void _onTourStep() {
+    if (mounted) setState(() {});
+  }
+
+  /// The tour's example list name, typed into the new-list field during its step and cleared after.
+  /// Never submitted.
+  String? _tourText;
+
+  void _onTourTyping() {
+    if (!mounted) return;
+    final bool onStep = widget.services.guidedTour.current.value?.target == TourTarget.addList;
+    final String typed = widget.services.guidedTour.typed.value;
+    if (onStep && typed.isNotEmpty) {
+      _tourText = typed;
+      _addController.text = typed;
+    } else if (_tourText != null) {
+      if (_addController.text == _tourText) _addController.clear();
+      _tourText = null;
+    }
+    setState(() {});
   }
 
   @override
   void dispose() {
+    widget.services.guidedTour.current.removeListener(_onTourStep);
+    widget.services.guidedTour.typed.removeListener(_onTourTyping);
     _addController.dispose();
     _undoTimer?.cancel();
     super.dispose();
@@ -176,6 +207,7 @@ class ListsHomePageState extends State<ListsHomePage> {
     }
     final ShoppingList created = await widget.services.listRepository.create(raw);
     unawaited(widget.services.onboardingMilestoneTracker.recordListCreated());
+    unawaited(widget.services.featureTips.markUsed(AppFeature.createList));
     if (!mounted) {
       return;
     }
@@ -228,6 +260,7 @@ class ListsHomePageState extends State<ListsHomePage> {
   /// `ListActionsSheet` (now deleted) — a strict superset (name + icon/color
   /// customization + duplicate + share + Alexa + delete, all in one place).
   Future<void> _openActions(ShoppingList list) async {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.editList));
     // Everything the sheet needs is already in memory — the double tap opens it with zero
     // awaits so it feels instant. `_deviceId` is populated by `_load()` before any row is
     // rendered (the `_isLoading` spinner is up until then). The Alexa status is the persisted
@@ -373,16 +406,21 @@ class ListsHomePageState extends State<ListsHomePage> {
     await _load();
   }
 
-  Future<void> _openShareList(ShoppingList list) => showFmShareListSheet(
+  Future<void> _openShareList(ShoppingList list) {
+    unawaited(widget.services.featureTips.markUsed(AppFeature.shareList));
+    return _showShareListSheet(list);
+  }
+
+  Future<void> _showShareListSheet(ShoppingList list) => showFmShareListSheet(
         context,
         listName: list.name,
         viewerDeviceId: _deviceId,
-      onRemovePerson: (FmCollaboratorPerson person) async {
-        // Read from storage: the first invite of this sheet may only just have shared the list.
-        final String? householdId = (await widget.services.listRepository.getById(list.id)).householdId;
-        if (householdId == null || !mounted) return false;
-        return removeListMember(context, widget.services, householdId, person.id);
-      },
+        onRemovePerson: (FmCollaboratorPerson person) async {
+          // Read from storage: the first invite of this sheet may only just have shared the list.
+          final String? householdId = (await widget.services.listRepository.getById(list.id)).householdId;
+          if (householdId == null || !mounted) return false;
+          return removeListMember(context, widget.services, householdId, person.id);
+        },
         generateInvite: (String recipientName) async {
           final InviteResult result;
           try {
@@ -394,10 +432,9 @@ class ListsHomePageState extends State<ListsHomePage> {
           return FmShareInviteResult(code: result.inviteCode, expiresAt: result.expiresAt);
         },
         loadCollaborators: () => _loadCollaboratorsPreview(list),
-        onShareText: (String code) => unawaited(
-            SharePlus.instance.share(ShareParams(text: inviteShareMessage(code)))),
-        onShareWhatsApp: (String code) => unawaited(
-            SharePlus.instance.share(ShareParams(text: inviteShareMessage(code)))),
+        onShareText: (String code) => unawaited(SharePlus.instance.share(ShareParams(text: inviteShareMessage(code)))),
+        onShareWhatsApp: (String code) =>
+            unawaited(SharePlus.instance.share(ShareParams(text: inviteShareMessage(code)))),
         onCopyCode: (String code) => unawaited(Clipboard.setData(ClipboardData(text: code))),
       );
 
@@ -586,6 +623,7 @@ class ListsHomePageState extends State<ListsHomePage> {
               child: Column(
                 children: <Widget>[
                   _header(colors),
+                  if (!_isLoading) FeatureTipSlot(services: widget.services, screen: TipScreen.listsHome),
                   Expanded(child: _body(colors)),
                   _undoBar(colors),
                 ],
@@ -896,6 +934,7 @@ class ListsHomePageState extends State<ListsHomePage> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Container(
+        key: widget.services.guidedTour.keyFor(TourTarget.addList),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: colors.surfaceContainerLow,
@@ -1204,7 +1243,9 @@ class ListsHomePageState extends State<ListsHomePage> {
               borderRadius: BorderRadius.circular(FmRadius.card),
               vetoZone: (Size size) => reorderable ? Rect.fromLTWH(size.width - 60, 0, 60, 68) : Rect.zero,
               onTriggered: () => _openActions(list),
-              child: card,
+              child: index == 0 && widget.services.guidedTour.current.value?.target == TourTarget.firstList
+                  ? KeyedSubtree(key: widget.services.guidedTour.keyFor(TourTarget.firstList), child: card)
+                  : card,
             ),
           ),
         ),
