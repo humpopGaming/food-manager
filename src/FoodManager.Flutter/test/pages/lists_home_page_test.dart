@@ -144,7 +144,7 @@ void main() {
     expect(find.text('Leave "Theirs"?'), findsOneWidget);
     await _withRealHttp(() async {
       await tester.tap(find.text('Yes, Leave List'));
-      await settleRealIO(tester, cycles: 120);
+      await settleRealIOUntil(tester, () => find.text('You left "Theirs".').evaluate().isNotEmpty && find.text('Theirs').evaluate().isEmpty);
     });
     await _frames(tester);
 
