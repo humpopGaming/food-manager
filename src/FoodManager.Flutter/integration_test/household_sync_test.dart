@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/services/household_repository.dart';
+import 'package:food_manager/design/design.dart';
 import 'package:food_manager/pages/root_shell_page.dart';
 import 'package:food_manager/services/app_services.dart';
 import 'package:integration_test/integration_test.dart';
@@ -289,5 +291,40 @@ void main() {
         await api.send('GET', '/households/${shared.householdId}/members?deviceId=$_otherDevice');
     expect(status, 200);
     expect(members, hasLength(1), reason: 'only the other phone should still be on the list');
+  });
+
+  // Spec 036: the real server refuses a phone whose secret it does not recognise. The list says so,
+  // and Reconnect keeps every Item while taking a new identity.
+  testWidgets('a phone the server no longer recognises is told so and can reconnect', (WidgetTester tester) async {
+    final _Api api = _Api();
+    final String listName = 'Rejected ${DateTime.now().millisecondsSinceEpoch % 100000}';
+    final ({String householdId, String code, String categoryId}) shared = await api.startSharedList(listName, 'bread');
+
+    final AppServices services = AppServices();
+    await services.inviteService.redeemInvite(shared.code);
+    await tester.pumpWidget(MaterialApp(home: RootShellPage(services: services)));
+    await _waitFor(tester, _text(listName));
+
+    // What a restore from an old backup leaves behind: the same device id, a different secret.
+    final File identity = File('${(await getApplicationDocumentsDirectory()).path}/household.json');
+    final Map<String, Object?> doc = (jsonDecode(await identity.readAsString()) as Map<Object?, Object?>).cast();
+    final String oldDeviceId = doc['deviceId']! as String;
+    await identity.writeAsString(jsonEncode(<String, Object?>{...doc, 'deviceSecret': newDeviceSecret()}));
+
+    await tester.tap(_text(listName));
+    await _waitFor(tester, find.byKey(const Key('shopping-list-rejected-banner')));
+    expect(_text('Bread'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('shopping-list-rejected-reconnect')));
+    await _waitFor(tester, find.byType(FmConfirmDialog));
+    await tester.tap(find.descendant(of: find.byType(FmConfirmDialog), matching: find.text('Reconnect')));
+    await _waitUntil(
+        tester,
+        () async => (await services.householdRepository.read()).deviceId != oldDeviceId,
+        'the phone to take a new identity');
+
+    final list = (await services.listRepository.getAllOrdered()).firstWhere((l) => l.name == listName);
+    expect(list.householdId, isNull);
+    expect(list.items.map((i) => i.name.toLowerCase()), contains('bread'));
   });
 }

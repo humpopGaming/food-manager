@@ -372,6 +372,14 @@ Found by review: a `deviceId` was the only proof of identity on sharing calls, a
 
 - [ ] Server-side length caps on an Item's `Name`, `Unit` and `Note` for `POST`/`PUT /households/{id}/items` and the invite create/redeem seeding (`ShoppingItemDto.ToItem` via `HouseholdsController` and `UserAccountsController`): today any household member can store an arbitrarily long string that goes to every member on each 30 s poll and can push a DynamoDB item past its 400 KB limit (500s). Match `RecipesController`'s 5000-character `Notes` cap, return 400, and keep the app's own field limits in step. Pre-existing on `PUT` (Note) and every path (Name/Unit); #127 only widened it to `POST` and seeding.
 
+## 2o. Shared lists after a restore, and visible sync problems (spec 036, planned 2026-12-28)
+
+- [x] PR #150 merged 2026-12-28 (Strike-through and notes are lost on sync in 1611).
+- [x] **Before the next Promote to Prod:** members panel uses `isYou` (broken on `main` since `ea5dfc2`).
+- [x] **Before the next Promote to Prod:** a phone rejected with 401 is told so and has a way back.
+- [ ] Restore notice; `outbox.json` out of backups.
+- [ ] 404/403 messages, owner/your names, "Shared" only when another person is on the list.
+
 ## 3. Android build and Play policy
 
 - [x] **16 KB page-size alignment — FIXED 2026-09-25** on branch `fix/onnxruntime-16kb-alignment`: replaced the four `libonnxruntime.so` with the ones from `com.microsoft.onnxruntime:onnxruntime-android:1.23.2` (ELF LOAD `p_align` 0x4000; the plugin requests ORT API v14, which newer runtimes still serve). Verified: a local signed release AAB has every `.so` for `arm64-v8a` and `x86_64` (10 libs) at ≥ 0x4000, and `embedder_parity_test` (cosine ≥ 0.99999995) plus `categorization_accuracy_test` pass on the `FoodManager_API35` emulator (x86_64) against the new runtime. Also run on the maintainer's Pixel 8 Pro (arm64) 2026-09-25: parity (cosine ≥ 0.9999999999999) and accuracy suites pass, so the new arm64 `.so` loads and works. Previous finding, kept for context: **CONFIRMED FAILING 2026-09-21.** The app targets SDK 36 and Play requires 16 KB alignment for Android 15+ targets. All four ABIs of the committed `libonnxruntime.so` have ELF LOAD `p_align` 0x1000 (4 KB); arm64-v8a and x86_64 are the ones that matter. Play will reject the upload. Fix: swap in an onnxruntime Android build linked with 16 KB alignment (recent Microsoft onnxruntime-android releases), then re-run the categorisation integration suites. Original note: `libonnxruntime.so` (committed prebuilt in `src/FoodManager.Flutter/third_party/onnxruntime/android/src/main/jniLibs/`) failed the check on a debug build (2026-09-20). Check a **release** AAB to see which libraries really fail. Replace with an aligned build if `libonnxruntime.so` still fails. Confirm Play's current requirement for the target SDK (believed enforced for Android 15+ targets, unverified)

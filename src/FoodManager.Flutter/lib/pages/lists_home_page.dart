@@ -560,7 +560,7 @@ class ListsHomePageState extends State<ListsHomePage> {
     final List<MembershipInfo> members = await widget.services.membershipService.getMembers(householdId);
     return members
         .map((MembershipInfo m) =>
-            FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+            FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, isYou: m.isYou, joinedAt: m.joinedAt))
         .toList();
   }
 
@@ -587,7 +587,7 @@ class ListsHomePageState extends State<ListsHomePage> {
           return FmCollaboratorsSheet(
             people: members
                 .map((MembershipInfo m) =>
-                    FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, joinedAt: m.joinedAt))
+                    FmCollaboratorPerson(id: m.memberId, label: m.label, isOwner: m.isOwner, isYou: m.isYou, joinedAt: m.joinedAt))
                 .toList(),
             viewerDeviceId: _deviceId,
             viewerIsOwner: viewerIsOwner,

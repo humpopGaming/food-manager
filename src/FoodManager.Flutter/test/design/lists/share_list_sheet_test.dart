@@ -350,4 +350,21 @@ void main() {
       expect(find.text('No network connection'), findsOneWidget);
     });
   });
+
+  // Spec 036, FR-001: member ids are random, so the sheet has to use `isYou`.
+  testWidgets('marks your own row from isYou and offers no remove on it', (tester) async {
+    await _open(
+      tester,
+      viewerDeviceId: 'my-device',
+      generateInvite: (String name) async =>
+          FmShareInviteResult(code: '12345', expiresAt: DateTime.now().add(const Duration(hours: 1))),
+      loadCollaborators: () async => <FmCollaboratorPerson>[
+        FmCollaboratorPerson(id: 'member-1', label: 'Priya', isOwner: true, joinedAt: DateTime(2026, 1, 1)),
+        FmCollaboratorPerson(id: 'member-2', label: 'Alex', isOwner: false, isYou: true, joinedAt: DateTime(2026, 2, 1)),
+      ],
+    );
+
+    expect(find.text('Joined via invite (You)'), findsOneWidget);
+    expect(find.byKey(const Key('fm-share-list-remove-member-2')), findsNothing);
+  });
 }

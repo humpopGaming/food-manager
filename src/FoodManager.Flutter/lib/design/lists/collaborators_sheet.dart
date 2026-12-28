@@ -58,10 +58,18 @@ class FmCollaboratorPerson {
     required this.label,
     required this.isOwner,
     required this.joinedAt,
+    this.isYou = false,
   });
 
-  /// The member's deviceId.
+  /// The server's member id (random; a cache written before member ids holds the device id).
   final String id;
+
+  /// The server says this row is the caller's own membership.
+  final bool isYou;
+
+  /// Whether this row is the viewer's own.
+  bool isViewer(String viewerDeviceId) => isYou || id == viewerDeviceId;
+
   final String label;
   final bool isOwner;
   final DateTime joinedAt;
@@ -180,10 +188,10 @@ class FmCollaboratorsSheet extends StatelessWidget {
                   key: Key('fm-collaborators-sheet-row-${person.id}'),
                   person: person,
                   colors: colors,
-                  onRemove: viewerIsOwner && person.id != viewerDeviceId
+                  onRemove: viewerIsOwner && !person.isViewer(viewerDeviceId)
                       ? () => _askRemove(context, person)
                       : null,
-                  onLeave: !viewerIsOwner && person.id == viewerDeviceId
+                  onLeave: !viewerIsOwner && person.isViewer(viewerDeviceId)
                       ? () => _askLeave(context, person)
                       : null,
                 ),

@@ -409,8 +409,22 @@ class AppServices {
     await listRepository.applyRemoteDelete(householdId);
   }
 
-  Future<bool> syncListWithServer(String householdId, ShoppingListRepository shoppingListRepository) async {
+  Future<SyncOutcome> syncListWithServer(String householdId, ShoppingListRepository shoppingListRepository) async {
     await householdSyncService.flush();
     return householdSyncService.reconcile(householdId, shoppingListRepository);
+  }
+
+  /// The way back for a phone the server no longer recognises (spec 036, FR-003): every shared list
+  /// on this phone becomes local, keeping its Items, its queued changes are dropped, and the phone
+  /// takes a new identity. Needs no connection. Lists are detached first, so a half-finished run
+  /// leaves the phone still rejected and able to try again.
+  Future<void> reconnectWithNewIdentity() async {
+    for (final ShoppingList list in await listRepository.getAllOrdered()) {
+      final String? householdId = list.householdId;
+      if (householdId == null) continue;
+      await householdSyncService.discardPendingFor(householdId);
+      await listRepository.setHouseholdId(list.id, null, null);
+    }
+    await householdRepository.resetIdentity();
   }
 }
