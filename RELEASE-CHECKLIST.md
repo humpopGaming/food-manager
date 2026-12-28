@@ -339,7 +339,7 @@ Found by review: a `deviceId` was the only proof of identity on sharing calls, a
 
 - [x] Every sharing call needs the install's secret (`X-Device-Secret`); the server keeps only its hash, registered on first use (`DeviceAuthenticator`). Members are named by member id, never device id or an Alexa account's Google subject.
 - [x] Invite codes stay five digits, now from `RandomNumberGenerator`; wrong guesses capped at 10/hour per device and per IP (/64). New shared lists capped at 20/hour per device and per IP; seeds capped at 1000 items / 200 categories; text cut to length.
-- [ ] **Release the API and app together.** An app from before this change sends no secret, so every sharing call from it now gets 401 until the phone updates. Existing shared lists keep working after the update with no re-sharing.
+- [x] **Release the API and app together.** An app from before this change sends no secret, so every sharing call from it now gets 401 until the phone updates. Existing shared lists keep working after the update with no re-sharing. **Done 2026-12-28:** prod API deployed (dev build 1710 promoted) and app 0.1.062 (build 1711) sent to open testing straight after. Phones on older builds get 401 on sharing calls until they update.
 - [x] **Applied the redeem throttle**, 2026-12-22, dev then prod, from `main` @ `6d55eee`: `POST /invites/{code}/redeem` at 1/s, burst 5 (read back from API Gateway on both; a burst on dev got 429s). Applied with `-target=aws_apigatewayv2_route.invite_redeem -target=aws_apigatewayv2_stage.default` because the full plan holds unrelated drift (below). Terraform also cleared each env's SES configuration set `max_delivery_seconds` 0 → unset (the default); prod sending still enabled.
 - [ ] **Untangle the shared SES sender before the next full `terraform apply`.** `aws_sesv2_email_identity.from_address` (the sign-in sender address) is in both the dev and prod state. A full dev apply moves it to `ses-foodmgr-sign-in-dev` and drops its `Env=prod` tag, changing prod's email sign-in setup; a prod apply moves it back. Manage the identity in one environment only (for example create it only when `env = "prod"`, and `terraform state rm` it from dev).
 - [ ] The full dev plan also rewrites `aws_iam_role_policy.lambda_runtime_permissions` (new content only known after apply, probably the same statements); check it before the next full apply.
@@ -349,20 +349,22 @@ Found by review: a `deviceId` was the only proof of identity on sharing calls, a
 
 ## 2l. Categorisation quality data (spec 033, issue #143, branch `033-categorisation-quality-data-richer`)
 
+**Shipped 2026-12-28:** this is in prod and in the open testing build 1711. The unticked privacy policy, Play Data safety and copy approval items below were not confirmed first, so check them now.
+
 **Before merging** (a merge deploys the dev API and sends the build with the toggle to internal testing):
 
-- [ ] **Maintainer: `terraform apply` the new table and route** (`infra/catquality-table.tf`, `POST /categorisation/shared-names`) for **dev**. Prod: see below. Not applied by any pipeline. **Targeted only, never a full apply** while the shared SES sender (dev and prod state) is not untangled: `-target` `aws_dynamodb_table.catquality`, `aws_iam_role_policy.lambda_catquality_permissions`, `aws_lambda_function.api`, `aws_apigatewayv2_route.shared_names` and `aws_apigatewayv2_stage.default`. The table permission is its own policy so that this set does not depend on the SES identity (checked with `terraform graph`, 2026-12-22). The plan must not mention `aws_sesv2_email_identity`
+- [x] **Maintainer: `terraform apply` the new table and route** (`infra/catquality-table.tf`, `POST /categorisation/shared-names`) for **dev**. Prod: see below. Not applied by any pipeline. **Targeted only, never a full apply** while the shared SES sender (dev and prod state) is not untangled: `-target` `aws_dynamodb_table.catquality`, `aws_iam_role_policy.lambda_catquality_permissions`, `aws_lambda_function.api`, `aws_apigatewayv2_route.shared_names` and `aws_apigatewayv2_stage.default`. The table permission is its own policy so that this set does not depend on the SES identity (checked with `terraform graph`, 2026-12-22). The plan must not mention `aws_sesv2_email_identity` **Dev table confirmed present 2026-12-28.**
 - [ ] **Maintainer: repeat the same targeted apply on dev before merging**, once the review round 1 fix is on the branch. It narrows `aws_iam_role_policy.lambda_catquality_permissions` (already applied to dev) to `GetItem`, `PutItem` and `UpdateItem`; expect that policy to change in place. Prod gets the narrowed policy with its first apply
 - [ ] **Maintainer: approve the toggle copy** ("Help improve categorisation", About page) and the **constitution v2.4.0** amendment (Principle IV) at PR review
 - [ ] **Privacy policy, before MERGING** (a merge sends the build with the toggle to internal testing). It must say that users who turn on "Help improve categorisation" send the exact names of some Items, which may contain personal details or text that other people on a shared list typed or said, to our server, kept 90 days with no account or device identifier; and that usage data now includes how good each suggestion was (Category keys, never names)
   - [ ] The API's own page (`wwwroot/privacy-policy.html`): drafted on this branch in review round 1 and deployed with the API, ahead of the app build. **Maintainer: approve the wording at PR review**
   - [ ] **Maintainer: the companion website's copy**, same text, before merging
 - [ ] **Maintainer: Play Data safety, before MERGING**: the same disclosure (optional, user-turned-on collection of other user-generated content)
-- [ ] Emulator: `integration_test/categorisation_quality_data_richer_test.dart` S1 to S8 and the unchanged `categorization_accuracy_test.dart`
+- [x] Emulator: `integration_test/categorisation_quality_data_richer_test.dart` S1 to S8 and the unchanged `categorization_accuracy_test.dart` **Passed 2026-12-28** (all 10 suites, branch `037-instant-leave-list`).
 
 **Before Promote to Prod**:
 
-- [ ] **Maintainer: the same targeted `terraform apply` for prod** (same `-target` list and the same check of the plan). Promote to Prod then deploys the API before the app build, which matters: an older API files the unknown `categorisation-outcome` type with the errors
+- [x] **Maintainer: the same targeted `terraform apply` for prod** (same `-target` list and the same check of the plan). Promote to Prod then deploys the API before the app build, which matters: an older API files the unknown `categorisation-outcome` type with the errors **Done 2026-12-28** (maintainer-run; `ddb-foodmgr-catquality-prod-euw1` active before Promote to Prod).
 
 **Any time after**:
 
