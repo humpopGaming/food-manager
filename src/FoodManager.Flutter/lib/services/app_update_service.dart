@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io' show SocketException;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:in_app_update/in_app_update.dart';
 
+import 'connectivity_failure.dart';
 import 'error_reporting_service.dart';
 
 /// What Google Play says about a newer version of this app.
@@ -205,7 +205,7 @@ class AppUpdateService {
   void later() => readyToInstall.value = false;
 
   void _reportUnexpected(Object error, StackTrace stack, String area) {
-    if (error is AppUpdateUnavailableException || error is SocketException || error is TimeoutException) return;
+    if (error is AppUpdateUnavailableException || isConnectivityFailure(error)) return;
     _onError?.call(error, stack, area);
   }
 

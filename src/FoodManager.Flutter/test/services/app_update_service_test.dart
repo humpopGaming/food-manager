@@ -160,6 +160,8 @@ void main() {
       (name: 'not installed from Play', error: const AppUpdateUnavailableException('-10')),
       (name: 'offline', error: const SocketException('no network')),
       (name: 'slow connection', error: TimeoutException('slow')),
+      (name: 'connection dropped mid-response', error: const HttpException('closed')),
+      (name: 'TLS handshake failure', error: const HandshakeException('dropped')),
     ]) {
       test('${c.name} is silent and not reported', () async {
         platform.checkError = c.error;
