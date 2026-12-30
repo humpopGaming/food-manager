@@ -240,6 +240,59 @@ void main() {
     expect(await offline.getMembers('household-2'), hasLength(1));
   });
 
+  for (final (String name, Future<void> Function(MembershipService) call) in <(String, Future<void> Function(MembershipService))>[
+    ('removeMember()', (MembershipService s) => s.removeMember('household-1', 'member-2')),
+    ('leave()', (MembershipService s) => s.leave('household-1')),
+  ]) {
+    test('$name treats a 404 as already gone: it completes and the cached members are dropped (#152)', () async {
+      final HouseholdRepository householdRepository = HouseholdRepository();
+      int status = 200;
+      final HttpServer server = await startServer((HttpRequest request) async {
+        request.response.statusCode = status;
+        if (status == 200) {
+          request.response.write(jsonEncode(<Map<String, dynamic>>[
+            <String, dynamic>{'memberId': 'member-2', 'label': 'Sam', 'isOwner': false, 'joinedAt': '2026-08-01T09:00:00Z'},
+          ]));
+        }
+        await request.response.close();
+      });
+      final MembershipService service = MembershipService(
+        householdRepository: householdRepository,
+        connectivityService: ConnectivityService(probe: buildFakeProbe(online: true)),
+        baseUrl: 'http://127.0.0.1:${server.port}',
+      );
+      await withRealHttp(() => service.getMembers('household-1'));
+      status = 404;
+
+      await withRealHttp(() => call(service));
+      await server.close(force: true);
+
+      final MembershipService offline = MembershipService(
+        householdRepository: householdRepository,
+        connectivityService: ConnectivityService(probe: buildFakeProbe(online: false)),
+        baseUrl: 'http://127.0.0.1:1',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(await offline.getMembers('household-1'), isEmpty);
+    });
+  }
+
+  test('removeMember() still throws on any other failure', () async {
+    final HttpServer server = await startServer((HttpRequest request) async {
+      request.response.statusCode = 500;
+      await request.response.close();
+    });
+    final MembershipService service = MembershipService(
+      householdRepository: HouseholdRepository(),
+      connectivityService: ConnectivityService(probe: buildFakeProbe(online: true)),
+      baseUrl: 'http://127.0.0.1:${server.port}',
+    );
+
+    await expectLater(withRealHttp(() => service.removeMember('household-1', 'member-2')),
+        throwsA(isA<MembershipRequestException>()));
+    await server.close(force: true);
+  });
+
   test('MembershipRequestException names its status so a report says what failed', () {
     expect(MembershipRequestException(statusCode: 403, body: '').toString(), contains('403'));
   });
