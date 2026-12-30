@@ -12,7 +12,7 @@
     165,
     167
   ],
-  "stage": "fix",
+  "stage": "pr",
   "state": "running",
   "blocked": null,
   "gates": [],
@@ -125,7 +125,7 @@
   "infraChanged": false,
   "regression": {
     "target": "pre-merge",
-    "sha": "06e6e94330d48c624274d1f1b3c4a974141556e4",
+    "sha": "daae231e0247a34e573dc68ea6d66f41243ba4a4",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -144,75 +144,75 @@
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
         "passed": true,
-        "durationMs": 60643,
+        "durationMs": 45198,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/categorisation_quality_data_richer_test.dart",
         "passed": true,
-        "durationMs": 219345,
+        "durationMs": 221116,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/categorisation_telemetry_accepted_test.dart",
         "passed": true,
-        "durationMs": 40061,
+        "durationMs": 40034,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/categorization_accuracy_test.dart",
         "passed": true,
-        "durationMs": 38013,
+        "durationMs": 38788,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/embedder_parity_test.dart",
         "passed": true,
-        "durationMs": 32521,
+        "durationMs": 32388,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/household_sync_test.dart",
         "passed": true,
-        "durationMs": 136606,
+        "durationMs": 138470,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
         "passed": true,
-        "durationMs": 114951,
+        "durationMs": 114715,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/paywall_screenshots_test.dart",
         "passed": true,
-        "durationMs": 93901,
+        "durationMs": 93193,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/shopping_list_crud_test.dart",
         "passed": true,
-        "durationMs": 54318,
+        "durationMs": 50167,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/store_screenshots_test.dart",
         "passed": true,
-        "durationMs": 65091,
+        "durationMs": 63359,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       }
     ],
-    "startedAt": "2026-12-30T17:47:25.607796Z"
+    "startedAt": "2026-12-30T18:12:04.582557Z"
   },
   "devRun": null,
   "timeline": [
@@ -347,6 +347,20 @@
       "stage": "fix",
       "kind": "started",
       "text": "Fix round 3 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T18:26:12.227460Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 10 suites, 14.0 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T18:26:40.625424Z",
+      "stage": "fix",
+      "kind": "done",
+      "text": "fix complete",
       "details": null
     }
   ]
