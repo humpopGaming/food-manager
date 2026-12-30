@@ -1,3 +1,4 @@
+import 'connectivity_failure.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -91,8 +92,5 @@ class AccountDeletionService {
   }
 
   static bool _isConnectivity(Object error) =>
-      error is SocketException ||
-      error is TimeoutException ||
-      error is HandshakeException ||
-      error is MembershipOfflineException;
+      isConnectivityFailure(error) || error is MembershipOfflineException;
 }

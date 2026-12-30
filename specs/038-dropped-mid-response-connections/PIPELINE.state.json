@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "issue": 149,
+  "slug": "dropped-mid-response-connections",
+  "specDir": "specs/038-dropped-mid-response-connections",
+  "branch": "038-dropped-mid-response-connections",
+  "worktree": "C:/repos/food-manager.worktrees/038-dropped-mid-response-connections",
+  "kind": "bug",
+  "batch": [
+    152,
+    154,
+    165,
+    167
+  ],
+  "stage": "code",
+  "state": "running",
+  "blocked": null,
+  "gates": [],
+  "fixLoop": {
+    "round": 0,
+    "findings": []
+  },
+  "statusCommentId": 8226187703,
+  "prNumber": null,
+  "backendChanged": null,
+  "infraChanged": null,
+  "regression": null,
+  "devRun": null,
+  "timeline": [
+    {
+      "at": "2026-12-30T15:45:44.223789Z",
+      "stage": "code",
+      "kind": "started",
+      "text": "Bug-fix run started on issue #149: Dropped-mid-response connections (HttpException) show a generic error instead of offline in several flows",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T15:45:51.113771Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Batched bug #152 onto this branch",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T15:45:58.451275Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Batched bug #154 onto this branch",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T15:46:07.979329Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Batched bug #165 onto this branch",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T15:46:16.930127Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "Batched bug #167 onto this branch",
+      "details": null
+    }
+  ]
+}

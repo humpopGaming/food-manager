@@ -1,3 +1,4 @@
+import 'connectivity_failure.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -447,9 +448,7 @@ class AuthService {
   /// (the Google account picker, the browser tab) can surface the raw platform error instead.
   static bool _isConnectivity(Object error) =>
       error is AuthOfflineException ||
-      error is SocketException ||
-      error is TimeoutException ||
-      error is HandshakeException ||
+      isConnectivityFailure(error) ||
       (error is PlatformException && error.code == 'network_error');
 
   AuthResult _unexpected(Object error, String area, [StackTrace? stack]) {

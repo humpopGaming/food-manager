@@ -1,4 +1,6 @@
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/models/signed_in_account.dart';
@@ -515,6 +517,16 @@ void main() {
       expect((await service.signInWithGoogle()).failure, AuthFailure.offline);
       expect(reports, isEmpty);
     });
+  });
+
+  test('a connection dropped mid-response is offline, not an error (#149)', () async {
+    final AuthService service = build();
+    api.verifyError = const HttpException('Connection closed while receiving data');
+
+    final AuthResult result = await service.verifyEmailCode('a@example.com', '123456');
+
+    expect(result.failure, AuthFailure.offline);
+    expect(reports, isEmpty);
   });
 
   group('existing Google installs (no session token yet)', () {

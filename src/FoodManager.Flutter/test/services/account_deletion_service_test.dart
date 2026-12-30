@@ -137,6 +137,14 @@ void main() {
     expect(h.calls, isNot(contains('deleteAccount:id-token')));
   });
 
+  test('a connection dropped mid-response (HttpException) is not reported (#149)', () async {
+    final _Harness h = _Harness()..deleteAccountError = const HttpException('Connection closed while receiving data');
+
+    expect(await h.build().deleteAccount(), AccountDeletionOutcome.failed);
+
+    expect(h.reported, isEmpty);
+  });
+
   test('a server error is a failure and IS reported under account.delete', () async {
     final HouseholdRequestException boom = HouseholdRequestException(statusCode: 500, body: 'oops');
     final _Harness h = _Harness()..deleteAccountError = boom;

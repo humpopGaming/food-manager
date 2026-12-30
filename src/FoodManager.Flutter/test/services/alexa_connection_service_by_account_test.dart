@@ -233,6 +233,25 @@ void main() {
     });
   });
 
+  group('a connection dropped mid-response (#149)', () {
+    test('is a network failure on a user-initiated check, and is not reported', () async {
+      secure.v['alexa_session_token'] = 'existing-token';
+      household.byAccountError = const HttpException('Connection closed while receiving data');
+      final AlexaConnectionService svc = build();
+      svc.beginConnect(entryPoint: ConnectEntryPoint.settings);
+
+      expect(await svc.confirmLink(), isFalse);
+
+      expect(svc.flow.value.failureReason, ConnectFailureReason.network);
+      expect(reports, isEmpty);
+    });
+
+    test('says the server cannot be reached, not the generic message', () {
+      expect(friendlyAlexaError(const HttpException('closed')),
+          "Can't reach the Food Manager server. Check your connection and try again.");
+    });
+  });
+
   group('confirmLink while signed out', () {
     test('with a sign-in service and no credential, it does not sign in with Google behind the scenes', () async {
       final AlexaConnectionService svc = build();
