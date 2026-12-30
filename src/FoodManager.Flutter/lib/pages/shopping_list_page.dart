@@ -1006,11 +1006,16 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (item == null) {
       return;
     }
-    final ShoppingItem restored = await _shoppingListRepository.add(item);
-    if (!mounted) {
-      return;
+    try {
+      final ShoppingItem restored = await _shoppingListRepository.add(item);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _allItems.add(restored));
+    } on DuplicateItemException catch (e) {
+      // The same name came back in the meantime (typed again, or synced onto a shared list).
+      if (mounted) _showToast('"${e.itemName}" is already on your list');
     }
-    setState(() => _allItems.add(restored));
   }
 
   /// Resolve a `ReorderableListView` drag gesture (raw old/new row indices)
