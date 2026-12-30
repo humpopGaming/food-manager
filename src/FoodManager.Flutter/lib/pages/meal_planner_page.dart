@@ -293,7 +293,7 @@ class _PlannerHomeState extends State<_PlannerHome> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(icon, size: 40, color: colors.outline),
-            const SizedBox(height: 12),
+            SizedBox(height: context.fmSpace(12)),
             Text(title,
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface)),
@@ -301,7 +301,7 @@ class _PlannerHomeState extends State<_PlannerHome> {
             Text(text,
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, height: 1.4, color: colors.onSurfaceVariant)),
-            const SizedBox(height: 16),
+            SizedBox(height: context.fmSpace(16)),
             FilledButton(key: const Key('planner-retry'), onPressed: () => unawaited(onPressed()), child: Text(button)),
           ],
         ),

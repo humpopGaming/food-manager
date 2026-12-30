@@ -194,7 +194,7 @@ class _RecipeRowState extends State<RecipeRow> {
           vetoZone: (Size size) => Rect.fromLTWH(size.width - 64, 0, 64, size.height),
           onTriggered: () => widget.onHold?.call(),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: context.fmDense(const EdgeInsets.all(12)),
             child: Row(
               children: <Widget>[
                 RecipePicture(imageUrl: recipe.imageUrl, size: 72, radius: 12),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/design/tokens/colors.dart';
 import 'package:food_manager/models/google_account.dart';
+import 'package:food_manager/pages/list_view_options_page.dart';
 import 'package:food_manager/pages/settings_page.dart';
 import 'package:food_manager/services/analytics_service.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -463,12 +464,10 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Item row density'), 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.text('List view'), 300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
 
     const double rightHalf = 700; // card content ends ~ 800 - 16 (list) - 16 (card) = 768
-    expect(tester.getRect(find.text('10 minutes')).right, greaterThan(rightHalf), reason: 'auto-delete value');
-    expect(tester.getRect(find.text('Comfortable (Default)')).right, greaterThan(rightHalf), reason: 'density value');
 
     await tester.scrollUntilVisible(find.text('Disconnect Alexa'), -300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
@@ -476,12 +475,9 @@ void main() {
     expect(tester.getRect(find.text('Change')).right, greaterThan(rightHalf), reason: 'voice list Change');
   });
 
-  // Bug #16 (2026-09-26 QA pass): tested at 1.5x/2.0x system font scale on
-  // a real device -- "Comfortable" (density picker) wrapped mid-word to
-  // "Comfortabl / e", and the "Settings" header title got clipped/cramped
-  // against its fixed-height header.
+  // Bug #16 (2026-09-26 QA pass): at 1.5x/2.0x system font scale the page's rows overflowed.
   for (final double textScale in <double>[1.5, 2.0]) {
-    testWidgets('no overflow and no mid-word wrap at ${textScale}x text scale', (tester) async {
+    testWidgets('no overflow at ${textScale}x text scale', (tester) async {
       tester.view.physicalSize = const Size(1080, 2700); // 360 x 900 logical
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -493,19 +489,34 @@ void main() {
         home: SettingsPage(services: makeServices()),
       ));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Comfortable'), 300.0, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.byKey(const Key('settings-list-view-card')), 300.0,
+          scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
       expect(find.text('Settings'), findsOneWidget, reason: 'header title still findable/intact');
-
-      // "Comfortable" must render as a single line (ellipsized if needed),
-      // never split mid-word across two lines.
-      final Text comfortable = tester.widget<Text>(find.text('Comfortable'));
-      expect(comfortable.maxLines, 1);
-      expect(comfortable.softWrap, isFalse);
     });
   }
+
+  testWidgets('the List view card opens the options page and shows the choice on return', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
+    await tester.pumpAndSettle();
+    final Finder card = find.byKey(const Key('settings-list-view-card'));
+    await tester.scrollUntilVisible(card, 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing, reason: 'the options are on their own page');
+    expect(find.textContaining('Compact'), findsOneWidget);
+
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.byType(ListViewOptionsPage), findsOneWidget);
+    tester.widget<Slider>(find.byKey(const Key('settings-item-size-slider'))).onChanged!(0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Tiny'), findsOneWidget);
+  });
 
   // Bug #13 (2026-09-26 QA pass): the accessibility tree dump found the
   // join-code field with an empty content-description. This card's

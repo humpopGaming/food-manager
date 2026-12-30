@@ -756,7 +756,7 @@ class ListsHomePageState extends State<ListsHomePage> {
           PopupMenuItem<String>(
             value: 'settings',
             height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: context.fmDense(const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
             child: Text(
               'Settings',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
@@ -775,9 +775,9 @@ class ListsHomePageState extends State<ListsHomePage> {
       onTap: _undoDelete,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        margin: context.fmDense(const EdgeInsets.fromLTRB(16, 0, 16, 8)),
         decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(FmRadius.card)),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        padding: context.fmDense(const EdgeInsets.symmetric(horizontal: 16, vertical: 13)),
         child: Row(
           children: <Widget>[
             Expanded(
@@ -811,7 +811,7 @@ class ListsHomePageState extends State<ListsHomePage> {
             hasScrollBody: false,
             child: Center(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                padding: context.fmDense(const EdgeInsets.fromLTRB(32, 0, 32, 40)),
                 child: RichText(
                   textAlign: TextAlign.center,
                   text: TextSpan(
@@ -843,7 +843,7 @@ class ListsHomePageState extends State<ListsHomePage> {
         SliverToBoxAdapter(child: _filterChips(colors)),
         SliverToBoxAdapter(child: _quickCreateCard(colors)),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          padding: context.fmDense(const EdgeInsets.fromLTRB(16, 0, 16, 24)),
           sliver: reorderable
               ? SliverReorderableList(
                   itemCount: filtered.length,
@@ -898,7 +898,7 @@ class ListsHomePageState extends State<ListsHomePage> {
     final int personalCount = _lists.where((ShoppingList l) => l.householdId == null).length;
     final int sharedCount = _lists.where((ShoppingList l) => l.householdId != null).length;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 12, 16, 8)),
       child: SizedBox(
         // 48dp (bug #12, 2026-09-26 QA pass — was 36, under Android's 48dp
         // minimum tap target): FmChip's own tap area now grows to fill
@@ -937,10 +937,10 @@ class ListsHomePageState extends State<ListsHomePage> {
   Widget _quickCreateCard(FmColorScheme colors) {
     final bool canAdd = _addController.text.trim().isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 0, 16, 12)),
       child: Container(
         key: widget.services.guidedTour.keyFor(TourTarget.addList),
-        padding: const EdgeInsets.all(12),
+        padding: context.fmDense(const EdgeInsets.all(12)),
         decoration: BoxDecoration(
           color: colors.surfaceContainerLow,
           borderRadius: BorderRadius.circular(FmRadius.card),
@@ -984,7 +984,7 @@ class ListsHomePageState extends State<ListsHomePage> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: context.fmSpace(10)),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
@@ -1070,7 +1070,7 @@ class ListsHomePageState extends State<ListsHomePage> {
     final bool complete = total > 0 && done == total;
 
     final Widget card = Container(
-      padding: const EdgeInsets.all(14),
+      padding: context.fmDense(const EdgeInsets.all(14)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(FmRadius.card),
@@ -1137,7 +1137,7 @@ class ListsHomePageState extends State<ListsHomePage> {
             ],
           ),
           if (total > 0) ...<Widget>[
-            const SizedBox(height: 10),
+            SizedBox(height: context.fmSpace(10)),
             // Wraps onto a second line at large text sizes instead of overflowing (#154).
             SizedBox(
               width: double.infinity,
@@ -1181,7 +1181,7 @@ class ListsHomePageState extends State<ListsHomePage> {
               ),
             ),
           ],
-          const SizedBox(height: 10),
+          SizedBox(height: context.fmSpace(10)),
           // Wraps onto a second line at large text sizes instead of overflowing (#154).
           SizedBox(
             width: double.infinity,
@@ -1241,7 +1241,7 @@ class ListsHomePageState extends State<ListsHomePage> {
 
     return Padding(
       key: key,
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: context.fmDense(const EdgeInsets.only(bottom: 10)),
       child: _SwipeTeaseRow(
         // `Material` explicitly, not just relying on the ambient `Scaffold`
         // — `SliverReorderableList` re-parents the dragged item into an

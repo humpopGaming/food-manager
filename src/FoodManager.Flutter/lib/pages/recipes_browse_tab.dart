@@ -217,7 +217,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
   Widget _searchField(BuildContext context) {
     final FmColorScheme colors = context.fmColors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 4, 16, 8)),
       child: TextField(
         key: const Key('recipes-search'),
         controller: _searchCtrl,
@@ -372,12 +372,12 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
 
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 16)),
       itemCount: _recipes.length + 1,
       itemBuilder: (BuildContext context, int i) {
         if (i < _recipes.length) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: context.fmDense(const EdgeInsets.only(bottom: 12)),
             child: RecipeRow(
               recipe: _recipes[i],
               myRecipes: widget.myRecipes,
@@ -415,7 +415,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(Icons.cloud_off, size: 40, color: colors.outline),
-            const SizedBox(height: 12),
+            SizedBox(height: context.fmSpace(12)),
             Text(
               "Can't reach recipes",
               textAlign: TextAlign.center,
@@ -427,7 +427,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant, height: 1.4),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: context.fmSpace(16)),
             FilledButton(key: const Key('recipes-retry'), onPressed: _search, child: const Text('Retry')),
           ],
         ),
@@ -450,7 +450,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(Icons.search_off, size: 40, color: colors.outline),
-            const SizedBox(height: 12),
+            SizedBox(height: context.fmSpace(12)),
             Text(
               title,
               textAlign: TextAlign.center,
@@ -463,7 +463,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
               style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant, height: 1.4),
             ),
             if (filtersOn) ...<Widget>[
-              const SizedBox(height: 16),
+              SizedBox(height: context.fmSpace(16)),
               FilledButton(
                 key: const Key('recipes-filters-clear-empty'),
                 onPressed: () => _setFilters(const RecipeFilters()),

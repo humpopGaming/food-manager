@@ -131,7 +131,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
                 const FmSubPageHeader(title: 'Connect to Alexa'),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    padding: context.fmDense(const EdgeInsets.fromLTRB(16, 16, 16, 28)),
                     child: ValueListenableBuilder<ConnectFlowStatus>(
                       valueListenable: widget.connectionService.flow,
                       builder: (BuildContext context, ConnectFlowStatus status, _) {
@@ -157,7 +157,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
   }
 
   Widget _card(FmColorScheme colors, List<Widget> children) => Container(
-        padding: const EdgeInsets.all(20),
+        padding: context.fmDense(const EdgeInsets.all(20)),
         decoration: BoxDecoration(
           color: colors.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(FmRadius.cardOuter),
@@ -174,7 +174,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
         style: ElevatedButton.styleFrom(
           backgroundColor: colors.primary,
           foregroundColor: colors.onPrimary,
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: context.fmDense(const EdgeInsets.symmetric(vertical: 14)),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -191,10 +191,10 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
             child: Icon(Icons.mic_none, size: 24, color: colors.onTertiaryFixed),
           ),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: context.fmSpace(16)),
         Text('Connect Food Manager to Alexa',
             style: TextStyle(color: colors.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 12),
+        SizedBox(height: context.fmSpace(12)),
         Text(
           'In the Alexa app, find the "Food Manager" skill and enable it. If it is already enabled, disable it '
           'and enable it again. Sign in there with the same method you use in Food Manager (Amazon, Google, '
@@ -204,7 +204,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
           'When it works, this list becomes your Alexa voice list.',
           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),
         ),
-        const SizedBox(height: 24),
+        SizedBox(height: context.fmSpace(24)),
         _primaryButton(
           colors,
           key: const Key('connect-flow-confirm'),
@@ -214,24 +214,24 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
       ]);
 
   Widget _working(FmColorScheme colors, String label) => _card(colors, <Widget>[
-        const SizedBox(height: 16),
+        SizedBox(height: context.fmSpace(16)),
         Center(child: CircularProgressIndicator(color: colors.primary)),
-        const SizedBox(height: 24),
+        SizedBox(height: context.fmSpace(24)),
         Semantics(
           liveRegion: true,
           child:
               Text(label, textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14)),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: context.fmSpace(16)),
       ]);
 
   Widget _success(BuildContext context, FmColorScheme colors) => _card(colors, <Widget>[
         Center(child: _SuccessCheckmark(reduceMotion: MediaQuery.of(context).disableAnimations)),
-        const SizedBox(height: 16),
+        SizedBox(height: context.fmSpace(16)),
         Text('Connected',
             textAlign: TextAlign.center,
             style: TextStyle(color: colors.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 8),
+        SizedBox(height: context.fmSpace(8)),
         Text(
           widget.connectionService.lastDesignationSkipped == 'not_owner'
               ? "You're connected, but this list wasn't set as your Alexa voice list because you "
@@ -242,7 +242,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
           textAlign: TextAlign.center,
           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: context.fmSpace(12)),
         // The short phrases (open-testing feedback: the full one was a mouthful): one Item in
         // one go, or open the skill and keep adding until "that's all".
         Text(
@@ -251,7 +251,7 @@ class _AlexaConnectFlowPageState extends State<AlexaConnectFlowPage> {
           textAlign: TextAlign.center,
           style: TextStyle(color: colors.onSurface, fontSize: 14, fontWeight: FontWeight.w600, height: 1.45),
         ),
-        const SizedBox(height: 24),
+        SizedBox(height: context.fmSpace(24)),
         _primaryButton(
           colors,
           key: const Key('connect-flow-done'),

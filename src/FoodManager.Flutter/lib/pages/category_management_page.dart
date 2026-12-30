@@ -368,7 +368,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   Widget _subNav(FmColorScheme colors) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 8)),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
@@ -442,8 +442,8 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     final bool canAdd = _addController.text.trim().isNotEmpty;
     final String preview = categoryIconFor(_addController.text);
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      padding: const EdgeInsets.all(12),
+      margin: context.fmDense(const EdgeInsets.fromLTRB(16, 0, 16, 12)),
+      padding: context.fmDense(const EdgeInsets.all(12)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(FmRadius.card),
@@ -462,9 +462,9 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               color: colors.tertiary,
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: context.fmSpace(8)),
           Container(
-            padding: const EdgeInsets.all(6),
+            padding: context.fmDense(const EdgeInsets.all(6)),
             decoration: BoxDecoration(
               color: colors.surfaceContainerLow,
               borderRadius: BorderRadius.circular(FmRadius.card),
@@ -535,7 +535,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
               ],
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: context.fmSpace(10)),
           Text(
             'Quick suggestions:',
             style: TextStyle(
@@ -583,7 +583,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   Widget _aisleSequenceHeader(FmColorScheme colors) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 0, 16, 8)),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
@@ -678,7 +678,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       key: ValueKey<String>('dismiss-${category.id}'),
       direction: DismissDirection.endToStart,
       background: Container(
-        margin: const EdgeInsets.only(bottom: 8),
+        margin: context.fmDense(const EdgeInsets.only(bottom: 8)),
         decoration: BoxDecoration(
           color: colors.errorContainer,
           borderRadius: BorderRadius.circular(FmRadius.card),
@@ -701,8 +701,8 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   Widget _tipFooter(FmColorScheme colors) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      padding: const EdgeInsets.all(12),
+      margin: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 12)),
+      padding: context.fmDense(const EdgeInsets.all(12)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(FmRadius.card),
@@ -785,7 +785,7 @@ class _CategoryCard extends StatelessWidget {
     final Duration duration = drag.lifted ? Duration.zero : (drag.reorderActive ? FmMotion.displace : Duration.zero);
 
     final Widget content = Container(
-      padding: const EdgeInsets.all(12),
+      padding: context.fmDense(const EdgeInsets.all(12)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(FmRadius.card),
@@ -881,7 +881,7 @@ class _CategoryCard extends StatelessWidget {
     return AnimatedContainer(
       duration: duration,
       curve: FmMotion.displaceCurve,
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: context.fmDense(const EdgeInsets.only(bottom: 8)),
       transformAlignment: Alignment.center,
       transform: Matrix4.identity()
         ..translateByDouble(0.0, translateY, 0.0, 1.0)

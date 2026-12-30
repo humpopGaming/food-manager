@@ -39,7 +39,7 @@ class HowItWorksPage extends StatelessWidget {
                   _header(context, colors),
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 16, 16, 28)),
                       children: <Widget>[
                         _card(colors, children: <Widget>[
                           Text('Take the tour',
@@ -50,7 +50,7 @@ class HowItWorksPage extends StatelessWidget {
                             'It takes about a minute.',
                             style: TextStyle(fontSize: 14, height: 1.4, color: colors.onSurfaceVariant),
                           ),
-                          const SizedBox(height: 14),
+                          SizedBox(height: context.fmSpace(14)),
                           SizedBox(
                             width: double.infinity,
                             height: 48,
@@ -61,7 +61,7 @@ class HowItWorksPage extends StatelessWidget {
                             ),
                           ),
                         ]),
-                        const SizedBox(height: 14),
+                        SizedBox(height: context.fmSpace(14)),
                         _card(colors, children: <Widget>[
                           ListenableBuilder(
                             listenable: services.featureTips,

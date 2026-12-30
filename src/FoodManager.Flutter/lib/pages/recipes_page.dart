@@ -449,7 +449,7 @@ class _MyRecipesTab extends StatelessWidget {
   }) {
     return <Widget>[
       Padding(
-        padding: const EdgeInsets.only(bottom: 8, top: 4),
+        padding: context.fmDense(const EdgeInsets.only(bottom: 8, top: 4)),
         child: Text(
           heading,
           style: TextStyle(
@@ -462,7 +462,7 @@ class _MyRecipesTab extends StatelessWidget {
       ),
       for (final Recipe recipe in recipes)
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: context.fmDense(const EdgeInsets.only(bottom: 12)),
           child: RecipeRow(
             recipe: recipe,
             myRecipes: myRecipes,
@@ -589,7 +589,7 @@ class _FilteredMyRecipesState extends State<_FilteredMyRecipes> {
                     )
                   : ListView(
                       key: const Key('recipes-my-list'),
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 4, 16, 16)),
                       children: <Widget>[
                         if (ownShown.isNotEmpty) ...widget.section(context, 'MY RECIPES', ownShown, editable: true),
                         if (favouritesShown.isNotEmpty)

@@ -324,7 +324,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
             ),
             Flexible(child: _formBody(colors, showPreviewButton: false)),
             Container(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 24)),
               decoration: BoxDecoration(
                 color: colors.surfaceContainerLowest,
                 border: Border(top: BorderSide(color: colors.surfaceContainer)),
@@ -549,13 +549,13 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
 
   Widget _formBody(FmColorScheme colors, {bool showPreviewButton = true}) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 32)),
       children: <Widget>[
         if (widget.notice != null)
           Container(
             key: const Key('recipe-form-notice'),
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(12),
+            margin: context.fmDense(const EdgeInsets.only(bottom: 12)),
+            padding: context.fmDense(const EdgeInsets.all(12)),
             decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -569,11 +569,11 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
             ),
           ),
         _field('recipe-form-title', _title, 'Name', error: 'title', capitalise: true),
-        const SizedBox(height: 12),
+        SizedBox(height: context.fmSpace(12)),
         _categoryChips(colors),
         const SizedBox(height: 4),
         _quickTags(colors),
-        const SizedBox(height: 12),
+        SizedBox(height: context.fmSpace(12)),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -584,13 +584,13 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
             Expanded(child: _field('recipe-form-cook', _cook, 'Cook (min)', error: 'cook', number: true)),
           ],
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: context.fmSpace(20)),
         Text('Ingredients', style: _heading(colors)),
-        const SizedBox(height: 8),
+        SizedBox(height: context.fmSpace(8)),
         for (int i = 0; i < _rows.length; i++) _ingredientRow(colors, i),
         if (_errors['ingredients'] != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: context.fmDense(const EdgeInsets.only(bottom: 8)),
             child: Text(_errors['ingredients']!, style: TextStyle(fontSize: 13, color: colors.red)),
           ),
         Wrap(
@@ -610,15 +610,15 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: context.fmSpace(16)),
         _field('recipe-form-method', _method, 'Method (optional)', lines: 6, capitalise: true),
-        const SizedBox(height: 12),
+        SizedBox(height: context.fmSpace(12)),
         _field('recipe-form-notes', _notes, 'Notes (optional)', lines: 3, capitalise: true),
-        const SizedBox(height: 12),
+        SizedBox(height: context.fmSpace(12)),
         _field('recipe-form-tags', _tags, 'Tags (optional, separated by commas)'),
-        const SizedBox(height: 12),
+        SizedBox(height: context.fmSpace(12)),
         _field('recipe-form-source', _source, 'Source link (optional)', error: 'sourceUrl', url: true),
-        const SizedBox(height: 24),
+        SizedBox(height: context.fmSpace(24)),
         if (showPreviewButton)
           FilledButton(
             key: const Key('recipe-form-preview'),
@@ -662,9 +662,9 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
     final _Row row = _rows[i];
     final String? error = _errors['ingredient-$i'];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: context.fmDense(const EdgeInsets.only(bottom: 12)),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        padding: context.fmDense(const EdgeInsets.fromLTRB(12, 8, 4, 8)),
         decoration: BoxDecoration(color: colors.surfaceContainerLowest, borderRadius: BorderRadius.circular(16)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -698,7 +698,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: context.fmSpace(8)),
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: _nameField(i, row, error),
@@ -765,7 +765,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
         Expanded(
           child: ListView(
             key: const Key('recipe-form-preview-body'),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 16)),
             children: <Widget>[
               Text(
                 recipe.title,
@@ -776,7 +776,7 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
                 <String>['Serves ${recipe.servings}', ...times].join(' · '),
                 style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: context.fmSpace(16)),
               Text('Ingredients', style: _heading(colors)),
               const SizedBox(height: 4),
               for (final RecipeIngredient i in recipe.ingredients)
@@ -788,30 +788,30 @@ class _RecipeFormPageState extends State<RecipeFormPage> {
                   ),
                 ),
               if (recipe.method != null) ...<Widget>[
-                const SizedBox(height: 16),
+                SizedBox(height: context.fmSpace(16)),
                 Text('Method', style: _heading(colors)),
                 const SizedBox(height: 4),
                 Text(recipe.method!, style: body),
               ],
               if (recipe.notes != null) ...<Widget>[
-                const SizedBox(height: 16),
+                SizedBox(height: context.fmSpace(16)),
                 Text('Notes', style: _heading(colors)),
                 const SizedBox(height: 4),
                 Text(recipe.notes!, style: body),
               ],
               if (recipe.tags.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 16),
+                SizedBox(height: context.fmSpace(16)),
                 Text(recipe.tags.join(' · '), style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
               ],
               if (recipe.sourceUrl != null) ...<Widget>[
-                const SizedBox(height: 8),
+                SizedBox(height: context.fmSpace(8)),
                 Text(recipe.sourceUrl!, style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
               ],
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 16)),
           child: Row(
             children: <Widget>[
               Expanded(

@@ -231,10 +231,10 @@ class _PlannerSuggestionsTabState extends State<PlannerSuggestionsTab> {
         if (_generating) return ListView(children: const <Widget>[PlannerLoading()]);
         return ListView(
           key: const Key('planner-tab'),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 32)),
           children: <Widget>[
             _filters(colors),
-            const SizedBox(height: 16),
+            SizedBox(height: context.fmSpace(16)),
             if (c.availableRecipes.isEmpty)
               _note(
                   colors,
@@ -250,7 +250,7 @@ class _PlannerSuggestionsTabState extends State<PlannerSuggestionsTab> {
                   icon: const Icon(Icons.event_repeat),
                   label: const Text('Use a weekly menu'),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: context.fmSpace(12)),
               ],
               FilledButton.icon(
                 key: const Key('planner-suggest'),
@@ -261,7 +261,7 @@ class _PlannerSuggestionsTabState extends State<PlannerSuggestionsTab> {
               ),
             ] else ...<Widget>[
               for (int i = 0; i < c.suggestions.length; i++) _row(colors, i, c.suggestions[i]),
-              const SizedBox(height: 8),
+              SizedBox(height: context.fmSpace(8)),
               FilledButton(
                 key: const Key('planner-accept'),
                 onPressed: c.suggestions.any((MealSuggestion s) => s.recipe != null) ? _accept : null,
@@ -297,7 +297,7 @@ class _PlannerSuggestionsTabState extends State<PlannerSuggestionsTab> {
     ];
     return Container(
       key: const Key('planner-filters'),
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(12, 8, 4, 8)),
       decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -344,8 +344,8 @@ class _PlannerSuggestionsTabState extends State<PlannerSuggestionsTab> {
     final Recipe? recipe = s.recipe;
     return Container(
       key: Key('planner-row-$index'),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+      margin: context.fmDense(const EdgeInsets.only(bottom: 10)),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 4, 8)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
@@ -357,7 +357,7 @@ class _PlannerSuggestionsTabState extends State<PlannerSuggestionsTab> {
             child: InkWell(
               onTap: recipe == null ? null : () => widget.openRecipe(context, recipe),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: context.fmDense(const EdgeInsets.symmetric(vertical: 6)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -400,7 +400,7 @@ class _PlannerSuggestionsTabState extends State<PlannerSuggestionsTab> {
 
   Widget _note(FmColorScheme colors, String key, String text) => Container(
         key: Key(key),
-        padding: const EdgeInsets.all(16),
+        padding: context.fmDense(const EdgeInsets.all(16)),
         decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
         child: Text(text, style: TextStyle(fontSize: 14, height: 1.4, color: colors.onSurface)),
       );
