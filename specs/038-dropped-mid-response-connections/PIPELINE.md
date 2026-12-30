@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | review |
+| **Stage** | fix — round 1 of 3 |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 149` resumes it |
@@ -164,3 +164,15 @@ Evidence: not available for a bug run.
 ### 2026-12-30 17:27 UTC — verify · done
 
 verify complete
+
+### 2026-12-30 17:27 UTC — review · started
+
+Fix round 1 of 3
+
+### 2026-12-30 17:30 UTC — review · step
+
+Round 1: 3 code-quality, 2 security, 0 tests
+
+### 2026-12-30 17:30 UTC — review · done
+
+review complete
