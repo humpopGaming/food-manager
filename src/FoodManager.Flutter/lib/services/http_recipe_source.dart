@@ -1,8 +1,6 @@
-import 'dart:async';
-import 'dart:io';
-
 import '../models/recipe.dart';
 import '../models/recipe_filters.dart';
+import 'connectivity_failure.dart';
 import 'error_reporting_service.dart';
 import 'recipe_api_client.dart';
 import 'recipe_service.dart';
@@ -70,17 +68,11 @@ class HttpRecipeSource implements RecipeSource {
       // A server fault is worth knowing about; a client mistake (4xx) would be a bug in the app.
       _onError?.call(e, StackTrace.current, area);
       throw const RecipeSourceUnavailable();
-    } on SocketException {
-      throw const RecipeSourceUnavailable();
-    } on TimeoutException {
-      throw const RecipeSourceUnavailable();
-    } on HttpException {
-      throw const RecipeSourceUnavailable();
-    } on HandshakeException catch (e, st) {
-      _onError?.call(e, st, area);
-      throw const RecipeSourceUnavailable();
     } on FormatException catch (e, st) {
       _onError?.call(e, st, '$area.parse');
+      throw const RecipeSourceUnavailable();
+    } catch (e) {
+      if (!isConnectivityFailure(e)) rethrow;
       throw const RecipeSourceUnavailable();
     }
   }

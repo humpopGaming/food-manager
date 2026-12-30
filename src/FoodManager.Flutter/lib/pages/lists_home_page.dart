@@ -595,7 +595,11 @@ class ListsHomePageState extends State<ListsHomePage> {
             onRemovePerson: (FmCollaboratorPerson person) async {
               if (await removeListMember(context, widget.services, householdId, person.id)) {
                 members = members.where((MembershipInfo m) => m.memberId != person.id).toList();
-                setSheetState(() {});
+                if (context.mounted) setSheetState(() {});
+                // The household itself may have gone, taking everyone else with it (#152).
+                final Set<String> remaining = await widget.services.membershipService.memberIds(householdId);
+                members = members.where((MembershipInfo m) => remaining.contains(m.memberId)).toList();
+                if (context.mounted) setSheetState(() {});
               }
             },
             onLeave: (FmCollaboratorPerson person) async {
@@ -637,8 +641,9 @@ class ListsHomePageState extends State<ListsHomePage> {
 
   Widget _header(FmColorScheme colors) {
     return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      // Grows with the phone's text size instead of clipping (#154).
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
         boxShadow: FmShadow.card,
@@ -1133,30 +1138,37 @@ class ListsHomePageState extends State<ListsHomePage> {
           ),
           if (total > 0) ...<Widget>[
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(complete ? Icons.check_circle : Icons.shopping_basket, size: 15, color: colors.primary),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$done of $total items collected',
-                      style: TextStyle(
-                          fontFamily: FmTypography.bodyFontFamily,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: colors.primary),
-                    ),
-                  ],
-                ),
-                Text(
-                  '${(pct * 100).round()}%',
-                  style:
-                      TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, color: colors.onSurfaceVariant),
-                ),
-              ],
+            // Wraps onto a second line at large text sizes instead of overflowing (#154).
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(complete ? Icons.check_circle : Icons.shopping_basket, size: 15, color: colors.primary),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          '$done of $total items collected',
+                          style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: colors.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '${(pct * 100).round()}%',
+                    style:
+                        TextStyle(fontFamily: FmTypography.bodyFontFamily, fontSize: 12, color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 6),
             ClipRRect(
@@ -1170,54 +1182,58 @@ class ListsHomePageState extends State<ListsHomePage> {
             ),
           ],
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                        color: colors.surfaceContainer, borderRadius: BorderRadius.circular(FmRadius.pill)),
-                    child: Text(
-                      total == 0 ? 'Empty' : '$total item${total == 1 ? '' : 's'}',
-                      style: TextStyle(
-                          fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
-                    ),
-                  ),
-                  if (shared) ...<Widget>[
-                    const SizedBox(width: 6),
+          // Wraps onto a second line at large text sizes instead of overflowing (#154).
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: <Widget>[
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: colors.secondaryFixed.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(FmRadius.pill),
-                      ),
+                          color: colors.surfaceContainer, borderRadius: BorderRadius.circular(FmRadius.pill)),
                       child: Text(
-                        'Shared',
+                        total == 0 ? 'Empty' : '$total item${total == 1 ? '' : 's'}',
                         style: TextStyle(
-                            fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSecondaryContainer),
+                            fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSurfaceVariant),
                       ),
                     ),
+                    if (shared)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: colors.secondaryFixed.withValues(alpha: 0.5),
+                          borderRadius: BorderRadius.circular(FmRadius.pill),
+                        ),
+                        child: Text(
+                          'Shared',
+                          style: TextStyle(
+                              fontFamily: FmTypography.bodyFontFamily, fontSize: 11, color: colors.onSecondaryContainer),
+                        ),
+                      ),
                   ],
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    'View items',
-                    style: TextStyle(
-                        fontFamily: FmTypography.bodyFontFamily,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: colors.primary),
-                  ),
-                  Icon(Icons.chevron_right, size: 18, color: colors.primary),
-                ],
-              ),
-            ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      'View items',
+                      style: TextStyle(
+                          fontFamily: FmTypography.bodyFontFamily,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.primary),
+                    ),
+                    Icon(Icons.chevron_right, size: 18, color: colors.primary),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '../models/recipe.dart';
+import 'connectivity_failure.dart';
 import 'error_reporting_service.dart';
 import 'my_recipes_repository.dart';
 import 'recipe_api_client.dart';
@@ -129,7 +129,7 @@ class HttpMyRecipesRepository implements MyRecipesRepository {
   }
 
   void _reportUnlessOffline(Object error, StackTrace stack, String area) {
-    if (error is SocketException || error is TimeoutException || error is HttpException) return;
+    if (isConnectivityFailure(error)) return;
     // A 401 just means this device's session ended; signing in again fixes it, nothing to report.
     if (error is RecipeApiException && error.statusCode == 401) return;
     _onError?.call(error, stack, area);

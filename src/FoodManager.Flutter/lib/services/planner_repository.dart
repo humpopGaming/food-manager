@@ -1,7 +1,5 @@
-import 'dart:async';
-import 'dart:io';
-
 import '../models/meal_plan.dart';
+import 'connectivity_failure.dart';
 import 'error_reporting_service.dart';
 import 'recipe_api_client.dart';
 
@@ -100,17 +98,11 @@ class HttpPlannerRepository implements PlannerRepository {
       }
       _onError?.call(e, StackTrace.current, area);
       throw const PlannerUnavailable();
-    } on SocketException {
-      throw const PlannerUnavailable();
-    } on TimeoutException {
-      throw const PlannerUnavailable();
-    } on HttpException {
-      throw const PlannerUnavailable();
-    } on HandshakeException catch (e, st) {
-      _onError?.call(e, st, area);
-      throw const PlannerUnavailable();
     } on FormatException catch (e, st) {
       _onError?.call(e, st, '$area.parse');
+      throw const PlannerUnavailable();
+    } catch (e) {
+      if (!isConnectivityFailure(e)) rethrow;
       throw const PlannerUnavailable();
     }
   }

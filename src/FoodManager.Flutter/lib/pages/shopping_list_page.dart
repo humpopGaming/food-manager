@@ -452,7 +452,11 @@ class _ShoppingListPageState extends State<ShoppingListPage>
             onRemovePerson: (FmCollaboratorPerson person) async {
               if (await removeListMember(context, widget.services, householdId, person.id)) {
                 members = members.where((MembershipInfo m) => m.memberId != person.id).toList();
-                setSheetState(() {});
+                if (context.mounted) setSheetState(() {});
+                // The household itself may have gone, taking everyone else with it (#152).
+                final Set<String> remaining = await widget.services.membershipService.memberIds(householdId);
+                members = members.where((MembershipInfo m) => remaining.contains(m.memberId)).toList();
+                if (context.mounted) setSheetState(() {});
               }
             },
             onLeave: (FmCollaboratorPerson person) async {
@@ -1006,11 +1010,16 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     if (item == null) {
       return;
     }
-    final ShoppingItem restored = await _shoppingListRepository.add(item);
-    if (!mounted) {
-      return;
+    try {
+      final ShoppingItem restored = await _shoppingListRepository.add(item);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _allItems.add(restored));
+    } on DuplicateItemException catch (e) {
+      // The same name came back in the meantime (typed again, or synced onto a shared list).
+      if (mounted) _showToast('"${e.itemName}" is already on your list');
     }
-    setState(() => _allItems.add(restored));
   }
 
   /// Resolve a `ReorderableListView` drag gesture (raw old/new row indices)

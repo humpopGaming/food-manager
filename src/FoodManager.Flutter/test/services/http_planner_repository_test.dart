@@ -14,6 +14,15 @@ class _Seen {
   final String? authorization;
 }
 
+/// Stands in for a connection that fails in a way a local server cannot produce.
+class _FailingClient extends RecipeApiClient {
+  _FailingClient(this.error) : super(baseUrl: 'http://127.0.0.1');
+  final Object error;
+
+  @override
+  Future<Object?> send(String method, String path, {Object? body, String? bearer}) async => throw error;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -135,6 +144,21 @@ void main() {
     await expectLater(repo.load(), throwsA(isA<PlannerUnavailable>()));
     expect(reported, hasLength(1));
   });
+
+  for (final Object error in <Object>[
+    const HandshakeException('dropped'),
+    const HttpException('Connection closed while receiving data'),
+  ]) {
+    test('a dropped connection (${error.runtimeType}) is unavailable and not reported', () async {
+      repo = HttpPlannerRepository(
+        client: _FailingClient(error),
+        sessionToken: () async => token,
+        onError: (Object e, StackTrace? s, String area) => reported.add(area),
+      );
+      await expectLater(repo.load(), throwsA(isA<PlannerUnavailable>()));
+      expect(reported, isEmpty);
+    });
+  }
 
   test('a reply it cannot read is unavailable and reported', () async {
     body = <String, Object?>{'document': <String, Object?>{}, 'revision': 'not a number'};

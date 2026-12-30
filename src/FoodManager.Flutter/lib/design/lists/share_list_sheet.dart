@@ -94,10 +94,10 @@ class FmShareListSheet extends StatefulWidget {
   final Future<FmShareInviteResult> Function(String recipientName) generateInvite;
 
   /// Loads the list's current collaborators for the embedded preview.
-  /// Called once on open, and again right after a successful
-  /// [generateInvite] (a first share creates the household this list's
-  /// membership lives under, so the caller may only be able to return real
-  /// data once that's happened — mirrors `ShoppingListPage._load`'s own
+  /// Called once on open, after a removal (to drop anyone else who has
+  /// gone), and again right after a successful [generateInvite] (a first
+  /// share creates the household this list's membership lives under, so the
+  /// caller may only be able to return real data once that's happened — mirrors `ShoppingListPage._load`'s own
   /// re-fetch-after-establish pattern).
   final Future<List<FmCollaboratorPerson>> Function() loadCollaborators;
 
@@ -180,6 +180,17 @@ class _FmShareListSheetState extends State<FmShareListSheet> {
     if (!await showFmRemovePersonDialog(context, name: person.label)) return;
     if (!mounted || !await widget.onRemovePerson!(person) || !mounted) return;
     setState(() => _collaborators = _collaborators.where((FmCollaboratorPerson p) => p.id != person.id).toList());
+    // The household itself may have gone, taking everyone else with it (#152). Only ever drops
+    // people, so a stale answer cannot bring the removed person back.
+    try {
+      final Set<String> remaining =
+          (await widget.loadCollaborators()).map((FmCollaboratorPerson p) => p.id).toSet();
+      if (!mounted) return;
+      setState(() => _collaborators =
+          _collaborators.where((FmCollaboratorPerson p) => remaining.contains(p.id)).toList());
+    } catch (_) {
+      // The removal itself worked; the people already on show stay.
+    }
   }
 
   Future<void> _generate() async {

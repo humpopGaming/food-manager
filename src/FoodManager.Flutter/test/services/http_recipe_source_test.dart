@@ -20,6 +20,15 @@ Map<String, Object?> _json(String id) => <String, Object?>{
       'method': null,
     };
 
+/// Stands in for a connection that fails in a way a local server cannot produce.
+class _FailingClient extends RecipeApiClient {
+  _FailingClient(this.error) : super(baseUrl: 'http://127.0.0.1');
+  final Object error;
+
+  @override
+  Future<Object?> send(String method, String path, {Object? body, String? bearer}) async => throw error;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -121,6 +130,20 @@ void main() {
     await expectLater(source.get('a'), throwsA(isA<RecipeSourceUnavailable>()));
     expect(reported, isEmpty);
   });
+
+  for (final Object error in <Object>[
+    const HandshakeException('dropped'),
+    const HttpException('Connection closed while receiving data'),
+  ]) {
+    test('a dropped connection (${error.runtimeType}) is unavailable and not reported', () async {
+      source = HttpRecipeSource(
+        client: _FailingClient(error),
+        onError: (Object e, StackTrace? s, String area) => reported.add(e),
+      );
+      await expectLater(source.search(), throwsA(isA<RecipeSourceUnavailable>()));
+      expect(reported, isEmpty);
+    });
+  }
 
   test('an unreadable reply is unavailable and reported', () async {
     body = 'not json at all';
