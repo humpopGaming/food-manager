@@ -1,8 +1,7 @@
-import 'connectivity_failure.dart';
 import 'dart:async';
-import 'dart:io';
 
 import '../models/shopping_list.dart';
+import 'connectivity_failure.dart';
 import 'error_reporting_service.dart';
 import 'membership_service.dart';
 

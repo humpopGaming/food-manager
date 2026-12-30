@@ -1,4 +1,3 @@
-import 'connectivity_failure.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
@@ -9,6 +8,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../models/outbox_record.dart';
+import 'connectivity_failure.dart';
 import 'events_client.dart';
 import 'outbox_repository.dart';
 

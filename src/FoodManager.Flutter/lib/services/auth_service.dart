@@ -1,6 +1,4 @@
-import 'connectivity_failure.dart';
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -8,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/signed_in_account.dart';
 import 'auth_api.dart';
+import 'connectivity_failure.dart';
 import 'error_reporting_service.dart' show ErrorReporter;
 import 'google_sign_in_service.dart';
 import 'session_token_store.dart';
