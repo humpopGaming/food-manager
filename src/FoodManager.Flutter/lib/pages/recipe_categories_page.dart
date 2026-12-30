@@ -92,10 +92,10 @@ class RecipeCategoriesPage extends StatelessWidget {
                       }
                       return ListView(
                         key: const Key('recipe-categories-list'),
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        padding: context.fmDense(const EdgeInsets.fromLTRB(16, 4, 16, 16)),
                         children: <Widget>[
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: context.fmDense(const EdgeInsets.only(bottom: 10)),
                             child: Text(
                               'Press and hold a category to change its icon or remove it.',
                               style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
@@ -103,7 +103,7 @@ class RecipeCategoriesPage extends StatelessWidget {
                           ),
                           for (final RecipeCategory category in list)
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
+                              padding: context.fmDense(const EdgeInsets.only(bottom: 8)),
                               child: Semantics(
                                 hint: 'Press and hold to edit',
                                 child: FmHoldRadiate(

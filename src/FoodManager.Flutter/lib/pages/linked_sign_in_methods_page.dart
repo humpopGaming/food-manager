@@ -193,13 +193,13 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
   Widget _content(FmColorScheme colors, List<SignInMethodInfo> methods) {
     final bool onlyOne = methods.length <= 1;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 16, 16, 28)),
       children: <Widget>[
         Text(
           'These are the ways you can sign in to this Food Manager account. Use any of them, including the one you used in the Alexa app.',
           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: context.fmSpace(16)),
         Container(
           decoration: BoxDecoration(
             color: colors.surfaceContainerLowest,
@@ -211,7 +211,7 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
               for (int i = 0; i < methods.length; i++) _row(colors, methods[i], i, canRemove: !onlyOne),
               if (methods.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: context.fmDense(const EdgeInsets.all(20)),
                   child: Text("You're signed out.", style: TextStyle(color: colors.onSurfaceVariant)),
                 ),
             ],
@@ -219,7 +219,7 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
         ),
         if (onlyOne && methods.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+            padding: context.fmDense(const EdgeInsets.fromLTRB(4, 10, 4, 0)),
             child: Text(
               'Your only sign-in method. Delete your account to remove it.',
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13, height: 1.4),
@@ -231,7 +231,7 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
         // decoration; the live-region text is what a screen reader announces.
         Padding(
           key: const Key('linked-methods-slot'),
-          padding: const EdgeInsets.only(top: 14),
+          padding: context.fmDense(const EdgeInsets.only(top: 14)),
           child: (_refreshing || _busy)
               ? Row(
                   key: const Key('linked-methods-refreshing'),
@@ -262,7 +262,7 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
         ),
         if (_message != null)
           Padding(
-            padding: const EdgeInsets.only(top: 14),
+            padding: context.fmDense(const EdgeInsets.only(top: 14)),
             child: Semantics(
               liveRegion: true,
               child: Text(_message!,
@@ -279,7 +279,7 @@ class _LinkedSignInMethodsPageState extends State<LinkedSignInMethodsPage> {
               child: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ),
-        const SizedBox(height: 20),
+        SizedBox(height: context.fmSpace(20)),
         ElevatedButton.icon(
           key: const Key('linked-methods-add'),
           onPressed: _busy ? null : _add,

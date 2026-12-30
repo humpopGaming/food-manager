@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:food_manager/design/list/list_row.dart';
-import 'package:food_manager/design/tokens/spacing.dart';
 import 'package:food_manager/design/tokens/colors.dart';
 import 'package:food_manager/models/google_account.dart';
+import 'package:food_manager/pages/list_view_options_page.dart';
 import 'package:food_manager/pages/settings_page.dart';
 import 'package:food_manager/services/analytics_service.dart';
 import 'package:food_manager/services/app_services.dart';
@@ -465,12 +464,10 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Item row density'), 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.text('List view'), 300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
 
     const double rightHalf = 700; // card content ends ~ 800 - 16 (list) - 16 (card) = 768
-    expect(tester.getRect(find.text('10 minutes')).right, greaterThan(rightHalf), reason: 'auto-delete value');
-    expect(tester.getRect(find.text('Compact (Default)')).right, greaterThan(rightHalf), reason: 'density value');
 
     await tester.scrollUntilVisible(find.text('Disconnect Alexa'), -300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
@@ -478,8 +475,7 @@ void main() {
     expect(tester.getRect(find.text('Change')).right, greaterThan(rightHalf), reason: 'voice list Change');
   });
 
-  // Bug #16 (2026-09-26 QA pass): at 1.5x/2.0x system font scale the old size
-  // chips wrapped mid-word. Issue #171 replaced them with a five-step slider.
+  // Bug #16 (2026-09-26 QA pass): at 1.5x/2.0x system font scale the page's rows overflowed.
   for (final double textScale in <double>[1.5, 2.0]) {
     testWidgets('no overflow at ${textScale}x text scale', (tester) async {
       tester.view.physicalSize = const Size(1080, 2700); // 360 x 900 logical
@@ -493,7 +489,7 @@ void main() {
         home: SettingsPage(services: makeServices()),
       ));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.byKey(const Key('settings-item-size-slider')), 300.0,
+      await tester.scrollUntilVisible(find.byKey(const Key('settings-list-view-card')), 300.0,
           scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
 
@@ -502,26 +498,24 @@ void main() {
     });
   }
 
-  testWidgets('the item size slider names, previews and saves each of the five sizes', (tester) async {
-    final services = makeServices();
-    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+  testWidgets('the List view card opens the options page and shows the choice on return', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: makeServices())));
     await tester.pumpAndSettle();
-    final Finder slider = find.byKey(const Key('settings-item-size-slider'));
-    await tester.scrollUntilVisible(slider, 300.0, scrollable: find.byType(Scrollable).first);
+    final Finder card = find.byKey(const Key('settings-list-view-card'));
+    await tester.scrollUntilVisible(card, 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing, reason: 'the options are on their own page');
+    expect(find.textContaining('Compact'), findsOneWidget);
+
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.byType(ListViewOptionsPage), findsOneWidget);
+    tester.widget<Slider>(find.byKey(const Key('settings-item-size-slider'))).onChanged!(0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
 
-    FmDensity preview() => tester.widget<FmListRow>(find.byType(FmListRow)).density;
-    expect(tester.widget<Slider>(slider).divisions, 4);
-    expect(preview(), FmDensity.small);
-
-    for (final ListItemSize size in ListItemSize.values) {
-      tester.widget<Slider>(slider).onChanged!(size.index.toDouble());
-      await tester.pumpAndSettle();
-
-      expect(find.text(size == ListItemSize.small ? 'Compact (Default)' : size.label), findsOneWidget);
-      expect(preview(), size.density);
-      expect(await services.settingsService.getListItemSize(), size);
-    }
+    expect(find.textContaining('Tiny'), findsOneWidget);
   });
 
   // Bug #13 (2026-09-26 QA pass): the accessibility tree dump found the

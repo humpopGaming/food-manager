@@ -163,7 +163,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
               ),
               SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.all(8),
+                  padding: context.fmDense(const EdgeInsets.all(8)),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
@@ -194,7 +194,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            padding: context.fmDense(const EdgeInsets.fromLTRB(16, 16, 16, 24)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -209,7 +209,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                   ),
                 ),
                 if (recipe.prepMinutes != null || recipe.cookMinutes != null) ...<Widget>[
-                  const SizedBox(height: 8),
+                  SizedBox(height: context.fmSpace(8)),
                   RecipeTimes(recipe: recipe),
                 ],
                 if (source != null)
@@ -218,12 +218,12 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                   const SizedBox(height: 4),
                   Text('From ${recipe.sourceName}', style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
                 ],
-                const SizedBox(height: 16),
+                SizedBox(height: context.fmSpace(16)),
                 _servingsCard(colors, scaled),
-                const SizedBox(height: 16),
+                SizedBox(height: context.fmSpace(16)),
                 _ingredientsCard(colors),
                 if (widget.recipeToList != null) ...<Widget>[
-                  const SizedBox(height: 12),
+                  SizedBox(height: context.fmSpace(12)),
                   FilledButton.icon(
                     key: const Key('recipe-add-to-list'),
                     onPressed: _addToList,
@@ -233,7 +233,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                   ),
                 ],
                 if (recipe.method != null && recipe.method!.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 16),
+                  SizedBox(height: context.fmSpace(16)),
                   Text('Method', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface)),
                   const SizedBox(height: 4),
                   Text(
@@ -242,7 +242,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                     style: TextStyle(fontSize: 15, color: colors.onSurface, height: 1.45),
                   ),
                 ] else if (source != null) ...<Widget>[
-                  const SizedBox(height: 16),
+                  SizedBox(height: context.fmSpace(16)),
                   RecipeDirectionsSection(
                     sourceUrl: source,
                     siteName: recipe.sourceName ?? source.host,
@@ -252,7 +252,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                   ),
                 ],
                 if (recipe.notes != null && recipe.notes!.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 16),
+                  SizedBox(height: context.fmSpace(16)),
                   Text('Notes', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface)),
                   const SizedBox(height: 4),
                   Text(recipe.notes!, style: TextStyle(fontSize: 15, color: colors.onSurface, height: 1.45)),
@@ -340,7 +340,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
   Widget _servingsCard(FmColorScheme colors, bool scaled) {
     final Recipe recipe = _recipe;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: context.fmDense(const EdgeInsets.all(12)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
@@ -407,7 +407,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
             Text('Serves ${recipe.servings}', style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
           if (scaled && scaleNeedsTasteNote(fromServings: recipe.servings, toServings: _servings))
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: context.fmDense(const EdgeInsets.only(top: 8)),
               child: Text(
                 "Salt, spices and raising agents don't always scale in a straight line: add less, then taste. "
                 'Cooking times and pan size may change too.',
@@ -424,7 +424,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
     final Recipe recipe = _recipe;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: context.fmDense(const EdgeInsets.all(16)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
@@ -434,7 +434,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text('Ingredients', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface)),
-          const SizedBox(height: 8),
+          SizedBox(height: context.fmSpace(8)),
           for (int i = 0; i < recipe.ingredients.length; i++) _ingredientRow(colors, i, recipe.ingredients[i]),
         ],
       ),
@@ -446,7 +446,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
     final String amount = ingredient.amountText(fromServings: from, toServings: _servings);
     final bool scaled = ingredient.isScaled(fromServings: from, toServings: _servings);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: context.fmDense(const EdgeInsets.symmetric(vertical: 6)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

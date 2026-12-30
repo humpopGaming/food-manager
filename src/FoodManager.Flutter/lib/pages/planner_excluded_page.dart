@@ -46,7 +46,7 @@ class _PlannerExcludedPageState extends State<PlannerExcludedPage> {
             return Column(
               children: <Widget>[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 8)),
                   child: TextField(
                     key: const Key('planner-excluded-search'),
                     onChanged: (String v) => setState(() => _query = v),
@@ -95,7 +95,7 @@ class _PlannerExcludedPageState extends State<PlannerExcludedPage> {
   Widget _note(FmColorScheme colors, String key, String text) => Center(
         key: Key('planner-excluded-note-$key'),
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: context.fmDense(const EdgeInsets.all(24)),
           child:
               Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant)),
         ),

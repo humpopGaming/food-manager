@@ -150,12 +150,12 @@ class _PlannerPlansTabState extends State<PlannerPlansTab> {
         final List<PlanEntry> week = c.entriesBetween(_start, end);
         return ListView(
           key: const Key('plans-tab'),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: context.fmDense(const EdgeInsets.fromLTRB(16, 8, 16, 32)),
           children: <Widget>[
             _header(colors, end),
-            const SizedBox(height: 8),
+            SizedBox(height: context.fmSpace(8)),
             _strip(colors),
-            const SizedBox(height: 16),
+            SizedBox(height: context.fmSpace(16)),
             Text(
               '${_weekdayNames[_selected.weekday - 1]}, ${_monthShort[_selected.month - 1]} ${_selected.day}',
               key: const Key('plans-day-title'),
@@ -163,10 +163,10 @@ class _PlannerPlansTabState extends State<PlannerPlansTab> {
             ),
             if (week.isEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: context.fmDense(const EdgeInsets.only(top: 8)),
                 child: Container(
                   key: const Key('plans-empty'),
-                  padding: const EdgeInsets.all(14),
+                  padding: context.fmDense(const EdgeInsets.all(14)),
                   decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
                   child: Text(
                     'Nothing planned for this week yet. Use the Planner tab to suggest meals, or add a dish to any day below.',
@@ -176,7 +176,7 @@ class _PlannerPlansTabState extends State<PlannerPlansTab> {
               ),
             for (final MealType meal in MealType.values) _meal(colors, meal),
             if (week.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 16),
+              SizedBox(height: context.fmSpace(16)),
               OutlinedButton.icon(
                 key: const Key('plans-save-menu'),
                 onPressed: _saveMenu,
@@ -185,7 +185,7 @@ class _PlannerPlansTabState extends State<PlannerPlansTab> {
                 label: const Text('Save this week as a weekly menu'),
               ),
               if (widget.onAddToList != null) ...<Widget>[
-                const SizedBox(height: 8),
+                SizedBox(height: context.fmSpace(8)),
                 FilledButton.icon(
                   key: const Key('plans-add-to-list'),
                   onPressed: () => unawaited(widget.onAddToList!(context, week)),
@@ -216,7 +216,7 @@ class _PlannerPlansTabState extends State<PlannerPlansTab> {
             borderRadius: BorderRadius.circular(8),
             onTap: _pickRange,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: context.fmDense(const EdgeInsets.symmetric(vertical: 10)),
               child: Text(
                 '${_short(_start)} – ${_short(end)}',
                 textAlign: TextAlign.center,
@@ -292,7 +292,7 @@ class _PlannerPlansTabState extends State<PlannerPlansTab> {
         if (e.meal == meal) e
     ];
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
+      padding: context.fmDense(const EdgeInsets.only(top: 16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -324,8 +324,8 @@ class _PlannerPlansTabState extends State<PlannerPlansTab> {
     final Recipe? recipe = c.recipeById(entry.recipeId);
     return Container(
       key: Key('plans-entry-${entry.id}'),
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+      margin: context.fmDense(const EdgeInsets.only(top: 8)),
+      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 6, 4, 6)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
@@ -345,7 +345,7 @@ class _PlannerPlansTabState extends State<PlannerPlansTab> {
                 }
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: context.fmDense(const EdgeInsets.symmetric(vertical: 6)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -469,7 +469,7 @@ class _AddDishSheetState extends State<_AddDishSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                padding: context.fmDense(const EdgeInsets.fromLTRB(16, 16, 16, 4)),
                 child: Text(
                   'Add a ${widget.meal.name} dish',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface),
@@ -497,7 +497,7 @@ class _AddDishSheetState extends State<_AddDishSheet> {
               ),
               if (all.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: context.fmDense(const EdgeInsets.all(24)),
                   child: Text(
                     'You have no recipes yet. Add some on the Recipes tab first.',
                     key: const Key('plans-dish-none'),
@@ -506,7 +506,7 @@ class _AddDishSheetState extends State<_AddDishSheet> {
                 )
               else ...<Widget>[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  padding: context.fmDense(const EdgeInsets.fromLTRB(16, 0, 16, 8)),
                   child: TextField(
                     key: const Key('plans-dish-search'),
                     onChanged: (String v) => setState(() => _query = v),

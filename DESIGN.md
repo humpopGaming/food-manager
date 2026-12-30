@@ -227,8 +227,11 @@ also not on the overused list — it is a deliberate, verified pick.
 - **Density:** the app's `FmDensity` lever has five steps: Tiny, Extra
   compact, **Compact (the default)**, Comfortable and Spacious (issue #171).
   Tap targets are ≥48dp at every step, whatever the visual size; the smaller
-  steps give up padding and gaps, never touch area. Settings offers them as a
-  slider with a live sample row.
+  steps give up padding and gaps, never touch area. The choice applies to
+  every page: the Shopping List takes each step's full measurements, and other
+  pages' rows, cards and gaps scale their vertical spacing (`context.fmDense`
+  / `context.fmSpace`, with Comfortable as the designed size). Settings offers
+  it on the List view page as a slider with a live sample row.
 - **Rhythm:** the spacing scale has a clear large step and small step —
   `2xl` (32px) / `xl` (24px) *between* category groups, `md` (12px) /
   `sm` (8px) *within* a row. Dead space between sections is intentional, not

@@ -198,8 +198,8 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
     final bool canAdd = widget.authService != null && d.secondaryAction == AlexaDiagnosisAction.addSignInMethod;
     return Container(
       key: Key('diagnosis-card-${d.kind.name}'),
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
+      margin: context.fmDense(const EdgeInsets.only(bottom: 14)),
+      padding: context.fmDense(const EdgeInsets.all(16)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(FmRadius.cardOuter),
@@ -217,12 +217,12 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
               children: <Widget>[
                 Text(d.headline, style: TextStyle(color: colors.onSurface, fontSize: 18, fontWeight: FontWeight.w700)),
                 if (d.note != null) ...<Widget>[
-                  const SizedBox(height: 8),
+                  SizedBox(height: context.fmSpace(8)),
                   Text(d.note!, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45)),
                 ],
                 for (int i = 0; i < d.steps.length; i++)
                   Padding(
-                    padding: const EdgeInsets.only(top: 10),
+                    padding: context.fmDense(const EdgeInsets.only(top: 10)),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -242,7 +242,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
             ),
           ),
           if (canCheck) ...<Widget>[
-            const SizedBox(height: 16),
+            SizedBox(height: context.fmSpace(16)),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -251,7 +251,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
                 style: ElevatedButton.styleFrom(
                   backgroundColor: colors.primary,
                   foregroundColor: colors.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: context.fmDense(const EdgeInsets.symmetric(vertical: 14)),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: _checking
@@ -284,7 +284,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
 
   Widget _stillStuck(FmColorScheme colors) => Container(
         key: const Key('troubleshooting-still-stuck'),
-        margin: const EdgeInsets.only(bottom: 14),
+        margin: context.fmDense(const EdgeInsets.only(bottom: 14)),
         decoration: BoxDecoration(
           color: colors.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(FmRadius.cardOuter),
@@ -319,7 +319,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
             ),
             if (_stuckOpen)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: context.fmDense(const EdgeInsets.fromLTRB(16, 0, 16, 16)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -327,7 +327,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
                         style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14, height: 1.45)),
                     if (_code != null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 6),
+                        padding: context.fmDense(const EdgeInsets.only(top: 6)),
                         child: SelectableText(_code!,
                             style: TextStyle(color: colors.onSurface, fontSize: 14, fontWeight: FontWeight.w700)),
                       ),
@@ -350,7 +350,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
                             style: TextStyle(color: colors.onSurface, fontSize: 14, fontWeight: FontWeight.w600)),
                       ),
                     for (final (String title, String body) in AlexaTroubleshootingPage._tips) ...<Widget>[
-                      const SizedBox(height: 14),
+                      SizedBox(height: context.fmSpace(14)),
                       Text(title,
                           style: TextStyle(color: colors.onSurface, fontSize: 15, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
@@ -385,7 +385,7 @@ class _AlexaTroubleshootingPageState extends State<AlexaTroubleshootingPage> wit
                         final AlexaDiagnosis diagnosis =
                             AlexaDiagnosis.forReason(_reason, methodNames: _methodNames(), isOffline: offline);
                         return ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                          padding: context.fmDense(const EdgeInsets.fromLTRB(16, 16, 16, 28)),
                           children: <Widget>[
                             _card(colors, diagnosis),
                             _stillStuck(colors),

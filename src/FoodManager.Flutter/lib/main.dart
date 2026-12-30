@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'design/density_scope.dart';
 import 'design/theme.dart';
 import 'pages/app_update_prompt.dart';
 import 'pages/first_launch_intro.dart';
@@ -38,6 +39,8 @@ Future<void> main() async {
     // Hydrate the dark-mode preference before the first frame so
     // `MaterialApp.themeMode` never flashes the wrong theme on cold start.
     services.settingsService.getThemeMode(),
+    // The chosen item size, which every page follows.
+    services.settingsService.getListItemSize(),
     // Cached entitlement, so a paying user never sees an ad flash before the first frame.
     services.entitlementService.hydrate(),
     // Rehydrates Google sign-in state left over from a previous session (e.g.
@@ -218,8 +221,10 @@ class _FoodManagerAppState extends State<FoodManagerApp> with WidgetsBindingObse
             if (analyticsObserver != null) analyticsObserver,
           ],
           // The guided tour draws above every route, sheets and menus included.
-          builder: (BuildContext context, Widget? child) =>
-              GuidedTourLayer(tour: services.guidedTour, child: child ?? const SizedBox.shrink()),
+          builder: (BuildContext context, Widget? child) => FmAppDensity(
+            size: services.settingsService.itemSizeNotifier,
+            child: GuidedTourLayer(tour: services.guidedTour, child: child ?? const SizedBox.shrink()),
+          ),
           home: RootShellPage(services: services),
         );
       },

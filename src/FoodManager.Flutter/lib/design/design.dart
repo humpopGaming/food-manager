@@ -26,6 +26,7 @@ export 'feedback/toast.dart';
 export 'feedback/hold_radiate.dart';
 export 'feedback/tip_banner.dart';
 export 'list/category_header.dart';
+export 'density_scope.dart';
 export 'list/list_row.dart' hide FmRowDragGrip;
 export 'list/reorderable_row_list.dart';
 export 'lists/add_category_bar.dart';

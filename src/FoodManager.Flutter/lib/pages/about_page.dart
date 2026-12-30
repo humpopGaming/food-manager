@@ -191,13 +191,13 @@ class _AboutPageState extends State<AboutPage> {
                   _header(colors),
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 16, 16, 28)),
                       children: <Widget>[
                         _identityCard(colors),
-                        const SizedBox(height: 14),
+                        SizedBox(height: context.fmSpace(14)),
                         _privacyAndLegalCard(colors),
                         if (_signedIn) ...<Widget>[
-                          const SizedBox(height: 14),
+                          SizedBox(height: context.fmSpace(14)),
                           _deleteAccountCard(colors),
                         ],
                       ],
@@ -243,7 +243,7 @@ class _AboutPageState extends State<AboutPage> {
 
   Widget _card(FmColorScheme colors, {required List<Widget> children}) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: context.fmDense(const EdgeInsets.all(16)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(FmRadius.cardOuter),
@@ -281,7 +281,7 @@ class _AboutPageState extends State<AboutPage> {
       onTap: onTap,
       child: Padding(
         // 14 keeps the row at least 48 tall, the smallest tap target.
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: context.fmDense(const EdgeInsets.symmetric(vertical: 14)),
         child: Row(
           children: <Widget>[
             // Wraps at large text sizes.
@@ -364,7 +364,7 @@ class _AboutPageState extends State<AboutPage> {
         'Permanently removes your Food Manager account and Alexa connection. Your lists stay on this phone.',
         style: TextStyle(fontSize: 13, color: colors.outline, height: 1.4),
       ),
-      const SizedBox(height: 12),
+      SizedBox(height: context.fmSpace(12)),
       OutlinedButton.icon(
         key: const Key('about-delete-account'),
         onPressed: _deleting ? null : _deleteAccount,

@@ -18,6 +18,7 @@ import '../services/invite_service.dart';
 import '../services/session_token_store.dart' show ConnectEntryPoint;
 import '../services/settings_service.dart';
 import 'about_page.dart';
+import 'list_view_options_page.dart';
 import 'alexa_connect_launcher.dart';
 import 'alexa_troubleshooting_page.dart';
 import 'paywall_page.dart';
@@ -274,6 +275,22 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _openListView() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/settings/list-view'),
+        builder: (_) => ListViewOptionsPage(settingsService: widget.services.settingsService),
+      ),
+    );
+    final AutoDeleteMinutes autoDelete = await widget.services.settingsService.getAutoDeleteMinutes();
+    final ListItemSize itemSize = await widget.services.settingsService.getListItemSize();
+    if (!mounted) return;
+    setState(() {
+      _autoDeleteMinutes = autoDelete;
+      _listItemSize = itemSize;
+    });
+  }
+
   Future<void> _openAbout() async {
     final Object? result = await Navigator.of(context).push<Object?>(
       MaterialPageRoute<Object?>(
@@ -316,11 +333,6 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Future<void> _selectAutoDelete(AutoDeleteMinutes value) async {
-    setState(() => _autoDeleteMinutes = value);
-    await widget.services.settingsService.setAutoDeleteMinutes(value);
-  }
-
   Future<void> _setSuggestionsEnabled(bool value) async {
     setState(() => _suggestionsEnabled = value);
     await widget.services.settingsService.setSuggestionsEnabled(value);
@@ -336,11 +348,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final int clamped = value.clamp(0, SettingsService.maxSuggestionCount);
     setState(() => _suggestionCount = clamped);
     await widget.services.settingsService.setSuggestionCount(clamped);
-  }
-
-  Future<void> _selectItemSize(ListItemSize value) async {
-    setState(() => _listItemSize = value);
-    await widget.services.settingsService.setListItemSize(value);
   }
 
   /// Inline invite-code redemption (Stitch's "Shared Lists" card, §18.2) —
@@ -398,26 +405,26 @@ class _SettingsPageState extends State<SettingsPage> {
                   _header(colors),
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                      padding: context.fmDense(const EdgeInsets.fromLTRB(16, 16, 16, 28)),
                       children: <Widget>[
                         _premiumCard(colors),
-                        const SizedBox(height: 14),
+                        SizedBox(height: context.fmSpace(14)),
                         _feedbackCard(colors),
-                        const SizedBox(height: 14),
+                        SizedBox(height: context.fmSpace(14)),
                         _tourCard(colors),
-                        const SizedBox(height: 14),
+                        SizedBox(height: context.fmSpace(14)),
                         if (kDarkModeEnabled) ...<Widget>[
                           _appearanceCard(colors),
-                          const SizedBox(height: 14),
+                          SizedBox(height: context.fmSpace(14)),
                         ],
                         _accountCard(colors),
-                        const SizedBox(height: 14),
+                        SizedBox(height: context.fmSpace(14)),
                         _sharedListsCard(colors),
-                        const SizedBox(height: 14),
+                        SizedBox(height: context.fmSpace(14)),
                         _alexaCard(colors),
-                        const SizedBox(height: 14),
-                        _behaviorCard(colors),
-                        const SizedBox(height: 14),
+                        SizedBox(height: context.fmSpace(14)),
+                        _listViewCard(colors),
+                        SizedBox(height: context.fmSpace(14)),
                         _suggestionsCard(colors),
                         _cookingCard(colors),
                         _aboutCard(colors),
@@ -506,7 +513,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _card(FmColorScheme colors, {required List<Widget> children}) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: context.fmDense(const EdgeInsets.all(16)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(FmRadius.cardOuter),
@@ -571,7 +578,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return _card(colors, children: <Widget>[
       Text('ACCOUNT',
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0, color: colors.primary)),
-      const SizedBox(height: 10),
+      SizedBox(height: context.fmSpace(10)),
       if (signedIn) ...<Widget>[
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -637,7 +644,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
         ],
-        const SizedBox(height: 10),
+        SizedBox(height: context.fmSpace(10)),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(
@@ -645,7 +652,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextButton.styleFrom(
               backgroundColor: colors.errorContainer.withValues(alpha: 0.4),
               foregroundColor: colors.red,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: context.fmDense(const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             icon: const Icon(Icons.logout, size: 18),
@@ -661,7 +668,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.primary,
               foregroundColor: colors.onPrimary,
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: context.fmDense(const EdgeInsets.symmetric(vertical: 12)),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             child: const Text('Sign in'),
@@ -677,15 +684,15 @@ class _SettingsPageState extends State<SettingsPage> {
     return _card(colors, children: <Widget>[
       _cardHeader(colors,
           icon: Icons.group_add, title: 'Shared Lists', subtitle: 'Join a family or household shopping pool'),
-      const SizedBox(height: 12),
+      SizedBox(height: context.fmSpace(12)),
       Container(
-        padding: const EdgeInsets.all(12),
+        padding: context.fmDense(const EdgeInsets.all(12)),
         decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text('Redeem invite code', style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
-            const SizedBox(height: 8),
+            SizedBox(height: context.fmSpace(8)),
             Row(
               children: <Widget>[
                 Expanded(
@@ -724,7 +731,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: colors.primary,
                     foregroundColor: colors.onPrimary,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    padding: context.fmDense(const EdgeInsets.symmetric(horizontal: 20, vertical: 14)),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   child: _joinBusy
@@ -738,7 +745,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
             if (_joined) ...<Widget>[
-              const SizedBox(height: 8),
+              SizedBox(height: context.fmSpace(8)),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -748,7 +755,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               ),
             ] else if (_joinError != null) ...<Widget>[
-              const SizedBox(height: 8),
+              SizedBox(height: context.fmSpace(8)),
               Text(_joinError!, style: TextStyle(fontSize: 12, color: colors.red)),
             ],
           ],
@@ -821,7 +828,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
       ),
-      const SizedBox(height: 12),
+      SizedBox(height: context.fmSpace(12)),
       if (!connected)
         SizedBox(
           width: double.infinity,
@@ -830,7 +837,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.primary,
               foregroundColor: colors.onPrimary,
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: context.fmDense(const EdgeInsets.symmetric(vertical: 12)),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             child: const Text('Connect to Alexa'),
@@ -838,7 +845,7 @@ class _SettingsPageState extends State<SettingsPage> {
         )
       else ...<Widget>[
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: context.fmDense(const EdgeInsets.all(12)),
           decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
           child: Row(
             children: <Widget>[
@@ -866,7 +873,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: context.fmSpace(8)),
         SizedBox(
           width: double.infinity,
           child: Wrap(
@@ -892,7 +899,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 140),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: context.fmDense(const EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
                         decoration:
                             BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(8)),
                         child: Text(
@@ -909,7 +916,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     style: TextButton.styleFrom(
                       backgroundColor: colors.secondaryContainer,
                       foregroundColor: colors.onSecondaryContainer,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: context.fmDense(const EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
                     child: Text(alexa?.designatedListName == null ? 'Choose' : 'Change'),
@@ -920,7 +927,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         if (alexa?.isStale ?? false) ...<Widget>[
-          const SizedBox(height: 8),
+          SizedBox(height: context.fmSpace(8)),
           TextButton(
             onPressed: _alexaBusy ? null : () => widget.services.alexaConnectionService.refresh(),
             child: const Text("Couldn't refresh — Retry"),
@@ -957,89 +964,26 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
-  /// "Pantry & List Behavior" (§18.4). Stitch's fictional 5-option auto-delete set (including a
-  /// "Never" option) and its illustrative density-preview art are restyled around this app's real
-  /// data: [AutoDeleteMinutes] has exactly 4 values (a clean 4-up segmented row, no odd span-2
-  /// "Never" cell needed). [ListItemSize] has five steps (issue #171), too many for side-by-side
-  /// chips, so it is a slider with a live sample row.
-  Widget _behaviorCard(FmColorScheme colors) {
-    return _card(colors, children: <Widget>[
-      _cardHeader(colors,
-          icon: Icons.tune, title: 'Pantry & List Behavior', subtitle: 'Customize cleanup and shopping view'),
-      const SizedBox(height: 16),
-      SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
+  /// Opens the list size and auto-delete options on their own page (issue #171).
+  Widget _listViewCard(FmColorScheme colors) {
+    return InkWell(
+      key: const Key('settings-list-view-card'),
+      onTap: _openListView,
+      borderRadius: BorderRadius.circular(FmRadius.cardOuter),
+      child: _card(colors, children: <Widget>[
+        Row(
           children: <Widget>[
-            Text('Auto-delete checked items', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-            Text(_autoDeleteMinutes.label,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.primary)),
+            Expanded(
+              child: _cardHeader(colors,
+                  icon: Icons.tune,
+                  title: 'List view',
+                  subtitle: '${_listItemSize.label} \u00b7 auto-delete ${_autoDeleteMinutes.label}'),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: colors.outline),
           ],
         ),
-      ),
-      const SizedBox(height: 8),
-      Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
-        child: Row(
-          children: <Widget>[
-            for (final AutoDeleteMinutes option in AutoDeleteMinutes.values)
-              Expanded(
-                child: _pill(
-                  colors,
-                  label: '${option.minutes}m',
-                  selected: option == _autoDeleteMinutes,
-                  onTap: () => _selectAutoDelete(option),
-                ),
-              ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 16),
-      SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          children: <Widget>[
-            Text('Item row density', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-            Text(_listItemSize == ListItemSize.small ? '${_listItemSize.label} (Default)' : _listItemSize.label,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.secondary)),
-          ],
-        ),
-      ),
-      const SizedBox(height: 8),
-      // A sample only: it shows the size and is not a control.
-      ExcludeSemantics(
-        child: IgnorePointer(
-          child: FmListRow(
-            title: 'Semi-skimmed milk',
-            qty: 'Qty 2',
-            showCheckbox: true,
-            cardStyle: true,
-            density: _listItemSize.density,
-          ),
-        ),
-      ),
-      Material(
-        type: MaterialType.transparency,
-        child: Slider(
-          key: const Key('settings-item-size-slider'),
-          value: _listItemSize.index.toDouble(),
-          max: ListItemSize.values.length - 1,
-          divisions: ListItemSize.values.length - 1,
-          label: _listItemSize.label,
-          semanticFormatterCallback: (double value) => ListItemSize.values[value.round()].label,
-          activeColor: colors.primary,
-          onChanged: (double value) {
-            final ListItemSize size = ListItemSize.values[value.round()];
-            if (size == _listItemSize) return;
-            HapticFeedback.selectionClick();
-            unawaited(_selectItemSize(size));
-          },
-        ),
-      ),
-    ]);
+      ]),
+    );
   }
 
   /// Smart item suggestions (#77, Premium): an on/off switch and how many chips the add bar shows.
@@ -1054,7 +998,7 @@ class _SettingsPageState extends State<SettingsPage> {
           return const SizedBox.shrink();
         }
         return Padding(
-          padding: const EdgeInsets.only(bottom: 14),
+          padding: context.fmDense(const EdgeInsets.only(bottom: 14)),
           child: _card(colors, children: <Widget>[
             _cardHeader(colors,
                 icon: Icons.auto_awesome,
@@ -1127,7 +1071,7 @@ class _SettingsPageState extends State<SettingsPage> {
           return const SizedBox.shrink();
         }
         return Padding(
-          padding: const EdgeInsets.only(bottom: 14),
+          padding: context.fmDense(const EdgeInsets.only(bottom: 14)),
           child: _card(colors, children: <Widget>[
             _cardHeader(colors,
                 icon: Icons.restaurant, title: 'Cooking', subtitle: 'Used to scale recipes to your household'),
@@ -1165,31 +1109,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
         );
       },
-    );
-  }
-
-  Widget _pill(FmColorScheme colors, {required String label, required bool selected, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? colors.surfaceContainerLowest : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: selected ? FmShadow.card : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? colors.primary : colors.onSurfaceVariant,
-          ),
-        ),
-      ),
     );
   }
 

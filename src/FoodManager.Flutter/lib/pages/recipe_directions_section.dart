@@ -100,7 +100,7 @@ class _RecipeDirectionsSectionState extends State<RecipeDirectionsSection> {
     return Container(
       key: const Key('recipe-directions-error'),
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: context.fmDense(const EdgeInsets.all(12)),
       decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,7 +125,7 @@ class _RecipeDirectionsSectionState extends State<RecipeDirectionsSection> {
     return Container(
       key: const Key('recipe-directions'),
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: context.fmDense(const EdgeInsets.all(16)),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
@@ -144,18 +144,18 @@ class _RecipeDirectionsSectionState extends State<RecipeDirectionsSection> {
           ),
           if (widget.isScaled)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: context.fmDense(const EdgeInsets.only(top: 8)),
               child: Text(
                 'Amounts in these directions are for the original recipe (serves ${widget.originalServings}).',
                 key: const Key('recipe-directions-amounts-note'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.4),
               ),
             ),
-          const SizedBox(height: 12),
+          SizedBox(height: context.fmSpace(12)),
           for (final DirectionStep step in _steps)
             if (step.heading)
               Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 6),
+                padding: context.fmDense(const EdgeInsets.only(top: 8, bottom: 6)),
                 child: Text(
                   step.text,
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: colors.onSurface),
@@ -171,7 +171,7 @@ class _RecipeDirectionsSectionState extends State<RecipeDirectionsSection> {
   Widget _stepRow(FmColorScheme colors, int number, String text) {
     return Padding(
       key: Key('recipe-directions-step-$number'),
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: context.fmDense(const EdgeInsets.symmetric(vertical: 6)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
