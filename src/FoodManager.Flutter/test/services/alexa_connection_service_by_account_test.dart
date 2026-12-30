@@ -322,6 +322,21 @@ void main() {
       expect(reports, isEmpty);
     });
 
+    test('a connection dropped mid-response takes the same quiet retry path (#149)', () async {
+      secure.v['alexa_session_token'] = 't';
+      household.status = _linkedStatus();
+      final AlexaConnectionService svc = build();
+      await svc.refresh();
+      household.fetchError = const HttpException('Connection closed while receiving data');
+
+      await svc.refresh();
+
+      expect(reports, isEmpty);
+      expect(svc.status.value!.alexaLinked, isTrue);
+      expect(svc.status.value!.isStale, isTrue);
+      expect(timers.map((_ManualTimer t) => t.delay), <Duration>[const Duration(seconds: 5)]);
+    });
+
     test('a retry that succeeds clears the stale flag and stops retrying; backoff restarts at 5 s next time', () async {
       secure.v['alexa_session_token'] = 't';
       household.status = _linkedStatus();
