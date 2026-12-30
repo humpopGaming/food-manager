@@ -12,6 +12,8 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>bootstrap</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Compile ahead of time at publish, so a cold start spends less time compiling (issue #169). -->
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>
