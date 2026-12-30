@@ -19,6 +19,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <ProjectReference Include="..\..\src\FoodManager.Api\FoodManager.Api.csproj" />
+    <ProjectReference Include="..\..\src\FoodManager.AlexaLambda\FoodManager.AlexaLambda.csproj" Aliases="alexa" />
   </ItemGroup>
 
   <ItemGroup>
