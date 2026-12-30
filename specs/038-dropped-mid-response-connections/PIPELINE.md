@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 1 of 3 |
+| **Stage** | fix — round 2 of 3 |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 149` resumes it |
@@ -17,7 +17,13 @@ None yet.
 
 ## Fix loop
 
-No findings yet.
+| Finding | Source | Triage | Rounds |
+|---|---|---|---|
+| The new isConnectivityFailure helper calls itself the one definition, but AppUpdateService._reportUnexpected (Socket/Timeout only) and HttpMyRecipesRepository._reportUnlessOffline (Socket/Timeout/Http, no Handshake) still keep their own narrower lists; no user-visible effect found where onError is ErrorReportingService.report, which filters these anyway. | code-quality | fix-now | 1 |
+| No test shows that an HttpException during AlexaConnectionService.refresh() now takes the quiet background-retry path, a behaviour change named in the #149 triage (only confirmLink, sign-out and friendlyAlexaError are covered). | code-quality | fix-now | 1 |
+| When removeMember now succeeds on a 404 because the household is gone, the Lists Home collaborators sheet removes only the tapped person and keeps showing the other cached members, although the service has just dropped that household's member cache. | code-quality | fix-now | 1 |
+| dart analyze --fatal-infos fails on a changed file: 'onReorder' is deprecated and should be replaced with onReorderItem (the line predates this branch, commit d6381a4a). | security | out-of-scope | 1 |
+| The cso audit could not run because its launcher is not installed; the diff was reviewed by hand against the security-review criteria instead. | security | false-positive | 1 |
 
 ## Timeline
 
@@ -176,3 +182,7 @@ Round 1: 3 code-quality, 2 security, 0 tests
 ### 2026-12-30 17:30 UTC — review · done
 
 review complete
+
+### 2026-12-30 17:43 UTC — fix · started
+
+Fix round 2 of 3
