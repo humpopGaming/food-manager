@@ -279,6 +279,59 @@ void main() {
     expect(find.byKey(const Key('fm-share-list-collaborator-sam')), findsNothing);
   });
 
+  group('FmShareListSheet — the members re-read after a removal', () {
+    final List<FmCollaboratorPerson> three = <FmCollaboratorPerson>[
+      FmCollaboratorPerson(id: 'me', label: 'You', isOwner: true, joinedAt: DateTime(2026)),
+      FmCollaboratorPerson(id: 'sam', label: 'Sam', isOwner: false, joinedAt: DateTime(2026)),
+      FmCollaboratorPerson(id: 'jordan', label: 'Jordan', isOwner: false, joinedAt: DateTime(2026)),
+    ];
+
+    /// Removes Sam; [reread] answers every load after the removal.
+    Future<void> removeSam(WidgetTester tester, Future<List<FmCollaboratorPerson>> Function() reread) async {
+      bool removed = false;
+      await tester.pumpWidget(MaterialApp(
+        theme: FmAppTheme.light(),
+        home: Scaffold(
+          body: FmShareListSheet(
+            listName: 'Weekly shop',
+            viewerDeviceId: 'me',
+            generateInvite: (_) async => throw UnimplementedError(),
+            loadCollaborators: () => removed ? reread() : Future<List<FmCollaboratorPerson>>.value(three),
+            onRemovePerson: (_) async => removed = true,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('fm-share-list-remove-sam')));
+      await tester.tap(find.byKey(const Key('fm-share-list-remove-sam')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yes, Remove Sam'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('nobody is left on show when the household has gone (#152)', (tester) async {
+      await removeSam(tester, () async => <FmCollaboratorPerson>[]);
+
+      expect(find.byKey(const Key('fm-share-list-collaborator-sam')), findsNothing);
+      expect(find.byKey(const Key('fm-share-list-collaborator-jordan')), findsNothing);
+    });
+
+    testWidgets('a stale answer does not bring the removed person back', (tester) async {
+      await removeSam(tester, () async => three);
+
+      expect(find.byKey(const Key('fm-share-list-collaborator-sam')), findsNothing);
+      expect(find.byKey(const Key('fm-share-list-collaborator-jordan')), findsOneWidget);
+    });
+
+    testWidgets('the others stay, with no error, when it fails', (tester) async {
+      await removeSam(tester, () async => throw Exception('offline'));
+
+      expect(find.byKey(const Key('fm-share-list-collaborator-sam')), findsNothing);
+      expect(find.byKey(const Key('fm-share-list-collaborator-jordan')), findsOneWidget);
+      expect(find.byKey(const Key('fm-share-list-collaborators-retry')), findsNothing);
+    });
+  });
+
   group('FmShareListSheet — collaborators preview', () {
     testWidgets('shows loaded collaborators honestly (Owner/Member, no fictional access tiers)', (tester) async {
       await _open(
