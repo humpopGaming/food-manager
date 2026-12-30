@@ -72,11 +72,12 @@ class PlayAppUpdatePlatform implements AppUpdatePlatform {
 
   /// Play Core install error codes that mean "this install can't use in-app updates", not a fault:
   /// API not available (-3), install not allowed now (-6), Play Store missing (-9), app not owned,
-  /// i.e. not installed from Play (-10).
-  static final RegExp _unavailableCodes = RegExp(r'\((-3|-6|-9|-10)\)');
+  /// i.e. not installed from Play (-10). A Play Store that cannot be bound (updating, disabled or
+  /// killed) gives no code, only the message (#165).
+  static final RegExp _unavailable = RegExp(r'\((-3|-6|-9|-10)\)|Failed to bind to the service');
 
   static Never _rethrow(PlatformException error, StackTrace stack) {
-    if (_unavailableCodes.hasMatch(error.message ?? '')) {
+    if (_unavailable.hasMatch(error.message ?? '')) {
       throw AppUpdateUnavailableException(error.message ?? error.code);
     }
     Error.throwWithStackTrace(error, stack);
