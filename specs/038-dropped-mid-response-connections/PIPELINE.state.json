@@ -12,7 +12,7 @@
     165,
     167
   ],
-  "stage": "verify",
+  "stage": "review",
   "state": "running",
   "blocked": null,
   "gates": [],
@@ -22,9 +22,99 @@
   },
   "statusCommentId": 8226187703,
   "prNumber": null,
-  "backendChanged": null,
-  "infraChanged": null,
-  "regression": null,
+  "backendChanged": false,
+  "infraChanged": false,
+  "regression": {
+    "target": "pre-merge",
+    "sha": "16843cf8955e9565b6259ba1d5821a746891291d",
+    "url": "https://10.0.2.2:5001",
+    "build": null,
+    "suites": [
+      "integration_test/alexa_voice_list_option_test.dart",
+      "integration_test/categorisation_quality_data_richer_test.dart",
+      "integration_test/categorisation_telemetry_accepted_test.dart",
+      "integration_test/categorization_accuracy_test.dart",
+      "integration_test/embedder_parity_test.dart",
+      "integration_test/household_sync_test.dart",
+      "integration_test/multi_provider_sign_in_and_identity_test.dart",
+      "integration_test/paywall_screenshots_test.dart",
+      "integration_test/shopping_list_crud_test.dart",
+      "integration_test/store_screenshots_test.dart"
+    ],
+    "results": [
+      {
+        "suite": "integration_test/alexa_voice_list_option_test.dart",
+        "passed": true,
+        "durationMs": 95553,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/categorisation_quality_data_richer_test.dart",
+        "passed": true,
+        "durationMs": 218714,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/categorisation_telemetry_accepted_test.dart",
+        "passed": true,
+        "durationMs": 41030,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/categorization_accuracy_test.dart",
+        "passed": true,
+        "durationMs": 37269,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/embedder_parity_test.dart",
+        "passed": true,
+        "durationMs": 34422,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/household_sync_test.dart",
+        "passed": true,
+        "durationMs": 140494,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
+        "passed": true,
+        "durationMs": 126096,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/paywall_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 96092,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/shopping_list_crud_test.dart",
+        "passed": true,
+        "durationMs": 51108,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      },
+      {
+        "suite": "integration_test/store_screenshots_test.dart",
+        "passed": true,
+        "durationMs": 64103,
+        "failure": null,
+        "url": "https://10.0.2.2:5001"
+      }
+    ],
+    "startedAt": "2026-12-30T17:11:51.313946Z"
+  },
   "devRun": null,
   "timeline": [
     {
@@ -74,6 +164,48 @@
       "stage": "code",
       "kind": "done",
       "text": "code complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T16:40:44.575580Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 10 suites, 15.8 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T16:41:16.197183Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Unit flutter test passed (93.47% line coverage); device regression pass 2 passed 10/10 suites, but a 16:35 app swap by another session means the device results are unconfirmed; device lock released",
+      "details": "# Verify summary: issue #149 (batch with #152, #154, #165, #167)\nBranch 038-dropped-mid-response-connections, sha 16843cf.\n\n## Unit tests\n- flutter test (src/FoodManager.Flutter): PASS, all tests passed (+1925).\n- Coverage (flutter test --coverage, lcov): 93.47% line coverage (14723 / 15752 lines).\n- changed: backendChanged=false, infraChanged=false (no infra-apply block). Only unit command was flutter test.\n\n## Device run (FoodManager_API35, emulator-5554, dev flavor, local API https://10.0.2.2:5001)\nRegression pass 1: incomplete after 6 suites (all passed), 4 remaining. No failures.\nRegression pass 2: result=pass, 10 of 10 suites passed, 15.8 min.\n\n| Suite | Pass 2 |\n|---|---|\n| alexa_voice_list_option_test.dart | pass |\n| categorisation_quality_data_richer_test.dart | pass |\n| categorisation_telemetry_accepted_test.dart | pass |\n| categorization_accuracy_test.dart | pass |\n| embedder_parity_test.dart | pass |\n| household_sync_test.dart | pass |\n| multi_provider_sign_in_and_identity_test.dart | pass |\n| paywall_screenshots_test.dart | pass |\n| shopping_list_crud_test.dart | pass |\n| store_screenshots_test.dart | pass |\n\n## Interference warning (coordinator notice)\nAnother session installed a different branch's dev app on emulator-5554 at about 16:35 on 30 Dec 2026, during these runs.\n- No suite failed or lost the app, so no flaky-test issue was filed.\n- The suites in pass 2 ran after 16:35 could have run the other branch's build. I could not confirm which build each suite ran against. The Food Manager package is not installed on the emulator now (pm list packages shows nothing), so the installed build cannot be checked afterwards.\n- These pass results are therefore NOT confirmed as this branch's build. A clean re-run on a quiet emulator is needed before treating them as verified.\n\n## Evidence / agent-checks\nNot run by me: evidence (ff evidence) and agent-checked scenarios (agent-checks.md) were not run in this session.\n\n## Cleanup\nlocal-api stopped; device lock released.\n"
+    },
+    {
+      "at": "2026-12-30T17:03:02.461577Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): fail — 10 suites, 9.9 min",
+      "details": "integration_test/categorisation_quality_data_richer_test.dart — never passed on a dev build here\n#1      main.<anonymous closure> (file:///C:/repos/food-manager.worktrees/038-dropped-mid-response-connections/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart:270:35)\n<asynchronous suspension>\n#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided one frame from package:stack_trace)\n\nThe test description was:\n  S3 a correction, and a late correction after a restart\n════════════════════════════════════════════════════════════════════════════════════════════════════\n01:34 +2 -1: S3 a correction, and a late correction after a restart [E]\n  Test failed. See exception logs above.\n  The test description was: S3 a correction, and a late correction after a restart\n  \n01:34 +2 -1: S4 sharing off: no Item name leaves the device\nembedder model+vocab loaded OK\n02:10 +3 -1: S5 sharing on: the exact typed name for all three cases\nembedder model+vocab loaded OK\n02:53 +4 -1: S6 offline records queue silently and arrive when back online\nembedder model+vocab loaded OK\n03:30 +5 -1: S7 turning sharing off purges queued names\nembedder model+vocab loaded OK\n04:22 +6 -1: S8 the report source holds outcomes and names from two senders\nembedder model+vocab loaded OK\n04:49 +7 -1: (tearDownAll)\n04:56 +7 -1: Some tests failed.\n\nFailing tests:\n  C:/repos/food-manager.worktrees/038-dropped-mid-response-connections/src/FoodManager.Flutter/integration_test/categorisation_quality_data_richer_test.dart: S3 a correction, and a late correction after a restart\n\nWARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_analytics, flutter_web_auth_2\nFuture versions of Flutter will fail to build if your app uses plugins that apply KGP.\n\nPlease check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.\nIf no such version exists, report the issue to the plugin. If necessary, here is a guide on filing \nan issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors\n\nIf you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors"
+    },
+    {
+      "at": "2026-12-30T17:27:04.999355Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 10 suites, 15.1 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T17:27:23.886278Z",
+      "stage": "verify",
+      "kind": "step",
+      "text": "unit 1925 passed; device 10/10 passed; one flaky (#173)",
+      "details": "flutter test 1925 passed, line coverage 93.47%.\nFull device suite from scratch at 16843cf: 10/10 passed, 15.1 min, local API.\nEarlier runs discarded: another session installed an app on the emulator during the first; one failure (S3, categorisation_quality_data_richer) passed 8/8 alone and is filed as flaky #173.\nEvidence: not available for a bug run.\n"
+    },
+    {
+      "at": "2026-12-30T17:27:31.303024Z",
+      "stage": "verify",
+      "kind": "done",
+      "text": "verify complete",
       "details": null
     }
   ]
