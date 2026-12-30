@@ -116,6 +116,12 @@ class MembershipService {
     }
   }
 
+  /// Who [getMembers] still lists. Read after a removal: it is empty if the household has gone
+  /// (#152). Used to drop people from a list on screen, never to add them, so a cached fallback
+  /// that predates the removal cannot bring the removed person back.
+  Future<Set<String>> memberIds(String householdId) async =>
+      (await getMembers(householdId)).map((MembershipInfo m) => m.memberId).toSet();
+
   /// Owner-only: removes the member [memberId] (from [getMembers]) from
   /// [householdId]. Throws [MembershipOfflineException] rather than
   /// attempting the call while offline (FR-011).
