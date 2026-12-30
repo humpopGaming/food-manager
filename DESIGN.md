@@ -212,7 +212,7 @@ actually used — Bricolage 600/700, Hanken 400/500/600/700 — under
 same pattern as the current Inter/JetBrains setup. Ship the licence files.
 
 **Scale:** display `clamp(1.6rem…2.5rem)` → title `17px` → body `15px`
-(large density) → label `11px`. Levels differ by more than a weight; a
+(Spacious density) → label `11px`. Levels differ by more than a weight; a
 heading is never within a step of body size.
 
 **Overused-list exceptions:** none taken. Inter (current body font) is
@@ -224,9 +224,11 @@ also not on the overused list — it is a deliberate, verified pick.
 - **Single scrolling column.** Max content width is the device width; no
   multi-column anywhere. Items are grouped under uppercase category headers
   in the Shopping List; Settings is grouped cards under uppercase eyebrows.
-- **Density:** the app's `FmDensity` lever (small / medium / large) stays;
-  **large is the default** and the reference for this system. Rows are
-  generous (≥56dp effective), tap targets ≥48dp regardless of visual size.
+- **Density:** the app's `FmDensity` lever has five steps: Tiny, Extra
+  compact, **Compact (the default)**, Comfortable and Spacious (issue #171).
+  Tap targets are ≥48dp at every step, whatever the visual size; the smaller
+  steps give up padding and gaps, never touch area. Settings offers them as a
+  slider with a live sample row.
 - **Rhythm:** the spacing scale has a clear large step and small step —
   `2xl` (32px) / `xl` (24px) *between* category groups, `md` (12px) /
   `sm` (8px) *within* a row. Dead space between sections is intentional, not

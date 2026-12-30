@@ -416,7 +416,7 @@ class FmListRow extends StatelessWidget {
       // container, not a per-card margin. This widget has no such shared
       // ancestor padding, so the inset is added directly here (found
       // 2026-09-17 design QA: cards previously ran edge-to-edge).
-      margin: cardStyle ? const EdgeInsets.fromLTRB(16, 0, 16, 8) : EdgeInsets.zero,
+      margin: cardStyle ? EdgeInsets.fromLTRB(16, 0, 16, sz.rowGap) : EdgeInsets.zero,
       transform: Matrix4.identity()
         ..translateByDouble(0.0, translateY, 0.0, 1.0)
         ..scaleByDouble(scale, scale, scale, 1),

@@ -54,7 +54,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String _version = '';
   String _buildNumber = '';
   AutoDeleteMinutes _autoDeleteMinutes = AutoDeleteMinutes.ten;
-  ListItemSize _listItemSize = ListItemSize.medium;
+  ListItemSize _listItemSize = ListItemSize.small;
   bool _suggestionsEnabled = true;
   int _suggestionCount = SettingsService.defaultSuggestionCount;
   int _cookForCount = SettingsService.defaultCookForCount;
@@ -960,8 +960,8 @@ class _SettingsPageState extends State<SettingsPage> {
   /// "Pantry & List Behavior" (§18.4). Stitch's fictional 5-option auto-delete set (including a
   /// "Never" option) and its illustrative density-preview art are restyled around this app's real
   /// data: [AutoDeleteMinutes] has exactly 4 values (a clean 4-up segmented row, no odd span-2
-  /// "Never" cell needed) and [ListItemSize] maps 1:1 onto Stitch's Compact/Comfortable/Spacious
-  /// three-way density picker.
+  /// "Never" cell needed). [ListItemSize] has five steps (issue #171), too many for side-by-side
+  /// chips, so it is a slider with a live sample row.
   Widget _behaviorCard(FmColorScheme colors) {
     return _card(colors, children: <Widget>[
       _cardHeader(colors,
@@ -1003,19 +1003,41 @@ class _SettingsPageState extends State<SettingsPage> {
           alignment: WrapAlignment.spaceBetween,
           children: <Widget>[
             Text('Item row density', style: TextStyle(fontSize: 12, color: colors.onSurface)),
-            Text(_listItemSize == ListItemSize.medium ? 'Comfortable (Default)' : _densityLabel(_listItemSize),
+            Text(_listItemSize == ListItemSize.small ? '${_listItemSize.label} (Default)' : _listItemSize.label,
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.secondary)),
           ],
         ),
       ),
       const SizedBox(height: 8),
-      Row(
-        children: <Widget>[
-          for (final ListItemSize option in ListItemSize.values) ...<Widget>[
-            if (option != ListItemSize.values.first) const SizedBox(width: 8),
-            Expanded(child: _densityOption(colors, option)),
-          ],
-        ],
+      // A sample only: it shows the size and is not a control.
+      ExcludeSemantics(
+        child: IgnorePointer(
+          child: FmListRow(
+            title: 'Semi-skimmed milk',
+            qty: 'Qty 2',
+            showCheckbox: true,
+            cardStyle: true,
+            density: _listItemSize.density,
+          ),
+        ),
+      ),
+      Material(
+        type: MaterialType.transparency,
+        child: Slider(
+          key: const Key('settings-item-size-slider'),
+          value: _listItemSize.index.toDouble(),
+          max: ListItemSize.values.length - 1,
+          divisions: ListItemSize.values.length - 1,
+          label: _listItemSize.label,
+          semanticFormatterCallback: (double value) => ListItemSize.values[value.round()].label,
+          activeColor: colors.primary,
+          onChanged: (double value) {
+            final ListItemSize size = ListItemSize.values[value.round()];
+            if (size == _listItemSize) return;
+            HapticFeedback.selectionClick();
+            unawaited(_selectItemSize(size));
+          },
+        ),
       ),
     ]);
   }
@@ -1146,12 +1168,6 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  String _densityLabel(ListItemSize size) => switch (size) {
-        ListItemSize.small => 'Compact',
-        ListItemSize.medium => 'Comfortable (Default)',
-        ListItemSize.large => 'Spacious',
-      };
-
   Widget _pill(FmColorScheme colors, {required String label, required bool selected, required VoidCallback onTap}) {
     return InkWell(
       onTap: onTap,
@@ -1172,70 +1188,6 @@ class _SettingsPageState extends State<SettingsPage> {
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             color: selected ? colors.primary : colors.onSurfaceVariant,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _densityOption(FmColorScheme colors, ListItemSize option) {
-    final bool selected = option == _listItemSize;
-    final ItemSizeSpec spec = option.spec;
-    return InkWell(
-      onTap: () => _selectItemSize(option),
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: selected ? colors.secondaryContainer.withValues(alpha: 0.4) : colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: selected ? FmShadow.card : null,
-        ),
-        child: Column(
-          children: <Widget>[
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(color: colors.surfaceContainerLowest, borderRadius: BorderRadius.circular(4)),
-              child: Column(
-                children: <Widget>[
-                  Container(
-                    height: spec.checkboxSize / 4,
-                    margin: const EdgeInsets.only(bottom: 3),
-                    decoration: BoxDecoration(
-                      color: selected ? colors.secondaryFixedDim : colors.surfaceVariant,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  FractionallySizedBox(
-                    widthFactor: 0.65,
-                    child: Container(
-                      height: spec.checkboxSize / 5,
-                      decoration: BoxDecoration(
-                        color: selected ? colors.secondaryFixedDim.withValues(alpha: 0.6) : colors.surfaceVariant,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            // Bug #16 (2026-09-26 QA pass): at 1.5x-2.0x system text scale,
-            // "Comfortable" wrapped mid-word ("Comfortabl / e") in this
-            // narrow chip -- forcing a single line with ellipsis avoids the
-            // hyphen-less break without changing the label's copy.
-            Text(
-              _densityLabel(option).replaceAll(' (Default)', ''),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? colors.secondary : colors.onSurfaceVariant,
-              ),
-            ),
-          ],
         ),
       ),
     );

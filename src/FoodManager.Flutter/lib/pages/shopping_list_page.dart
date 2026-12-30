@@ -34,8 +34,6 @@ import 'category_management_page.dart';
 import 'settings_page.dart';
 import '../design/core/app_mark.dart';
 
-FmDensity _densityFor(ListItemSize size) => FmDensity.values[size.index];
-
 /// A single row in the flattened, reorderable shopping-list view.
 sealed class _Row {
   const _Row();
@@ -1516,7 +1514,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
     }
 
     final List<_Row> rows = _buildRows();
-    final FmDensity density = _densityFor(itemSize);
+    final FmDensity density = itemSize.density;
     return FmReorderableRowList(
       itemCount: rows.length,
       canDrag: (int i) => rows[i] is _ItemRow,
@@ -1574,7 +1572,7 @@ class _ShoppingListPageState extends State<ShoppingListPage>
         // around a category's header + items — just plain gap spacing
         // (`gap-5` between category groups in the real markup).
         child: Padding(
-          padding: const EdgeInsets.only(top: 20),
+          padding: EdgeInsets.only(top: FmSpacing.itemRow[density]!.sectionGap),
           child: FmCategoryHeader(
             label: row.category.name,
             icon: row.category.icon ?? categoryIconFor(row.category.name),

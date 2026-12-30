@@ -12,9 +12,10 @@
 // not the approximated component file.
 library;
 
-/// The app's single density lever (Settings > List item size). `large` is
-/// the documented default.
-enum FmDensity { small, medium, large }
+/// The app's single density lever (Settings > List item size), smallest first.
+/// `small` ("Compact") is the default. The two below it (issue #171) save space
+/// with padding and gaps only as far as the 48dp touch target allows.
+enum FmDensity { tiny, extraSmall, small, medium, large }
 
 /// Per-density measurements for `ItemRow`, from `Food Manager.dc.html`'s
 /// `ITEM_SIZES` map.
@@ -29,6 +30,8 @@ class FmItemRowDensityValues {
     required this.qtySize,
     required this.noteSize,
     required this.catNameSize,
+    required this.rowGap,
+    required this.sectionGap,
   });
 
   final double rowPadY;
@@ -46,6 +49,12 @@ class FmItemRowDensityValues {
   /// `specs/008-design-system-component-library/extractions/
   /// CategoriesPage.md` §1.
   final double catNameSize;
+
+  /// Space under an item card.
+  final double rowGap;
+
+  /// Space above a category header.
+  final double sectionGap;
 }
 
 class FmSpacing {
@@ -61,6 +70,32 @@ class FmSpacing {
   static const double gripLeadingInset = 2;
 
   static const Map<FmDensity, FmItemRowDensityValues> itemRow = {
+    FmDensity.tiny: FmItemRowDensityValues(
+      rowPadY: 0,
+      gap: 6,
+      checkboxSize: 16,
+      checkIconSize: 12,
+      gripSize: 13,
+      nameSize: 12,
+      qtySize: 10,
+      noteSize: 11,
+      catNameSize: 11,
+      rowGap: 2,
+      sectionGap: 10,
+    ),
+    FmDensity.extraSmall: FmItemRowDensityValues(
+      rowPadY: 3,
+      gap: 8,
+      checkboxSize: 18,
+      checkIconSize: 14,
+      gripSize: 14,
+      nameSize: 13,
+      qtySize: 10.5,
+      noteSize: 11.5,
+      catNameSize: 11.5,
+      rowGap: 4,
+      sectionGap: 14,
+    ),
     FmDensity.small: FmItemRowDensityValues(
       rowPadY: 8,
       gap: 10,
@@ -71,15 +106,15 @@ class FmSpacing {
       qtySize: 11,
       noteSize: 12,
       catNameSize: 12,
+      rowGap: 8,
+      sectionGap: 20,
     ),
     // Real Stitch markup (`shopping-list.html`'s `check-box` button): a
     // fixed `w-6 h-6` (24px) box with an 18px checkmark glyph inside
     // (`text-[18px]`, a 0.75 icon/box ratio) — this density's checkbox was
     // still the old pre-Stitch `21px`/`12px` (found 2026-09-17 design QA,
     // visibly smaller than Stitch side by side), bumped to match exactly
-    // since `medium` is the app's actual real default (Settings > List
-    // item size, "Comfortable (Default)" — NOT `large`, despite this
-    // file's stale enum doc comment above). `small`/`large` are scaled by
+    // since `medium` was the app's default at the time. `small`/`large` are scaled by
     // the same 0.75 ratio around this corrected baseline to keep the
     // density ladder's relative step.
     FmDensity.medium: FmItemRowDensityValues(
@@ -92,6 +127,8 @@ class FmSpacing {
       qtySize: 11.5,
       noteSize: 12.5,
       catNameSize: 12.5,
+      rowGap: 8,
+      sectionGap: 20,
     ),
     FmDensity.large: FmItemRowDensityValues(
       rowPadY: 15,
@@ -103,6 +140,8 @@ class FmSpacing {
       qtySize: 12,
       noteSize: 13,
       catNameSize: 13,
+      rowGap: 8,
+      sectionGap: 20,
     ),
   };
 

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_manager/design/list/list_row.dart';
+import 'package:food_manager/design/tokens/spacing.dart';
 import 'package:food_manager/design/tokens/colors.dart';
 import 'package:food_manager/models/google_account.dart';
 import 'package:food_manager/pages/settings_page.dart';
@@ -468,7 +470,7 @@ void main() {
 
     const double rightHalf = 700; // card content ends ~ 800 - 16 (list) - 16 (card) = 768
     expect(tester.getRect(find.text('10 minutes')).right, greaterThan(rightHalf), reason: 'auto-delete value');
-    expect(tester.getRect(find.text('Comfortable (Default)')).right, greaterThan(rightHalf), reason: 'density value');
+    expect(tester.getRect(find.text('Compact (Default)')).right, greaterThan(rightHalf), reason: 'density value');
 
     await tester.scrollUntilVisible(find.text('Disconnect Alexa'), -300.0, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
@@ -476,12 +478,10 @@ void main() {
     expect(tester.getRect(find.text('Change')).right, greaterThan(rightHalf), reason: 'voice list Change');
   });
 
-  // Bug #16 (2026-09-26 QA pass): tested at 1.5x/2.0x system font scale on
-  // a real device -- "Comfortable" (density picker) wrapped mid-word to
-  // "Comfortabl / e", and the "Settings" header title got clipped/cramped
-  // against its fixed-height header.
+  // Bug #16 (2026-09-26 QA pass): at 1.5x/2.0x system font scale the old size
+  // chips wrapped mid-word. Issue #171 replaced them with a five-step slider.
   for (final double textScale in <double>[1.5, 2.0]) {
-    testWidgets('no overflow and no mid-word wrap at ${textScale}x text scale', (tester) async {
+    testWidgets('no overflow at ${textScale}x text scale', (tester) async {
       tester.view.physicalSize = const Size(1080, 2700); // 360 x 900 logical
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -493,19 +493,36 @@ void main() {
         home: SettingsPage(services: makeServices()),
       ));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Comfortable'), 300.0, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.byKey(const Key('settings-item-size-slider')), 300.0,
+          scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
       expect(find.text('Settings'), findsOneWidget, reason: 'header title still findable/intact');
-
-      // "Comfortable" must render as a single line (ellipsized if needed),
-      // never split mid-word across two lines.
-      final Text comfortable = tester.widget<Text>(find.text('Comfortable'));
-      expect(comfortable.maxLines, 1);
-      expect(comfortable.softWrap, isFalse);
     });
   }
+
+  testWidgets('the item size slider names, previews and saves each of the five sizes', (tester) async {
+    final services = makeServices();
+    await tester.pumpWidget(MaterialApp(home: SettingsPage(services: services)));
+    await tester.pumpAndSettle();
+    final Finder slider = find.byKey(const Key('settings-item-size-slider'));
+    await tester.scrollUntilVisible(slider, 300.0, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+
+    FmDensity preview() => tester.widget<FmListRow>(find.byType(FmListRow)).density;
+    expect(tester.widget<Slider>(slider).divisions, 4);
+    expect(preview(), FmDensity.small);
+
+    for (final ListItemSize size in ListItemSize.values) {
+      tester.widget<Slider>(slider).onChanged!(size.index.toDouble());
+      await tester.pumpAndSettle();
+
+      expect(find.text(size == ListItemSize.small ? 'Compact (Default)' : size.label), findsOneWidget);
+      expect(preview(), size.density);
+      expect(await services.settingsService.getListItemSize(), size);
+    }
+  });
 
   // Bug #13 (2026-09-26 QA pass): the accessibility tree dump found the
   // join-code field with an empty content-description. This card's
