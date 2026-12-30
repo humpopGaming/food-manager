@@ -162,6 +162,15 @@ void main() {
         SignOutResult.serverNotNotified);
   });
 
+  test('a connection dropped mid-response is treated like offline (#149)', () async {
+    final rig = _Rig(idToken: 'tok');
+    rig.house.signOutThrows = const HttpException('Connection closed while receiving data');
+
+    expect(await rig.service.signOut(disconnectAlexa: false, from: AnalyticsEntryPoint.settings),
+        SignOutResult.serverNotNotified);
+    expect(rig.reported, isEmpty);
+  });
+
   test('a server error (500) still signs out locally and is reported', () async {
     final rig = _Rig(idToken: 'tok');
     rig.house.signOutThrows = HouseholdRequestException(statusCode: 500, body: 'boom');

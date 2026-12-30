@@ -1,16 +1,16 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../design/design.dart';
 import '../models/recipe.dart';
+import '../services/connectivity_failure.dart';
 import '../services/error_reporting_service.dart';
 import '../services/my_recipes_repository.dart';
 import 'recipe_account_gate.dart';
 
 /// True for a failure that just means there is no usable connection (never an app bug).
-bool isOfflineError(Object error) => error is SocketException || error is TimeoutException;
+bool isOfflineError(Object error) => isConnectivityFailure(error);
 
 /// Tells the user a recipe change (save, delete, favourite) did not go through. With no connection
 /// it says so plainly and offers Retry; any other failure keeps [fallback]. Nothing is lost either

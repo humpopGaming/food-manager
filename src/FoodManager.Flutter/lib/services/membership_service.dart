@@ -103,7 +103,7 @@ class MembershipService {
         );
       } on MembershipRequestException catch (e) {
         if (e.statusCode != HttpStatus.notFound) rethrow;
-        await _cache.update((Map<String, dynamic> doc) async => doc.remove(householdId));
+        await _dropCache(householdId);
         return <MembershipInfo>[];
       }
       final List<MembershipInfo> members =
@@ -116,19 +116,33 @@ class MembershipService {
     }
   }
 
+  /// Who [getMembers] still lists. Read after a removal: it is empty if the household has gone
+  /// (#152). Used to drop people from a list on screen, never to add them, so a cached fallback
+  /// that predates the removal cannot bring the removed person back.
+  Future<Set<String>> memberIds(String householdId) async =>
+      (await getMembers(householdId)).map((MembershipInfo m) => m.memberId).toSet();
+
   /// Owner-only: removes the member [memberId] (from [getMembers]) from
   /// [householdId]. Throws [MembershipOfflineException] rather than
   /// attempting the call while offline (FR-011).
+  ///
+  /// The server answers 404 only when the household itself is gone (#152), so the member is already
+  /// removed: this completes normally and drops the cached members, as [getMembers] does.
   Future<void> removeMember(String householdId, String memberId) async {
     if (_connectivityService.isOffline.value) {
       throw MembershipOfflineException();
     }
     final HouseholdInfo info = await _householdRepository.read();
-    await _delete(
-      '$_baseUrl/households/$householdId/members/${Uri.encodeComponent(memberId)}'
-      '?callerDeviceId=${Uri.encodeQueryComponent(info.deviceId)}',
-      info,
-    );
+    try {
+      await _delete(
+        '$_baseUrl/households/$householdId/members/${Uri.encodeComponent(memberId)}'
+        '?callerDeviceId=${Uri.encodeQueryComponent(info.deviceId)}',
+        info,
+      );
+    } on MembershipRequestException catch (e) {
+      if (e.statusCode != HttpStatus.notFound) rethrow;
+      await _dropCache(householdId);
+    }
   }
 
   /// Any member: removes this device's own membership from [householdId].
@@ -145,6 +159,9 @@ class MembershipService {
     if (raw is! List) return <MembershipInfo>[];
     return raw.map((dynamic e) => MembershipInfo.fromJson((e as Map).cast<String, dynamic>())).toList();
   }
+
+  Future<void> _dropCache(String householdId) =>
+      _cache.update((Map<String, dynamic> doc) async => doc.remove(householdId));
 
   Future<void> _writeCache(String householdId, List<MembershipInfo> members) => _cache.update(
         (Map<String, dynamic> doc) async =>

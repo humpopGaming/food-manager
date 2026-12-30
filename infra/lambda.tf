@@ -78,7 +78,7 @@ resource "aws_lambda_function" "alexa" {
   handler       = "FoodManager.AlexaLambda" # provided.al2023 custom runtime: bootstrap assembly (see src/FoodManager.AlexaLambda/Bootstrap.cs)
   runtime       = "provided.al2023"         # AWS has no managed "dotnet10" runtime yet — .NET 10 Lambdas use the custom runtime (provided.al2023) via Amazon.Lambda.RuntimeSupport's self-contained bootstrap
   timeout       = 7                         # well under Alexa's 8s hard deadline — this is the thin, fast-cold-start path
-  memory_size   = 256
+  memory_size   = 1024                      # CPU scales with memory: at 256 a cold first request took ~4.5s (issue #169). It uses ~100MB; the extra is bought for speed
   publish       = true
 
   filename         = "${path.module}/placeholder.zip"

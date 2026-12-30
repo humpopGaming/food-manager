@@ -214,8 +214,9 @@ class _AboutPageState extends State<AboutPage> {
 
   Widget _header(FmColorScheme colors) {
     return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      // Grows with the phone's text size instead of clipping (#154).
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest.withValues(alpha: 0.9),
         boxShadow: FmShadow.card,

@@ -1,9 +1,7 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../services/app_services.dart';
+import '../services/connectivity_failure.dart';
 import '../services/membership_service.dart';
 
 const String _offline = "No network connection — try again once you're back online.";
@@ -45,7 +43,7 @@ Future<bool> _attempt(
     await action();
     return true;
   } catch (error, stack) {
-    final bool offline = error is MembershipOfflineException || error is SocketException || error is TimeoutException;
+    final bool offline = error is MembershipOfflineException || isConnectivityFailure(error);
     if (!offline) services.errorReportingService.report(error, stack, area);
     messenger?.showSnackBar(SnackBar(content: Text(offline ? _offline : failure)));
     return false;

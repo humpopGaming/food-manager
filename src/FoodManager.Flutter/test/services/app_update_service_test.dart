@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_manager/services/app_update_service.dart';
 
@@ -159,6 +160,8 @@ void main() {
       (name: 'not installed from Play', error: const AppUpdateUnavailableException('-10')),
       (name: 'offline', error: const SocketException('no network')),
       (name: 'slow connection', error: TimeoutException('slow')),
+      (name: 'connection dropped mid-response', error: const HttpException('closed')),
+      (name: 'TLS handshake failure', error: const HandshakeException('dropped')),
     ]) {
       test('${c.name} is silent and not reported', () async {
         platform.checkError = c.error;
@@ -199,5 +202,25 @@ void main() {
   test('debug and test builds never touch Play', () {
     expect(defaultAppUpdatePlatform(releaseMode: false), isA<NoAppUpdatePlatform>());
     expect(defaultAppUpdatePlatform(releaseMode: true), isA<PlayAppUpdatePlatform>());
+  });
+
+  test('a Play Store that cannot be bound is "unavailable", not a fault to report (#165)', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const MethodChannel channel = MethodChannel('de.ffuf.in_app_update/methods');
+    final TestDefaultBinaryMessenger messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
+      throw PlatformException(code: 'TASK_FAILURE', message: 'Failed to bind to the service.');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final AppUpdateService play = AppUpdateService(
+      platform: const PlayAppUpdatePlatform(),
+      onError: (Object e, StackTrace? s, String ctx) => reported.add(ctx),
+    );
+    addTearDown(play.dispose);
+
+    await expectLater(const PlayAppUpdatePlatform().check(), throwsA(isA<AppUpdateUnavailableException>()));
+    await play.checkForUpdate();
+
+    expect(reported, isEmpty);
   });
 }

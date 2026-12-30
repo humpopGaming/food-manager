@@ -49,6 +49,12 @@ public class Function
             new DynamoDbAlexaOAuthTokenRepository(provider));
     }
 
+    /// <summary>Run during startup, before the first request: see <see cref="AlexaWarmUp"/>.</summary>
+    public Task WarmUpAsync() => AlexaWarmUp.RunAsync(_controller, WarmUpBudget, Console.WriteLine);
+
+    // AWS allows startup 10 s in total; a normal warm-up takes a fraction of this.
+    private static readonly TimeSpan WarmUpBudget = TimeSpan.FromSeconds(4);
+
     public async Task<SkillResponse> FunctionHandler(SkillRequest skillRequest, ILambdaContext context)
     {
         IActionResult result;

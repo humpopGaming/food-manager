@@ -20,8 +20,8 @@ class RecipeApiException implements Exception {
 }
 
 /// The one place the recipe endpoints are called over HTTP (`dart:io`, like `AuthApi`). A missing
-/// connection, a refused connection and a timeout surface as the `SocketException` /
-/// `TimeoutException` they are, so callers and pages treat them as "offline" and never report them.
+/// connection, a refused or dropped connection and a timeout surface as the exceptions they are, so
+/// callers and pages treat them as "offline" (`isConnectivityFailure`) and never report them.
 class RecipeApiClient {
   RecipeApiClient({
     required this.baseUrl,

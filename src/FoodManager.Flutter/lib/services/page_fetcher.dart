@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
+import 'connectivity_failure.dart';
 import 'error_reporting_service.dart';
 import 'robots_txt.dart';
 
@@ -105,16 +106,8 @@ class HttpPageFetcher implements PageFetcher {
         return await _read(response).timeout(timeout);
       }
       return const PageResult.failed(PageFailure.notFound); // too many redirects
-    } on TimeoutException {
-      return const PageResult.failed(PageFailure.unavailable);
-    } on SocketException {
-      return const PageResult.failed(PageFailure.unavailable);
-    } on HandshakeException {
-      return const PageResult.failed(PageFailure.unavailable);
-    } on HttpException {
-      return const PageResult.failed(PageFailure.unavailable);
     } catch (error, stack) {
-      onError?.call(error, stack, errorArea);
+      if (!isConnectivityFailure(error)) onError?.call(error, stack, errorArea);
       return const PageResult.failed(PageFailure.unavailable);
     } finally {
       client.close(force: true);

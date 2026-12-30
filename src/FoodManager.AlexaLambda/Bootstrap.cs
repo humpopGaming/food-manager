@@ -13,6 +13,7 @@ using FoodManager.AlexaLambda;
 // is an abstract type whose concrete kind is picked by Newtonsoft converters — it does not
 // deserialize under System.Text.Json.
 var function = new Function();
+await function.WarmUpAsync();
 
 Func<SkillRequest, ILambdaContext, Task<SkillResponse>> handler = function.FunctionHandler;
 

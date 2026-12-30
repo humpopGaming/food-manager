@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -151,7 +150,7 @@ class _RecipesBrowseTabState extends State<RecipesBrowseTab> {
       });
     } catch (e, st) {
       // A lost connection is expected and is not reported; anything else is.
-      if (e is! RecipeSourceUnavailable && e is! SocketException && e is! TimeoutException) {
+      if (e is! RecipeSourceUnavailable && !isOfflineError(e)) {
         widget.onError?.call(e, st, 'recipes.search');
       }
       if (!mounted || generation != _generation) return;

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'analytics_service.dart';
 import 'auth_service.dart';
+import 'connectivity_failure.dart';
 import 'error_reporting_service.dart' show ErrorReporter;
 import 'google_sign_in_service.dart';
 import 'household_repository.dart';
@@ -13,9 +14,6 @@ import 'voice_link_status_store.dart';
 
 /// Starts a one-shot timer. A seam so tests fire the background retry by hand.
 typedef RetryTimerFactory = Timer Function(Duration delay, void Function() callback);
-
-bool _isConnectivityError(Object error) =>
-    error is SocketException || error is TimeoutException || error is HandshakeException;
 
 /// The states the guided connect journey can be in. There is no in-app launch of Alexa any more —
 /// the user enables the skill themselves in the Alexa app, then taps the check-connection action,
@@ -97,7 +95,7 @@ String friendlyAlexaError(Object error, {String where = 'Alexa'}) {
   if (error is AlexaNotSignedInException) {
     return 'Sign in first to use Alexa.';
   }
-  if (error is SocketException || error is HandshakeException) {
+  if (error is SocketException || error is HandshakeException || error is HttpException) {
     return "Can't reach the Food Manager server. Check your connection and try again.";
   }
   if (error is TimeoutException) {
@@ -232,7 +230,7 @@ class AlexaConnectionService {
       _retryAttempt = 0;
       _retry?.cancel();
     } catch (error, stack) {
-      final bool connectivity = _isConnectivityError(error);
+      final bool connectivity = isConnectivityFailure(error);
       // A 401 with no id token is just "not signed in" — an expected state, not a fault. A
       // connectivity failure is expected on a phone and never reported.
       final bool notSignedIn = idToken.isEmpty && error is HouseholdRequestException && error.statusCode == 401;
@@ -332,7 +330,7 @@ class AlexaConnectionService {
         if (disconnectAlexa) await _analytics.disconnected(from);
       } catch (error, stack) {
         if (error is HouseholdRequestException && error.statusCode == 409) rethrow;
-        final bool connectivity = error is SocketException || error is TimeoutException || error is HandshakeException;
+        final bool connectivity = isConnectivityFailure(error);
         final bool rejected = error is HouseholdRequestException && (error.statusCode == 401 || error.statusCode == 403);
         if (!connectivity && !rejected) _onError?.call(error, stack, 'alexa.sign_out');
         result = SignOutResult.serverNotNotified;
@@ -405,7 +403,7 @@ class AlexaConnectionService {
           originatingListName: _originatingListName,
         );
       } catch (error, stack) {
-        if (!_isConnectivityError(error)) _onError?.call(error, stack, 'alexa.link_status');
+        if (!isConnectivityFailure(error)) _onError?.call(error, stack, 'alexa.link_status');
         await _fail(ConnectFailureReason.network);
         return false;
       }
@@ -437,7 +435,7 @@ class AlexaConnectionService {
           originatingListName: _originatingListName,
         );
       } catch (error, stack) {
-        if (!_isConnectivityError(error)) _onError?.call(error, stack, 'alexa.link_status');
+        if (!isConnectivityFailure(error)) _onError?.call(error, stack, 'alexa.link_status');
         await _fail(ConnectFailureReason.network);
         return false;
       }
@@ -519,7 +517,7 @@ class AlexaConnectionService {
       await _completeLink(result);
       return true;
     } catch (error, stack) {
-      if (!_isConnectivityError(error)) _onError?.call(error, stack, 'alexa.recheck');
+      if (!isConnectivityFailure(error)) _onError?.call(error, stack, 'alexa.recheck');
       return false;
     } finally {
       _rechecking = false;

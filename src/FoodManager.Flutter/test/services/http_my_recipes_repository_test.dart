@@ -153,6 +153,19 @@ void main() {
     expect(repo.own.value.map((Recipe r) => r.id), <String>['keep']);
   });
 
+  test('refresh over a failed TLS handshake is offline, not a fault (#149)', () async {
+    repo = HttpMyRecipesRepository(
+      client: RecipeApiClient(baseUrl: 'http://127.0.0.1:${server.port}'),
+      sessionToken: () async => throw const HandshakeException('dropped'),
+      local: local,
+      onError: (Object e, StackTrace? s, String area) => reported.add(e),
+    );
+
+    await repo.refresh();
+
+    expect(reported, isEmpty);
+  });
+
   test('clearLocal forgets the copy without calling the server', () async {
     await local.saveOwn(_r('o1'));
     await local.setFavourite(_r('f1'), true);

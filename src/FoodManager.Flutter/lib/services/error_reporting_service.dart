@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../models/outbox_record.dart';
+import 'connectivity_failure.dart';
 import 'events_client.dart';
 import 'outbox_repository.dart';
 
@@ -84,14 +85,8 @@ class ErrorReportingService {
 
   /// Being offline or on a slow connection is normal for this app, not a bug — those failures are
   /// handled with UI/retry, and reporting them would drown out real errors.
-  /// `dart:io` throws [HttpException] when a connection drops part-way through a response (#144);
-  /// HTTP status codes arrive as the app's own `*RequestException` types, which are still reported.
   @visibleForTesting
-  static bool isExpectedConnectivityFailure(Object error) =>
-      error is SocketException ||
-      error is TimeoutException ||
-      error is HandshakeException ||
-      error is HttpException;
+  static bool isExpectedConnectivityFailure(Object error) => isConnectivityFailure(error);
 
   /// Wires Flutter's global error hooks to [captureError]. Call once during
   /// app startup.

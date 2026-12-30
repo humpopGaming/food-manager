@@ -233,6 +233,25 @@ void main() {
     });
   });
 
+  group('a connection dropped mid-response (#149)', () {
+    test('is a network failure on a user-initiated check, and is not reported', () async {
+      secure.v['alexa_session_token'] = 'existing-token';
+      household.byAccountError = const HttpException('Connection closed while receiving data');
+      final AlexaConnectionService svc = build();
+      svc.beginConnect(entryPoint: ConnectEntryPoint.settings);
+
+      expect(await svc.confirmLink(), isFalse);
+
+      expect(svc.flow.value.failureReason, ConnectFailureReason.network);
+      expect(reports, isEmpty);
+    });
+
+    test('says the server cannot be reached, not the generic message', () {
+      expect(friendlyAlexaError(const HttpException('closed')),
+          "Can't reach the Food Manager server. Check your connection and try again.");
+    });
+  });
+
   group('confirmLink while signed out', () {
     test('with a sign-in service and no credential, it does not sign in with Google behind the scenes', () async {
       final AlexaConnectionService svc = build();
@@ -301,6 +320,21 @@ void main() {
       }
       expect(timers.map((_ManualTimer t) => t.delay).toList(), expected);
       expect(reports, isEmpty);
+    });
+
+    test('a connection dropped mid-response takes the same quiet retry path (#149)', () async {
+      secure.v['alexa_session_token'] = 't';
+      household.status = _linkedStatus();
+      final AlexaConnectionService svc = build();
+      await svc.refresh();
+      household.fetchError = const HttpException('Connection closed while receiving data');
+
+      await svc.refresh();
+
+      expect(reports, isEmpty);
+      expect(svc.status.value!.alexaLinked, isTrue);
+      expect(svc.status.value!.isStale, isTrue);
+      expect(timers.map((_ManualTimer t) => t.delay), <Duration>[const Duration(seconds: 5)]);
     });
 
     test('a retry that succeeds clears the stale flag and stops retrying; backoff restarts at 5 s next time', () async {
