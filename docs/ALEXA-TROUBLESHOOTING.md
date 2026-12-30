@@ -323,3 +323,30 @@ Known limits:
   `integration_test/multi_provider_sign_in_and_identity_test.dart` (scenario 5 is the connect flow) on
   the emulator against the branch API run locally in Development. The suite also checks UI wording,
   so update it when the copy changes.
+
+## Slow replies after a quiet spell (cold starts), issue #169
+
+Read this before looking into any slow start of the Alexa skill (or the API).
+
+**Cause (diagnosed 2026-12-30, 30 days of CloudWatch).** A cold Alexa Lambda took about 5 s on prod (0.6 s init + 4.5 s first request) against about 0.1 s warm, and 24 of 76 calls were cold. It had 256 MB (CPU scales with memory) and did all first-use loading and compiling inside the person's request. It was not short of memory (about 100 MB peak). The function times out at 7 s; Alexa gives up at 8 s.
+
+**Done**
+1. `AlexaWarmUp` runs a read-only pretend request during startup, where AWS gives extra CPU. A change to the request path that adds a first-use cost belongs there too.
+2. `PublishReadyToRun` on `FoodManager.AlexaLambda`.
+3. `memory_size` 256 → 1024 in `infra/lambda.tf`. Terraform is applied by hand, so **check the live value** before assuming it: `aws lambda get-function-configuration --function-name lambda-foodmgr-alexa-<env>-euw1 --query MemorySize`.
+
+**Measured on dev, five forced cold starts, at 256 MB** (a request from an unlinked account, so one database read; a real add does more):
+
+| | init | first request | total |
+|---|---|---|---|
+| Before | 0.65 s | 4.2 s | 4.8 s |
+| With 1 and 2 | 1.0 s | 0.31 s | 1.3 s |
+
+**Held back, in this order if it is still too slow**
+- Provisioned concurrency (one ready copy): about $3/month at 256 MB, $12 at 1024 MB (estimate). It only runs init in advance, so it depends on the warm-up. The skill would have to call an alias of the function, not the function itself. It makes a warm-up ping pointless.
+- A scheduled ping every 5 minutes: cheap, but hides the slowness.
+- SnapStart was ruled out: it does not support the `provided.al2023` runtime (from memory, check current AWS docs).
+
+**The API is a separate function** (`lambda-foodmgr-api-<env>-euw1`, 1024 MB): about 1.5 s init + 0.3 s on a cold start, not changed by this.
+
+**How to measure.** `REPORT` lines in `/aws/lambda/lambda-foodmgr-alexa-<env>-euw1` carry `Init Duration` on cold starts; Logs Insights is far quicker than `filter-log-events`. On dev, changing the function's description forces the next invoke to be cold.
