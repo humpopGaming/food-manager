@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show SocketException;
 
 import 'package:flutter/material.dart';
 
@@ -8,6 +7,7 @@ import '../models/meal_plan.dart';
 import '../models/recipe.dart';
 import '../models/shopping_list.dart';
 import '../services/app_services.dart';
+import '../services/connectivity_failure.dart';
 import '../services/entitlement_service.dart';
 import '../services/guided_tour_service.dart';
 import '../services/invite_service.dart' show RedeemException, redeemFailureMessage;
@@ -138,7 +138,7 @@ class _RootShellPageState extends State<RootShellPage> {
             try {
               await widget.services.inviteService.redeemInvite(c);
             } catch (error, stack) {
-              if (error is! RedeemException && error is! SocketException && error is! TimeoutException) {
+              if (error is! RedeemException && !isConnectivityFailure(error)) {
                 widget.services.errorReportingService.report(error, stack, 'invite.join_from_link');
               }
               rethrow;
