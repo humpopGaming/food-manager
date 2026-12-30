@@ -5,11 +5,11 @@
 | | |
 |---|---|
 | **Stage** | pr |
-| **State** | RUNNING |
+| **State** | WAITING for you to merge |
 | **Why** | — |
-| **Next** | `/feature-factory 149` resumes it |
+| **Next** | Review and merge PR #174, then run `/feature-factory 149` |
 | **Device-test lock** | not held |
-| **Links** | [issue #149](https://github.com/humpopGaming/food-manager/issues/149) |
+| **Links** | [issue #149](https://github.com/humpopGaming/food-manager/issues/149) · [PR #174](https://github.com/humpopGaming/food-manager/pull/174) |
 
 ## Gate decisions
 
@@ -204,3 +204,7 @@ Full device suite (pre-merge): pass — 10 suites, 14.0 min
 ### 2026-12-30 18:26 UTC — fix · done
 
 fix complete
+
+### 2026-12-30 18:27 UTC — pr · done
+
+pr complete

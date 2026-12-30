@@ -13,7 +13,7 @@
     167
   ],
   "stage": "pr",
-  "state": "running",
+  "state": "waiting-merge",
   "blocked": null,
   "gates": [],
   "fixLoop": {
@@ -120,7 +120,7 @@
     ]
   },
   "statusCommentId": 8226187703,
-  "prNumber": null,
+  "prNumber": 174,
   "backendChanged": false,
   "infraChanged": false,
   "regression": {
@@ -361,6 +361,13 @@
       "stage": "fix",
       "kind": "done",
       "text": "fix complete",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T18:27:11.510171Z",
+      "stage": "pr",
+      "kind": "done",
+      "text": "pr complete",
       "details": null
     }
   ]
