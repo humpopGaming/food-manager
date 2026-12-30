@@ -17,7 +17,7 @@
   "blocked": null,
   "gates": [],
   "fixLoop": {
-    "round": 2,
+    "round": 3,
     "findings": [
       {
         "fingerprint": "-469068804f4dd99b",
@@ -88,6 +88,34 @@
           1
         ],
         "followUp": null
+      },
+      {
+        "fingerprint": "75f284ca84e3b3a7",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "The household-gone fix (1c9757a) covers only the two collaborators sheets: the Share List sheet, opened from both My Lists (lists_home_page.dart:418) and the list page (shopping_list_page.dart:548), drops only the tapped row after a successful 404 removal, so it still shows the other members of a household that no longer exists.",
+        "file": "src/FoodManager.Flutter/lib/design/lists/share_list_sheet.dart",
+        "triage": "fix-now",
+        "triageReason": "Consequence of the #152 fix: before it, a 404 on remove left the sheet unchanged with an error; now it counts as a success and the Share List sheet keeps showing members of a household that no longer exists. Round 1 fixed the two collaborators sheets; this is a third surface, not that finding surviving.",
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
+      },
+      {
+        "fingerprint": "76841ef2972f6bc0",
+        "source": "code-quality",
+        "severity": "low",
+        "summary": "isConnectivityFailure is documented as 'the one definition', but the invite-link join handler (root_shell_page.dart:141) and recipe search (recipes_browse_tab.dart:154) still check only SocketException/TimeoutException, with no user-visible effect found where the report goes to ErrorReportingService, which filters all four types.",
+        "file": "src/FoodManager.Flutter/lib/pages/root_shell_page.dart",
+        "triage": "fix-now",
+        "triageReason": "Consequence of the change: the new helper's doc says it is 'the one definition', which these leftover lists make untrue, and recipe search calls onError for a dropped connection. Different files from the round 1 finding, whose two places are fixed.",
+        "sameAs": null,
+        "seenInRounds": [
+          2
+        ],
+        "followUp": null
       }
     ]
   },
@@ -97,7 +125,7 @@
   "infraChanged": false,
   "regression": {
     "target": "pre-merge",
-    "sha": "16843cf8955e9565b6259ba1d5821a746891291d",
+    "sha": "06e6e94330d48c624274d1f1b3c4a974141556e4",
     "url": "https://10.0.2.2:5001",
     "build": null,
     "suites": [
@@ -116,75 +144,75 @@
       {
         "suite": "integration_test/alexa_voice_list_option_test.dart",
         "passed": true,
-        "durationMs": 95553,
+        "durationMs": 60643,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/categorisation_quality_data_richer_test.dart",
         "passed": true,
-        "durationMs": 218714,
+        "durationMs": 219345,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/categorisation_telemetry_accepted_test.dart",
         "passed": true,
-        "durationMs": 41030,
+        "durationMs": 40061,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/categorization_accuracy_test.dart",
         "passed": true,
-        "durationMs": 37269,
+        "durationMs": 38013,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/embedder_parity_test.dart",
         "passed": true,
-        "durationMs": 34422,
+        "durationMs": 32521,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/household_sync_test.dart",
         "passed": true,
-        "durationMs": 140494,
+        "durationMs": 136606,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/multi_provider_sign_in_and_identity_test.dart",
         "passed": true,
-        "durationMs": 126096,
+        "durationMs": 114951,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/paywall_screenshots_test.dart",
         "passed": true,
-        "durationMs": 96092,
+        "durationMs": 93901,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/shopping_list_crud_test.dart",
         "passed": true,
-        "durationMs": 51108,
+        "durationMs": 54318,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       },
       {
         "suite": "integration_test/store_screenshots_test.dart",
         "passed": true,
-        "durationMs": 64103,
+        "durationMs": 65091,
         "failure": null,
         "url": "https://10.0.2.2:5001"
       }
     ],
-    "startedAt": "2026-12-30T17:11:51.313946Z"
+    "startedAt": "2026-12-30T17:47:25.607796Z"
   },
   "devRun": null,
   "timeline": [
@@ -305,6 +333,20 @@
       "stage": "fix",
       "kind": "started",
       "text": "Fix round 2 of 3",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T18:01:49.276116Z",
+      "stage": "fix",
+      "kind": "step",
+      "text": "Full device suite (pre-merge): pass — 10 suites, 14.3 min",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T18:08:30.834272Z",
+      "stage": "fix",
+      "kind": "started",
+      "text": "Fix round 3 of 3",
       "details": null
     }
   ]

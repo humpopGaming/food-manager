@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | fix — round 2 of 3 |
+| **Stage** | fix — round 3 of 3 |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 149` resumes it |
@@ -24,6 +24,8 @@ None yet.
 | When removeMember now succeeds on a 404 because the household is gone, the Lists Home collaborators sheet removes only the tapped person and keeps showing the other cached members, although the service has just dropped that household's member cache. | code-quality | fix-now | 1 |
 | dart analyze --fatal-infos fails on a changed file: 'onReorder' is deprecated and should be replaced with onReorderItem (the line predates this branch, commit d6381a4a). | security | out-of-scope | 1 |
 | The cso audit could not run because its launcher is not installed; the diff was reviewed by hand against the security-review criteria instead. | security | false-positive | 1 |
+| The household-gone fix (1c9757a) covers only the two collaborators sheets: the Share List sheet, opened from both My Lists (lists_home_page.dart:418) and the list page (shopping_list_page.dart:548), drops only the tapped row after a successful 404 removal, so it still shows the other members of a household that no longer exists. | code-quality | fix-now | 2 |
+| isConnectivityFailure is documented as 'the one definition', but the invite-link join handler (root_shell_page.dart:141) and recipe search (recipes_browse_tab.dart:154) still check only SocketException/TimeoutException, with no user-visible effect found where the report goes to ErrorReportingService, which filters all four types. | code-quality | fix-now | 2 |
 
 ## Timeline
 
@@ -186,3 +188,11 @@ review complete
 ### 2026-12-30 17:43 UTC — fix · started
 
 Fix round 2 of 3
+
+### 2026-12-30 18:01 UTC — fix · step
+
+Full device suite (pre-merge): pass — 10 suites, 14.3 min
+
+### 2026-12-30 18:08 UTC — fix · started
+
+Fix round 3 of 3
