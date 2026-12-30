@@ -12,7 +12,7 @@
     165,
     167
   ],
-  "stage": "code",
+  "stage": "verify",
   "state": "running",
   "blocked": null,
   "gates": [],
@@ -60,6 +60,20 @@
       "stage": "code",
       "kind": "step",
       "text": "Batched bug #167 onto this branch",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T16:11:51.307349Z",
+      "stage": "code",
+      "kind": "step",
+      "text": "5 tasks done, feature suite none (bug batch: unit and widget regression tests in test/)",
+      "details": null
+    },
+    {
+      "at": "2026-12-30T16:12:01.808149Z",
+      "stage": "code",
+      "kind": "done",
+      "text": "code complete",
       "details": null
     }
   ]

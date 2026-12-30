@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Stage** | code |
+| **Stage** | verify |
 | **State** | RUNNING |
 | **Why** | — |
 | **Next** | `/feature-factory 149` resumes it |
@@ -40,3 +40,11 @@ Batched bug #165 onto this branch
 ### 2026-12-30 15:46 UTC — code · step
 
 Batched bug #167 onto this branch
+
+### 2026-12-30 16:11 UTC — code · step
+
+5 tasks done, feature suite none (bug batch: unit and widget regression tests in test/)
+
+### 2026-12-30 16:12 UTC — code · done
+
+code complete
